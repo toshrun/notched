@@ -37,10 +37,13 @@ extension Profile {
       "units": .object(["length": .string("panel-px"), "parallax": .string("mm")]),
       "measurements": .array(
         measurements.map {
-          .object([
+          var m: [String: JSONValue] = [
             "method": .string($0.method.rawValue), "version": .string($0.version), "date": .string($0.date),
             "contributor": .string($0.contributor),
-          ])
+          ]
+          if let osBuild = $0.osBuild { m["osBuild"] = .string(osBuild) }
+          if let scale = $0.scale { m["scale"] = n(scale) }
+          return .object(m)
         }),
       "evidenceDigest": evidenceDigest.map(JSONValue.string) ?? .null,
       "observer": observer.map(\.json) ?? .null,
@@ -155,7 +158,9 @@ extension Profile {
       }
       return Measurement(
         method: method, version: try str(m["version"], "version"), date: try str(m["date"], "date"),
-        contributor: try str(m["contributor"], "contributor"))
+        contributor: try str(m["contributor"], "contributor"),
+        osBuild: try m["osBuild"].map { try str($0, "osBuild") },
+        scale: try optNum(m["scale"], "scale"))
     }
     let evidence = v["evidenceDigest"].flatMap { $0.isNull ? nil : $0.stringValue }
     var observer: ObserverSummary?

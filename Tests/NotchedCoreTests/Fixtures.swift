@@ -169,3 +169,22 @@ func syntheticHolePunchProfile(id: String = "synthetic-hole-punch") throws -> Pr
       technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "rgb-stripe", verification: .none))
   ).sealed()
 }
+
+/// A synthetic notch seed in schema 0.6: a hand fit that started from the display outline macOS reports, so it carries
+/// a `hand-fit` and a `macos-bezel-path` measurement (macOS build 25F80, normalisation scale 1.001). Not a
+/// measurement of any device.
+func syntheticBezelPathProfile(id: String = "synthetic-bezel-path") throws -> Profile {
+  let notch = try syntheticProfile()
+  return try Profile(
+    id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test5,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41231),
+    fingerprint: notch.fingerprint, contour: notch.contour, status: .seed, scope: .device,
+    measurements: [
+      Measurement(method: .handFit, version: "0.0.0", date: "2026-11-03", contributor: "test"),
+      Measurement(
+        method: .macosBezelPath, version: "0.0.0", date: "2026-11-03", contributor: "test", osBuild: "25F80",
+        scale: 1.001),
+    ]
+  ).sealed()
+}

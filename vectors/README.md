@@ -16,6 +16,8 @@ For anyone who implements the profile format in another language, to check it ag
 | `schema-0.5/profile-synthetic-none.json` | A synthetic `reported` profile in schema 0.5 with cut-out kind `none`, no `contour` key, and four circular corners of radius 40 px. It is valid: the same display in schema 0.4 is the refusal vector above. Describes no real display |
 | `schema-0.5/profile-synthetic-island.json` | A synthetic seed profile in schema 0.5: an island-style stadium on the top edge, kind `hole` with attachment `top-edge`, 100 px between the round ends' centres and 36 px tall, its top side on y = 0, clockwise from the top side's left end, vertices 0.2 px apart. Describes no real display |
 | `schema-0.5/profile-synthetic-hole-punch.json` | A synthetic seed profile in schema 0.5: a hole-punch circle of radius 14 px centred at (1480, 36), kind `hole` with attachment `interior`. Describes no real display |
+| `schema-0.5/profile-synthetic-bezel-path.json` | A refusal vector: the schema 0.6 document below stated as schema 0.5, which has no `macos-bezel-path` method. It is well formed, and `notched validate` refuses it by name (`bezel-path-needs-schema-0.6`) |
+| `schema-0.6/profile-synthetic-bezel-path.json` | A synthetic seed profile in schema 0.6: the notch of the top-level seed, a `hand-fit` measurement, and a `macos-bezel-path` measurement with `osBuild` `25F80` and `scale` 1.001: a hand fit that started from the display outline macOS reports. Describes no real display |
 | `reported-geometry-1/record-synthetic-native.json` | A synthetic reported-geometry record of a 3024 × 1964 panel at its native mode of 1512 × 982 pt, with a 184 × 32 pt notch: its bytes are its own canonical form, built with library version 0.3.0 |
 | `reported-geometry-1/record-synthetic-scaled.json` | The same panel in a scaled mode, 2268 × 1473 px at 1134 × 736.5 pt, with the same notch in panel pixels |
 | `shape-outline-synthetic.png` | A 1800 × 80 picture of that profile's outline in black on grey, with no colour profile, for `validate-shape --image`; macOS tests compare its decoded pixels with the picture the fixture draws, not its bytes |
@@ -24,8 +26,9 @@ For anyone who implements the profile format in another language, to check it ag
 | `schema-0.5/profile-synthetic-corners.expected.json` | The corners profile's digest, coverage rasters for the same three modes, row spans, and SVG path digest. Corners enter none of them: those derive from the contour alone |
 | `schema-0.5/profile-synthetic-island.expected.json` | The island profile's digest, coverage rasters for the same three modes, row spans (one run in each of rows 0 to 35), and SVG path digest |
 | `schema-0.5/profile-synthetic-hole-punch.expected.json` | The hole-punch profile's digest, coverage rasters for the same three modes, row spans (rows 22 to 49), and SVG path digest |
+| `schema-0.6/profile-synthetic-bezel-path.expected.json` | The bezel-path profile's digest, coverage rasters for 3024 × 1964 and 1512 × 982, row spans, and SVG path digest. The measurement enters none of them |
 
-The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the two `none` vectors. The `schema-0.4`, `schema-0.5`, and `reported-geometry-1` folders are separate from the top level.
+The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the two `none` vectors. The `schema-0.4`, `schema-0.5`, `schema-0.6`, and `reported-geometry-1` folders are separate from the top level.
 
 ## Folders as profile directories
 

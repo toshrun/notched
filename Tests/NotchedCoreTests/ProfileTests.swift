@@ -674,7 +674,79 @@ extension RowMask {
       let r = try validateProfile(bytes: try p.fileBytes())
       #expect(r.problems == [] && r.profile == p && p.schema == "0.5", "\(p.id): \(r.problems)")
     }
-    #expect(Profile.supportedSchemaVersions == ["0.2", "0.3", "0.4", "0.5"])
+    #expect(Profile.supportedSchemaVersions == ["0.2", "0.3", "0.4", "0.5", "0.6"])
+  }
+
+  // MARK: schema 0.6: the display outline macOS reports
+
+  @Test func aBezelPathProfileIsValidInSchema06() throws {
+    let p = try syntheticBezelPathProfile()
+    let r = try validateProfile(bytes: try p.fileBytes())
+    #expect(r.problems == [] && r.profile == p && p.schema == "0.6", "\(r.problems)")
+    // the build and the scale survive the file
+    let bezel = try #require(r.profile?.measurements.first { $0.method == .macosBezelPath })
+    #expect(bezel.osBuild == "25F80" && bezel.scale == 1.001)
+  }
+
+  /// `macos-bezel-path` is what macOS reports: it never makes a profile more than a seed, even beside a camera method
+  /// that could.
+  @Test func aBezelPathMeasurementNeverRaisesStatus() throws {
+    var p = try syntheticBezelPathProfile()
+    p.status = .measured
+    p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
+    let found = try problems(p)
+    #expect(found.contains { $0.contains("needs a measurement by a camera or observer method") }, "\(found)")
+    #expect(!MeasurementMethod.macosBezelPath.isReduction && !MeasurementMethod.macosBezelPath.isObserver)
+  }
+
+  /// A schema 0.5 document with the method is refused by name; the same measurement without it is not a measurement.
+  @Test func aBezelPathMeasurementNeedsSchema06() throws {
+    for schema in ["0.3", "0.4", "0.5"] {
+      var p = try syntheticBezelPathProfile()
+      p.schema = schema
+      #expect(named(try problems(p), "bezel-path-needs-schema-0.6"), "\(schema)")
+      let r = try validateProfile(try p.sealed().json)
+      #expect(r.profile == nil && named(r.problems, "bezel-path-needs-schema-0.6"), "\(schema): \(r.problems)")
+    }
+    #expect(try problems(try syntheticBezelPathProfile()) == [])
+  }
+
+  /// osBuild and scale go with the method and with no other: the schema refuses a bezel measurement without either, and
+  /// any other method with one.
+  @Test func osBuildAndScaleGoWithTheMethodAlone() throws {
+    let p = try syntheticBezelPathProfile()
+    func edited(_ edit: (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+      try report(p) { doc in
+        var ms = doc["measurements"]!.arrayValue!
+        var bezel = ms[1].objectValue!
+        edit(&bezel)
+        ms[1] = .object(bezel)
+        doc["measurements"] = .array(ms)
+      }
+    }
+    #expect(try edited { _ in }.problems.filter { $0.hasPrefix("/") } == [])
+    for missing in ["osBuild", "scale"] {
+      let r = try edited { $0[missing] = nil }
+      #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/") }, "no \(missing): \(r.problems)")
+    }
+    let badBuild = try edited { $0["osBuild"] = .string("26.5") }
+    #expect(badBuild.profile == nil, "an osBuild that is not kern.osversion")
+    let badScale = try edited { $0["scale"] = .number(0) }
+    #expect(badScale.profile == nil, "a scale of 0")
+    // a hand-fit measurement with an osBuild
+    let stray = try report(p) { doc in
+      var ms = doc["measurements"]!.arrayValue!
+      var hand = ms[0].objectValue!
+      hand["osBuild"] = .string("25F80")
+      ms[0] = .object(hand)
+      doc["measurements"] = .array(ms)
+    }
+    #expect(stray.profile == nil, "osBuild on a hand-fit measurement: \(stray.problems)")
+  }
+
+  @Test func initChoosesSchema06ForABezelPathMeasurement() throws {
+    #expect(try syntheticBezelPathProfile().schema == Profile.bezelPathSchemaVersion)
+    #expect(try syntheticProfile().schema == "0.3")
   }
 
   /// A cut-out of kind none is valid in schema 0.5 and refused in 0.4 by name, and nothing else changes between them.
@@ -832,11 +904,11 @@ extension RowMask {
 
   @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
     let plain = try syntheticProfile()
-    for v in ["0.2", "0.3", "0.4", "0.5"] {
+    for v in ["0.2", "0.3", "0.4", "0.5", "0.6"] {
       let r = try report(plain) { $0["schema"] = .string(v) }
       #expect(!r.problems.contains { $0.hasPrefix("/schema") }, "\(v): \(r.problems)")
     }
-    let bad = try report(plain) { $0["schema"] = .string("0.6") }
+    let bad = try report(plain) { $0["schema"] = .string("0.7") }
     #expect(bad.problems.contains { $0.hasPrefix("/schema") })
   }
 

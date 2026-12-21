@@ -124,6 +124,9 @@ public enum MeasurementMethod: String, Sendable, CaseIterable {
   case observerMatching = "observer-matching"
   /// A shape set by eye against the housing, with no camera and no reduction. Schema 0.3.
   case handFit = "hand-fit"
+  /// The display outline macOS reports as `NSScreen.bezelPath`, read and fitted: what macOS reports, not an observation
+  /// of the glass. Schema 0.6, with the macOS build and the normalisation scale it was read at.
+  case macosBezelPath = "macos-bezel-path"
 
   /// Methods that reduce evidence to a measured contour.
   public var isReduction: Bool { [.edgeIntegration, .photometry, .observerVernier, .observerMatching].contains(self) }
@@ -220,12 +223,22 @@ public struct Measurement: Equatable, Sendable {
   public var date: String
   /// A handle; never a real name, email, or host.
   public var contributor: String
+  /// The macOS build (`kern.osversion`, such as `25F80`) the display outline was read on. Set for `macos-bezel-path`
+  /// and for no other method.
+  public var osBuild: String?
+  /// The scale that normalised the outline to the display's frame. Set for `macos-bezel-path` and for no other method.
+  public var scale: Double?
 
-  public init(method: MeasurementMethod, version: String, date: String, contributor: String) {
+  public init(
+    method: MeasurementMethod, version: String, date: String, contributor: String, osBuild: String? = nil,
+    scale: Double? = nil
+  ) {
     self.method = method
     self.version = version
     self.date = date
     self.contributor = contributor
+    self.osBuild = osBuild
+    self.scale = scale
   }
 }
 
@@ -374,8 +387,10 @@ public struct Profile: Equatable, Sendable {
   /// The first schema version that allows `panel.corners` and a cut-out of kind `none`. A profile that uses either is
   /// written in it.
   public static let cornersSchemaVersion = "0.5"
+  /// The first schema version that allows a `macos-bezel-path` measurement. A profile that has one is written in it.
+  public static let bezelPathSchemaVersion = "0.6"
   /// The schema versions `decode` accepts, oldest first.
-  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5"]
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5", "0.6"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -415,6 +430,8 @@ public struct Profile: Equatable, Sendable {
   ) {
     if let schema {
       self.schema = schema
+    } else if measurements.contains(where: { $0.method == .macosBezelPath }) {
+      self.schema = Profile.bezelPathSchemaVersion
     } else if panel?.corners != nil || cutout?.kind == .noCutout {
       self.schema = Profile.cornersSchemaVersion
     } else {

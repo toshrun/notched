@@ -22,6 +22,8 @@ public let maximumContourSpacing = 0.25
 ///   was physical geometry only. Its shape is checked in every schema: no contour and no coverage
 ///   (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and `reported` measurements alone,
 ///   with no observer record or parallax (`cutout-none-evidence`);
+/// - a `macos-bezel-path` measurement needs schema 0.6 (`bezel-path-needs-schema-0.6`); it is what macOS reports, so
+///   it never raises a status above `seed`;
 /// - a corner's radius is at most half the panel's width and half its height, and two corners on one edge together
 ///   are at most that edge's length (`corner-radius-too-large`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
@@ -192,6 +194,13 @@ private func cutoutProblems(_ p: Profile) -> [String] {
   if p.panel?.corners != nil && schemaPrecedes(p.schema, Profile.cornersSchemaVersion) {
     out.append(
       "corners-need-schema-0.5: schema \(p.schema) has no panel corners; it needs schema \(Profile.cornersSchemaVersion)"
+    )
+  }
+  if p.measurements.contains(where: { $0.method == .macosBezelPath })
+    && schemaPrecedes(p.schema, Profile.bezelPathSchemaVersion)
+  {
+    out.append(
+      "bezel-path-needs-schema-0.6: schema \(p.schema) has no macos-bezel-path method; it needs schema \(Profile.bezelPathSchemaVersion)"
     )
   }
   let cutout = p.resolvedCutout
