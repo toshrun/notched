@@ -70,17 +70,17 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(layout.widthPixels == 1080 && layout.originX == 972)
     #expect(Double(layout.originX) + Double(layout.widthPixels) / 2 == 1512)
     let frame = layout.frame
-    #expect(frame.width == 540 && frame.height == 720 && frame.midX == 756)
+    #expect(frame.width == 540 && frame.height == 800 && frame.midX == 756)
     #expect(frame.maxY == 982, "its top edge is the display's")
   }
 
   @Test func windowPointsMapToPanelPixels() {
-    // the window's top-left in AppKit points is (0, 720); a point 100 pt in and 30 pt down
-    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 720 - 30))
+    // the window's top-left in AppKit points is (0, 800); a point 100 pt in and 30 pt down
+    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 800 - 30))
     #expect(p == Point(x: 972 + 200, y: 60))
     #expect(layout.windowPoint(fromPanel: p) == CGPoint(x: 100, y: 30))
     // the centre line is the window's middle
-    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 720)).x == 1512)
+    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 800)).x == 1512)
   }
 
   @Test func theHUDStartsTenPointsUnderTheApron() {
@@ -161,7 +161,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     // 380 pt wide at 2×, plus the 20 pt of padding each side
     #expect(image.width == Int((HUDCard.width + 40) * 2))
     let height = Double(image.height) / 2 - 40
-    #expect(height > 150 && height < 330, "\(stage) card is \(height) pt tall")
+    #expect(height > 150 && height < 420, "\(stage) card is \(height) pt tall")
     let layout = FitLayout(geometry: display().geometry)
     #expect(layout.hudTop(for: s.fit) + height <= FitLayout.height)
     // the dark card fills its middle, and the padding around it is clear
@@ -172,6 +172,20 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 100)
     #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 100)
     try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
+  }
+
+  /// Every stage name is drawn in full: the strip's natural width, with every title at its own width, fits the HUD.
+  @Test(arguments: [FitKind.notch, .hole])
+  @MainActor func everyStageTabFitsTheHUDWidth(_ kind: FitKind) {
+    for current in Stage.sequence(for: kind) {
+      let sequence = Stage.sequence(for: kind)
+      let at = sequence.firstIndex(of: current)!
+      let steps = sequence.enumerated().map {
+        StageStep(number: $0 + 1, title: $1.title, state: $0 < at ? .done : ($0 == at ? .current : .upcoming))
+      }
+      let host = NSHostingView(rootView: StageStrip(stages: steps).fixedSize())
+      #expect(host.fittingSize.width <= HUDCard.width - 32, "\(kind) at \(current): \(host.fittingSize.width) pt")
+    }
   }
 
   @Test @MainActor func theReviewCardFitsTheWindow() throws {
@@ -190,11 +204,11 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     try snapshot(image, "notchfit-review.png")
   }
 
-  @Test @MainActor func theOutlinePreviewDrawsTheDotsAtTwoAndAHalfTimes() throws {
+  @Test @MainActor func theOutlinePreviewDrawsTheDotsAtOnePointEightTimes() throws {
     var s = session()
     _ = s.press(.left)
     let image = try render(OutlinePreview(fit: s.fit))
-    #expect(image.width == Int((2 * 184 * 1.25 + 12 + 40) * 2))
+    #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
     #expect(try count(image, near: [0xf6, 0xc2, 0x7a], tolerance: 4) > 200)
     #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
   }

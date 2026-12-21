@@ -64,7 +64,7 @@ private let goalTail =
         == "Trace each screen corner with the orange line. It starts on the outline macOS reports. " + goalTail)
     let help = "A cut-off line: → once more. The line looks off the glass at either end: ← one step."
     #expect(typical.help == help && reported.help == help)
-    #expect(session().hud.goal == nil && session().hud.help == nil)
+    #expect(session().hud.goal.hasPrefix("Goal: ") && session().hud.help == nil)
   }
 
   @Test func theHUDNamesTheCornerValueKeysAndInset() {

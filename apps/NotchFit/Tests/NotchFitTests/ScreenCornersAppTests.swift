@@ -189,7 +189,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerStart] = [
     let hud = screenCornerSession(outline: proLikeOutline).hud
     let full = height(try render.render(HUDCard(hud: hud)))
     var noGoal = hud
-    noGoal.goal = nil
+    noGoal.goal = ""
     #expect(full - height(try render.render(HUDCard(hud: noGoal))) > 40, "the goal is about 4 lines")
     var noInset = hud
     noInset.inset = nil

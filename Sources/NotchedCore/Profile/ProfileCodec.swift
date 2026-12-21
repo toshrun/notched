@@ -307,7 +307,11 @@ extension PanelCorner {
     switch curve {
     case .circular: return .object(["curve": .string("circular"), "radius": .number(radius)])
     case .superellipse(let exponent):
-      return .object(["curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent)])
+      var fields: [String: JSONValue] = [
+        "curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent),
+      ]
+      if let radiusY { fields["radiusY"] = .number(radiusY) }
+      return .object(fields)
     }
   }
 
@@ -317,10 +321,16 @@ extension PanelCorner {
     switch v?["curve"]?.stringValue {
     case "circular":
       guard v?["exponent"] == nil else { throw fail("is circular and has an exponent") }
+      guard v?["radiusY"] == nil || v?["radiusY"]?.isNull == true else { throw fail("is circular and has a radiusY") }
       return .circular(radius: radius)
     case "superellipse":
       guard let exponent = v?["exponent"]?.doubleValue else { throw fail("is a superellipse without an exponent") }
-      return .superellipse(radius: radius, exponent: exponent)
+      var radiusY: Double?
+      if let raw = v?["radiusY"], !raw.isNull {
+        guard let y = raw.doubleValue else { throw fail("has a radiusY that is not a number") }
+        radiusY = y
+      }
+      return .superellipse(radius: radius, radiusY: radiusY, exponent: exponent)
     default: throw fail("has an unknown curve")
     }
   }
