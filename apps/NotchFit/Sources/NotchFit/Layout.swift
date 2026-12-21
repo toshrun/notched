@@ -36,6 +36,14 @@ struct FitLayout {
     let r = geometry.panelToGlobal.apply(panelRect)
     return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
   }
+  /// The whole panel in AppKit global points: what the screen corners overlay covers.
+  var screenFrame: CGRect {
+    let r = geometry.panelToGlobal.apply(
+      Rect<PanelPixels>(x: 0, y: 0, width: Double(geometry.panelWidth), height: Double(geometry.panelHeight)))
+    return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
+  }
+  /// The point (y down, from the screen's top-left) of a panel position, for the overlay over the whole screen.
+  func screenPoint(fromPanel p: Point<PanelPixels>) -> CGPoint { CGPoint(x: p.x / scale, y: p.y / scale) }
   /// The apron's reach past the outline, in panel pixels.
   var apronPixels: Double { apronPoints * scale }
 

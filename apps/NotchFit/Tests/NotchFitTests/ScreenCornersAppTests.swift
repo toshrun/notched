@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import NotchFitCore
 import NotchedCore
+import QuartzCore
 import SwiftUI
 import Testing
 
@@ -229,6 +230,42 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerStart] = [
     #expect(
       FitLayout(geometry: geometry).hudTop(for: s.fit) + height(image) <= FitLayout.height, "\(height(image)) pt")
     try snapshot(image, "screen-corners-review.png")
+  }
+}
+
+@Suite struct ScreenCornersOverlayTests {
+  @Test func theOverlayCoversTheWholePanelAndMapsPanelPixelsToPoints() {
+    let layout = FitLayout(geometry: geometry)
+    #expect(layout.screenFrame.size == CGSize(width: 1512, height: 982))
+    #expect(layout.screenPoint(fromPanel: Point(x: 3024, y: 1964)) == CGPoint(x: 1512, y: 982))
+    #expect(layout.screenPoint(fromPanel: Point(x: 70, y: 0)) == CGPoint(x: 35, y: 0))
+  }
+
+  @Test @MainActor func eachDrawnCornerIsALineOnItsOwnPanelCorner() throws {
+    let view = ScreenCornersView(layout: FitLayout(geometry: geometry))
+    var s = screenCornerSession(outline: proLikeOutline)
+    view.update(session: s)
+    func boxes() -> [CGRect] {
+      (view.layer?.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.path?.boundingBoxOfPath }
+    }
+    var drawn = boxes()
+    #expect(drawn.count == 1)
+    // R 64 px is 32 pt, anchored at the top-left corner
+    let topLeft = try #require(drawn.first)
+    #expect(abs(topLeft.minX) < 0.01 && abs(topLeft.minY) < 0.01 && topLeft.maxX > 28 && topLeft.maxX <= 32.01)
+    _ = s.press(.lock)
+    view.update(session: s)
+    drawn = boxes()
+    #expect(drawn.count == 2, "the fitted corner stays beside the active one")
+    let topRight = try #require(drawn.last)
+    #expect(abs(topRight.maxX - 1512) < 0.01 && abs(topRight.minY) < 0.01)
+    let line = try #require((view.layer?.sublayers?.first as? CAShapeLayer)?.lineWidth)
+    #expect(line == 0.5, "1 panel px is half a point at 2×")
+    _ = s.press(.back)
+    _ = s.press(.back)
+    #expect(s.stage == .shoulders)
+    view.update(session: s)
+    #expect(boxes().isEmpty, "nothing is drawn outside the stage")
   }
 }
 

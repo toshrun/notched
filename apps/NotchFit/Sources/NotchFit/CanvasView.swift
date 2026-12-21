@@ -40,10 +40,6 @@ final class CanvasView: NSView {
     picture.contentsScale = window?.backingScaleFactor ?? 2
   }
 
-  // TODO(#110): the window is 540 x 100 pt of the picture at the notch, so the Screen corners stage draws its orange
-  // curves into the raster but they fall outside it (the panel's corners are 1500 pt away). Showing them needs a
-  // window or a second overlay over the whole screen, with the HUD kept at the notch: not a small change.
-
   /// Redraws for what `session` is fitting; `dotsVisible` is the blink's phase. The marks stand by the value the next
   /// key moves, and are gone in the review.
   func update(session: FitSession, dotsVisible: Bool) {

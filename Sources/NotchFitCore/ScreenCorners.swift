@@ -272,11 +272,19 @@ extension FitSession {
 
   // MARK: raster
 
+  /// The corners whose curve is drawn: the active one and every confirmed rounded one, in the Screen corners stage
+  /// of a notch fit; none elsewhere.
+  public var screenCornersDrawn: [ScreenCornerID] {
+    guard kind == .notch, stage == .screenCorners else { return [] }
+    return ScreenCornerID.allCases.filter { id in
+      let c = screenCorner(id)
+      return c.isRounded && (id == activeScreenCorner || c.decision == .confirmed)
+    }
+  }
+
   /// Draws the curve of the active corner and of every confirmed rounded corner as 1 px lines in the mark colour.
   func drawScreenCorners(into out: inout [UInt8], window: PixelRect) {
-    for id in ScreenCornerID.allCases {
-      let c = screenCorner(id)
-      guard c.isRounded, id == activeScreenCorner || c.decision == .confirmed else { continue }
+    for id in screenCornersDrawn {
       for p in screenCornerPoints(id, step: 0.5) {
         let column = min(max(Int(p.x.rounded(.down)), 0), fit.panelWidth - 1) - window.x
         let row = min(max(Int(p.y.rounded(.down)), 0), fit.panelHeight - 1) - window.y

@@ -153,6 +153,38 @@ private let goalTail =
     #expect(s.confirmingNotMeasured, "a fresh U asks again")
   }
 
+  @Test func escapeDuringTheQuestionOnlyCancelsTheQuestion() {
+    var s = atScreenCorners()
+    _ = s.press(.notMeasured)
+    #expect(s.press(.escape) == .none)
+    #expect(!s.confirmingNotMeasured && !s.confirmingCancel && s.stage == .screenCorners)
+    #expect(s.screenCorners[0].decision == .pending)
+  }
+
+  @Test func theDrawnCornersAreTheActiveOneAndEveryConfirmedRoundedOne() {
+    var s = atScreenCorners(outline: proOutline)
+    #expect(s.screenCornersDrawn == [.topLeft])
+    _ = s.press(.lock)
+    #expect(s.screenCornersDrawn == [.topLeft, .topRight], "the confirmed corner stays, the next is active")
+    _ = s.press(.back)
+    #expect(s.screenCornersDrawn == [.topLeft])
+    #expect(session(outline: proOutline).screenCornersDrawn.isEmpty, "none before the stage")
+    var left = atScreenCorners(outline: proOutline)
+    _ = left.press(.notMeasured)
+    _ = left.press(.notMeasured)
+    #expect(!left.screenCornersDrawn.contains(.topLeft), "a corner left not measured is not drawn")
+  }
+
+  @Test func theReviewRowsCarryTheirCornerAndState() {
+    var s = atScreenCorners(outline: proOutline)
+    for _ in 0..<4 { _ = s.press(.lock) }
+    let rows = s.reviewRows.filter { $0.group != nil }
+    #expect(rows.compactMap(\.corner) == ScreenCornerID.allCases)
+    #expect(rows.compactMap(\.cornerState).count == 4)
+    #expect(rows.first { $0.corner == .bottomLeft }?.cornerState == .square)
+    #expect(rows.filter { $0.corner == nil }.count == 1, "the back line")
+  }
+
   @Test func uOutsideTheStageDoesNothing() {
     var s = session()
     _ = s.press(.notMeasured)

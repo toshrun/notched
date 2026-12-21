@@ -412,12 +412,20 @@ public struct ReviewRow: Equatable, Sendable {
   public var detail: String
   /// The heading the row sits under, such as "Screen corners", or nil for the main list.
   public var group: String?
+  /// The screen corner the row is about, and how it stands; nil for every other row.
+  public var corner: ScreenCornerID?
+  public var cornerState: ScreenCornerState?
 
-  public init(label: String, value: String, detail: String, group: String? = nil) {
+  public init(
+    label: String, value: String, detail: String, group: String? = nil, corner: ScreenCornerID? = nil,
+    cornerState: ScreenCornerState? = nil
+  ) {
     self.label = label
     self.value = value
     self.detail = detail
     self.group = group
+    self.corner = corner
+    self.cornerState = cornerState
   }
 }
 
@@ -477,14 +485,15 @@ extension FitSession {
     let group = "Screen corners"
     var rows = ScreenCornerID.allCases.map { id -> ReviewRow in
       let label = id.name.prefix(1).uppercased() + id.name.dropFirst() + " corner"
-      switch screenCornerState(id) {
-      case .square:
-        return ReviewRow(label: label, value: "square", detail: "square, as macOS reports", group: group)
-      case .notMeasured:
-        return ReviewRow(label: label, value: "—", detail: "not measured", group: group)
-      case let state:
-        return ReviewRow(label: label, value: screenCornerValue(id), detail: state.text, group: group)
-      }
+      let state = screenCornerState(id)
+      let (value, detail) =
+        switch state {
+        case .square: ("square", "square, as macOS reports")
+        case .notMeasured: ("—", "not measured")
+        default: (screenCornerValue(id), state.text)
+        }
+      return ReviewRow(
+        label: label, value: value, detail: detail, group: group, corner: id, cornerState: state)
     }
     if roundedScreenCorner(after: nil) != nil {
       rows.append(

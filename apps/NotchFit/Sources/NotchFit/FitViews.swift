@@ -435,7 +435,7 @@ struct ScreenCornerRows: View {
   let rows: [ReviewRow]
   var body: some View {
     if let group = rows.first?.group {
-      let corners = rows.filter { $0.label != group }
+      let corners = rows.filter { $0.corner != nil }
       VStack(alignment: .leading, spacing: 5) {
         Text(group.uppercased()).font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8)
           .foregroundStyle(Palette.secondary)
@@ -444,11 +444,11 @@ struct ScreenCornerRows: View {
             GridRow {
               ForEach(corners[(r * 2)..<min(r * 2 + 2, corners.count)], id: \.label) { row in
                 HStack(spacing: 5) {
-                  Text(row.label.replacingOccurrences(of: " corner", with: "")).font(.system(size: Token.Size.body))
+                  Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
                     .foregroundStyle(Palette.secondary).frame(width: 80, alignment: .leading)
                   Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
                     .frame(width: 62, alignment: .leading)
-                  Text(row.value == "square" ? "square" : row.detail)
+                  Text(row.cornerState == .square ? "square" : row.detail)
                     .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
                     .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
                       Capsule().fill(Token.chipFill))
@@ -457,7 +457,7 @@ struct ScreenCornerRows: View {
             }
           }
         }
-        if let back = rows.first(where: { $0.label == group }) {
+        if let back = rows.first(where: { $0.corner == nil }) {
           Text(back.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         }
       }
