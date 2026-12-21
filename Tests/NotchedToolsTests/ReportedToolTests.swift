@@ -80,7 +80,7 @@ import Testing
   @Test func theFormAddressCarriesTheRecordUnchanged() throws {
     let r = try record()
     let url = try Operations.contributionURL(record: r, version: "0.4.0")
-    let prefix = "https://github.com/iamramtin/notched/issues/new?template=submit-record.yml&record="
+    let prefix = "https://github.com/toshrun/notched/issues/new?template=submit-record.yml&record="
     #expect(url.hasPrefix(prefix) && url.hasSuffix("&version=0.4.0"), "\(url.prefix(120))")
     let encoded = String(url.dropFirst(prefix.count).dropLast("&version=0.4.0".count))
     let bytes = String(decoding: try r.fileBytes(), as: UTF8.self)

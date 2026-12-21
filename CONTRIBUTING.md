@@ -32,6 +32,17 @@ After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, r
 
 `sh scripts/docs-images.sh` (macOS only) regenerates every picture under `docs/images/`; `sh scripts/docs-images.sh DIR` writes them to `DIR` instead. The NotchFit and NotchHalo screens are rendered offscreen from their views by tests that write only when `NOTCHED_DOC_IMAGES` names a folder, so nothing is shown on screen and no Screen Recording is needed. The other pictures are `notched` output, cropped or reduced with `sips`. Two runs on one Mac and macOS build give byte-identical files; another macOS build can rasterise text differently. Keep each picture under 1 MB, and give it alt text that says what it shows.
 
+## Dependencies
+
+Notched has one remote dependency, swift-argument-parser, pinned in four `Package.resolved` files: the root package, `Examples`, `apps/Measure` and `apps/NotchFit`. Dependabot updates only the GitHub Actions; it does not update the Swift packages, because its updater runs on Linux, where the three packages that use `NotchedMac` cannot resolve. To move the pin, on macOS, update all four in one commit and run the macOS job's steps above:
+
+```sh
+swift package update
+swift package update --package-path Examples
+swift package update --package-path apps/Measure
+swift package update --package-path apps/NotchFit
+```
+
 ## Releasing
 
 A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.

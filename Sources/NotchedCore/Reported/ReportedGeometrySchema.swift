@@ -4,7 +4,7 @@
 public let reportedGeometrySchemaText = #"""
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/iamramtin/notched/schema/reported-geometry.schema.json",
+    "$id": "https://github.com/toshrun/notched/schema/reported-geometry.schema.json",
     "title": "Notched reported geometry record",
     "description": "What macOS reported about one display, in one mode, on one OS build. Reported geometry, never the real outline: a record never raises a profile's status. Display points have their origin at the display's top-left, y down; panel pixels at the panel's top-left, y down. No field holds a name, a serial number, a date, or a path. See docs/definition.md.",
     "type": "object",
