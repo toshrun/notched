@@ -6,7 +6,7 @@ For app developers who draw around the notch or into screenshots. `ScreenShape` 
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/iamramtin/notched", from: "0.5.0")
+.package(url: "https://github.com/toshrun/notched", from: "0.5.0")
 // target dependency
 .product(name: "Notched", package: "notched")
 ```

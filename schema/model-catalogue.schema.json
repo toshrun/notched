@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/iamramtin/notched/schema/model-catalogue.schema.json",
+  "$id": "https://github.com/toshrun/notched/schema/model-catalogue.schema.json",
   "title": "Notched model catalogue",
   "description": "A list of Mac models with what cited sources say about each. Documentary: it decides nothing about geometry. A value without a cited source is absent, never null; so is a source date the source does not print. Every source id a model cites is defined in sources, and every source is cited, and every source has an https url. See docs/definition.md.",
   "type": "object",
