@@ -1,9 +1,10 @@
 import Foundation
-import NotchFitCore
 import NotchedCore
 import NotchedDesign
 import NotchedTestSupport
 import Testing
+
+@testable import NotchFitCore
 
 /// A fit that starts from the display outline macOS reports (the Pro's path, synthesized from issue #109's table).
 @Suite struct OutlineStartTests {
@@ -13,6 +14,8 @@ import Testing
       osBuild: BezelPathFixture.osBuild
     ).get()
   }
+
+  static let frame = (width: 1512.0, height: 982.0)
 
   static func start(_ outline: ScreenOutline) -> HandFit {
     HandFit.start(outline: outline, panelWidth: 3024, panelHeight: 1964)
@@ -133,6 +136,64 @@ import Testing
     #expect(p.schema == "0.3" && p.measurements.map(\.method) == [.handFit])
     // the same fit and not the outline's: this one has superellipse shoulders, so it says so
     #expect(p.measurements[0].version == outlineFitVersion)
+  }
+
+  // MARK: reopening a seed saved from the outline
+
+  static let key = ProfileKey(
+    modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230)
+  static let fingerprint = Fingerprint(reportedNotch: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+
+  static func saved(_ f: HandFit, source: ScreenOutline.Source?) throws -> Profile {
+    try f.profile(key: key, fingerprint: fingerprint, date: "2026-12-21", contributor: "tester", outline: source)
+  }
+
+  /// A seed saved from the outline comes back with its corner and shoulder exponents, so saving it again draws the
+  /// same contour and records the same two measurements.
+  @Test func aReopenedOutlineSeedKeepsItsExponentsAndItsSource() throws {
+    let o = try Self.outline()
+    let f = Self.start(o)
+    #expect(f.exponent == 3 && f.shoulderExponent == 3)
+    let seed = try Self.saved(f, source: o.source)
+    let reading = HandFit.start(reading: seed)
+    let back = try #require(reading.fit)
+    #expect(!reading.unreadableApart)
+    #expect(back.exponent == 3 && back.shoulderExponent == 3 && back == f)
+    let source = try #require(HandFit.outlineSource(of: seed, frame: Self.frame, panelScale: 2))
+    #expect(source.osBuild == "25F80" && source.scale == 1.001)
+    let again = try Self.saved(back, source: source)
+    #expect(again.contour == seed.contour)
+    #expect(again.measurements.map(\.method) == [.handFit, .macosBezelPath])
+    #expect(again.measurements[0].version == outlineFitVersion)
+  }
+
+  /// The same with the sides apart, and with other exponents.
+  @Test func aReopenedApartOutlineSeedKeepsItsExponents() throws {
+    var f = Self.start(try Self.outline())
+    f.split()
+    f.setEdge(.left, x: 1320)
+    var wide = f
+    wide.setExponent(9)
+    wide.setShoulderExponent(8)
+    #expect(wide.exponent == 8 && wide.shoulderExponent == 8, "the range reaches the schema's 8, and stops there")
+    f.setExponent(5)
+    f.setShoulderExponent(4)
+    let seed = try Self.saved(f, source: try Self.outline().source)
+    let problems = try validateProfile(bytes: try seed.fileBytes()).problems
+    #expect(problems == [], "\(problems)")
+    let reading = HandFit.start(reading: seed)
+    #expect(reading.fit == f && !reading.unreadableApart, "\(String(describing: reading.fit)) vs \(f)")
+  }
+
+  /// A seed from the outline that cannot be read exactly is still reported as one saved apart.
+  @Test func anOutlineSeedThatIsNotReadableIsFlagged() throws {
+    var seed = try Self.saved(Self.start(try Self.outline()), source: nil)
+    seed = try Profile(
+      id: seed.id, key: seed.key, fingerprint: seed.fingerprint,
+      contour: seed.contour.map { ContourVertex(x: $0.x + 0.5, y: $0.y, sigma: nil) }, status: seed.status,
+      scope: seed.scope, measurements: seed.measurements, cutout: seed.cutout
+    ).sealed()
+    #expect(HandFit.isUnreadableApart(seed))
   }
 
   // MARK: superellipse shoulders

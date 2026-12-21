@@ -20,6 +20,11 @@ inside the auxiliary areas macOS reports. Nothing in it is checked against the g
   and `scale` (the normalising factor, three decimals), and is valid only in schema 0.6.
 - `macos-bezel-path` is not a reduction method, so it carries no sigma and no error figures, and a profile whose only
   measurement it is stays `reported`.
+- The piece fits and their largest deviations are **not stored** in the profile. The profile gets provenance only (the
+  `macos-bezel-path` measurement); the schema has no field for a fit or a deviation. `notched doctor` prints the
+  deviations, and `ScreenOutline` holds them while the outline is in memory.
+- The four screen corners are not stored either. They stay in memory as `ScreenCornerStart` until #110 gives them a
+  stage and a place in the profile.
 - A person who confirms the outline in NotchFit saves a **`seed`**: method `hand-fit` (the person's check) plus
   `macos-bezel-path` as a second measurement, in schema 0.6. The seed is still a starting point, not the real outline.
 

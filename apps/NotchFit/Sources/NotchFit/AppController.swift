@@ -96,10 +96,19 @@ final class AppController {
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
+    // a seed saved from the outline keeps saying so when it is saved again
+    let seedOutlineSource =
+      reading?.fit == nil
+      ? nil
+      : existing.flatMap {
+        HandFit.outlineSource(
+          of: $0, frame: (display.geometry.pointWidth, display.geometry.pointHeight),
+          panelScale: display.geometry.panelScale)
+      }
     let session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
       seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
-      outlineSource: outlineFit == nil ? nil : outline?.source,
+      outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
       hole: holeStart
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
