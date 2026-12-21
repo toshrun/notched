@@ -888,6 +888,104 @@ extension RowMask {
     #expect(try problems(try syntheticCornersProfile()) == [])
   }
 
+  // MARK: radiusY: a superellipse corner stretched along the side edge
+
+  @Test func radiusYRoundTripsAndIsWrittenOnlyWhenStated() throws {
+    let plain = try syntheticCornersProfile()
+    #expect(plain.panel?.corners?.bottomLeft.radiusY == nil)
+    #expect(plain.json["panel"]?["corners"]?["bottomLeft"]?["radiusY"] == nil)
+    var stretched = plain
+    stretched.panel?.corners?.bottomLeft = .superellipse(radius: 80, radiusY: 64, exponent: 4)
+    stretched = try stretched.sealed()
+    let back = try Profile.decode(try JSONValue.parse(try stretched.fileBytes()))
+    #expect(back == stretched)
+    #expect(back.panel?.corners?.bottomLeft.radiusY == 64 && back.panel?.corners?.bottomLeft.verticalRadius == 64)
+    #expect(try back.fileBytes() == stretched.fileBytes())
+    #expect(stretched.json["panel"]?["corners"]?["bottomLeft"]?["radiusY"] == .number(64))
+    #expect(try problems(stretched) == [])
+    #expect(try validateProfile(bytes: try stretched.fileBytes()).profile == stretched)
+    #expect(stretched.digest != plain.digest)
+    // absent means equal to radius, and a profile written before radiusY reads unchanged
+    #expect(plain.panel?.corners?.bottomLeft.verticalRadius == 56)
+    #expect(try validateProfile(bytes: try plain.fileBytes()).profile == plain)
+  }
+
+  @Test func schemaRefusesBadRadiusY() throws {
+    func bad(_ corner: [String: JSONValue]) throws -> [String] {
+      try report(try syntheticCornersProfile()) {
+        var panel = $0["panel"]!.objectValue!
+        var corners = panel["corners"]!.objectValue!
+        corners["topLeft"] = .object(corner)
+        panel["corners"] = .object(corners)
+        $0["panel"] = .object(panel)
+      }.problems
+    }
+    let se: [String: JSONValue] = ["curve": .string("superellipse"), "radius": .number(10), "exponent": .number(4)]
+    for (label, y) in [("zero", 0.0), ("negative", -2.0)] {
+      var o = se
+      o["radiusY"] = .number(y)
+      #expect(try bad(o).contains { $0.hasPrefix("/panel/corners/topLeft") }, "\(label)")
+    }
+    var circular: [String: JSONValue] = ["curve": .string("circular"), "radius": .number(10), "radiusY": .number(8)]
+    #expect(try bad(circular).contains { $0.hasPrefix("/panel/corners/topLeft") })
+    circular["radiusY"] = nil
+    #expect(!(try bad(circular)).contains { $0.hasPrefix("/panel") })
+    var ok = se
+    ok["radiusY"] = .number(0.5)
+    #expect(!(try bad(ok)).contains { $0.hasPrefix("/panel") })
+  }
+
+  @Test func aCircularCornerIgnoresRadiusYAndTheDecoderNamesBadOnes() throws {
+    let circle = PanelCorner(curve: .circular, radius: 40, radiusY: 20)
+    let base = try syntheticCornersProfile()
+    func decode(_ o: [String: JSONValue]) throws -> String? {
+      var doc = try #require(base.json.objectValue)
+      var panel = try #require(doc["panel"]?.objectValue)
+      var corners = try #require(panel["corners"]?.objectValue)
+      corners["topLeft"] = .object(o)
+      panel["corners"] = .object(corners)
+      doc["panel"] = .object(panel)
+      do {
+        _ = try Profile.decode(.object(doc))
+        return nil
+      } catch { return "\(error)" }
+    }
+    let circular: [String: JSONValue] = ["curve": .string("circular"), "radius": .number(10)]
+    #expect(
+      try decode(circular.merging(["radiusY": .number(5)]) { $1 })?.contains("circular and has a radiusY") == true)
+    #expect(try decode(circular.merging(["radiusY": .null]) { $1 }) == nil)
+    let se: [String: JSONValue] = ["curve": .string("superellipse"), "radius": .number(10), "exponent": .number(4)]
+    #expect(try decode(se.merging(["radiusY": .string("x")]) { $1 })?.contains("not a number") == true)
+    #expect(try decode(se.merging(["radiusY": .null]) { $1 }) == nil)
+  }
+
+  @Test func radiusYIsCheckedAgainstTheSideEdge() throws {
+    func found(_ edit: (inout PanelCorners) -> Void) throws -> [String] {
+      var p = try syntheticCornersProfile()
+      edit(&p.panel!.corners!)
+      return try problems(p)
+    }
+    // a 3024 × 1964 panel: half the height is 982, half the width 1512; radius runs along the top and bottom edges
+    #expect(try found { $0.topLeft = .superellipse(radius: 1512, radiusY: 982, exponent: 4) } == [])
+    #expect(
+      named(try found { $0.topLeft = .superellipse(radius: 100, radiusY: 983, exponent: 4) }, "corner-radius-too-large")
+    )
+    #expect(
+      named(try found { $0.topLeft = .superellipse(radius: 1513, radiusY: 10, exponent: 4) }, "corner-radius-too-large")
+    )
+    // the left edge sums radiusY, the top edge sums radius
+    let left = try found {
+      $0.topLeft = .superellipse(radius: 10, radiusY: 982, exponent: 4)
+      $0.bottomLeft = .superellipse(radius: 10, radiusY: 983, exponent: 4)
+    }
+    #expect(left.contains { $0.contains("left edge") })
+    #expect(
+      try found {
+        $0.topLeft = .superellipse(radius: 1512, radiusY: 10, exponent: 4)
+        $0.topRight = .superellipse(radius: 1512, radiusY: 10, exponent: 4)
+      } == [])
+  }
+
   @Test func cornersRoundTripThroughTheCodec() throws {
     let p = try syntheticCornersProfile()
     let back = try Profile.decode(try JSONValue.parse(try p.fileBytes()))

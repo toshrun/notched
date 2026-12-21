@@ -332,18 +332,29 @@ public struct PanelCorner: Equatable, Sendable {
   }
 
   public var curve: Curve
-  /// Panel pixels, greater than 0.
+  /// Panel pixels, greater than 0: how far the curve reaches along the top or bottom edge. For a circular corner, and a
+  /// superellipse with no `radiusY`, also how far it reaches along the side edge.
   public var radius: Double
+  /// Panel pixels, greater than 0: how far a superellipse reaches along the side edge. Nil means equal to `radius`;
+  /// a circular corner ignores it and is never written with one.
+  public var radiusY: Double?
 
-  public init(curve: Curve, radius: Double) {
+  public init(curve: Curve, radius: Double, radiusY: Double? = nil) {
     self.curve = curve
     self.radius = radius
+    self.radiusY = radiusY
+  }
+
+  /// How far the curve reaches along the side edge: `radiusY`, else `radius`.
+  public var verticalRadius: Double {
+    if case .circular = curve { return radius }
+    return radiusY ?? radius
   }
 
   public static func circular(radius: Double) -> PanelCorner { PanelCorner(curve: .circular, radius: radius) }
 
-  public static func superellipse(radius: Double, exponent: Double) -> PanelCorner {
-    PanelCorner(curve: .superellipse(exponent: exponent), radius: radius)
+  public static func superellipse(radius: Double, radiusY: Double? = nil, exponent: Double) -> PanelCorner {
+    PanelCorner(curve: .superellipse(exponent: exponent), radius: radius, radiusY: radiusY)
   }
 }
 

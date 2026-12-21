@@ -25,7 +25,7 @@ public let maximumContourSpacing = 0.25
 /// - a `macos-bezel-path` measurement needs schema 0.6 (`bezel-path-needs-schema-0.6`); it is what macOS reports, so
 ///   it never raises a status above `seed`, and a profile whose only measurement it is stays `reported`
 ///   (`bezel-path-alone-is-reported`);
-/// - a corner's radius is at most half the panel's width and half its height, and two corners on one edge together
+/// - a corner reaches at most half the panel's width and half its height, and two corners on one edge together
 ///   are at most that edge's length (`corner-radius-too-large`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
@@ -251,8 +251,9 @@ private func cutoutProblems(_ p: Profile) -> [String] {
   return out
 }
 
-/// The rule on `panel.corners`: each radius at most half the panel's width and half its height, and the two corners on
-/// an edge together at most that edge's length.
+/// The rule on `panel.corners`: each corner reaches at most half the panel's width along the top or bottom edge and half
+/// its height along the side edge (`radiusY` when stated, else `radius`), and the two corners on an edge together at
+/// most that edge's length.
 private func cornerProblems(_ p: Profile) -> [String] {
   guard let c = p.panel?.corners else { return [] }
   let w = Double(p.key.panelWidth)
@@ -261,14 +262,17 @@ private func cornerProblems(_ p: Profile) -> [String] {
     ("topLeft", c.topLeft), ("topRight", c.topRight), ("bottomLeft", c.bottomLeft), ("bottomRight", c.bottomRight),
   ]
   var out: [String] = []
-  for (name, corner) in named where corner.radius > w / 2 || corner.radius > h / 2 {
+  for (name, corner) in named where corner.radius > w / 2 || corner.verticalRadius > h / 2 {
+    let radii =
+      corner.radiusY == nil ? "radius \(corner.radius) px" : "radii \(corner.radius) × \(corner.verticalRadius) px"
     out.append(
-      "corner-radius-too-large: corner \(name) has radius \(corner.radius) px, more than half the \(p.key.panelWidth)×\(p.key.panelHeight) panel's width or height"
+      "corner-radius-too-large: corner \(name) has \(radii), more than half the \(p.key.panelWidth)×\(p.key.panelHeight) panel's width or height"
     )
   }
   let edges: [(String, Double, Double, Double)] = [
     ("top", c.topLeft.radius, c.topRight.radius, w), ("bottom", c.bottomLeft.radius, c.bottomRight.radius, w),
-    ("left", c.topLeft.radius, c.bottomLeft.radius, h), ("right", c.topRight.radius, c.bottomRight.radius, h),
+    ("left", c.topLeft.verticalRadius, c.bottomLeft.verticalRadius, h),
+    ("right", c.topRight.verticalRadius, c.bottomRight.verticalRadius, h),
   ]
   for (name, a, b, length) in edges where a + b > length {
     out.append("corner-radius-too-large: the corners on the \(name) edge total \(a + b) px, more than its \(length) px")

@@ -74,6 +74,31 @@ private let fullArea = 1512.0 * 982
     #expect(loop.contains(CGPoint(x: 1512, y: 954)) && loop.contains(CGPoint(x: 1484, y: 982)))
   }
 
+  /// The corners profile with the bottom-left corner stretched: 28 pt wide along the bottom edge, 18 pt tall (56 × 36 px).
+  @Test func radiusYReachesAlongTheSideEdge() throws {
+    var p = try vector("schema-0.5/profile-synthetic-corners.json")
+    p.panel?.corners?.bottomLeft = .superellipse(radius: 56, radiusY: 36, exponent: 4)
+    let shape = ScreenShape(
+      key: p.key, geometry: geometry, reportedNotch: p.fingerprint.reportedNotch, profiles: [try p.sealed()],
+      allowSeed: true)
+    let loop = try #require(shape.visibleOutline().first)
+    // |dx/28|^4 + |dy/18|^4 = 1 about (28, 964)
+    let arc = loop.filter { $0.x < 28 - 1e-9 && $0.y > 982 - 18 + 1e-9 }
+    #expect(arc.count > 50)
+    for q in arc {
+      let v = pow(abs(Double(q.x) - 28) / 28, 4) + pow(abs(Double(q.y) - 964) / 18, 4)
+      #expect(abs(v - 1) < 1e-6)
+    }
+    // the tangent points sit on their own edges: 18 pt up the left edge, 28 pt along the bottom
+    #expect(loop.contains(CGPoint(x: 0, y: 964)) && loop.contains(CGPoint(x: 28, y: 982)))
+    let notch = abs(try #require(shape.cutoutOutline().first.map(area)))
+    let w = 28.0
+    let h = 18.0
+    let ellipseCut = w * h * (1 - tgamma(1 + 1 / 4.0) * tgamma(1 + 1 / 4.0) / tgamma(1 + 2 / 4.0))
+    let cuts = 2 * cut(radius: 20, exponent: 2) + cut(radius: 28, exponent: 4) + ellipseCut
+    #expect(abs(area(loop) - (fullArea - cuts - notch)) < 0.5)
+  }
+
   @Test func arcVerticesAreAtMostAQuarterPixelApart() throws {
     let loop = try #require(try cornered().visibleOutline().first)
     // panel pixels are 2 per point, so 0.25 px is 0.125 pt

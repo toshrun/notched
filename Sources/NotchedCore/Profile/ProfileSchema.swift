@@ -143,7 +143,7 @@ public let profileSchemaText = #"""
         }
       },
       "corner": {
-        "description": "One corner's curve and its radius in panel pixels. circular: a quarter circle. superellipse: |x/r|^n + |y/r|^n = 1 with exponent n, 2 < n <= 8.",
+        "description": "One corner's curve and its radius in panel pixels. circular: a quarter circle. superellipse: |x/r|^n + |y/ry|^n = 1 with exponent n, 2 < n <= 8, where radius r reaches along the top or bottom edge and the optional radiusY ry along the side edge (absent means equal to radius).",
         "oneOf": [
           {
             "type": "object",
@@ -152,6 +152,7 @@ public let profileSchemaText = #"""
             "properties": {
               "curve": { "const": "circular" },
               "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "radiusY": false,
               "exponent": false
             }
           },
@@ -162,6 +163,7 @@ public let profileSchemaText = #"""
             "properties": {
               "curve": { "const": "superellipse" },
               "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "radiusY": { "type": "number", "exclusiveMinimum": 0 },
               "exponent": { "type": "number", "exclusiveMinimum": 2, "maximum": 8 }
             }
           }
