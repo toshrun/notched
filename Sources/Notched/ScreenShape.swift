@@ -253,8 +253,9 @@ public struct ScreenShape: Sendable, Equatable {
         return
       }
       let r = corner.radius
+      let ry = corner.verticalRadius
       let curve = increasing ? quarterCurve(corner) : quarterCurve(corner).reversed()
-      for u in curve { loop.append(Point(x: origin.x + dx * r * (1 - u.c), y: origin.y + dy * r * (1 - u.s))) }
+      for u in curve { loop.append(Point(x: origin.x + dx * r * (1 - u.c), y: origin.y + dy * ry * (1 - u.s))) }
     }
     // top-left, from the left edge to the top edge
     arc(c?.topLeft, at: Point(x: 0, y: 0), dx: 1, dy: 1, increasing: true)
@@ -343,12 +344,13 @@ private func quarterCurve(_ corner: PanelCorner) -> [(c: Double, s: Double)] {
       return (c: i == count ? 0 : pow(cos(t), power), s: i == 0 ? 0 : pow(sin(t), power))
     }
   }
-  var count = max(8, Int((Double.pi / 2 * corner.radius / maximumCornerSpacing).rounded(.up)))
+  let reach = max(corner.radius, corner.verticalRadius)
+  var count = max(8, Int((Double.pi / 2 * reach / maximumCornerSpacing).rounded(.up)))
   var points = sample(count)
   // the parameter is not arc length for a superellipse: refine until every gap fits
   while count < 1 << 16 {
     let widest = zip(points, points.dropFirst()).map { a, b in hypot(a.c - b.c, a.s - b.s) }.max() ?? 0
-    if widest * corner.radius <= maximumCornerSpacing { break }
+    if widest * reach <= maximumCornerSpacing { break }
     count *= 2
     points = sample(count)
   }
