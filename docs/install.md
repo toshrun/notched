@@ -5,7 +5,7 @@ For anyone who wants `notched` and `notched-mcp` on the `PATH`. Requires macOS 1
 ## From source
 
 ```sh
-git clone https://github.com/iamramtin/notched && cd notched
+git clone https://github.com/toshrun/notched && cd notched
 swift build -c release
 swift run -c release notched --version
 ```

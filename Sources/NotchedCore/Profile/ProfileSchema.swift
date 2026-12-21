@@ -4,7 +4,7 @@
 public let profileSchemaText = #"""
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/iamramtin/notched/schema/profile.schema.json",
+    "$id": "https://github.com/toshrun/notched/schema/profile.schema.json",
     "title": "Notched display cut-out profile",
     "description": "Schema 0.5. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
     "type": "object",
