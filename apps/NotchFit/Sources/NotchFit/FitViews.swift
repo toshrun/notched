@@ -79,6 +79,104 @@ struct KeyCap: View {
   }
 }
 
+/// The text colour of a screen corner's state word; the word itself always sits beside it (R5).
+private func cornerStateColour(_ state: String) -> Color {
+  switch state {
+  case "fitting": Palette.gold
+  case "fitted", "from macOS": Palette.paper
+  default: Palette.secondary
+  }
+}
+
+/// The four screen corners in tracing order, each a name and its state word on a chip fill; the selected one carries a
+/// thin gold rule (R6).
+struct CornerChips: View {
+  let chips: [CornerChip]
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(chips, id: \.id) { chip in
+        VStack(spacing: 1) {
+          Text(chip.name).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
+            .foregroundStyle(chip.selected ? Palette.paper : Palette.secondary)
+          Text(chip.state).font(.system(size: Token.Size.label, weight: .semibold))
+            .foregroundStyle(cornerStateColour(chip.state))
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.chipFill))
+        .overlay(alignment: .bottom) {
+          if chip.selected { Rectangle().fill(Palette.gold).frame(height: 2).padding(.horizontal, 8) }
+        }
+      }
+    }
+  }
+}
+
+/// The active corner at 8 times its size beside a small map of the screen with that corner marked.
+struct ScreenCornerPanel: View {
+  let inset: ScreenCornerInset
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      ScreenCornerInsetView(inset: inset)
+      VStack(spacing: 6) {
+        ScreenMap(corner: inset.id)
+        Text("\(inset.magnification)× · 1 px a square").font(.system(size: Token.Size.label))
+          .foregroundStyle(Palette.secondary)
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+/// The corner's curve, one filled square per panel pixel at `magnification` times a pixel's 0.5 pt, with the two screen
+/// edges as lines where they fall in the picture. The picture is centred on the curve's middle.
+struct ScreenCornerInsetView: View {
+  let inset: ScreenCornerInset
+  static let size = CGSize(width: 240, height: 120)
+
+  var body: some View {
+    let k = Double(inset.magnification) * 0.5
+    Canvas { context, size in
+      guard let first = inset.points.first, let last = inset.points.last else { return }
+      let mid = inset.points[inset.points.count / 2]
+      func p(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: (x - mid.x) * k + size.width / 2, y: (y - mid.y) * k + size.height / 2)
+      }
+      // the curve starts on the side edge and ends on the top or bottom edge; both run on to the screen's corner
+      var edges = Path()
+      edges.move(to: p(first.x, first.y))
+      edges.addLine(to: p(first.x, last.y))
+      edges.addLine(to: p(last.x, last.y))
+      context.stroke(edges, with: .color(Palette.secondary), lineWidth: 1)
+      for pt in inset.points {
+        let origin = p(pt.x.rounded(.down), pt.y.rounded(.down))
+        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.gold))
+      }
+    }
+    .frame(width: Self.size.width, height: Self.size.height)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
+    .clipShape(RoundedRectangle(cornerRadius: Token.Radius.preview))
+  }
+}
+
+/// The screen as a small rectangle with one corner marked.
+struct ScreenMap: View {
+  let corner: ScreenCornerID
+  static let size = CGSize(width: 78, height: 50)
+
+  var body: some View {
+    Canvas { context, size in
+      let screen = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+      context.stroke(
+        Path(roundedRect: screen, cornerRadius: 6), with: .color(Palette.secondary), lineWidth: 1)
+      let x = corner == .topLeft || corner == .bottomLeft ? screen.minX : screen.maxX
+      let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
+      context.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(Palette.gold))
+    }
+    .frame(width: Self.size.width, height: Self.size.height)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
+  }
+}
+
 struct HUDCard: View {
   let hud: HUDContent
   static let width = 448.0
@@ -98,20 +196,34 @@ struct HUDCard: View {
         }
         Text(hud.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
-      }
-      HStack(spacing: 6) {
-        ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
-          Text(chip.title).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
-            .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(chip.selected ? Palette.ring : Token.chipFill))
+        if let goal = hud.goal {
+          Text(goal).font(.system(size: Token.Size.body)).foregroundStyle(Palette.paper)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 3)
         }
-        Spacer()
-        Text(hud.step).font(.system(size: Token.Size.label, weight: .medium)).foregroundStyle(Palette.paper)
-          .monospacedDigit()
       }
-      Text(hud.pointerHint).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      if let inset = hud.inset {
+        ScreenCornerPanel(inset: inset)
+        if let help = hud.help {
+          Text(help).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        CornerChips(chips: hud.cornerChips)
+      }
+      if hud.inset == nil {
+        HStack(spacing: 6) {
+          ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
+            Text(chip.title).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
+              .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
+              .padding(.horizontal, 8).padding(.vertical, 2)
+              .background(Capsule().fill(chip.selected ? Palette.ring : Token.chipFill))
+          }
+          Spacer()
+          Text(hud.step).font(.system(size: Token.Size.label, weight: .medium)).foregroundStyle(Palette.paper)
+            .monospacedDigit()
+        }
+        Text(hud.pointerHint).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       FlowKeys(keys: hud.keys)
       if let notice = hud.notice {
         Text(notice).font(.system(size: Token.Size.notice, weight: .semibold)).foregroundStyle(Palette.tagText)
@@ -212,6 +324,42 @@ struct HolePreview: View {
   }
 }
 
+/// The Review's screen corners under their heading: two columns of corner, shape, and state chip, then the back line.
+struct ScreenCornerRows: View {
+  let rows: [ReviewRow]
+  var body: some View {
+    if let group = rows.first?.group {
+      let corners = rows.filter { $0.label != group }
+      VStack(alignment: .leading, spacing: 5) {
+        Text(group.uppercased()).font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8)
+          .foregroundStyle(Palette.secondary)
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+          ForEach(0..<(corners.count + 1) / 2, id: \.self) { r in
+            GridRow {
+              ForEach(corners[(r * 2)..<min(r * 2 + 2, corners.count)], id: \.label) { row in
+                HStack(spacing: 5) {
+                  Text(row.label.replacingOccurrences(of: " corner", with: "")).font(.system(size: Token.Size.body))
+                    .foregroundStyle(Palette.secondary).frame(width: 80, alignment: .leading)
+                  Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
+                    .frame(width: 62, alignment: .leading)
+                  Text(row.value == "square" ? "square" : row.detail)
+                    .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
+                    .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
+                      Capsule().fill(Token.chipFill))
+                }
+              }
+            }
+          }
+        }
+        if let back = rows.first(where: { $0.label == group }) {
+          Text(back.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
 struct ReviewCard: View {
   let session: FitSession
   let context: ReviewContext
@@ -235,7 +383,7 @@ struct ReviewCard: View {
         Spacer()
       }
       VStack(spacing: 5) {
-        ForEach(Array(session.reviewRows.enumerated()), id: \.offset) { _, row in
+        ForEach(Array(session.reviewRows.filter { $0.group == nil }.enumerated()), id: \.offset) { _, row in
           HStack(alignment: .firstTextBaseline) {
             Text(row.label).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).frame(
               width: 96, alignment: .leading)
@@ -247,6 +395,7 @@ struct ReviewCard: View {
           }
         }
       }
+      ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
       VStack(alignment: .leading, spacing: 3) {
         Text("Saves to").font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.secondary)
         Text(session.kind == .hole ? context.holePath : context.seedPath).font(

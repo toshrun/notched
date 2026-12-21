@@ -139,12 +139,13 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
+NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.
 3. **Shoulders.** Press → from 0 px until the dots follow the housing where it meets the top edge, then Return.
-4. **Review.** Read the values, the file, and `seed`, then Return to save.
+4. **Screen corners.** For each of the panel's four outer corners, starting at the top left: press → until the whole orange line in the HUD's inset shows from one straight edge round to the other, and stop at the first press where none is cut off, then Return for the next corner. A corner shown as square is skipped. U, then U again, leaves a corner not measured. The app starts every corner from a typical shape (R 70 px) for now; the corners are not saved to the seed yet (#109 writes them), and the orange curves are not drawn on the panel's corners yet, only in the inset.
+5. **Review.** Read the values, the file, and `seed`, then Return to save.
 
    ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to in the default seeds folder, and the status seed. With `--seeds`, the card names that folder instead](images/notchfit-review.png)
 

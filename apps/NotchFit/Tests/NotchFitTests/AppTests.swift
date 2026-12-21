@@ -70,17 +70,17 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(layout.widthPixels == 1080 && layout.originX == 972)
     #expect(Double(layout.originX) + Double(layout.widthPixels) / 2 == 1512)
     let frame = layout.frame
-    #expect(frame.width == 540 && frame.height == 640 && frame.midX == 756)
+    #expect(frame.width == 540 && frame.height == 720 && frame.midX == 756)
     #expect(frame.maxY == 982, "its top edge is the display's")
   }
 
   @Test func windowPointsMapToPanelPixels() {
-    // the window's top-left in AppKit points is (0, 640); a point 100 pt in and 30 pt down
-    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 640 - 30))
+    // the window's top-left in AppKit points is (0, 720); a point 100 pt in and 30 pt down
+    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 720 - 30))
     #expect(p == Point(x: 972 + 200, y: 60))
     #expect(layout.windowPoint(fromPanel: p) == CGPoint(x: 100, y: 30))
     // the centre line is the window's middle
-    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 640)).x == 1512)
+    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 720)).x == 1512)
   }
 
   @Test func theHUDStartsTenPointsUnderTheApron() {
@@ -140,7 +140,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     var s = session(replaces: true, unread: unread)
     _ = s.press(.left)
     if stage == .detail {
-      for _ in 0..<3 { _ = s.press(.lock) }
+      for _ in 0..<12 where s.stage != .review { _ = s.press(.lock) }
       _ = s.press(.refine)
       return s
     }

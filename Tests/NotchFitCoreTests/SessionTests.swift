@@ -132,8 +132,11 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     _ = s.press(.right)
     #expect(s.fit.shoulder == 1)
     _ = s.press(.lock)
-    #expect(s.stage == .review)
+    #expect(s.stage == .screenCorners)
+    lockToReview(&s)
     _ = s.press(.back)
+    #expect(s.stage == .screenCorners)
+    for _ in 0..<4 { _ = s.press(.back) }
     #expect(s.stage == .shoulders && s.fit.shoulder == 1)
     _ = s.press(.back)
     _ = s.press(.back)
@@ -182,7 +185,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
 
   @Test func returnInReviewSaves() {
     var s = session()
-    for _ in 0..<3 { _ = s.press(.lock) }
+    lockToReview(&s)
     #expect(s.stage == .review)
     #expect(s.press(.left) == .none && s.fit.width == 370, "Review is read only")
     #expect(s.press(.lock) == .save)
@@ -190,9 +193,9 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
 
   @Test func aSecondReturnConfirmsReplacingASeed() {
     var s = session(replaces: true)
-    for _ in 0..<3 { _ = s.press(.lock) }
+    lockToReview(&s)
     #expect(s.press(.lock) == .none && s.confirmingReplace)
-    #expect(s.press(.back) == .none && !s.confirmingReplace && s.stage == .shoulders)
+    #expect(s.press(.back) == .none && !s.confirmingReplace && s.stage == .screenCorners)
     _ = s.press(.lock)
     _ = s.press(.lock)
     #expect(s.press(.lock) == .save)
@@ -264,7 +267,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     let start = HandFit.start(
       panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
     var s = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
-    for _ in 0..<3 { _ = s.press(.lock) }
+    lockToReview(&s)
     return s
   }
 

@@ -120,17 +120,21 @@ import Testing
     #expect(s.hud.notice?.contains("esc again closes") == true)
     _ = s.press(.other)
     #expect(s.hud.notice == nil)
-    for _ in 0..<4 { _ = s.press(.lock) }
+    lockToReview(&s)
+    _ = s.press(.lock)
     #expect(s.hud.notice?.contains("replaces it") == true)
   }
 
   @Test func neitherTheHUDNorTheReviewMentionASide() {
     var s = session()
     var texts: [String] = []
-    for _ in 0..<4 {
+    for _ in 0..<8 {
       let h = s.hud
-      texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
-      texts += s.reviewRows.flatMap { [$0.label, $0.value, $0.detail] }
+      // the screen corners are named top left and so on: they are not the notch's sides
+      if s.stage != .screenCorners {
+        texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
+      }
+      texts += s.reviewRows.filter { $0.group == nil }.flatMap { [$0.label, $0.value, $0.detail] }
       _ = s.press(.lock)
     }
     for t in texts { #expect(!t.lowercased().contains("left") && !t.lowercased().contains("right"), "\(t)") }

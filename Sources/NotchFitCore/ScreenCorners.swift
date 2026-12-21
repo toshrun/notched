@@ -1,0 +1,283 @@
+// The Screen corners stage: the panel's four outer corners, each started from the outline macOS reports (or a typical
+// shape) and nudged along its diagonal until the drawn line follows the glass.
+import Foundation
+import NotchedCore
+
+/// One of the panel's four outer corners, in tracing order.
+public enum ScreenCornerID: CaseIterable, Hashable, Sendable {
+  case topLeft, topRight, bottomRight, bottomLeft
+
+  /// Such as "top left".
+  public var name: String {
+    switch self {
+    case .topLeft: "top left"
+    case .topRight: "top right"
+    case .bottomRight: "bottom right"
+    case .bottomLeft: "bottom left"
+    }
+  }
+
+  var isRight: Bool { self == .topRight || self == .bottomRight }
+  var isBottom: Bool { self == .bottomRight || self == .bottomLeft }
+}
+
+/// What a screen corner starts as.
+public enum ScreenCornerStart: Equatable, Sendable {
+  /// The corner macOS reports, in panel px.
+  case reported(PanelCorner)
+  /// A corner macOS reports as square: never fitted.
+  case square
+
+  /// The shape every corner starts from when macOS reports no outline: a superellipse of exponent 4, radius 70 px.
+  public static let typical = ScreenCornerStart.reported(.superellipse(radius: 70, exponent: 4))
+}
+
+/// How a screen corner stands, as its chip says.
+public enum ScreenCornerState: Equatable, Sendable {
+  case fitting, next, waiting, fitted, fromMacOS, square, notMeasured
+
+  public var text: String {
+    switch self {
+    case .fitting: "fitting"
+    case .next: "next"
+    case .waiting: "waiting"
+    case .fitted: "fitted"
+    case .fromMacOS: "from macOS"
+    case .square: "square"
+    case .notMeasured: "not measured"
+    }
+  }
+}
+
+/// What was decided about a screen corner.
+public enum ScreenCornerDecision: Equatable, Sendable {
+  case pending, confirmed, notMeasured
+}
+
+/// One screen corner in a session: where it started, how far it was nudged, and what was decided.
+public struct ScreenCornerFit: Equatable, Sendable {
+  public let id: ScreenCornerID
+  public let start: ScreenCornerStart
+  /// Px along the corner's diagonal, 0 at the start. Without a macOS outline it is the change of the radius itself.
+  public internal(set) var nudge = 0.0
+  public internal(set) var decision = ScreenCornerDecision.pending
+
+  init(id: ScreenCornerID, start: ScreenCornerStart) {
+    self.id = id
+    self.start = start
+  }
+
+  var isRounded: Bool { start != .square }
+}
+
+/// The magnified view of the active corner: its own curve, for the app to draw at `magnification`.
+public struct ScreenCornerInset: Equatable, Sendable {
+  public var id: ScreenCornerID
+  public var magnification: Int
+  /// The corner's curve in panel px, 1 px apart.
+  public var points: [Point<PanelPixels>]
+}
+
+/// One chip of the Screen corners strip.
+public struct CornerChip: Equatable, Sendable {
+  public var id: ScreenCornerID
+  /// Such as "top left".
+  public var name: String
+  /// The state's text, such as "fitting".
+  public var state: String
+  public var selected: Bool
+}
+
+/// The magnification of a corner's inset.
+public let screenCornerMagnification = 8
+
+extension PanelCorner {
+  /// The exponent of the curve: 2 for a circle.
+  var exponent: Double {
+    switch curve {
+    case .circular: 2
+    case .superellipse(let n): n
+    }
+  }
+}
+
+/// Px along a corner's diagonal that one px of radius moves the curve's diagonal point.
+private func diagonalPerRadius(exponent n: Double) -> Double { 2.0.squareRoot() * (1 - pow(2, -1 / n)) }
+
+extension FitSession {
+  /// Whether macOS reported an outline to start from.
+  public var hasScreenOutline: Bool { screenOutline != nil }
+
+  /// The half step of a screen corner's nudge with Shift; a whole px without.
+  public static func screenCornerStep(shift: Bool) -> Double { shift ? 0.5 : 1 }
+
+  func screenCorner(_ id: ScreenCornerID) -> ScreenCornerFit {
+    screenCorners.first { $0.id == id } ?? ScreenCornerFit(id: id, start: .square)
+  }
+
+  /// The corner's radius with its nudge applied, before the clamp.
+  private func unclampedRadius(_ c: ScreenCornerFit) -> Double? {
+    guard case .reported(let corner) = c.start else { return nil }
+    return screenOutline == nil
+      ? corner.radius + c.nudge : corner.radius + c.nudge / diagonalPerRadius(exponent: corner.exponent)
+  }
+
+  /// The corner's radius with its nudge applied, clamped to 1 px up to half the panel's shorter side.
+  private func effectiveRadius(_ c: ScreenCornerFit) -> Double? {
+    unclampedRadius(c).map { min(max($0, 1), Double(min(fit.panelWidth, fit.panelHeight)) / 2) }
+  }
+
+  /// The corner's shape with its nudge applied, or nil for a square corner.
+  public func screenCornerShape(_ id: ScreenCornerID) -> PanelCorner? {
+    let c = screenCorner(id)
+    guard case .reported(let corner) = c.start, let radius = effectiveRadius(c) else { return nil }
+    return PanelCorner(curve: corner.curve, radius: radius)
+  }
+
+  /// The corner's own curve as a polyline in panel px, `step` px apart along it: the quarter superellipse
+  /// |x/R|^n + |y/R|^n = 1 anchored at that panel corner, from one straight edge to the other. Empty for a square
+  /// corner.
+  public func screenCornerPoints(_ id: ScreenCornerID, step: Double = 1) -> [Point<PanelPixels>] {
+    guard let shape = screenCornerShape(id), step > 0 else { return [] }
+    let r = shape.radius
+    let power = 2 / shape.exponent
+    let width = Double(fit.panelWidth)
+    let height = Double(fit.panelHeight)
+    let samples = 512
+    let dense: [Point<PanelPixels>] = (0...samples).map { i in
+      let t = Double(i) / Double(samples) * Double.pi / 2
+      let u = r * (1 - pow(cos(t), power))
+      let v = r * (1 - pow(sin(t), power))
+      return Point(x: id.isRight ? width - u : u, y: id.isBottom ? height - v : v)
+    }
+    var out = [dense[0]]
+    var walked = 0.0
+    var next = step
+    for i in 1...samples {
+      let a = dense[i - 1]
+      let b = dense[i]
+      let length = ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot()
+      while length > 0, walked + length >= next {
+        let f = (next - walked) / length
+        out.append(Point(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f))
+        next += step
+      }
+      walked += length
+    }
+    if let last = out.last, last != dense[samples] { out.append(dense[samples]) }
+    return out
+  }
+
+  /// The state of a corner as its chip and the Review row say it.
+  public func screenCornerState(_ id: ScreenCornerID) -> ScreenCornerState {
+    let c = screenCorner(id)
+    guard c.isRounded else { return .square }
+    if stage == .screenCorners, id == activeScreenCorner { return .fitting }
+    switch c.decision {
+    case .notMeasured: return .notMeasured
+    case .confirmed: return c.nudge == 0 && screenOutline != nil ? .fromMacOS : .fitted
+    case .pending:
+      let nextPending = ScreenCornerID.allCases.drop { $0 != activeScreenCorner }.dropFirst().first {
+        screenCorner($0).isRounded && screenCorner($0).decision == .pending
+      }
+      return id == nextPending ? .next : .waiting
+    }
+  }
+
+  /// The chips of the Screen corners strip, in tracing order.
+  var cornerChips: [CornerChip] {
+    ScreenCornerID.allCases.map {
+      CornerChip(
+        id: $0, name: $0.name, state: screenCornerState($0).text,
+        selected: stage == .screenCorners && $0 == activeScreenCorner)
+    }
+  }
+
+  /// The magnified view of the active corner.
+  var screenCornerInset: ScreenCornerInset {
+    ScreenCornerInset(
+      id: activeScreenCorner, magnification: screenCornerMagnification,
+      points: screenCornerPoints(activeScreenCorner))
+  }
+
+  /// "R 71 · n 4" for a rounded corner's effective shape, "square" for a square one.
+  func screenCornerValue(_ id: ScreenCornerID) -> String {
+    guard let shape = screenCornerShape(id) else { return "square" }
+    return "R \(Int(shape.radius.rounded())) · n \(String(format: "%g", shape.exponent))"
+  }
+
+  // MARK: moving between corners
+
+  /// The first rounded corner after `id` in tracing order, or the first of all for nil.
+  func roundedScreenCorner(after id: ScreenCornerID?) -> ScreenCornerID? {
+    let all = ScreenCornerID.allCases
+    let from = id.flatMap { all.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+    return all[from...].first { screenCorner($0).isRounded }
+  }
+
+  /// The last rounded corner before `id` in tracing order, or the last of all for nil.
+  func roundedScreenCorner(before id: ScreenCornerID?) -> ScreenCornerID? {
+    let all = ScreenCornerID.allCases
+    let to = id.flatMap { all.firstIndex(of: $0) } ?? all.count
+    return all[..<to].last { screenCorner($0).isRounded }
+  }
+
+  private mutating func setScreenCorner(_ id: ScreenCornerID, _ change: (inout ScreenCornerFit) -> Void) {
+    guard let i = screenCorners.firstIndex(where: { $0.id == id }) else { return }
+    change(&screenCorners[i])
+  }
+
+  /// ↩: the active corner is fitted; on to the next rounded corner, or the Review after the last.
+  mutating func confirmScreenCorner() {
+    setScreenCorner(activeScreenCorner) { $0.decision = .confirmed }
+    advanceScreenCorner()
+  }
+
+  /// A second U: the active corner stays not measured; on as after ↩.
+  mutating func leaveScreenCornerNotMeasured() {
+    setScreenCorner(activeScreenCorner) { $0.decision = .notMeasured }
+    advanceScreenCorner()
+  }
+
+  private mutating func advanceScreenCorner() {
+    if let next = roundedScreenCorner(after: activeScreenCorner) {
+      activeScreenCorner = next
+    } else {
+      stage = .review
+    }
+  }
+
+  /// An arrow key on the active corner: → inward (+), ← outward (−), ↑ and ↓ nothing. Shift halves the step.
+  mutating func moveScreenCorner(_ key: FitKey, shift: Bool) {
+    guard key == .left || key == .right else { return }
+    let sign: Double = key == .right ? 1 : -1
+    let id = activeScreenCorner
+    let c = screenCorner(id)
+    guard case .reported(let corner) = c.start else { return }
+    let perRadius = screenOutline == nil ? 1 : diagonalPerRadius(exponent: corner.exponent)
+    var moved = c
+    moved.nudge += sign * Self.screenCornerStep(shift: shift)
+    // a nudge past the clamp stops at it
+    if let radius = effectiveRadius(moved), radius != unclampedRadius(moved) {
+      moved.nudge = (radius - corner.radius) * perRadius
+    }
+    setScreenCorner(id) { $0 = moved }
+  }
+
+  // MARK: raster
+
+  /// Draws the curve of the active corner and of every confirmed rounded corner as 1 px lines in the mark colour.
+  func drawScreenCorners(into out: inout [UInt8], window: PixelRect) {
+    for id in ScreenCornerID.allCases {
+      let c = screenCorner(id)
+      guard c.isRounded, id == activeScreenCorner || c.decision == .confirmed else { continue }
+      for p in screenCornerPoints(id, step: 0.5) {
+        let column = min(max(Int(p.x.rounded(.down)), 0), fit.panelWidth - 1) - window.x
+        let row = min(max(Int(p.y.rounded(.down)), 0), fit.panelHeight - 1) - window.y
+        guard column >= 0, column < window.width, row >= 0, row < window.height else { continue }
+        let i = (row * window.width + column) * 4
+        out.replaceSubrange(i..<i + 4, with: FitColour.mark)
+      }
+    }
+  }
+}

@@ -107,6 +107,7 @@ struct DocImageTests {
   /// can change a pixel here and there.
   @Test @MainActor func writesThePictures() throws {
     try writeCards()
+    try writeScreenCorners()
     try writeFits()
   }
 
@@ -124,6 +125,13 @@ struct DocImageTests {
       seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
       previousName: "Mac17,2-3024x1964.previous.json")
     try writeDocImage(try renderOnTheCPU(ReviewCard(session: review, context: context)), "notchfit-review.png")
+  }
+
+  /// The HUD in the Screen corners stage, on a Pro-like outline: the top two corners reported rounded, the bottom two
+  /// square.
+  @MainActor private func writeScreenCorners() throws {
+    let s = screenCornerSession(outline: proLikeOutline)
+    try writeDocImage(try renderOnTheCPU(HUDCard(hud: s.hud)), "notchfit-screen-corners.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

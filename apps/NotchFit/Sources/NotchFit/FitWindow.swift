@@ -162,6 +162,7 @@ final class FitWindowController {
       case "d": return .refine
       case "s": return .sides
       case "h": return .mode
+      case "u": return .notMeasured
       default: return .other
       }
     }

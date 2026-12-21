@@ -35,6 +35,7 @@ private func session() -> FitSession {
     #expect(FitWindowController.key(for: try keyEvent(code: 4, characters: "h")) == .mode)
     #expect(FitWindowController.key(for: try keyEvent(code: 1, characters: "s")) == .sides)
     #expect(FitWindowController.key(for: try keyEvent(code: 48, characters: "\t")) == .nextSide)
+    #expect(FitWindowController.key(for: try keyEvent(code: 32, characters: "u")) == .notMeasured)
   }
 
   @Test @MainActor func theExistingKeysAreUnchanged() throws {
