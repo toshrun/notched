@@ -172,6 +172,13 @@ public struct ScreenOutline: Equatable, Sendable {
     /// Panel px per point.
     public let panelScale: Double
 
+    public init(osBuild: String, scale: Double, frame: (width: Double, height: Double), panelScale: Double) {
+      self.osBuild = osBuild
+      self.scale = scale
+      self.frame = frame
+      self.panelScale = panelScale
+    }
+
     public static func == (a: Source, b: Source) -> Bool {
       a.osBuild == b.osBuild && a.scale == b.scale && a.frame.width == b.frame.width && a.frame.height == b.frame.height
         && a.panelScale == b.panelScale

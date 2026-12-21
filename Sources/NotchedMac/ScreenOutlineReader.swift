@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 import NotchedCore
 import NotchedDesign
+import ObjectiveC
 
 /// The outline of `display`, read from its screen. `noPath` when the screen is gone or has no `bezelPath`.
 ///
@@ -14,7 +15,7 @@ import NotchedDesign
 public func readScreenOutline(of display: DisplayFacts) -> Result<ScreenOutline, OutlineFailure> {
   guard let screen = screen(for: CGDirectDisplayID(display.displayID)) else { return .failure(.noPath) }
   return readScreenOutline(
-    from: screen, frame: screen.frame.size, panelScale: display.geometry.scale, osBuild: operatingSystemBuild())
+    from: screen, frame: screen.frame.size, geometry: display.geometry, osBuild: operatingSystemBuild())
 }
 
 /// The outline `object` answers to `bezelPath`: the seam a test stands a stub behind.
@@ -22,17 +23,29 @@ public func readScreenOutline(of display: DisplayFacts) -> Result<ScreenOutline,
 /// - Parameters:
 ///   - object: the screen, or a stand-in.
 ///   - frame: the display's size, points.
-///   - panelScale: panel px per point.
+///   - geometry: the display's mode; the outline is scaled by its panel pixels per point, not its framebuffer's.
 ///   - osBuild: kern.osversion.
 public func readScreenOutline(
-  from object: NSObject, frame: CGSize, panelScale: Double, osBuild: String
+  from object: NSObject, frame: CGSize, geometry: DisplayGeometry, osBuild: String
 ) -> Result<ScreenOutline, OutlineFailure> {
-  guard object.responds(to: NSSelectorFromString("bezelPath")) else { return .failure(.noPath) }
+  let selector = NSSelectorFromString("bezelPath")
+  guard object.responds(to: selector) else { return .failure(.noPath) }
+  // value(forKey:) on a method that returns nothing, or a struct, raises an Objective-C exception Swift cannot catch
+  guard returnsObject(selector, of: object) else { return .failure(.notBezierPath) }
   guard let value = object.value(forKey: "bezelPath") else { return .failure(.noPath) }
   guard let path = value as? NSBezierPath else { return .failure(.notBezierPath) }
   guard let elements = elements(of: path) else { return .failure(.notClosed) }
   return ScreenOutline.read(
-    elements: elements, frame: (Double(frame.width), Double(frame.height)), panelScale: panelScale, osBuild: osBuild)
+    elements: elements, frame: (Double(frame.width), Double(frame.height)), panelScale: geometry.panelScale,
+    osBuild: osBuild)
+}
+
+/// Whether `selector` on `object` returns an object (type encoding `@`).
+func returnsObject(_ selector: Selector, of object: NSObject) -> Bool {
+  guard let method = class_getInstanceMethod(type(of: object), selector) else { return false }
+  let encoding = method_copyReturnType(method)
+  defer { free(encoding) }
+  return encoding.pointee == CChar(UInt8(ascii: "@"))
 }
 
 /// The path's elements, or nil for a kind of element this reader does not know.

@@ -33,9 +33,47 @@ import Testing
     return path
   }
 
-  static func read(_ object: NSObject) -> Result<ScreenOutline, OutlineFailure> {
+  /// The Pro's native mode: panel, framebuffer and 2x points.
+  static let native = DisplayGeometry(
+    panelWidth: 3024, panelHeight: 1964, framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+    pointHeight: 982)
+
+  static func read(_ object: NSObject, geometry: DisplayGeometry = native) -> Result<ScreenOutline, OutlineFailure> {
     readScreenOutline(
-      from: object, frame: CGSize(width: 1512, height: 982), panelScale: 2, osBuild: BezelPathFixture.osBuild)
+      from: object, frame: CGSize(width: 1512, height: 982), geometry: geometry, osBuild: BezelPathFixture.osBuild)
+  }
+
+  /// A scaled mode renders to a framebuffer that is not the panel's size, so the framebuffer's pixels per point is
+  /// not the panel's: the outline is in panel pixels whatever the mode.
+  @Test func aScaledModeReadsInPanelPixelsNotFramebufferPixels() throws {
+    let scaled = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 4032, framebufferHeight: 2619, pointWidth: 1512,
+      pointHeight: 982)
+    #expect(scaled.scale > 2.6 && abs(scaled.panelScale - 2) < 1e-12)
+    let stub = Stub(Self.path(BezelPathFixture.elements))
+    let a = try Self.read(stub).get()
+    let b = try Self.read(stub, geometry: scaled).get()
+    #expect(b == a)
+    #expect(abs(b.notchRight - 1697) < 0.01 && abs(b.topRight.vertex.x - 3024) < 0.5)
+  }
+
+  /// The Air's default mode: 1710 x 1107 pt rendered at 3420 x 2214 onto a 2880 x 1864 panel.
+  @Test func thePanelScaleIsPanelPixelsPerPoint() {
+    let air = DisplayGeometry(
+      panelWidth: 2880, panelHeight: 1864, framebufferWidth: 3420, framebufferHeight: 2214, pointWidth: 1710,
+      pointHeight: 1107)
+    #expect(abs(air.scale - 2) < 1e-12)
+    #expect(abs(air.panelScale - 2880.0 / 1710) < 1e-12)
+    #expect(abs(air.panelScale * 1107 - 1864) < 1.0)
+  }
+
+  /// A selector that returns nothing cannot be read with value(forKey:), which raises an Objective-C exception.
+  final class VoidReturn: NSObject {
+    @objc func bezelPath() {}
+  }
+
+  @Test func aSelectorThatReturnsNoObjectIsNotAPathAndDoesNotRaise() {
+    #expect(Self.read(VoidReturn()) == .failure(.notBezierPath))
   }
 
   @Test func aScreenWithoutTheSelectorHasNoPath() {

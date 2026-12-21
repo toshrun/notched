@@ -56,8 +56,10 @@ import Testing
     let bottomRight = n.apply(BezelPoint(x: 1514.2343, y: -1.4784))
     #expect(abs(topLeft.x) < 1e-9 && abs(topLeft.y) < 1e-9)
     #expect(abs(bottomRight.x - 1512) < 1e-9 && abs(bottomRight.y - 982) < 1e-9)
-    // raw, the right edge is 2.2 pt, 4.5 px, off
-    #expect(abs((1514.2343 - 1512) * 2 - 4.5) < 0.05)
+    // raw, the right edge is 2.2 pt, 4.5 px, off: the outline read from the path has it on the panel's edge
+    let o = try Self.outline()
+    #expect(abs(o.topRight.vertex.x - 3024) < 0.05 && abs(o.bottomRight.vertex.x - 3024) < 0.05)
+    #expect(abs(o.bottomRight.vertex.y - 1964) < 0.05)
   }
 
   @Test func unequalAxisScalesAreRefused() throws {
