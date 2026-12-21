@@ -180,7 +180,10 @@ import Testing
     var e = BezelPathFixture.elements
     let curves = e.indices.filter { if case .curve = e[$0] { true } else { false } }
     let topRight = Array(curves.suffix(8))
-    guard case .curve(_, _, let end) = e[topRight.last!] else { return }
+    guard case .curve(_, _, let end) = e[topRight.last!] else {
+      Issue.record("the top right corner does not end in a curve")
+      return
+    }
     e.removeSubrange(topRight.first!...topRight.last!)
     e.insert(.line(end), at: topRight.first!)
     #expect(Self.read(e) == .failure(.missingPiece("top right corner")))
@@ -191,7 +194,10 @@ import Testing
     var e = BezelPathFixture.elements
     let curves = e.indices.filter { if case .curve = e[$0] { true } else { false } }
     let shoulder = Array(curves[8..<14])
-    guard case .curve(_, _, let end) = e[shoulder.last!] else { return }
+    guard case .curve(_, _, let end) = e[shoulder.last!] else {
+      Issue.record("the left shoulder does not end in a curve")
+      return
+    }
     e.removeSubrange(shoulder.first!...shoulder.last!)
     e.insert(.line(end), at: shoulder.first!)
     #expect(Self.read(e) == .failure(.missingPiece("left shoulder")))
@@ -277,7 +283,10 @@ import Testing
   /// fits as well as one that does not, and the fit moves.
   @Test func theFitIsHeldToTheAdjacentRuns() throws {
     let o = try Self.outline()
-    guard case .superellipse(let r, _) = o.topLeft.shape else { return }
+    guard case .superellipse(let r, _) = o.topLeft.shape else {
+      Issue.record("\(o.topLeft.shape)")
+      return
+    }
     #expect(r < o.topLeft.extent, "the superellipse leaves the runs inside the piece's own extent")
   }
 }

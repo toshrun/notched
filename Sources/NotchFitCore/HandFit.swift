@@ -478,11 +478,39 @@ public struct HandFit: Equatable, Sendable {
   /// outline (measurement version `outlineFitVersion`), or nil. The shoulder's squareness is found first, from the
   /// shoulder arcs alone, so the search does not multiply it into the corners'.
   static func outlineFit(from seed: Profile) -> HandFit? {
-    for tenths in 21...80 {
-      let n = Double(tenths) / 10
-      if let fit = apart(from: seed, shoulderExponent: n, mirroredAllowed: true) { return fit }
+    // only the first squareness whose arc lies on the contour gets the corner search: it is the shoulder's own
+    if let n = (21...80).lazy.map({ Double($0) / 10 }).first(where: { shoulderIsPlausible(of: seed, exponent: $0) }),
+      let fit = apart(from: seed, shoulderExponent: n, mirroredAllowed: true)
+    {
+      return fit
     }
     return apart(from: seed, shoulderExponent: roundExponent, mirroredAllowed: true)
+  }
+
+  /// Whether some shoulder of squareness `exponent` has its whole arc on the seed's contour, on the right side. Without
+  /// it the corner search in `apart(from:)` cannot succeed, and it is far cheaper than that search.
+  private static func shoulderIsPlausible(of seed: Profile, exponent: Double) -> Bool {
+    let tolerance = 0.0011
+    let points = seed.contour.map { (x: $0.x, y: $0.y) }
+    guard let depth = points.map(\.y).max(), depth >= 1, depth <= Double(seed.key.panelHeight),
+      abs(depth - depth.rounded()) < tolerance, let topRight = points.filter({ $0.y < tolerance }).map(\.x).max()
+    else { return false }
+    let centre = Double(seed.key.panelWidth) / 2
+    let vertices = Set(points.map { [Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())] })
+    for shoulder in 1...max(1, Int(depth / 2)) {
+      let edge = topRight - Double(shoulder)
+      guard abs(edge - centre - (edge - centre).rounded()) < tolerance,
+        vertices.contains([Int((edge * 1000).rounded()), shoulder * 1000])
+      else { continue }
+      let arc = NotchShape(
+        centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
+        exponent: roundExponent, shoulderExponent: exponent
+      ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
+      if arc.allSatisfy({ vertices.contains([Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())]) }) {
+        return true
+      }
+    }
+    return false
   }
 
   /// The fit whose sides are apart that drew the seed's contour, or nil.
@@ -573,22 +601,6 @@ public struct HandFit: Equatable, Sendable {
       }
       return out
     }
-
-    /// Whether some shoulder of this squareness has its whole arc on the contour, on the right side. Without it the
-    /// corner search below cannot succeed, and it is far cheaper than that search.
-    func shoulderPlausible() -> Bool {
-      for shoulder in 1...max(1, Int(depth / 2)) {
-        let edge = topRight - Double(shoulder)
-        guard whole(edge - centre), vertices.contains(Spot(edge, Double(shoulder))) else { continue }
-        let arc = NotchShape(
-          centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
-          exponent: roundExponent, shoulderExponent: shoulderExponent
-        ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
-        if arc.allSatisfy({ vertices.contains(Spot($0.x, $0.y)) }) { return true }
-      }
-      return false
-    }
-    if shoulderExponent != roundExponent, !shoulderPlausible() { return nil }
 
     for tenths in 20...80 {
       let exponent = Double(tenths) / 10

@@ -237,6 +237,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
 | `corners-need-schema-0.5` | `panel.corners` in a profile of schema 0.2, 0.3, or 0.4 |
 | `bezel-path-needs-schema-0.6` | a `macos-bezel-path` measurement in a profile of schema 0.5 or earlier |
+| `bezel-path-alone-is-reported` | a profile whose only measurement is `macos-bezel-path`, with a status other than `reported` |
 | `cutout-none-refused` | kind `none` in a profile of schema 0.2, 0.3, or 0.4, whatever else it states |
 | `corner-radius-too-large` | a corner radius above half the panel's width or height, or two corners on one edge together longer than the edge |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |

@@ -23,7 +23,8 @@ public let maximumContourSpacing = 0.25
 ///   (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and `reported` measurements alone,
 ///   with no observer record or parallax (`cutout-none-evidence`);
 /// - a `macos-bezel-path` measurement needs schema 0.6 (`bezel-path-needs-schema-0.6`); it is what macOS reports, so
-///   it never raises a status above `seed`;
+///   it never raises a status above `seed`, and a profile whose only measurement it is stays `reported`
+///   (`bezel-path-alone-is-reported`);
 /// - a corner's radius is at most half the panel's width and half its height, and two corners on one edge together
 ///   are at most that edge's length (`corner-radius-too-large`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
@@ -201,6 +202,11 @@ private func cutoutProblems(_ p: Profile) -> [String] {
   {
     out.append(
       "bezel-path-needs-schema-0.6: schema \(p.schema) has no macos-bezel-path method; it needs schema \(Profile.bezelPathSchemaVersion)"
+    )
+  }
+  if !p.measurements.isEmpty, p.measurements.allSatisfy({ $0.method == .macosBezelPath }), p.status != .reported {
+    out.append(
+      "bezel-path-alone-is-reported: status \(p.status.rawValue) needs a measurement besides macos-bezel-path; what macOS reports stays reported"
     )
   }
   let cutout = p.resolvedCutout

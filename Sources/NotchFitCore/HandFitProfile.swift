@@ -7,7 +7,7 @@ extension HandFit {
   /// A sealed seed profile for this fit: status `seed`, scope `device`, one `hand-fit` measurement, no sigma, error,
   /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask. It
   /// is schema 0.3 with no cut-out statement, and records `notchFitVersion` when the sides are mirrored (what the
-  /// first release drew) and `handFitVersion` when they differ, and `outlineFitVersion` when the shoulders are
+  /// first release drew) and `handFitVersion` when they differ, and `outlineFitVersion` when it started from the display outline or its shoulders are
   /// superellipses.
   ///
   /// A fit that started from the display outline macOS reports (`outline`) also carries a `macos-bezel-path`
@@ -28,8 +28,9 @@ extension HandFit {
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
     let shape = shape
-    let version =
-      shoulderExponent != Self.roundExponent ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion)
+    // an outline start, or superellipse shoulders, reopen only by the outline reading; mirrored fits keep their bytes
+    let fromOutline = outline != nil || shoulderExponent != Self.roundExponent
+    let version = fromOutline ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion)
     return try handFitProfile(
       contour: shape.contour(), cutout: nil, idSuffix: "", version: version, key: key, fingerprint: fingerprint,
       date: date, contributor: contributor, outline: outline)

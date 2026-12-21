@@ -699,6 +699,19 @@ extension RowMask {
     #expect(!MeasurementMethod.macosBezelPath.isReduction && !MeasurementMethod.macosBezelPath.isObserver)
   }
 
+  /// A profile whose only measurement is `macos-bezel-path` stays `reported`; a hand fit beside it makes the seed.
+  @Test func aBezelPathMeasurementAloneStaysReported() throws {
+    var p = try syntheticBezelPathProfile()
+    let bezel = try #require(p.measurements.last)
+    p.measurements = [bezel]
+    let seed = try problems(p)
+    #expect(named(seed, "bezel-path-alone-is-reported"), "\(seed)")
+    p.status = .reported
+    let reported = try problems(p)
+    #expect(!named(reported, "bezel-path-alone-is-reported"), "\(reported)")
+    #expect(try problems(try syntheticBezelPathProfile()) == [])
+  }
+
   /// A schema 0.5 document with the method is refused by name; the same measurement without it is not a measurement.
   @Test func aBezelPathMeasurementNeedsSchema06() throws {
     for schema in ["0.3", "0.4", "0.5"] {

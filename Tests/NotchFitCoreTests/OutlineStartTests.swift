@@ -167,6 +167,30 @@ import Testing
     #expect(again.measurements[0].version == outlineFitVersion)
   }
 
+  /// Square corners with round shoulders, mirrored, from the outline: the version must still be the outline's, or the
+  /// reopen takes the mirrored start and loses the corner exponent.
+  @Test func aReopenedMirroredSeedWithSquareCornersAndRoundShouldersKeepsTheCornerExponent() throws {
+    let o = try Self.outline()
+    var f = Self.start(o)
+    f.setShoulderExponent(HandFit.roundExponent)
+    f.setExponent(4)
+    #expect(f.sides == .mirrored && f.exponent == 4 && f.shoulderExponent == HandFit.roundExponent)
+    let seed = try Self.saved(f, source: o.source)
+    #expect(seed.measurements[0].version == outlineFitVersion)
+    let back = try #require(HandFit.start(from: seed))
+    #expect(back.exponent == 4 && back.shoulderExponent == HandFit.roundExponent && back == f)
+  }
+
+  /// The same with no outline source, and round corners and shoulders with a source.
+  @Test func anOutlineSourceAloneStampsTheOutlineVersion() throws {
+    let o = try Self.outline()
+    var f = Self.start(o)
+    f.setShoulderExponent(HandFit.roundExponent)
+    f.setExponent(HandFit.roundExponent)
+    #expect(try Self.saved(f, source: o.source).measurements[0].version == outlineFitVersion)
+    #expect(try Self.saved(f, source: nil).measurements[0].version == notchFitVersion)
+  }
+
   /// The same with the sides apart, and with other exponents.
   @Test func aReopenedApartOutlineSeedKeepsItsExponents() throws {
     var f = Self.start(try Self.outline())

@@ -10,8 +10,8 @@ and the panel's four outer corners start from numbers instead of a guessed box. 
 about those numbers.
 
 The path is not an instrument reading. It comes from a private selector that may go away, it is normalised by a scale
-read from its own bounds (1.001428 on the Pro, within 0.0005 between the axes), and its notch sides lie about 1.5 pt
-inside the auxiliary areas macOS reports. Nothing in it is checked against the glass.
+read from its own bounds (1.001428 on the Pro, within 0.0005 between the axes), and its notch sides lie 1.5 pt to
+the left of the auxiliary areas macOS reports (663.5 against 665, 848.5 against 850 on the Pro). Nothing in it is checked against the glass.
 
 ## Decision
 
@@ -40,6 +40,8 @@ inside the auxiliary areas macOS reports. Nothing in it is checked against the g
 ## Consequences
 
 - Schema 0.6 and `bezel-path-needs-schema-0.6`; schemas 0.5 and earlier refuse the method.
+- `bezel-path-alone-is-reported`: a profile whose only measurement is `macos-bezel-path` with a status other than
+  `reported` is refused.
 - Corners and shoulders from the path are superellipses where the fit gains at least 0.01 px over a circle. The shoulder
   exponent is stored in the fit and the profile's contour only; the profile has no field for it.
 - If Apple removes `bezelPath` or changes its form, the reader names the failure and NotchFit and `doctor` fall back to
