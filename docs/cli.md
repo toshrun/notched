@@ -9,7 +9,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | Command | Does | Recipe |
 |---|---|---|
 | `identify` | Lists each display, the rectangle macOS reports, and any published profile (macOS) | `notched identify` |
-| `doctor` | Names this Mac's profile, what it is good for, and the next step; exits 4 with no profile, unless the catalogue states the model has no cut-out | `notched doctor` |
+| `doctor` | Names this Mac's profile, what it is good for, and the next step, and on this Mac the display outline macOS reports (corners, notch, and its offset from the auxiliary areas); exits 4 with no profile, unless the catalogue states the model has no cut-out | `notched doctor` |
 | `report` | Prints what macOS reports about the built-in display as a record (macOS) | `notched report --out record.json` |
 | `compare` | Sets a profile's box against the rectangle macOS reports, edge by edge | `notched compare PROFILE` |
 | `show` | Summarises a profile: key, status, errors, shape | `notched show vectors/profile-synthetic-seed.json` |
@@ -46,6 +46,17 @@ Profile: none published for Mac15,13
 Good for: The outline falls back to the rectangle macOS reports, which has square corners and is not the real shape; nothing here is measured.
 Next: Make a profile: docs/check-a-mac.md
 ```
+
+On the Mac itself (not with `--record`), `doctor` adds the display outline macOS reports, between the first and the profile line, and `--json` adds an `outline` key after `safeAreaTop`:
+
+```
+Outline: reported by macOS (bezelPath, build 26C62, scale 1.000), largest fit deviation 0.13 px
+Screen corners: top left superellipse R 71.2 n 4.0; top right superellipse R 71.2 n 4.0; bottom left square; bottom right square
+Notch: x 1327.0...1697.0 px, depth 64.0 px; left shoulder superellipse R 16.7 n 3.7; ...
+Notch vs macOS areas: left +0.0 px, right -0.0 px
+```
+
+The outline is `reported`: it never changes the profile's status or the exit status. When it cannot be read, one `Outline: not read (reason)` line stands in.
 
 `notched transform --from panel-px --to display-pt --geometry 3024x1964,3024x1964,1512x982 1512,64`:
 

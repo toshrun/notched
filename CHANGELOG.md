@@ -8,6 +8,11 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Added
 
+- **The display outline, read from macOS (#109).** `NSScreen.bezelPath` (private, macOS 26.5) is read behind a selector and type check, split into its eight curved pieces by geometry, and fitted as circles or superellipses: `ScreenOutline` and `CornerFit` in NotchedDesign, `readScreenOutline(of:)` in NotchedMac. Every way it can fail is a named `OutlineFailure`.
+- **Schema 0.6 and `macos-bezel-path`.** A measurement method for values read from that outline, with `osBuild` and `scale`. It is `reported`, never raises a status, and is refused in schema 0.5 and earlier (`bezel-path-needs-schema-0.6`). New synthetic vectors under `vectors/schema-0.6/`. See [decision 0001](docs/decisions/0001-path-derived-corner-trust.md).
+- **NotchFit starts from the outline.** With no seed, the fit starts at the outline's notch width, depth, lower corners, and shoulders. Shoulders can be superellipses (`NotchShape.shoulderExponent`), the Detail stage is dropped for such a fit, and the saved seed records `macos-bezel-path` beside `hand-fit`. `ScreenCornerStart` carries the panel-corner start values for the Screen corners stage (#110).
+- **`notched doctor` prints the outline.** `Outline`, `Screen corners`, `Notch`, and `Notch vs macOS areas` lines, and an `outline` key in `--json`, on this Mac only; `DoctorReport` takes an optional `outline`.
+
 - **Design tokens and rules.** `docs/design/tokens.json` holds every colour, radius, and type size NotchFit and Notched Measure use; `scripts/gen-tokens.py` writes them into each app, and `docs/design/rules.md` numbers the house rules (R1 on). A test fails a colour literal outside the generated file and a token no app uses. No visible change.
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 

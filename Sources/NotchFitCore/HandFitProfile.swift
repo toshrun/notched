@@ -1,4 +1,4 @@
-// The saved result: a hand fit as a schema 0.3 seed profile.
+// The saved result: a hand fit as a seed profile, schema 0.3, or 0.6 when it started from the display outline.
 import Foundation
 import NotchedCore
 import NotchedDesign

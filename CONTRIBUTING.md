@@ -30,6 +30,8 @@ After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, r
 
 ## Documentation pictures
 
+`Tests/Support/BezelPathFixture.swift` is the synthesized display outline the outline tests read (no real Apple bytes exist for it); `sh scripts/fixtures/synth-bezel-path.sh` regenerates it, and nothing else writes it.
+
 `sh scripts/docs-images.sh` (macOS only) regenerates every picture under `docs/images/`; `sh scripts/docs-images.sh DIR` writes them to `DIR` instead. The NotchFit and NotchHalo screens are rendered offscreen from their views by tests that write only when `NOTCHED_DOC_IMAGES` names a folder, so nothing is shown on screen and no Screen Recording is needed. The other pictures are `notched` output, cropped or reduced with `sips`. Two runs on one Mac and macOS build give byte-identical files; another macOS build can rasterise text differently. Keep each picture under 1 MB, and give it alt text that says what it shows.
 
 ## Dependencies
