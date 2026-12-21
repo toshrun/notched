@@ -50,10 +50,10 @@ struct GoalLines: View {
   let misfits: [String]
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(goal).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.paper)
+      Text(goal).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.paper)
         .fixedSize(horizontal: false, vertical: true)
       ForEach(Array(misfits.enumerated()), id: \.offset) { _, line in
-        Text(line).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+        Text(line).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -137,7 +137,9 @@ struct HUDCard: View {
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
-      if !hud.caption.isEmpty { Text(hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary) }
+      if !hud.caption.isEmpty {
+        Text(hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+      }
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
