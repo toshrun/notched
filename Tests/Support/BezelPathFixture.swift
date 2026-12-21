@@ -8,7 +8,10 @@
 // The numbers in `corner`, `lowerCorner` and `shoulder` are this repository's own fit (CornerFit, via ScreenOutline)
 // of this path, panel px, recorded to two decimals; the tests hold the pipeline to them within 0.05 px. They agree in
 // order of magnitude with the issue's table (screen corners n 4, R 71; lower corners n 3, R 29; shoulders n 3, R 14).
-// The table came from another build (25F80, macOS 26.5.1) on the same model, so its values differ slightly.
+// The table came from another build (25F80, macOS 26.5.1) on the same model. The extents agree (74.0, 28.9 and 13.6
+// px) and the screen corners' fit agrees; the lower corners (R 23.5, n 2.4) and shoulders (R 16.7, n 3.7) fit about
+// 20% off the table's. Either Apple's path changed between builds or the table came from another fitter; the owner
+// ruled this dump the fixture, so the tests hold the repository's fit of it, not the table.
 import NotchedDesign
 
 /// A 14-inch MacBook Pro's display outline as `NSScreen.bezelPath` reports it: 1512 x 982 pt at 2x (panel
