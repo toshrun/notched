@@ -850,6 +850,30 @@ extension RowMask {
     #expect(!(try bad(ok)).contains { $0.hasPrefix("/panel") })
   }
 
+  @Test func aCircularCornerIgnoresRadiusYAndTheDecoderNamesBadOnes() throws {
+    let circle = PanelCorner(curve: .circular, radius: 40, radiusY: 20)
+    let base = try syntheticCornersProfile()
+    func decode(_ o: [String: JSONValue]) throws -> String? {
+      var doc = try #require(base.json.objectValue)
+      var panel = try #require(doc["panel"]?.objectValue)
+      var corners = try #require(panel["corners"]?.objectValue)
+      corners["topLeft"] = .object(o)
+      panel["corners"] = .object(corners)
+      doc["panel"] = .object(panel)
+      do {
+        _ = try Profile.decode(.object(doc))
+        return nil
+      } catch { return "\(error)" }
+    }
+    let circular: [String: JSONValue] = ["curve": .string("circular"), "radius": .number(10)]
+    #expect(
+      try decode(circular.merging(["radiusY": .number(5)]) { $1 })?.contains("circular and has a radiusY") == true)
+    #expect(try decode(circular.merging(["radiusY": .null]) { $1 }) == nil)
+    let se: [String: JSONValue] = ["curve": .string("superellipse"), "radius": .number(10), "exponent": .number(4)]
+    #expect(try decode(se.merging(["radiusY": .string("x")]) { $1 })?.contains("not a number") == true)
+    #expect(try decode(se.merging(["radiusY": .null]) { $1 }) == nil)
+  }
+
   @Test func radiusYIsCheckedAgainstTheSideEdge() throws {
     func found(_ edit: (inout PanelCorners) -> Void) throws -> [String] {
       var p = try syntheticCornersProfile()

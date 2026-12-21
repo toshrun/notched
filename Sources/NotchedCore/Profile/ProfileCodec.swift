@@ -321,7 +321,7 @@ extension PanelCorner {
     switch v?["curve"]?.stringValue {
     case "circular":
       guard v?["exponent"] == nil else { throw fail("is circular and has an exponent") }
-      guard v?["radiusY"] == nil else { throw fail("is circular and has a radiusY") }
+      guard v?["radiusY"] == nil || v?["radiusY"]?.isNull == true else { throw fail("is circular and has a radiusY") }
       return .circular(radius: radius)
     case "superellipse":
       guard let exponent = v?["exponent"]?.doubleValue else { throw fail("is a superellipse without an exponent") }
