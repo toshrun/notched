@@ -85,9 +85,68 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerStart] = [
     #expect(hud.goal == FitSession.screenCornersGoalWithOutline)
     #expect(hud.help == FitSession.screenCornersHelp)
     let inset = try #require(hud.inset)
-    #expect(inset.id == .topLeft && inset.magnification == 8 && !inset.points.isEmpty)
+    #expect(inset.id == .topLeft && !inset.points.isEmpty)
     #expect(screenCornerSession(outline: nil).hud.goal == FitSession.screenCornersGoalTypical)
     #expect(screenCornerSession(outline: nil, locks: 2).hud.inset == nil)
+  }
+
+  /// The squares of the inset as the view draws them, as rectangles in the picture.
+  private func insetLayout(radius: Double, corner: ScreenCornerID = .topLeft) -> (
+    ScreenCornerInsetView.Layout, [CGPoint]
+  ) {
+    let outline = Dictionary(
+      uniqueKeysWithValues: ScreenCornerID.allCases.map {
+        ($0, ScreenCornerStart.reported(.superellipse(radius: radius, exponent: 4)))
+      })
+    var s = screenCornerSession(outline: outline)
+    while s.activeScreenCorner != corner { _ = s.press(.lock) }
+    let inset = s.hud.inset!
+    let layout = ScreenCornerInsetView.layout(of: inset, in: ScreenCornerInsetView.size)
+    return (layout, inset.points.map { layout.point($0.x, $0.y) })
+  }
+
+  @Test func aSmallCornerIsMagnifiedEightTimes() {
+    let (layout, _) = insetLayout(radius: 20)
+    #expect(layout.magnification == 8 && layout.magnificationText == "8")
+  }
+
+  @Test(arguments: [30.0, 64, 120, 400], ScreenCornerID.allCases)
+  func theWholeCurveShowsFromOneEdgeToTheOther(_ radius: Double, _ corner: ScreenCornerID) {
+    let (layout, drawn) = insetLayout(radius: radius, corner: corner)
+    let size = ScreenCornerInsetView.size
+    #expect(layout.scale <= ScreenCornerInsetView.maximumScale)
+    for p in drawn {
+      #expect(p.x >= 0 && p.x <= size.width && p.y >= 0 && p.y <= size.height, "\(p) in \(radius) px \(corner)")
+    }
+    // the curve spans the full radius in both directions from the screen's corner
+    let xs = drawn.map(\.x)
+    let ys = drawn.map(\.y)
+    #expect(abs((xs.max()! - xs.min()!) - radius * layout.scale) < 1e-6)
+    #expect(abs((ys.max()! - ys.min()!) - radius * layout.scale) < 1e-6)
+    if radius > 30 { #expect(layout.magnification < 8, "a large corner is drawn smaller, and says so") }
+  }
+
+  @Test func theLabelStatesTheRealMagnification() {
+    let (layout, _) = insetLayout(radius: 100)
+    // 120 pt tall less two margins over 100 px
+    let expected = (120 - 2 * ScreenCornerInsetView.margin) / 100 / 0.5
+    #expect(abs(layout.magnification - expected) < 1e-9)
+    #expect(layout.magnificationText == String(format: "%.1f", expected))
+  }
+
+  @Test func theMapDrawsASquareCornerSquare() throws {
+    let rect = CGRect(x: 0, y: 0, width: 78, height: 50)
+    let square = ScreenMap.outline(rect, topLeft: 0, topRight: 0, bottomRight: 8, bottomLeft: 8)
+    let rounded = ScreenMap.outline(rect, topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8)
+    #expect(square.contains(CGPoint(x: 0.5, y: 0.5)) && !rounded.contains(CGPoint(x: 0.5, y: 0.5)))
+    #expect(square.contains(CGPoint(x: 77.5, y: 0.5)))
+    #expect(!square.contains(CGPoint(x: 0.5, y: 49.5)))
+  }
+
+  @Test func eachChipCarriesItsStateBesideItsText() {
+    let s = screenCornerSession(outline: proLikeOutline)
+    #expect(s.hud.cornerChips.map(\.status) == [.fitting, .next, .square, .square])
+    #expect(s.hud.cornerChips.map(\.status.text) == s.hud.cornerChips.map(\.state))
   }
 
   /// The HUD card's height in points, with the window's room checked.

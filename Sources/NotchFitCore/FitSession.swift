@@ -104,7 +104,9 @@ public struct FitSession: Equatable, Sendable {
     // TODO(#109): the app passes nil until the reader of the outline macOS reports lands.
     self.screenOutline = screenOutline
     screenCorners = ScreenCornerID.allCases.map { id in
-      ScreenCornerFit(id: id, start: screenOutline.map { $0[id] ?? .square } ?? .typical)
+      let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
+      return ScreenCornerFit(
+        id: id, start: reported.normalised(panelWidth: start.panelWidth, panelHeight: start.panelHeight))
     }
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed

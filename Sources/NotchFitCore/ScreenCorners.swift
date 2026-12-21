@@ -17,8 +17,8 @@ public enum ScreenCornerID: CaseIterable, Hashable, Sendable {
     }
   }
 
-  var isRight: Bool { self == .topRight || self == .bottomRight }
-  var isBottom: Bool { self == .bottomRight || self == .bottomLeft }
+  public var isRight: Bool { self == .topRight || self == .bottomRight }
+  public var isBottom: Bool { self == .bottomRight || self == .bottomLeft }
 }
 
 /// What a screen corner starts as.
@@ -30,6 +30,15 @@ public enum ScreenCornerStart: Equatable, Sendable {
 
   /// The shape every corner starts from when macOS reports no outline: a superellipse of exponent 4, radius 70 px.
   public static let typical = ScreenCornerStart.reported(.superellipse(radius: 70, exponent: 4))
+
+  /// The start a session uses on a panel: a reported radius of 0 or less is a square corner, and any other radius is
+  /// held between 1 px and half the panel's shorter side, so the first → never moves a corner outward.
+  func normalised(panelWidth: Int, panelHeight: Int) -> ScreenCornerStart {
+    guard case .reported(let corner) = self else { return self }
+    guard corner.radius > 0 else { return .square }
+    let radius = min(max(corner.radius, 1), Double(min(panelWidth, panelHeight)) / 2)
+    return .reported(PanelCorner(curve: corner.curve, radius: radius))
+  }
 }
 
 /// How a screen corner stands, as its chip says.
@@ -70,10 +79,9 @@ public struct ScreenCornerFit: Equatable, Sendable {
   var isRounded: Bool { start != .square }
 }
 
-/// The magnified view of the active corner: its own curve, for the app to draw at `magnification`.
+/// The magnified view of the active corner: its own curve, for the app to draw as large as the picture allows.
 public struct ScreenCornerInset: Equatable, Sendable {
   public var id: ScreenCornerID
-  public var magnification: Int
   /// The corner's curve in panel px, 1 px apart.
   public var points: [Point<PanelPixels>]
 }
@@ -85,11 +93,10 @@ public struct CornerChip: Equatable, Sendable {
   public var name: String
   /// The state's text, such as "fitting".
   public var state: String
+  /// The state the text names.
+  public var status: ScreenCornerState
   public var selected: Bool
 }
-
-/// The magnification of a corner's inset.
-public let screenCornerMagnification = 8
 
 extension PanelCorner {
   /// The exponent of the curve: 2 for a circle.
@@ -188,7 +195,7 @@ extension FitSession {
   var cornerChips: [CornerChip] {
     ScreenCornerID.allCases.map {
       CornerChip(
-        id: $0, name: $0.name, state: screenCornerState($0).text,
+        id: $0, name: $0.name, state: screenCornerState($0).text, status: screenCornerState($0),
         selected: stage == .screenCorners && $0 == activeScreenCorner)
     }
   }
@@ -196,8 +203,7 @@ extension FitSession {
   /// The magnified view of the active corner.
   var screenCornerInset: ScreenCornerInset {
     ScreenCornerInset(
-      id: activeScreenCorner, magnification: screenCornerMagnification,
-      points: screenCornerPoints(activeScreenCorner))
+      id: activeScreenCorner, points: screenCornerPoints(activeScreenCorner))
   }
 
   /// "R 71 · n 4" for a rounded corner's effective shape, "square" for a square one.

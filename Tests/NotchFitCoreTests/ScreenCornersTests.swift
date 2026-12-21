@@ -75,7 +75,7 @@ private let goalTail =
     #expect(
       h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U", "esc"]
         && h.keys.map(\.action) == ["outward / inward", "half step", "next corner", "back", "not measured", "cancel"])
-    #expect(h.inset?.id == .topLeft && h.inset?.magnification == 8 && h.inset?.points == s.screenCornerPoints(.topLeft))
+    #expect(h.inset?.id == .topLeft && h.inset?.points == s.screenCornerPoints(.topLeft))
     _ = s.press(.right, shift: true)
     h = s.hud
     #expect(h.detail == "nudge +0.5 px along the diagonal")
@@ -205,6 +205,39 @@ private let goalTail =
     #expect(s.screenCornerShape(.topLeft)?.radius == 2, "one press back leaves the clamp at once")
     for _ in 0..<2000 { _ = s.press(.right) }
     #expect(s.screenCornerShape(.topLeft)?.radius == 982)
+  }
+
+  @Test(arguments: [0.0, -5.0])
+  func aReportedRadiusOfZeroOrLessIsASquareCorner(_ radius: Double) {
+    let outline = Dictionary(
+      uniqueKeysWithValues: ScreenCornerID.allCases.map {
+        ($0, ScreenCornerStart.reported(.superellipse(radius: radius, exponent: 4)))
+      })
+    let s = atScreenCorners(outline: outline)
+    #expect(s.screenCorners.allSatisfy { $0.start == .square })
+    #expect(s.screenCornerShape(.topLeft) == nil && s.screenCornerState(.topLeft) == .square)
+    #expect(s.stage == .review, "no rounded corner is left to fit")
+  }
+
+  @Test func aReportedRadiusOutsideTheClampIsClampedAtTheStart() {
+    let outline: [ScreenCornerID: ScreenCornerStart] = [
+      .topLeft: .reported(.superellipse(radius: 5000, exponent: 4)),
+      .topRight: .reported(.superellipse(radius: 0.25, exponent: 4)),
+      .bottomRight: .square, .bottomLeft: .square,
+    ]
+    var s = atScreenCorners(outline: outline)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 982)
+    _ = s.press(.right)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 982, "the first → does not move outward")
+    #expect(s.screenCorners[0].nudge == 0)
+    _ = s.press(.left)
+    #expect(s.screenCornerShape(.topLeft)!.radius < 982)
+    _ = s.press(.lock)
+    #expect(s.screenCornerShape(.topRight)?.radius == 1)
+    _ = s.press(.left)
+    #expect(s.screenCornerShape(.topRight)?.radius == 1 && s.screenCorners[1].nudge == 0, "← cannot go below 1 px")
+    _ = s.press(.right)
+    #expect(s.screenCornerShape(.topRight)!.radius > 1)
   }
 
   @Test func theCurveIsTheCornersOwnQuarterSuperellipse() throws {
