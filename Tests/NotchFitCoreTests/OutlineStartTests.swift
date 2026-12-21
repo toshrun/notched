@@ -1,0 +1,199 @@
+import Foundation
+import NotchFitCore
+import NotchedCore
+import NotchedDesign
+import NotchedTestSupport
+import Testing
+
+/// A fit that starts from the display outline macOS reports (the Pro's path, synthesized from issue #109's table).
+@Suite struct OutlineStartTests {
+  static func outline(_ elements: [BezelPathElement] = BezelPathFixture.elements) throws -> ScreenOutline {
+    try ScreenOutline.read(
+      elements: elements, frame: BezelPathFixture.frame, panelScale: BezelPathFixture.panelScale,
+      osBuild: BezelPathFixture.osBuild
+    ).get()
+  }
+
+  static func start(_ outline: ScreenOutline) -> HandFit {
+    HandFit.start(outline: outline, panelWidth: 3024, panelHeight: 1964)
+  }
+
+  static func session(_ outline: ScreenOutline, source: Bool = true) -> FitSession {
+    let f = start(outline)
+    return FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: f, replacesSeed: false,
+      outlineSource: source ? outline.source : nil)
+  }
+
+  // MARK: the start values
+
+  @Test func theStartIsTheOutlinesNotchInWholePixels() throws {
+    let o = try Self.outline()
+    let f = Self.start(o)
+    #expect(f.sides == .mirrored)
+    #expect(f.halfWidth == 185 && f.depth == 64)
+    #expect(f.left == 1327 && f.right == 1697)
+    // the table: lower corners R 29.5, n 3; shoulders R 14, n 3; whole pixels, so within half a pixel of the fit
+    #expect(abs(f.cornerX - o.rightLowerCorner.shape.radius) <= 0.5 && f.cornerX == f.cornerY && f.circular)
+    #expect(abs(f.shoulder - o.rightShoulder.shape.radius) <= 0.5)
+    #expect(f.exponent == 3.0 && f.shoulderExponent == 3.0)
+  }
+
+  /// A piece fitted as a circle starts round, whatever the exponent range says.
+  @Test func aFitStartedWithoutTheOutlineHasRoundShoulders() {
+    let f = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    #expect(f.shoulderExponent == 2 && f.exponent == 2)
+  }
+
+  @Test func theStartSitsInsideTheLimits() throws {
+    let f = Self.start(try Self.outline())
+    #expect(f.shoulder <= f.maximumShoulder && f.cornerX <= f.maximumCircularCorner)
+    #expect(f.halfWidth <= f.maximumHalfWidth && f.depth <= f.maximumDepth)
+  }
+
+  /// Notch pieces that differ start with the sides apart, each with its own edge.
+  @Test func aNotchOffTheCentreLineStartsApart() throws {
+    func shift(_ p: BezelPoint) -> BezelPoint { p.x > 600 && p.x < 900 ? BezelPoint(x: p.x + 3, y: p.y) : p }
+    let moved: [BezelPathElement] = BezelPathFixture.elements.map {
+      switch $0 {
+      case .move(let p): .move(shift(p))
+      case .line(let p): .line(shift(p))
+      case .curve(let a, let b, let c): .curve(control1: shift(a), control2: shift(b), end: shift(c))
+      case .close: .close
+      }
+    }
+    let o = try Self.outline(moved)
+    let f = Self.start(o)
+    #expect(f.sides == .apart)
+    #expect(abs(f.left - 1333) < 1 && abs(f.right - 1703) < 1, "\(f.left) \(f.right)")
+    #expect(f.exponent == 3.0)
+  }
+
+  // MARK: the stages
+
+  @Test func theDetailStageGoesWhenTheCornersComeFromTheOutline() throws {
+    let o = try Self.outline()
+    var s = Self.session(o)
+    #expect(s.startedFromOutline)
+    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Review"])
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.stage == .review)
+    #expect(s.press(.refine) == .none && s.stage == .review, "D does nothing in Review")
+    #expect(!s.hud.keys.contains { $0.keys == "D" })
+    #expect(s.press(.lock) == .save)
+  }
+
+  @Test func theDetailStageStaysWhenThereIsNoOutline() throws {
+    let o = try Self.outline()
+    var s = Self.session(o, source: false)
+    #expect(!s.startedFromOutline)
+    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Review", "Detail"])
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.press(.refine) == .none && s.stage == .detail)
+    #expect(Stage.sequence(for: .notch, fromOutline: false).count == 5)
+    #expect(Stage.sequence(for: .notch, fromOutline: true) == [.box, .corners, .shoulders, .review])
+    #expect(Stage.sequence(for: .hole, fromOutline: true) == Stage.sequence(for: .hole))
+  }
+
+  @Test func theBoxStageSaysWhereTheStartCameFrom() throws {
+    let s = Self.session(try Self.outline())
+    #expect(s.hud.detail.hasPrefix("start: the display outline macOS reports"), "\(s.hud.detail)")
+    #expect(s.reviewStatusLine == FitSession.outlineReviewStatus)
+    #expect(Self.session(try Self.outline(), source: false).reviewStatusLine == FitSession.reviewStatus)
+  }
+
+  // MARK: the saved seed
+
+  @Test func theSeedRecordsWhereTheStartCameFrom() throws {
+    let o = try Self.outline()
+    let s = Self.session(o)
+    let p = try s.profile(
+      key: ProfileKey(
+        modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230),
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2), date: "2026-12-21",
+      contributor: "tester")
+    #expect(p.schema == "0.6" && p.status == .seed && p.scope == .device)
+    #expect(p.measurements.map(\.method) == [.handFit, .macosBezelPath])
+    let bezel = try #require(p.measurements.last)
+    #expect(bezel.osBuild == "25F80" && bezel.scale == 1.001 && bezel.version == outlineReadVersion)
+    #expect(p.measurements[0].version == outlineFitVersion, "the shoulders are superellipses")
+    let report = try validateProfile(bytes: try p.fileBytes())
+    #expect(report.problems == [] && report.profile == p)
+  }
+
+  @Test func aFitWithoutTheOutlineSavesAsBefore() throws {
+    let o = try Self.outline()
+    let s = Self.session(o, source: false)
+    let p = try s.profile(
+      key: ProfileKey(
+        modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230),
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2), date: "2026-12-21",
+      contributor: "tester")
+    #expect(p.schema == "0.3" && p.measurements.map(\.method) == [.handFit])
+    // the same fit and not the outline's: this one has superellipse shoulders, so it says so
+    #expect(p.measurements[0].version == outlineFitVersion)
+  }
+
+  // MARK: superellipse shoulders
+
+  @Test func aShoulderExponentOf2IsTheQuarterCircleItHasAlwaysBeen() {
+    let circle = NotchShape(centre: 1512, halfWidth: 185, depth: 64, cornerX: 20, cornerY: 20, shoulder: 14)
+    #expect(circle.shoulderExponent == 2)
+    let same = NotchShape(
+      centre: 1512, halfWidth: 185, depth: 64, cornerX: 20, cornerY: 20, shoulder: 14, shoulderExponent: 2)
+    #expect(circle == same && circle.contour() == same.contour())
+  }
+
+  /// The right shoulder's contour points lie on `|dx/R|^n + |dy/R|^n = 1` about the arc's centre, and `contains` draws
+  /// the same boundary.
+  @Test func theShoulderContourAndThePixelTestAgree() {
+    let n = 3.0
+    let r = 14.0
+    let shape = NotchShape(
+      centre: 1512, halfWidth: 185, depth: 64, cornerX: 20, cornerY: 20, shoulder: r, exponent: 2, shoulderExponent: n)
+    let cx = 1512 + 185 + r
+    var onArc = 0
+    for p in shape.contour(step: 0.2) where p.x > 1512 + 185 + 1e-9 && p.y > 1e-9 && p.y < r - 1e-9 {
+      let d = pow(abs(p.x - cx) / r, n) + pow(abs(p.y - r) / r, n)
+      // the contour is densified along chords, so a point between two arc vertices is a hair inside the arc
+      #expect(abs(d - 1) < 3e-3, "\(p)")
+      onArc += 1
+    }
+    #expect(onArc > 20)
+    // a point just inside the flare is outside the notch, one just outside it is inside
+    let mid = (x: cx - r * pow(0.5, 1 / n), y: r - r * pow(0.5, 1 / n))
+    #expect(shape.contains(x: mid.x - 0.3, y: mid.y - 0.3) && !shape.contains(x: mid.x + 0.3, y: mid.y + 0.3))
+    // a squarer shoulder leaves less of the flare's material in the contour than a round one
+    let round = NotchShape(centre: 1512, halfWidth: 185, depth: 64, cornerX: 20, cornerY: 20, shoulder: r)
+    #expect(abs(signedArea(shape.contour())) < abs(signedArea(round.contour())))
+  }
+
+  @Test func theApartShapeCarriesTheShoulderExponent() {
+    let left = NotchShape.Side(halfWidth: 180, cornerX: 20, cornerY: 20, shoulder: 10)
+    let right = NotchShape.Side(halfWidth: 190, cornerX: 22, cornerY: 22, shoulder: 12)
+    let shape = NotchShape(centre: 1512, leftSide: left, rightSide: right, depth: 64, exponent: 3, shoulderExponent: 4)
+    #expect(shape.shoulderExponent == 4)
+    // the apart contour draws both shoulders superelliptic: it differs from the round-shouldered one
+    let round = NotchShape(centre: 1512, leftSide: left, rightSide: right, depth: 64, exponent: 3)
+    #expect(shape.contour() != round.contour())
+    #expect(shape.grown(by: 2, shoulderGrowth: 1).shoulderExponent == 4)
+    #expect(shape.grown(by: 2, shoulder: 3).shoulderExponent == 4)
+  }
+
+  // MARK: the screen corners
+
+  @Test func theScreenCornersStartOnThePathsOrOnTheFallback() throws {
+    let o = try Self.outline()
+    let start = ScreenCornerStart(outline: o)
+    #expect(start.topLeft == o.topLeft.shape && start.topRight == o.topRight.shape)
+    #expect(start.bottomLeft == .square && start.bottomRight == .square)
+    guard case .superellipse(let r, let n) = start.topLeft else {
+      Issue.record("\(start.topLeft)")
+      return
+    }
+    #expect(abs(r - 71.3) < 0.05 && abs(n - 4) < 0.05)
+    #expect(ScreenCornerStart(outline: nil) == .fallback)
+    #expect(ScreenCornerStart.fallback.topLeft == .superellipse(radius: 70, exponent: 4))
+  }
+}

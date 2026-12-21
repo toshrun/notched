@@ -2,6 +2,7 @@
 // what it holds; nothing here touches AppKit.
 import Foundation
 import NotchedCore
+import NotchedDesign
 
 /// A key NotchFit reacts to.
 public enum FitKey: Equatable, Sendable {
@@ -67,6 +68,12 @@ public struct FitSession: Equatable, Sendable {
   public let seedUnread: Bool
   /// Whether the start is the fit the saved seed describes, not the reported box recentred.
   public let startedFromSeed: Bool
+  /// Where the display outline the start was read from came from, or nil when the start is anything else. A fit that
+  /// has it starts on the outline's corners and shoulders, has no Detail stage, and saves with a `macos-bezel-path`
+  /// measurement.
+  public let outlineSource: ScreenOutline.Source?
+  /// Whether the start is the display outline macOS reports.
+  public var startedFromOutline: Bool { outlineSource != nil }
   /// Esc was pressed once: the next Esc closes, any other key resumes.
   public private(set) var confirmingCancel = false
   /// Return was pressed once in Review with a seed to replace: the next Return saves.
@@ -80,14 +87,17 @@ public struct FitSession: Equatable, Sendable {
   ///   - replacesSeed: whether a seed for this display is already saved.
   ///   - seedUnread: whether the saved seed has its sides apart but could not be rebuilt.
   ///   - startedFromSeed: whether `start` is the fit the saved seed describes.
+  ///   - outlineSource: where the outline `start` was read from came from, when `start` is that outline's fit.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
-    startedFromSeed: Bool = false, hole: HoleFit? = nil, replacesHoleFile: Bool = false
+    startedFromSeed: Bool = false, outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
+    replacesHoleFile: Bool = false
   ) {
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
+    self.outlineSource = outlineSource
     self.reported = reported
     self.start = start
     fit = start
@@ -151,7 +161,7 @@ public struct FitSession: Equatable, Sendable {
     case .nextSide:
       if kind == .notch, fit.sides == .apart, [.box, .corners, .shoulders].contains(stage) { side = side.other }
     case .refine:
-      if kind == .notch, stage == .review {
+      if kind == .notch, stage == .review, !startedFromOutline {
         stage = .detail
         target = .squareness
       }
@@ -364,7 +374,8 @@ public struct FitSession: Equatable, Sendable {
     if kind == .hole {
       return try hole.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
     }
-    return try fit.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+    return try fit.profile(
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor, outline: outlineSource)
   }
 
   /// The picture over the panel for what is being fitted.

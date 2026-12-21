@@ -274,7 +274,7 @@ struct ReviewCard: View {
           .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
       FlowKeys(
-        keys: (session.kind == .hole
+        keys: (session.kind == .hole || session.startedFromOutline
           ? []
           : [KeyHint(keys: "D", action: "Detail")]) + [
             KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),

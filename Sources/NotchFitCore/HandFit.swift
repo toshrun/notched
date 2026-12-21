@@ -11,6 +11,13 @@ public let notchFitVersion = "0.1.0"
 /// The version recorded for an outline only this release draws: a notch whose sides differ, or a hole.
 public let handFitVersion = "0.2.0"
 
+/// The version recorded for an outline with superellipse shoulders, which only a fit started from the display outline
+/// macOS reports has.
+public let outlineFitVersion = "0.3.0"
+
+/// The version recorded for the `macos-bezel-path` measurement: the tool version that read and fitted the outline.
+public let outlineReadVersion = "0.1.0"
+
 /// Whether a fit's sides are tied together or set separately.
 public enum Sides: Equatable, Sendable {
   /// Both sides take every value; the notch is symmetric about the centre line.
@@ -45,6 +52,8 @@ public struct HandFit: Equatable, Sendable {
   public private(set) var shoulder: Double
   /// The lower corners' squareness: 2 is round, larger is squarer, in tenths.
   public private(set) var exponent: Double
+  /// The shoulders' squareness, in tenths: 2 is the quarter circle. Only a fit started from the display outline sets it.
+  public private(set) var shoulderExponent: Double
   /// The left side's own values while the sides are apart; nil while mirrored.
   private var apartLeft: NotchShape.Side?
 
@@ -77,9 +86,11 @@ public struct HandFit: Equatable, Sendable {
     guard let apartLeft else {
       return NotchShape(
         centre: centre, halfWidth: halfWidth, depth: depth, cornerX: cornerX, cornerY: cornerY, shoulder: shoulder,
-        exponent: exponent)
+        exponent: exponent, shoulderExponent: shoulderExponent)
     }
-    return NotchShape(centre: centre, leftSide: apartLeft, rightSide: rightValues, depth: depth, exponent: exponent)
+    return NotchShape(
+      centre: centre, leftSide: apartLeft, rightSide: rightValues, depth: depth, exponent: exponent,
+      shoulderExponent: shoulderExponent)
   }
 
   /// A fit with the given box and no corners or shoulders, kept within the limits.
@@ -93,6 +104,7 @@ public struct HandFit: Equatable, Sendable {
     circular = true
     shoulder = 0
     exponent = Self.roundExponent
+    shoulderExponent = Self.roundExponent
     clamp()
   }
 
@@ -275,6 +287,12 @@ public struct HandFit: Equatable, Sendable {
     exponent = min(max(tenths, Self.exponentRange.lowerBound), Self.exponentRange.upperBound)
   }
 
+  /// Sets the shoulders' squareness, in tenths within `exponentRange`.
+  mutating func setShoulderExponent(_ value: Double) {
+    let tenths = (value * 10).rounded() / 10
+    shoulderExponent = min(max(tenths, Self.exponentRange.lowerBound), Self.exponentRange.upperBound)
+  }
+
   // MARK: setters for one side
 
   /// Sets the sides apart: both start from the values they have now.
@@ -349,6 +367,45 @@ public struct HandFit: Equatable, Sendable {
   }
 
   // MARK: start
+
+  /// The fit NotchFit starts from on a display whose outline macOS reports: the notch's width and depth, its lower
+  /// corners, and its shoulders, as `outline` fitted them, in whole pixels. A piece fitted as a circle starts round
+  /// (exponent 2); one fitted as a superellipse starts with its radius and its exponent in tenths. When the two sides
+  /// differ by more than a pixel, each side starts with its own values and the sides apart. The exact values stay in
+  /// `outline`.
+  public static func start(outline: ScreenOutline, panelWidth: Int, panelHeight: Int) -> HandFit {
+    func radiusAndExponent(_ piece: OutlinePiece) -> (radius: Double, exponent: Double) {
+      switch piece.shape {
+      case .square: (0, 2)
+      case .circular(let r): (r.rounded(), 2)
+      case .superellipse(let r, let n): (r.rounded(), (n * 10).rounded() / 10)
+      }
+    }
+    let leftCorner = radiusAndExponent(outline.leftLowerCorner)
+    let rightCorner = radiusAndExponent(outline.rightLowerCorner)
+    let leftShoulder = radiusAndExponent(outline.leftShoulder)
+    let rightShoulder = radiusAndExponent(outline.rightShoulder)
+    let centre = Double(panelWidth) / 2
+    var out = HandFit(
+      panelWidth: panelWidth, panelHeight: panelHeight, halfWidth: (centre - outline.notchLeft).rounded(),
+      depth: outline.notchDepth.rounded())
+    let apart =
+      abs((outline.notchLeft + outline.notchRight) / 2 - centre) > 1 || abs(leftCorner.radius - rightCorner.radius) > 1
+      || abs(leftShoulder.radius - rightShoulder.radius) > 1
+    out.setCircularCorner(rightCorner.radius)
+    out.setShoulder(rightShoulder.radius)
+    if apart {
+      out.split()
+      out.setEdge(.left, x: outline.notchLeft.rounded())
+      out.setEdge(.right, x: outline.notchRight.rounded())
+      out.setCircularCorner(leftCorner.radius, side: .left)
+      out.setShoulder(leftShoulder.radius, side: .left)
+    }
+    // one squareness for both lower corners, and one for both shoulders: the mean of the two sides
+    out.setExponent((leftCorner.exponent + rightCorner.exponent) / 2)
+    out.setShoulderExponent((leftShoulder.exponent + rightShoulder.exponent) / 2)
+    return out
+  }
 
   /// The box NotchFit starts from when no seed exists: the reported width and depth, recentred on the panel's centre
   /// line. `reported` is the rectangle macOS reports, in points; `scale` converts to panel px.
@@ -518,6 +575,7 @@ public struct HandFit: Equatable, Sendable {
     shoulder = right.shoulder
     self.depth = depth
     self.exponent = exponent
+    shoulderExponent = Self.roundExponent
     circular = left.cornerX == left.cornerY && right.cornerX == right.cornerY
     apartLeft = left
   }
