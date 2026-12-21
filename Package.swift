@@ -24,7 +24,8 @@ var targets: [Target] = [
   // the logic behind apps/NotchFit: parameters, pointer zones, dots, contour, and the hand-fit profile
   .target(name: "NotchFitCore", dependencies: ["NotchedCore", "NotchedDesign"]),
   .testTarget(
-    name: "NotchedCoreTests", dependencies: ["NotchedCore", "NotchedDesign"], resources: [.copy("Resources")]),
+    name: "NotchedCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore", "NotchedTestSupport"],
+    resources: [.copy("Resources")]),
   // pictures built in memory (and, on macOS, encoded by ImageIO) for tests; not a product
   .target(name: "NotchedTestSupport", dependencies: ["NotchedCore", "NotchedDesign"], path: "Tests/Support"),
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
@@ -42,7 +43,9 @@ var cliDependencies: [Target.Dependency] = [
 ]
 // the operations the command line and the MCP server share
 var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
-var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedTools", "NotchedTestSupport"]
+var toolsTestDependencies: [Target.Dependency] = [
+  "NotchedCore", "NotchedDesign", "NotchedTools", "NotchFitCore", "NotchedTestSupport",
+]
 // ScreenShape: the portable part builds on Linux; NSScreen, CGPath, layers, and screenshots need NotchedMac
 var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
 

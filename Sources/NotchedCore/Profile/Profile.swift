@@ -228,10 +228,12 @@ public struct Measurement: Equatable, Sendable {
   public var osBuild: String?
   /// The scale that normalised the outline to the display's frame. Set for `macos-bezel-path` and for no other method.
   public var scale: Double?
+  /// How each piece of the display outline was fitted. Set for `macos-bezel-path` and for no other method.
+  public var fits: BezelPathFits?
 
   public init(
     method: MeasurementMethod, version: String, date: String, contributor: String, osBuild: String? = nil,
-    scale: Double? = nil
+    scale: Double? = nil, fits: BezelPathFits? = nil
   ) {
     self.method = method
     self.version = version
@@ -239,6 +241,69 @@ public struct Measurement: Equatable, Sendable {
     self.contributor = contributor
     self.osBuild = osBuild
     self.scale = scale
+    self.fits = fits
+  }
+}
+
+/// One piece of the display outline macOS reports, fitted: its curve, its radius and the largest distance from the
+/// reported path to the curve, sides included. Panel pixels.
+public struct BezelPieceFit: Equatable, Sendable {
+  public enum Curve: Equatable, Sendable {
+    /// Two straight runs meet at a point.
+    case square
+    /// A quarter circle.
+    case circular
+    /// `|x/r|^n + |y/r|^n = 1`, 2 < n <= 8.
+    case superellipse(exponent: Double)
+  }
+
+  public var curve: Curve
+  /// Greater than 0; 0 for a square piece, which has none.
+  public var radius: Double
+  /// At least 0.
+  public var deviation: Double
+
+  public init(curve: Curve, radius: Double, deviation: Double) {
+    self.curve = curve
+    self.radius = radius
+    self.deviation = deviation
+  }
+}
+
+/// The eight pieces of the display outline, fitted: the four screen corners, the notch's two shoulders and its two lower
+/// corners. What macOS reports, not an observation of the glass.
+public struct BezelPathFits: Equatable, Sendable {
+  public var topLeft: BezelPieceFit
+  public var topRight: BezelPieceFit
+  public var bottomLeft: BezelPieceFit
+  public var bottomRight: BezelPieceFit
+  public var leftShoulder: BezelPieceFit
+  public var rightShoulder: BezelPieceFit
+  public var leftLowerNotchCorner: BezelPieceFit
+  public var rightLowerNotchCorner: BezelPieceFit
+
+  public init(
+    topLeft: BezelPieceFit, topRight: BezelPieceFit, bottomLeft: BezelPieceFit, bottomRight: BezelPieceFit,
+    leftShoulder: BezelPieceFit, rightShoulder: BezelPieceFit, leftLowerNotchCorner: BezelPieceFit,
+    rightLowerNotchCorner: BezelPieceFit
+  ) {
+    self.topLeft = topLeft
+    self.topRight = topRight
+    self.bottomLeft = bottomLeft
+    self.bottomRight = bottomRight
+    self.leftShoulder = leftShoulder
+    self.rightShoulder = rightShoulder
+    self.leftLowerNotchCorner = leftLowerNotchCorner
+    self.rightLowerNotchCorner = rightLowerNotchCorner
+  }
+
+  /// The pieces by their name in a document, in a fixed order.
+  public var named: [(name: String, fit: BezelPieceFit)] {
+    [
+      ("topLeft", topLeft), ("topRight", topRight), ("bottomLeft", bottomLeft), ("bottomRight", bottomRight),
+      ("leftShoulder", leftShoulder), ("rightShoulder", rightShoulder), ("leftLowerNotchCorner", leftLowerNotchCorner),
+      ("rightLowerNotchCorner", rightLowerNotchCorner),
+    ]
   }
 }
 

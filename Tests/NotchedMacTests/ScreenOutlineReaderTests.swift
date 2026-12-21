@@ -91,15 +91,15 @@ import Testing
 
   @Test func anEmptyOrOpenPathIsNotAnOutline() {
     #expect(Self.read(Stub(NSBezierPath())) == .failure(.notClosed))
-    let open = Self.path(Array(BezelPathFixture.elements.dropLast()))
+    let open = Self.path(Array(BezelPathFixture.elements.dropLast(2)))
     #expect(Self.read(Stub(open)) == .failure(.notClosed))
   }
 
   /// The path survives the trip through AppKit: the same pieces as reading the elements directly.
   @Test func aRealBezierPathReadsAsTheElementsDo() throws {
     let path = Self.path(BezelPathFixture.elements)
-    // AppKit leaves a move to the start after a close
-    #expect(path.elementCount == BezelPathFixture.elements.count + 1)
+    // AppKit leaves a move to the start after a close, and the dump has it: no more elements than the dump
+    #expect(path.elementCount == BezelPathFixture.elements.count)
     let direct = ScreenOutline.read(
       elements: BezelPathFixture.elements, frame: BezelPathFixture.frame, panelScale: 2,
       osBuild: BezelPathFixture.osBuild)
@@ -112,7 +112,7 @@ import Testing
       #expect(x.shape == y.shape && x.maxDeviation == y.maxDeviation, "\(x.name)")
     }
     #expect(a.source == b.source)
-    #expect(b.source.osBuild == "25F80")
+    #expect(b.source.osBuild == "26C62" && a.source.fits == b.source.fits)
   }
 
   /// A path whose bounds are not the frame scaled alike falls back, and says why.

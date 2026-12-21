@@ -1,6 +1,7 @@
-// A synthetic 14-inch MacBook Pro display outline as `NSScreen.bezelPath` reports it, built from the numbers of
-// issue #109's table (see BezelFixtureGenerator.swift): superellipse pieces drawn as cubic Béziers through exact points
-// with exact tangents, in the Pro's raw coordinates (points, y up, scaled 1.001428 from the top-left, 0.0761 inset).
+// Test-only outlines with chosen pieces: a display outline of the Pro's size drawn from circles or superellipses of a
+// chosen radius and exponent, as cubic Béziers through exact points with exact tangents, in AppKit's coordinates
+// (points, y up, no scale or inset). For the branches the Pro's real path (BezelPathFixture) does not reach, such as a
+// circular piece or a squarer one. It is not a fixture of Apple's path.
 import Foundation
 import NotchedDesign
 
@@ -14,7 +15,7 @@ let synthPanelWidth = 3024.0
 let synthPanelHeight = 1964.0
 let synthNotchLeft = 1327.0
 let synthNotchRight = 1697.0
-let synthNotchDepth = 64.08
+let synthNotchDepth = 64.0
 
 /// One piece in panel px: its sharp corner, the direction of the run it starts on, and the direction of the run it ends on.
 struct SynthPlace {
@@ -131,14 +132,13 @@ func synthSpec(
   }
 }
 
-/// The path's elements in the Pro's raw coordinates.
+/// The path's elements in AppKit's coordinates.
 func synthElements(corner: SynthParams, lower: SynthParams, shoulder: SynthParams, extents: (Double, Double, Double))
   -> [BezelPathElement]
 {
-  let s = 1.001428
   func raw(_ p: (Double, Double)) -> BezelPoint {
     func r(_ v: Double) -> Double { (v * 10_000).rounded() / 10_000 }
-    return BezelPoint(x: r(0.0761 + s * p.0 / 2), y: r(981.9239 - s * p.1 / 2))
+    return BezelPoint(x: r(p.0 / 2), y: r(982 - p.1 / 2))
   }
   func chain(_ name: OutlinePieceName) -> (
     start: (Double, Double), curves: [((Double, Double), (Double, Double), (Double, Double))]

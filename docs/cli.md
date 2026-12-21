@@ -50,13 +50,13 @@ Next: Make a profile: docs/check-a-mac.md
 On the Mac itself (not with `--record`), `doctor` adds the display outline macOS reports, between the first and the profile line, and `--json` adds an `outline` key after `safeAreaTop`:
 
 ```
-Outline: reported by macOS (bezelPath, build 25F80, scale 1.001), largest fit deviation 0.25 px
-Screen corners: top left superellipse R 71.3 n 4.0; top right superellipse R 71.3 n 4.0; bottom left square; bottom right square
-Notch: x 1327.0...1697.0 px, depth 64.1 px; left shoulder superellipse R 14.0 n 3.0; right shoulder superellipse R 14.0 n 3.0; left lower notch superellipse R 29.5 n 3.0; right lower notch superellipse R 29.5 n 3.0
-Notch vs macOS areas: left -3.0 px, right -3.0 px
+Outline: reported by macOS (bezelPath, build 26C62, scale 1.000), largest fit deviation 0.13 px
+Screen corners: top left superellipse R 71.2 n 4.0; top right superellipse R 71.2 n 4.0; bottom left square; bottom right square
+Notch: x 1327.0...1697.0 px, depth 64.0 px; left shoulder superellipse R 16.7 n 3.7; right shoulder superellipse R 16.7 n 3.7; left lower notch superellipse R 23.6 n 2.4; right lower notch superellipse R 23.5 n 2.4
+Notch vs macOS areas: left 0.0 px, right 0.0 px
 ```
 
-The outline is `reported`: it never changes the profile's status or the exit status. When it cannot be read, one `Outline: not read (reason)` line stands in.
+The outline is `reported`: it never changes the profile's status or the exit status. The fits printed here are the ones NotchFit stores in a seed it saves from the outline, under `fits` of the `macos-bezel-path` measurement ([definition](definition.md#panel)). When it cannot be read, one `Outline: not read (reason)` line stands in.
 
 `notched transform --from panel-px --to display-pt --geometry 3024x1964,3024x1964,1512x982 1512,64`:
 

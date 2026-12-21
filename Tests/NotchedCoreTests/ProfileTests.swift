@@ -680,18 +680,18 @@ extension RowMask {
   // MARK: schema 0.6: the display outline macOS reports
 
   @Test func aBezelPathProfileIsValidInSchema06() throws {
-    let p = try syntheticBezelPathProfile()
+    let p = try proBezelPathProfile()
     let r = try validateProfile(bytes: try p.fileBytes())
     #expect(r.problems == [] && r.profile == p && p.schema == "0.6", "\(r.problems)")
     // the build and the scale survive the file
     let bezel = try #require(r.profile?.measurements.first { $0.method == .macosBezelPath })
-    #expect(bezel.osBuild == "25F80" && bezel.scale == 1.001)
+    #expect(bezel.osBuild == "26C62" && bezel.scale == 1)
   }
 
   /// `macos-bezel-path` is what macOS reports: it never makes a profile more than a seed, even beside a camera method
   /// that could.
   @Test func aBezelPathMeasurementNeverRaisesStatus() throws {
-    var p = try syntheticBezelPathProfile()
+    var p = try proBezelPathProfile()
     p.status = .measured
     p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
     let found = try problems(p)
@@ -701,7 +701,7 @@ extension RowMask {
 
   /// A profile whose only measurement is `macos-bezel-path` stays `reported`; a hand fit beside it makes the seed.
   @Test func aBezelPathMeasurementAloneStaysReported() throws {
-    var p = try syntheticBezelPathProfile()
+    var p = try proBezelPathProfile()
     let bezel = try #require(p.measurements.last)
     p.measurements = [bezel]
     let seed = try problems(p)
@@ -709,25 +709,25 @@ extension RowMask {
     p.status = .reported
     let reported = try problems(p)
     #expect(!named(reported, "bezel-path-alone-is-reported"), "\(reported)")
-    #expect(try problems(try syntheticBezelPathProfile()) == [])
+    #expect(try problems(try proBezelPathProfile()) == [])
   }
 
   /// A schema 0.5 document with the method is refused by name; the same measurement without it is not a measurement.
   @Test func aBezelPathMeasurementNeedsSchema06() throws {
     for schema in ["0.3", "0.4", "0.5"] {
-      var p = try syntheticBezelPathProfile()
+      var p = try proBezelPathProfile()
       p.schema = schema
       #expect(named(try problems(p), "bezel-path-needs-schema-0.6"), "\(schema)")
       let r = try validateProfile(try p.sealed().json)
       #expect(r.profile == nil && named(r.problems, "bezel-path-needs-schema-0.6"), "\(schema): \(r.problems)")
     }
-    #expect(try problems(try syntheticBezelPathProfile()) == [])
+    #expect(try problems(try proBezelPathProfile()) == [])
   }
 
   /// osBuild and scale go with the method and with no other: the schema refuses a bezel measurement without either, and
   /// any other method with one.
   @Test func osBuildAndScaleGoWithTheMethodAlone() throws {
-    let p = try syntheticBezelPathProfile()
+    let p = try proBezelPathProfile()
     func edited(_ edit: (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
       try report(p) { doc in
         var ms = doc["measurements"]!.arrayValue!
@@ -757,8 +757,151 @@ extension RowMask {
     #expect(stray.profile == nil, "osBuild on a hand-fit measurement: \(stray.problems)")
   }
 
+  // MARK: schema 0.6: the fit of each piece of the outline
+
+  /// The profile's document with `edit` applied to the `macos-bezel-path` measurement.
+  private func editedBezel(_ p: Profile, _ edit: (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+    try report(p) { doc in
+      var ms = doc["measurements"]!.arrayValue!
+      var bezel = ms[1].objectValue!
+      edit(&bezel)
+      ms[1] = .object(bezel)
+      doc["measurements"] = .array(ms)
+    }
+  }
+
+  /// The document with `edit` applied to one piece of the measurement's `fits`.
+  private func editedFit(_ p: Profile, _ piece: String, _ edit: (inout [String: JSONValue]) -> Void) throws
+    -> ProfileReport
+  {
+    try editedBezel(p) { bezel in
+      var fits = bezel["fits"]!.objectValue!
+      var one = fits[piece]!.objectValue!
+      edit(&one)
+      fits[piece] = .object(one)
+      bezel["fits"] = .object(fits)
+    }
+  }
+
+  /// The fits survive the file: the eight pieces, each curve kind, radius, exponent and deviation as stored.
+  @Test func theFitsOfTheOutlineRoundTrip() throws {
+    let p = try proBezelPathProfile()
+    let fits = try #require(p.measurements.first { $0.method == .macosBezelPath }?.fits)
+    #expect(
+      fits.named.map(\.name) == [
+        "topLeft", "topRight", "bottomLeft", "bottomRight", "leftShoulder", "rightShoulder", "leftLowerNotchCorner",
+        "rightLowerNotchCorner",
+      ])
+    #expect(fits.bottomLeft == BezelPieceFit(curve: .square, radius: 0, deviation: 0))
+    guard case .superellipse(let n) = fits.topLeft.curve else {
+      Issue.record("the top left corner is \(fits.topLeft.curve)")
+      return
+    }
+    #expect(n > 2 && n <= 8 && fits.topLeft.radius > 0 && fits.topLeft.deviation >= 0)
+    let bytes = try p.fileBytes()
+    let r = try validateProfile(bytes: bytes)
+    #expect(r.problems == [] && r.profile == p, "\(r.problems)")
+    #expect(try r.profile?.fileBytes() == bytes)
+    // the document names each piece and its curve
+    let doc = try #require(p.json["measurements"]?.arrayValue?[1]["fits"])
+    #expect(doc["topLeft"]?["curve"] == .string("superellipse") && doc["bottomRight"]?["curve"] == .string("square"))
+    #expect(doc["topLeft"]?["exponent"]?.doubleValue == n && doc["topLeft"]?["deviation"]?.doubleValue != nil)
+    #expect(doc["bottomRight"]?["radius"] == nil && doc["bottomRight"]?["exponent"] == nil)
+  }
+
+  /// A circular piece and a square corner of a different kind round-trip as well.
+  @Test func everyCurveKindRoundTrips() throws {
+    var p = try proBezelPathProfile()
+    var fits = try #require(p.measurements[1].fits)
+    fits.leftShoulder = BezelPieceFit(curve: .circular, radius: 10.125, deviation: 0.209)
+    fits.bottomRight = BezelPieceFit(curve: .superellipse(exponent: 8), radius: 3, deviation: 0)
+    p.measurements[1].fits = fits
+    p = try p.sealed()
+    let r = try validateProfile(bytes: try p.fileBytes())
+    #expect(r.problems == [] && r.profile == p, "\(r.problems)")
+    let back = try #require(r.profile?.measurements[1].fits)
+    #expect(back.leftShoulder.curve == .circular && back.leftShoulder.radius == 10.125)
+    #expect(back.bottomRight.curve == .superellipse(exponent: 8))
+  }
+
+  /// The fits go with the method and with no other: required for `macos-bezel-path`, refused on anything else.
+  @Test func theFitsGoWithTheMethodAlone() throws {
+    let p = try proBezelPathProfile()
+    // document: absent, or on a hand-fit
+    let absent = try editedBezel(p) { $0["fits"] = nil }
+    #expect(absent.profile == nil && absent.problems.contains { $0.hasPrefix("/") }, "\(absent.problems)")
+    let stray = try report(p) { doc in
+      var ms = doc["measurements"]!.arrayValue!
+      var hand = ms[0].objectValue!
+      hand["fits"] = ms[1]["fits"]
+      ms[0] = .object(hand)
+      doc["measurements"] = .array(ms)
+    }
+    #expect(stray.profile == nil && stray.problems.contains { $0.hasPrefix("/") }, "\(stray.problems)")
+    // in memory
+    var missing = p
+    missing.measurements[1].fits = nil
+    #expect(named(try problems(missing), "bezel-path-fits-missing"))
+    var onHandFit = p
+    onHandFit.measurements[0].fits = p.measurements[1].fits
+    #expect(named(try problems(onHandFit), "fits-need-bezel-path"))
+    #expect(try problems(p) == [])
+  }
+
+  /// A deviation below 0 or not finite, a radius that is not above 0, an exponent outside 2 < n <= 8, or a square piece
+  /// with a radius: refused in a document by the schema and in memory by name.
+  @Test func anInvalidFitIsRefused() throws {
+    let p = try proBezelPathProfile()
+    // in memory
+    func broken(_ edit: (inout BezelPieceFit) -> Void) throws -> [String] {
+      var q = p
+      var fits = try #require(q.measurements[1].fits)
+      edit(&fits.topLeft)
+      q.measurements[1].fits = fits
+      return semanticProblems(q)
+    }
+    for deviation in [-0.001, .nan, .infinity, -.infinity] {
+      let found = try broken { $0.deviation = deviation }
+      #expect(named(found, "bezel-path-fit-invalid"), "deviation \(deviation): \(found)")
+    }
+    for radius in [0.0, -1, .nan, .infinity] {
+      #expect(named(try broken { $0.radius = radius }, "bezel-path-fit-invalid"), "radius \(radius)")
+    }
+    for exponent in [2.0, 1.5, 8.001, .nan, .infinity] {
+      #expect(
+        named(try broken { $0.curve = .superellipse(exponent: exponent) }, "bezel-path-fit-invalid"),
+        "exponent \(exponent)")
+    }
+    #expect(named(try broken { $0 = BezelPieceFit(curve: .square, radius: 5, deviation: 0) }, "bezel-path-fit-invalid"))
+    #expect(try broken { $0.deviation = 0 }.filter { $0.hasPrefix("bezel-path-fit-invalid") } == [])
+    // in a document
+    func refused(_ report: ProfileReport, _ what: String) {
+      #expect(report.profile == nil && report.problems.contains { $0.hasPrefix("/") }, "\(what): \(report.problems)")
+    }
+    refused(try editedFit(p, "topLeft") { $0["deviation"] = .number(-0.1) }, "negative deviation")
+    refused(try editedFit(p, "topLeft") { $0["deviation"] = nil }, "no deviation")
+    refused(try editedFit(p, "topLeft") { $0["radius"] = .number(0) }, "radius 0")
+    refused(try editedFit(p, "topLeft") { $0["exponent"] = .number(2) }, "exponent 2")
+    refused(try editedFit(p, "topLeft") { $0["exponent"] = .number(8.5) }, "exponent 8.5")
+    refused(try editedFit(p, "topLeft") { $0["curve"] = .string("ellipse") }, "unknown curve")
+    refused(try editedFit(p, "topLeft") { $0["radiusY"] = .number(5) }, "unknown key")
+    refused(try editedFit(p, "bottomLeft") { $0["radius"] = .number(5) }, "square with a radius")
+    refused(
+      try editedFit(p, "leftShoulder") {
+        $0 = ["curve": .string("circular"), "radius": .number(9), "deviation": .number(0.1), "exponent": .number(3)]
+      }, "circular with an exponent")
+    refused(
+      try editedBezel(p) { bezel in
+        var fits = bezel["fits"]!.objectValue!
+        fits["rightShoulder"] = nil
+        bezel["fits"] = .object(fits)
+      }, "a piece missing")
+    let untouched = try editedFit(p, "topLeft") { _ in }
+    #expect(untouched.problems.filter { $0.hasPrefix("/") } == [])
+  }
+
   @Test func initChoosesSchema06ForABezelPathMeasurement() throws {
-    #expect(try syntheticBezelPathProfile().schema == Profile.bezelPathSchemaVersion)
+    #expect(try proBezelPathProfile().schema == Profile.bezelPathSchemaVersion)
     #expect(try syntheticProfile().schema == "0.3")
   }
 

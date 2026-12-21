@@ -164,7 +164,8 @@ public struct DoctorReport: Equatable, Sendable {
   }
 
   static func fixed(_ v: Double, _ places: Int) -> String { String(format: "%.\(places)f", v) }
-  static func signed(_ v: Double) -> String { String(format: "%+.1f", v) }
+  /// A signed offset to a tenth; one that rounds to nothing is `0.0`, never `-0.0`.
+  static func signed(_ v: Double) -> String { (v * 10).rounded() == 0 ? "0.0" : String(format: "%+.1f", v) }
   static func shapeText(_ shape: OutlineShape) -> String {
     switch shape {
     case .square: "square"

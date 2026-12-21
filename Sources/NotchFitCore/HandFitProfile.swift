@@ -63,7 +63,7 @@ private func handFitProfile(
     measurements.append(
       Measurement(
         method: .macosBezelPath, version: outlineReadVersion, date: date, contributor: contributor,
-        osBuild: outline.osBuild, scale: (outline.scale * 1000).rounded() / 1000))
+        osBuild: outline.osBuild, scale: (outline.scale * 1000).rounded() / 1000, fits: outline.fits))
   }
   return try Profile(
     id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)\(idSuffix)", key: key,

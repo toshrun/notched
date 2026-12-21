@@ -325,7 +325,7 @@
       }
     },
     "measurement": {
-      "description": "One measurement. osBuild and scale are required for macos-bezel-path (schema 0.6) and absent for every other method.",
+      "description": "One measurement. osBuild, scale and fits are required for macos-bezel-path (schema 0.6) and absent for every other method.",
       "oneOf": [
         {
           "type": "object",
@@ -341,14 +341,69 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["method", "version", "date", "contributor", "osBuild", "scale"],
+          "required": ["method", "version", "date", "contributor", "osBuild", "scale", "fits"],
           "properties": {
             "method": { "const": "macos-bezel-path" },
             "version": { "type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$" },
             "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
             "contributor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" },
             "osBuild": { "description": "kern.osversion of the macOS the outline was read on.", "type": "string", "pattern": "^[0-9]+[A-Z][0-9]+[a-z]?$" },
-            "scale": { "description": "The factor that normalised the outline to the display's frame.", "type": "number", "exclusiveMinimum": 0 }
+            "scale": { "description": "The factor that normalised the outline to the display's frame.", "type": "number", "exclusiveMinimum": 0 },
+            "fits": { "$ref": "#/$defs/bezelPathFits" }
+          }
+        }
+      ]
+    },
+    "bezelPathFits": {
+      "description": "How each of the display outline's eight pieces was fitted: the four screen corners, the notch's two shoulders and its two lower corners. What macOS reports, fitted; no observation of the glass. Schema 0.6.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topLeft", "topRight", "bottomLeft", "bottomRight", "leftShoulder", "rightShoulder", "leftLowerNotchCorner", "rightLowerNotchCorner"],
+      "properties": {
+        "topLeft": { "$ref": "#/$defs/bezelPieceFit" },
+        "topRight": { "$ref": "#/$defs/bezelPieceFit" },
+        "bottomLeft": { "$ref": "#/$defs/bezelPieceFit" },
+        "bottomRight": { "$ref": "#/$defs/bezelPieceFit" },
+        "leftShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+        "rightShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+        "leftLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" },
+        "rightLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" }
+      }
+    },
+    "bezelPieceFit": {
+      "description": "One piece's curve and the largest distance from the reported path to it, in panel pixels, sides included. square: two straight runs meet at a point, with no radius. circular: a quarter circle. superellipse: |x/r|^n + |y/r|^n = 1 with exponent n, 2 < n <= 8. The radius and exponent bounds are a corner's.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["curve", "deviation"],
+          "properties": {
+            "curve": { "const": "square" },
+            "deviation": { "type": "number", "minimum": 0 },
+            "radius": false,
+            "exponent": false
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["curve", "radius", "deviation"],
+          "properties": {
+            "curve": { "const": "circular" },
+            "radius": { "type": "number", "exclusiveMinimum": 0 },
+            "deviation": { "type": "number", "minimum": 0 },
+            "exponent": false
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["curve", "radius", "exponent", "deviation"],
+          "properties": {
+            "curve": { "const": "superellipse" },
+            "radius": { "type": "number", "exclusiveMinimum": 0 },
+            "exponent": { "type": "number", "exclusiveMinimum": 2, "maximum": 8 },
+            "deviation": { "type": "number", "minimum": 0 }
           }
         }
       ]

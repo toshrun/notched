@@ -469,9 +469,9 @@ public struct HandFit: Equatable, Sendable {
     of seed: Profile, frame: (width: Double, height: Double), panelScale: Double
   ) -> ScreenOutline.Source? {
     guard let m = seed.measurements.first(where: { $0.method == .macosBezelPath }), let osBuild = m.osBuild,
-      let scale = m.scale
+      let scale = m.scale, let fits = m.fits
     else { return nil }
-    return ScreenOutline.Source(osBuild: osBuild, scale: scale, frame: frame, panelScale: panelScale)
+    return ScreenOutline.Source(osBuild: osBuild, scale: scale, frame: frame, panelScale: panelScale, fits: fits)
   }
 
   /// The fit, mirrored or apart, with superellipse corners and shoulders that drew a seed saved from the display

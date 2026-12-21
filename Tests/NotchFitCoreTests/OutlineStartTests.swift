@@ -6,7 +6,7 @@ import Testing
 
 @testable import NotchFitCore
 
-/// A fit that starts from the display outline macOS reports (the Pro's path, synthesized from issue #109's table).
+/// A fit that starts from the display outline macOS reports (the Pro's real path, Apple's element dump; see BezelPathFixture).
 @Suite struct OutlineStartTests {
   static func outline(_ elements: [BezelPathElement] = BezelPathFixture.elements) throws -> ScreenOutline {
     try ScreenOutline.read(
@@ -36,10 +36,12 @@ import Testing
     #expect(f.sides == .mirrored)
     #expect(f.halfWidth == 185 && f.depth == 64)
     #expect(f.left == 1327 && f.right == 1697)
-    // the table: lower corners R 29.5, n 3; shoulders R 14, n 3; whole pixels, so within half a pixel of the fit
+    // the fit of the real path: lower corners R 23.5, n 2.36; shoulders R 16.7, n 3.70; radii in whole pixels, so
+    // within half a pixel of the fit, and exponents in tenths
     #expect(abs(f.cornerX - o.rightLowerCorner.shape.radius) <= 0.5 && f.cornerX == f.cornerY && f.circular)
     #expect(abs(f.shoulder - o.rightShoulder.shape.radius) <= 0.5)
-    #expect(f.exponent == 3.0 && f.shoulderExponent == 3.0)
+    #expect(f.cornerX == 24 && f.shoulder == 17)
+    #expect(f.exponent == 2.4 && f.shoulderExponent == 3.7)
   }
 
   /// A piece fitted as a circle starts round, whatever the exponent range says.
@@ -70,7 +72,7 @@ import Testing
     let f = Self.start(o)
     #expect(f.sides == .apart)
     #expect(abs(f.left - 1333) < 1 && abs(f.right - 1703) < 1, "\(f.left) \(f.right)")
-    #expect(f.exponent == 3.0)
+    #expect(f.exponent == 2.4)
   }
 
   // MARK: the stages
@@ -119,7 +121,8 @@ import Testing
     #expect(p.schema == "0.6" && p.status == .seed && p.scope == .device)
     #expect(p.measurements.map(\.method) == [.handFit, .macosBezelPath])
     let bezel = try #require(p.measurements.last)
-    #expect(bezel.osBuild == "25F80" && bezel.scale == 1.001 && bezel.version == outlineReadVersion)
+    #expect(bezel.osBuild == "26C62" && bezel.scale == 1 && bezel.version == outlineReadVersion)
+    #expect(bezel.fits == o.source.fits, "the saved seed carries the outline's fit of every piece")
     #expect(p.measurements[0].version == outlineFitVersion, "the shoulders are superellipses")
     let report = try validateProfile(bytes: try p.fileBytes())
     #expect(report.problems == [] && report.profile == p)
@@ -153,17 +156,19 @@ import Testing
   @Test func aReopenedOutlineSeedKeepsItsExponentsAndItsSource() throws {
     let o = try Self.outline()
     let f = Self.start(o)
-    #expect(f.exponent == 3 && f.shoulderExponent == 3)
+    #expect(f.exponent == 2.4 && f.shoulderExponent == 3.7)
     let seed = try Self.saved(f, source: o.source)
     let reading = HandFit.start(reading: seed)
     let back = try #require(reading.fit)
     #expect(!reading.unreadableApart)
-    #expect(back.exponent == 3 && back.shoulderExponent == 3 && back == f)
+    #expect(back.exponent == 2.4 && back.shoulderExponent == 3.7 && back == f)
     let source = try #require(HandFit.outlineSource(of: seed, frame: Self.frame, panelScale: 2))
-    #expect(source.osBuild == "25F80" && source.scale == 1.001)
+    #expect(source.osBuild == "26C62" && source.scale == 1)
+    #expect(source.fits == o.source.fits, "the fits of the path come back, not the hand fit's own")
     let again = try Self.saved(back, source: source)
     #expect(again.contour == seed.contour)
     #expect(again.measurements.map(\.method) == [.handFit, .macosBezelPath])
+    #expect(again.measurements[1].fits == seed.measurements[1].fits)
     #expect(again.measurements[0].version == outlineFitVersion)
   }
 
@@ -277,7 +282,7 @@ import Testing
       Issue.record("\(start.topLeft)")
       return
     }
-    #expect(abs(r - 71.3) < 0.05 && abs(n - 4) < 0.05)
+    #expect(abs(r - BezelPathFixture.corner.radius) < 0.05 && abs(n - BezelPathFixture.corner.exponent) < 0.05)
     #expect(ScreenCornerStart(outline: nil) == .fallback)
     #expect(ScreenCornerStart.fallback.topLeft == .superellipse(radius: 70, exponent: 4))
   }

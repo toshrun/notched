@@ -159,6 +159,24 @@ public struct OutlinePiece: Equatable, Sendable {
   public let circleDeviation: Double
 }
 
+extension OutlinePiece {
+  /// The piece as a profile stores it: radius, exponent and deviation at 0.001 px, the radius at least 0.001 and a
+  /// superellipse's exponent still above 2 after rounding, so a stored fit is one the schema accepts.
+  var stored: BezelPieceFit {
+    func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+    let deviation = thousandths(maxDeviation)
+    switch shape {
+    case .square: return BezelPieceFit(curve: .square, radius: 0, deviation: deviation)
+    case .circular(let r):
+      return BezelPieceFit(curve: .circular, radius: max(0.001, thousandths(r)), deviation: deviation)
+    case .superellipse(let r, let n):
+      return BezelPieceFit(
+        curve: .superellipse(exponent: min(8, max(2.001, thousandths(n)))), radius: max(0.001, thousandths(r)),
+        deviation: deviation)
+    }
+  }
+}
+
 /// The display outline read from macOS: where it came from, and its pieces.
 public struct ScreenOutline: Equatable, Sendable {
   /// What macOS reported it on, and how it was normalised.
@@ -171,17 +189,23 @@ public struct ScreenOutline: Equatable, Sendable {
     public let frame: (width: Double, height: Double)
     /// Panel px per point.
     public let panelScale: Double
+    /// How each piece was fitted, as a profile stores it.
+    public let fits: BezelPathFits
 
-    public init(osBuild: String, scale: Double, frame: (width: Double, height: Double), panelScale: Double) {
+    public init(
+      osBuild: String, scale: Double, frame: (width: Double, height: Double), panelScale: Double,
+      fits: BezelPathFits
+    ) {
       self.osBuild = osBuild
       self.scale = scale
       self.frame = frame
       self.panelScale = panelScale
+      self.fits = fits
     }
 
     public static func == (a: Source, b: Source) -> Bool {
       a.osBuild == b.osBuild && a.scale == b.scale && a.frame.width == b.frame.width && a.frame.height == b.frame.height
-        && a.panelScale == b.panelScale
+        && a.panelScale == b.panelScale && a.fits == b.fits
     }
   }
 
@@ -263,12 +287,23 @@ public struct ScreenOutline: Equatable, Sendable {
     }
     let lowerLeft = try piece(.leftLowerCorner)
     let lowerRight = try piece(.rightLowerCorner)
+    let topLeft = try piece(.topLeft)
+    let topRight = try piece(.topRight)
+    let bottomLeft = try piece(.bottomLeft)
+    let bottomRight = try piece(.bottomRight)
+    let leftShoulder = try piece(.leftShoulder)
+    let rightShoulder = try piece(.rightShoulder)
+    let fits = BezelPathFits(
+      topLeft: topLeft.stored, topRight: topRight.stored, bottomLeft: bottomLeft.stored,
+      bottomRight: bottomRight.stored, leftShoulder: leftShoulder.stored, rightShoulder: rightShoulder.stored,
+      leftLowerNotchCorner: lowerLeft.stored, rightLowerNotchCorner: lowerRight.stored)
     return ScreenOutline(
-      source: Source(osBuild: osBuild, scale: normalisation.scale, frame: frame, panelScale: panelScale),
-      topLeft: try piece(.topLeft), topRight: try piece(.topRight), bottomLeft: try piece(.bottomLeft),
-      bottomRight: try piece(.bottomRight), leftShoulder: try piece(.leftShoulder),
-      rightShoulder: try piece(.rightShoulder), leftLowerCorner: lowerLeft, rightLowerCorner: lowerRight,
-      notchLeft: lowerLeft.vertex.x, notchRight: lowerRight.vertex.x, notchDepth: lowerLeft.vertex.y)
+      source: Source(
+        osBuild: osBuild, scale: normalisation.scale, frame: frame, panelScale: panelScale, fits: fits),
+      topLeft: topLeft, topRight: topRight, bottomLeft: bottomLeft, bottomRight: bottomRight,
+      leftShoulder: leftShoulder, rightShoulder: rightShoulder, leftLowerCorner: lowerLeft,
+      rightLowerCorner: lowerRight, notchLeft: lowerLeft.vertex.x, notchRight: lowerRight.vertex.x,
+      notchDepth: lowerLeft.vertex.y)
   }
 
   // MARK: splitting

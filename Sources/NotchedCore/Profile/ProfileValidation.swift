@@ -24,7 +24,8 @@ public let maximumContourSpacing = 0.25
 ///   with no observer record or parallax (`cutout-none-evidence`);
 /// - a `macos-bezel-path` measurement needs schema 0.6 (`bezel-path-needs-schema-0.6`); it is what macOS reports, so
 ///   it never raises a status above `seed`, and a profile whose only measurement it is stays `reported`
-///   (`bezel-path-alone-is-reported`);
+///   (`bezel-path-alone-is-reported`); it carries the fit of each piece of the outline, and no other method does
+///   (`bezel-path-fits-missing`, `fits-need-bezel-path`, `bezel-path-fit-invalid`);
 /// - a corner reaches at most half the panel's width and half its height, and two corners on one edge together
 ///   are at most that edge's length (`corner-radius-too-large`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
@@ -204,6 +205,7 @@ private func cutoutProblems(_ p: Profile) -> [String] {
       "bezel-path-needs-schema-0.6: schema \(p.schema) has no macos-bezel-path method; it needs schema \(Profile.bezelPathSchemaVersion)"
     )
   }
+  out += bezelFitProblems(p)
   if !p.measurements.isEmpty, p.measurements.allSatisfy({ $0.method == .macosBezelPath }), p.status != .reported {
     out.append(
       "bezel-path-alone-is-reported: status \(p.status.rawValue) needs a measurement besides macos-bezel-path; what macOS reports stays reported"
@@ -246,6 +248,44 @@ private func cutoutProblems(_ p: Profile) -> [String] {
         out.append(
           "cutout-attachment-mismatch: attachment interior needs every contour vertex inside the panel's border")
       }
+    }
+  }
+  return out
+}
+
+/// The rules on a `macos-bezel-path` measurement's `fits`: present for that method and for no other
+/// (`bezel-path-fits-missing`, `fits-need-bezel-path`), and for each piece a finite radius above 0 and, for a
+/// superellipse, an exponent above 2 and at most 8, as a corner's; a square piece has no radius; and a finite deviation
+/// of at least 0 (`bezel-path-fit-invalid`). The schema states the same for a document; this also holds a profile built
+/// in memory.
+private func bezelFitProblems(_ p: Profile) -> [String] {
+  var out: [String] = []
+  for m in p.measurements {
+    guard m.method == .macosBezelPath else {
+      if m.fits != nil {
+        out.append("fits-need-bezel-path: a \(m.method.rawValue) measurement has fits; only macos-bezel-path has")
+      }
+      continue
+    }
+    guard let fits = m.fits else {
+      out.append("bezel-path-fits-missing: a macos-bezel-path measurement needs the fit of each piece of the outline")
+      continue
+    }
+    for (name, fit) in fits.named {
+      var faults: [String] = []
+      if !(fit.deviation.isFinite && fit.deviation >= 0) {
+        faults.append("deviation \(fit.deviation) is not 0 or more")
+      }
+      switch fit.curve {
+      case .square:
+        if fit.radius != 0 { faults.append("is square and has radius \(fit.radius)") }
+      case .circular:
+        if !(fit.radius.isFinite && fit.radius > 0) { faults.append("radius \(fit.radius) is not above 0") }
+      case .superellipse(let exponent):
+        if !(fit.radius.isFinite && fit.radius > 0) { faults.append("radius \(fit.radius) is not above 0") }
+        if !(exponent > 2 && exponent <= 8) { faults.append("exponent \(exponent) is not above 2 and at most 8") }
+      }
+      for fault in faults { out.append("bezel-path-fit-invalid: piece \(name) \(fault)") }
     }
   }
   return out

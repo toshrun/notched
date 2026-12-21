@@ -1,5 +1,8 @@
 import Foundation
+import NotchFitCore
 import NotchedCore
+import NotchedDesign
+import NotchedTestSupport
 
 /// A synthetic profile: a 368×64 px notch with round lower corners of radius 20 at the top of a 3024×1964 panel.
 /// Not a measurement of any device.
@@ -170,21 +173,19 @@ func syntheticHolePunchProfile(id: String = "synthetic-hole-punch") throws -> Pr
   ).sealed()
 }
 
-/// A synthetic notch seed in schema 0.6: a hand fit that started from the display outline macOS reports, so it carries
-/// a `hand-fit` and a `macos-bezel-path` measurement (macOS build 25F80, normalisation scale 1.001). Not a
-/// measurement of any device.
-func syntheticBezelPathProfile(id: String = "synthetic-bezel-path") throws -> Profile {
-  let notch = try syntheticProfile()
-  return try Profile(
-    id: id,
+/// The Pro's seed in schema 0.6, as NotchFit saves it when it starts from the display outline: Apple's real
+/// `bezelPath` (Mac17,2, macOS 27.3 build 26C62; BezelPathFixture) read, fitted, and the fit started from it. It carries
+/// a `hand-fit` and a `macos-bezel-path` measurement, and the fit of each piece of the path. The display's vendor and
+/// product ids are placeholders.
+func proBezelPathProfile() throws -> Profile {
+  let outline = try ScreenOutline.read(
+    elements: BezelPathFixture.elements, frame: BezelPathFixture.frame, panelScale: BezelPathFixture.panelScale,
+    osBuild: BezelPathFixture.osBuild
+  ).get()
+  let fit = HandFit.start(outline: outline, panelWidth: 3024, panelHeight: 1964)
+  return try fit.profile(
     key: ProfileKey(
-      modelIdentifier: "Test5,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41231),
-    fingerprint: notch.fingerprint, contour: notch.contour, status: .seed, scope: .device,
-    measurements: [
-      Measurement(method: .handFit, version: "0.0.0", date: "2026-11-03", contributor: "test"),
-      Measurement(
-        method: .macosBezelPath, version: "0.0.0", date: "2026-11-03", contributor: "test", osBuild: "25F80",
-        scale: 1.001),
-    ]
-  ).sealed()
+      modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230),
+    fingerprint: Fingerprint(reportedNotch: Rect(x: 663.5, y: 0, width: 185, height: 32), scale: 2),
+    date: "2026-12-21", contributor: "vector", outline: outline.source)
 }

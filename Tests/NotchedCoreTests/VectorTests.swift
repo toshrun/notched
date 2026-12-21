@@ -356,28 +356,29 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(p.schema == "0.5" && p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
-  /// A synthetic hand-fit seed in schema 0.6 that carries the `macos-bezel-path` measurement: valid, and its only trust
-  /// is a seed's.
-  @Test func bezelPathProfile() throws {
-    let p = try syntheticBezelPathProfile()
-    try checkProfileVector(p, folder: "schema-0.6", name: "profile-synthetic-bezel-path.json")
+  /// The Pro's hand-fit seed in schema 0.6, started from Apple's real path, that carries the `macos-bezel-path`
+  /// measurement and the fit of each piece: valid, and its only trust is a seed's.
+  @Test func bezelPathProfileVector() throws {
+    let p = try proBezelPathProfile()
+    try checkProfileVector(p, folder: "schema-0.6", name: "profile-bezel-path-mac17-2.json")
     #expect(p.schema == "0.6" && p.status == .seed)
     let bezel = try #require(p.measurements.first { $0.method == .macosBezelPath })
-    #expect(bezel.osBuild == "25F80" && bezel.scale == 1.001)
+    #expect(bezel.osBuild == "26C62" && bezel.scale == 1)
+    #expect(bezel.fits?.named.count == 8 && bezel.fits?.bottomLeft.curve == .square)
     try check(
-      "schema-0.6/profile-synthetic-bezel-path.expected.json",
+      "schema-0.6/profile-bezel-path-mac17-2.expected.json",
       try derivedVector(
-        p, file: "schema-0.6/profile-synthetic-bezel-path.json",
+        p, file: "schema-0.6/profile-bezel-path-mac17-2.json",
         modes: [DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982)]))
   }
 
   /// A refusal vector: the same document stated as schema 0.5, which has no `macos-bezel-path` method. Validation
   /// refuses it by name and the file is not a profile.
   @Test func bezelPathProfileIsRefusedInSchema05() throws {
-    var p = try syntheticBezelPathProfile()
+    var p = try proBezelPathProfile()
     p.schema = "0.5"
     p = try p.sealed()
-    let url = vectorDir.appendingPathComponent("schema-0.5/profile-synthetic-bezel-path.json")
+    let url = vectorDir.appendingPathComponent("schema-0.5/profile-bezel-path-mac17-2.json")
     let bytes = try p.fileBytes()
     if writing { try Data(bytes).write(to: url) }
     let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing refusal vector"))
@@ -399,13 +400,13 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.5/profile-synthetic-corners.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-island.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-hole-punch.json"))
-    #expect(names.contains("schema-0.5/profile-synthetic-bezel-path.json"))
-    #expect(names.contains("schema-0.6/profile-synthetic-bezel-path.json"))
+    #expect(names.contains("schema-0.5/profile-bezel-path-mac17-2.json"))
+    #expect(names.contains("schema-0.6/profile-bezel-path-mac17-2.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {
         #expect(report.problems.map { String($0.prefix(19)) } == ["cutout-none-refused"], "\(name)")
-      } else if name == "schema-0.5/profile-synthetic-bezel-path.json" {
+      } else if name == "schema-0.5/profile-bezel-path-mac17-2.json" {
         #expect(report.problems.first?.hasPrefix("bezel-path-needs-schema-0.6: ") == true, "\(name)")
         continue
       } else {
