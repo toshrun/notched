@@ -77,6 +77,18 @@ public enum Operations {
     #endif
   }
 
+  /// The outline macOS reports for the built-in display; nil where macOS is not available or no built-in display is
+  /// active. Private API underneath: a failure is a value, never a crash.
+  @MainActor
+  public static func builtInOutline() -> Result<ScreenOutline, OutlineFailure>? {
+    #if canImport(NotchedMac)
+      guard let display = activeDisplayFacts().first(where: \.isBuiltIn) else { return nil }
+      return readScreenOutline(of: display)
+    #else
+      return nil
+    #endif
+  }
+
   /// `{"ok": true, "record": ...}`: the built-in display's record, as `notched report --json` and the
   /// `get_reported_geometry` tool give it.
   @MainActor
