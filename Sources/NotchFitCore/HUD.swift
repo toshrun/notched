@@ -51,15 +51,25 @@ public struct HUDContent: Equatable, Sendable {
   public var step: String
   public var pointerHint: String
   public var keys: [KeyHint]
-  /// Always shown: what a hand fit is worth.
+  /// One sentence saying what a correct fit looks like in this stage.
+  public var goal: String
+  /// One line per misfit, saying which key fixes it. Empty on Review, which fits nothing.
+  public var misfits: [String]
+  /// What a hand fit is worth: set on the Review stage, where saving happens, and empty elsewhere.
   public var caption: String
   /// A question the user must answer with a key, or nil.
   public var notice: String?
+  /// What to do when it goes wrong, or nil.
+  public var help: String?
+  /// The four screen corners and how each stands; empty outside the Screen corners stage.
+  public var cornerChips: [CornerChip] = []
+  /// The magnified active corner; nil outside the Screen corners stage.
+  public var inset: ScreenCornerInset?
   /// The buttons on their own row, bottom right, the rightmost last.
   public var actions: [KeyHint] = FitSession.actions
 }
 
-/// The caption every stage carries.
+/// The caption the Review stage carries.
 public let trustCaption = "hand fit, saves as a seed, below measured"
 
 private func px(_ v: Double) -> String { "\(Int(v)) px" }
@@ -80,7 +90,8 @@ extension FitSession {
 
   public var hud: HUDContent {
     let sequence = Stage.sequence(for: kind)
-    let position = sequence.firstIndex(of: stage) ?? 0
+    // Detail is not a step: its strip shows the Review as current
+    let position = sequence.firstIndex(of: stage) ?? sequence.firstIndex(of: .review) ?? 0
     let stages = sequence.enumerated().map { index, s in
       StageStep(
         number: index + 1, title: s.title,
@@ -88,7 +99,7 @@ extension FitSession {
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
-      caption: trustCaption, notice: nil)
+      goal: "", misfits: [], caption: stage == .review ? trustCaption : "", notice: nil)
     if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
@@ -97,10 +108,28 @@ extension FitSession {
     switch stage {
     case .box:
       content.keys = [
-        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "depth"),
+        KeyHint(keys: "← →", action: apart ? "edge left / right" : "narrow / widen"),
+        KeyHint(keys: "↑ ↓", action: "shallower / deeper"),
         KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
         KeyHint(keys: "B", action: "blink"),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black notch."
+      let out = side == .left ? "←" : "→"
+      let `in` = side == .left ? "→" : "←"
+      content.misfits =
+        (apart
+          ? [
+            "A mark disappears at the \(sideName)'s edge: move it out (\(out)).",
+            "A gap between mark and black at the \(sideName)'s edge: move it in (\(`in`)).",
+          ]
+          : [
+            "A mark disappears: widen (→).",
+            "A gap between mark and black: narrow (←).",
+          ])
+        + [
+          "A mark under the notch disappears: deeper (↓).",
+          "A gap under the black: shallower (↑).",
+        ]
       if target == .depth {
         content.target = "Depth"
         content.value = px(f.depth)
@@ -123,7 +152,7 @@ extension FitSession {
         content.value = px(f.width)
         content.detail =
           f.width == start.width && f.left == start.left && !seedUnread
-          ? "start: \(startedFromSeed ? "the saved seed" : "reported width, recentred") · edges \(Int(f.left)) and \(Int(f.right))"
+          ? "start: \(startedFromSeed ? "the saved seed" : (startedFromOutline ? "the display outline macOS reports" : "reported width, recentred")) · edges \(Int(f.left)) and \(Int(f.right))"
           : "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
         content.step = "1 px a side"
         content.pointerHint = "Pointer near a side · drag sets the width, keys refine"
@@ -133,11 +162,22 @@ extension FitSession {
       }
     case .corners:
       content.keys = [
-        KeyHint(keys: "← →", action: f.circular ? "radius" : "radius x"),
-        KeyHint(keys: "↑ ↓", action: f.circular ? "radius" : "radius y"),
+        KeyHint(keys: "← →", action: f.circular ? "smaller / larger" : "narrower / wider"),
+        KeyHint(keys: "↑ ↓", action: f.circular ? "smaller / larger" : "shorter / taller"),
         KeyHint(keys: "E", action: f.circular ? "elliptical" : "circular"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black round each lower corner."
+      content.misfits =
+        f.circular
+        ? [
+          "A mark disappears in the corner: smaller radius (← or ↑).",
+          "A gap between mark and black in the corner: larger radius (→ or ↓).",
+        ]
+        : [
+          "A mark disappears in the corner: narrower (←) or shorter (↑).",
+          "A gap between mark and black in the corner: wider (→) or taller (↓).",
+        ]
       content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
       content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
       content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
@@ -147,22 +187,30 @@ extension FitSession {
       ]
     case .shoulders:
       content.keys = [
-        KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
-        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "← →", action: "smaller / larger"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+      ]
+      content.goal = "Goal: every orange mark visible and touching the black where the notch meets the top edge."
+      content.misfits = [
+        "A mark disappears near the top: larger radius (→).",
+        "A gap between mark and black near the top: smaller radius (←).",
       ]
       content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
       content.value = px(own.shoulder)
       content.detail =
         own.shoulder == 0
         ? "minimum, 0 px · the side runs straight to the top edge"
-        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
+        : "\(shoulderKind) · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
       content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
-      content.chips = [HUDChip(title: "Quarter-round", selected: true)]
+      content.chips = [HUDChip(title: shoulderKind.prefix(1).uppercased() + shoulderKind.dropFirst(), selected: true)]
+    case .screenCorners:
+      screenCornersHUD(&content)
     case .review:
       content.target = "Review"
-      content.keys = [
-        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
-      ]
+      content.goal = "Goal: the values match the fit you saw; then save."
+      content.keys =
+        [KeyHint(keys: "⏎", action: "save")] + (startedFromOutline ? [] : [KeyHint(keys: "D", action: "detail")])
+        + [KeyHint(keys: "⌫", action: "back")]
     case .place, .size:
       break
     case .detail:
@@ -170,11 +218,16 @@ extension FitSession {
       content.value = squareness(f.exponent)
       content.detail =
         f.exponent == HandFit.roundExponent ? "round, as a circle or ellipse" : "squarer corners, the same radii"
+      content.goal = "Goal: every orange mark visible and touching the black round each corner, between the radii."
+      content.misfits = [
+        "A mark disappears at the corner's diagonal: squarer (→).",
+        "A gap between mark and black at the corner's diagonal: rounder (←).",
+      ]
       content.step = "0.1"
       content.pointerHint = "Keys only · makes the corners meet the sides and the bottom more squarely"
       content.chips = [HUDChip(title: "Squareness", selected: true)]
       content.keys = [
-        KeyHint(keys: "← →", action: "squareness"), KeyHint(keys: "⇧", action: "0.5"),
+        KeyHint(keys: "← →", action: "rounder / squarer"), KeyHint(keys: "⇧", action: "0.5"),
         KeyHint(keys: "⏎", action: "review"),
         KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
       ]
@@ -195,7 +248,9 @@ extension FitSession {
         content.keys.append(KeyHint(keys: "S", action: "sides apart"))
       }
     }
-    if confirmingReplace {
+    if confirmingNotMeasured {
+      content.notice = Self.notMeasuredQuestion
+    } else if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
     }
@@ -204,6 +259,48 @@ extension FitSession {
 }
 
 extension FitSession {
+  /// The question U asks on a screen corner.
+  public static let notMeasuredQuestion = "Leave this corner not measured?"
+
+  /// What to do in the Screen corners stage, with a macOS outline to start from.
+  public static let screenCornersGoalWithOutline =
+    "Trace each screen corner with the orange line. It starts on the outline macOS reports. If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off."
+
+  /// What to do in the Screen corners stage, from a typical shape.
+  public static let screenCornersGoalTypical =
+    "Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off."
+
+  /// What to do when the line looks wrong.
+  public static let screenCornersHelp =
+    "A cut-off line: → once more. The line looks off the glass at either end: ← one step."
+
+  /// The HUD of the Screen corners stage.
+  fileprivate func screenCornersHUD(_ content: inout HUDContent) {
+    let id = activeScreenCorner
+    let c = screenCorner(id)
+    content.target = "Screen corners — \(id.name)"
+    content.step = "1 px"
+    content.goal = hasScreenOutline ? Self.screenCornersGoalWithOutline : Self.screenCornersGoalTypical
+    content.help = Self.screenCornersHelp
+    content.keys = [
+      KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
+      KeyHint(keys: "⏎", action: "next corner"), KeyHint(keys: "⌫", action: "back"),
+      KeyHint(keys: "U", action: "not measured"), KeyHint(keys: "esc", action: "cancel"),
+    ]
+    content.pointerHint = "Keys only · the line follows the corner's own shape"
+    if hasScreenOutline {
+      content.value = screenCornerValue(id)
+      content.detail =
+        c.nudge == 0
+        ? "on the outline macOS reports" : "nudge \(String(format: "%+g", c.nudge)) px along the diagonal"
+    } else {
+      content.value = "R \(Int((screenCornerShape(id)?.radius ?? 0).rounded())) px"
+      content.detail = "from a typical shape, n \(String(format: "%g", screenCornerShape(id)?.exponent ?? 4))"
+    }
+    content.cornerChips = cornerChips
+    content.inset = screenCornerInset
+  }
+
   /// The HUD while a hole is fitted: Place, Size, and Review.
   fileprivate func holeHUD(_ base: HUDContent) -> HUDContent {
     var content = base
@@ -222,8 +319,13 @@ extension FitSession {
         HUDChip(title: "Place", selected: true),
         HUDChip(title: "Size \(Int(h.width)) × \(Int(h.height))", selected: false),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black hole."
+      content.misfits = [
+        "Marks disappear on one side and a gap opens on the other: move towards the side that disappears (← → ↑ ↓).",
+        "Marks disappear all round or a gap all round: go to Size (⏎).",
+      ]
       content.keys = [
-        KeyHint(keys: "← → ↑ ↓", action: "move"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "← → ↑ ↓", action: "move left / right / up / down"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"),
         KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
       ]
@@ -233,16 +335,22 @@ extension FitSession {
       content.value = "\(Int(h.width)) × \(Int(h.height)) px"
       content.detail = shape
       content.pointerHint = "Pointer near an edge · drag sets that edge, keys refine"
+      content.goal = "Goal: every orange mark visible and touching the black hole, all round."
+      content.misfits = [
+        "A mark disappears: widen (→) or heighten (↓).",
+        "A gap between mark and black: narrow (←) or shorten (↑).",
+      ]
       content.chips = [
         HUDChip(title: "Circle", selected: h.circle), HUDChip(title: "Stadium", selected: !h.circle),
       ]
       content.keys = [
-        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "height"),
+        KeyHint(keys: "← →", action: "narrow / widen"), KeyHint(keys: "↑ ↓", action: "shorten / heighten"),
         KeyHint(keys: "E", action: h.circle ? "stadium" : "circle"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
     default:
       content.target = "Review"
+      content.goal = "Goal: the values match the fit you saw; then save."
       content.keys = [
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"),
       ]
@@ -305,11 +413,22 @@ public struct ReviewRow: Equatable, Sendable {
   public var label: String
   public var value: String
   public var detail: String
+  /// The heading the row sits under, such as "Screen corners", or nil for the main list.
+  public var group: String?
+  /// The screen corner the row is about, and how it stands; nil for every other row.
+  public var corner: ScreenCornerID?
+  public var cornerState: ScreenCornerState?
 
-  public init(label: String, value: String, detail: String) {
+  public init(
+    label: String, value: String, detail: String, group: String? = nil, corner: ScreenCornerID? = nil,
+    cornerState: ScreenCornerState? = nil
+  ) {
     self.label = label
     self.value = value
     self.detail = detail
+    self.group = group
+    self.corner = corner
+    self.cornerState = cornerState
   }
 }
 
@@ -341,13 +460,13 @@ extension FitSession {
     if apart {
       rows += [
         corner("Left corner", f.values(of: .left)), corner("Right corner", f.values(of: .right)),
-        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: "quarter-round"),
-        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: shoulderKind),
+        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: shoulderKind),
       ]
     } else {
       rows += [
         corner("Lower corners", f.values(of: .right)),
-        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: shoulderKind),
       ]
     }
     rows += [
@@ -360,6 +479,29 @@ extension FitSession {
           "\(Int(reported.minX)) to \(Int(reported.maxX)), centre \(Int(reported.minX + reported.width / 2)), as macOS gives it"
       ),
     ]
+    rows += screenCornerReviewRows
+    return rows
+  }
+
+  /// The Review rows of the screen corners, under their own heading.
+  fileprivate var screenCornerReviewRows: [ReviewRow] {
+    let group = "Screen corners"
+    var rows = ScreenCornerID.allCases.map { id -> ReviewRow in
+      let label = id.name.prefix(1).uppercased() + id.name.dropFirst() + " corner"
+      let state = screenCornerState(id)
+      let (value, detail) =
+        switch state {
+        case .square: ("square", "square, as macOS reports")
+        case .notMeasured: ("—", "not measured")
+        default: (screenCornerValue(id), state.text)
+        }
+      return ReviewRow(
+        label: label, value: value, detail: detail, group: group, corner: id, cornerState: state)
+    }
+    if roundedScreenCorner(after: nil) != nil {
+      rows.append(
+        ReviewRow(label: group, value: "", detail: "⌫ goes back to any rounded corner", group: group))
+    }
     return rows
   }
 
@@ -368,7 +510,20 @@ extension FitSession {
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
   /// The line under the rows of what is being fitted.
-  public var reviewStatusLine: String { kind == .hole ? Self.holeReviewStatus : Self.reviewStatus }
+  public var reviewStatusLine: String {
+    if kind == .hole { return Self.holeReviewStatus }
+    return startedFromOutline ? Self.outlineReviewStatus : Self.reviewStatus
+  }
+
+  /// How the shoulders are curved: the quarter circle every shoulder was, or the display outline's superellipse.
+  var shoulderKind: String {
+    fit.shoulderExponent == HandFit.roundExponent
+      ? "quarter-round" : "superellipse, n \(squareness(fit.shoulderExponent))"
+  }
+
+  /// The line under the rows of a fit that started from the display outline macOS reports.
+  public static let outlineReviewStatus =
+    "seed · methods hand-fit and macos-bezel-path, schema 0.6 · the start is what macOS reports, not what the glass shows · no measured error · not shown as the outline. Only a Notched Measure session or a camera reduction can make it measured."
 
   /// The line under the rows: what the file is, and what it is not.
   public static let reviewStatus =

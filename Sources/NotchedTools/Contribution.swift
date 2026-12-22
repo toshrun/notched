@@ -10,7 +10,7 @@ extension Operations {
     let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: unreserved) ?? s }
     return
-      "https://github.com/iamramtin/notched/issues/new?template=submit-record.yml&record=\(q(text))&version=\(q(version))"
+      "https://github.com/toshrun/notched/issues/new?template=submit-record.yml&record=\(q(text))&version=\(q(version))"
   }
 
   /// What a contributed record holds, in one paragraph, so the person knows before it is sent.

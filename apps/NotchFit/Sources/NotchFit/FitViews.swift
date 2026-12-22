@@ -4,25 +4,26 @@ import NotchFitCore
 import NotchedCore
 import SwiftUI
 
+/// The HUD's names for the design tokens in docs/design/tokens.json.
 enum Palette {
-  /// Amber, #e8962e: the primary button, selection, and measurement lines (Mimeo's token; the name stays).
-  static let gold = Color(.sRGB, red: 0xe8 / 255, green: 0x96 / 255, blue: 0x2e / 255)
-  /// The dots' colour, #f6c27a.
-  static let ring = Color(.sRGB, red: 0xf6 / 255, green: 0xc2 / 255, blue: 0x7a / 255)
-  /// The HUD surface, #1c1a17.
-  static let card = Color(.sRGB, red: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255)
-  /// Paper, #fbfaf7: text on the HUD.
-  static let paper = Color(.sRGB, red: 0xfb / 255, green: 0xfa / 255, blue: 0xf7 / 255)
-  /// Ink, #1c1a17: text on paper and on amber.
-  static let ink = card
-  /// The HUD's border, white at 16%.
-  static let hairline = Color.white.opacity(0.16)
-  static let secondary = paper.opacity(0.62)
-  /// A tag's text on its amber fill, #f7c78a.
-  static let tagText = Color(.sRGB, red: 0xf7 / 255, green: 0xc7 / 255, blue: 0x8a / 255)
+  /// Amber: the primary button, selection, and measurement lines (Mimeo's token; the name stays).
+  static let gold = Token.gold
+  /// The dots' colour.
+  static let ring = Token.ring
+  /// The HUD surface.
+  static let card = Token.card
+  /// Paper: text on the HUD.
+  static let paper = Token.paper
+  /// Ink: text on paper and on amber.
+  static let ink = Token.card
+  /// The HUD's border.
+  static let hairline = Token.hairline
+  static let secondary = Token.secondary
+  /// A tag's text on its amber fill.
+  static let tagText = Token.tagText
   /// A card's corner radius floating under the menu bar; 26 is for a card hanging from the notch.
-  static let cardCorner = 22.0
-  static let slack = Color(.sRGB, red: 0x55 / 255, green: 0x55 / 255, blue: 0x5c / 255)
+  static let cardCorner = Token.Radius.card
+  static let slack = Token.slack
 }
 
 /// The dark card every fitting screen sits on.
@@ -34,13 +35,29 @@ struct CardBackground: ViewModifier {
         RoundedRectangle(cornerRadius: Palette.cardCorner, style: .continuous)
           .strokeBorder(Palette.hairline, lineWidth: 1)
       )
-      .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+      .shadow(color: Token.shadow, radius: 14, y: 6)
       .environment(\.colorScheme, .dark)
   }
 }
 
 extension View {
   func fitCard() -> some View { modifier(CardBackground()) }
+}
+
+/// The goal sentence and one line per misfit, the same in the HUD and the Review card.
+struct GoalLines: View {
+  let goal: String
+  let misfits: [String]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(goal).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.paper)
+        .fixedSize(horizontal: false, vertical: true)
+      ForEach(Array(misfits.enumerated()), id: \.offset) { _, line in
+        Text(line).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
 }
 
 struct StageStrip: View {
@@ -50,17 +67,19 @@ struct StageStrip: View {
       ForEach(stages, id: \.number) { s in
         HStack(spacing: 5) {
           ZStack {
-            Circle().fill(s.state == .current ? Palette.gold : Color.white.opacity(s.state == .done ? 0.28 : 0.1))
+            Circle().fill(s.state == .current ? Palette.gold : (s.state == .done ? Token.doneFill : Token.chipFill))
             if s.state == .done {
-              Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+              Image(systemName: "checkmark").font(.system(size: Token.Size.glyph, weight: .bold)).foregroundStyle(
+                Token.onAccent)
             } else {
-              Text("\(s.number)").font(.system(size: 9, weight: .bold))
+              Text("\(s.number)").font(.system(size: Token.Size.tag, weight: .bold))
                 .foregroundStyle(s.state == .current ? Palette.ink : Palette.secondary)
             }
           }
           .frame(width: 16, height: 16)
-          Text(s.title).font(.system(size: 11, weight: s.state == .current ? .semibold : .regular))
-            .foregroundStyle(s.state == .current ? Color.white : Palette.secondary)
+          Text(s.title).font(.system(size: Token.Size.label, weight: s.state == .current ? .semibold : .regular))
+            .foregroundStyle(s.state == .current ? Token.onAccent : Palette.secondary)
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         if s.number < stages.count { Spacer(minLength: 2) }
       }
@@ -71,9 +90,196 @@ struct StageStrip: View {
 struct KeyCap: View {
   let keys: String
   var body: some View {
-    Text(keys).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
+    Text(keys).font(.system(size: Token.Size.label, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
       .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-      .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.14)))
+      .background(RoundedRectangle(cornerRadius: Token.Radius.keycap, style: .continuous).fill(Token.controlFill))
+  }
+}
+
+/// The text colour of a screen corner's state word; the word itself always sits beside it (R5).
+private func cornerStateColour(_ state: ScreenCornerState) -> Color {
+  switch state {
+  case .fitting: Palette.gold
+  case .fitted, .fromMacOS: Palette.paper
+  case .next, .waiting, .square, .notMeasured: Palette.secondary
+  }
+}
+
+/// The four screen corners in tracing order, each a name and its state word on a chip fill; the selected one carries a
+/// thin gold rule (R6).
+struct CornerChips: View {
+  let chips: [CornerChip]
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(chips, id: \.id) { chip in
+        VStack(spacing: 1) {
+          Text(chip.name).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
+            .foregroundStyle(chip.selected ? Palette.paper : Palette.secondary)
+          Text(chip.state).font(.system(size: Token.Size.label, weight: .semibold))
+            .foregroundStyle(cornerStateColour(chip.status))
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.chipFill))
+        .overlay(alignment: .bottom) {
+          if chip.selected { Rectangle().fill(Palette.gold).frame(height: 2).padding(.horizontal, 8) }
+        }
+      }
+    }
+  }
+}
+
+/// The active corner's whole curve beside a small map of the screen with that corner marked.
+struct ScreenCornerPanel: View {
+  let inset: ScreenCornerInset
+  let chips: [CornerChip]
+  var body: some View {
+    let layout = ScreenCornerInsetView.layout(of: inset, in: ScreenCornerInsetView.size)
+    HStack(alignment: .top, spacing: 12) {
+      ScreenCornerInsetView(inset: inset)
+      VStack(spacing: 6) {
+        ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
+        Text("\(layout.magnificationText)× magnified").font(.system(size: Token.Size.label))
+          .foregroundStyle(Palette.secondary)
+        Text("1 px a square").font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+/// The corner's curve, one filled square per panel pixel, with the two screen edges as lines running on past the
+/// curve. The picture is as large as shows the whole curve, from one straight edge to the other, anchored at the
+/// screen's corner.
+struct ScreenCornerInsetView: View {
+  let inset: ScreenCornerInset
+  static let size = CGSize(width: 240, height: 120)
+  /// The space kept clear round the curve, in points.
+  static let margin = 8.0
+  /// The most points per panel px: 4, which is 8 times a panel px's 0.5 pt.
+  static let maximumScale = 4.0
+  /// Points per panel px at a magnification of 1.
+  static let pointsPerPixel = 0.5
+
+  /// How the curve is drawn in a picture of `size`.
+  struct Layout: Equatable {
+    /// Points per panel px.
+    var scale: Double
+    /// Where the screen's corner falls in the picture.
+    var anchor: CGPoint
+    /// The screen's corner in panel px.
+    var corner: Point<PanelPixels>
+
+    /// The magnification over the real size on the screen.
+    var magnification: Double { scale / ScreenCornerInsetView.pointsPerPixel }
+
+    /// The magnification as the label says it: whole when it is whole, else one decimal.
+    var magnificationText: String {
+      let m = (magnification * 10).rounded() / 10
+      return m == m.rounded() ? String(Int(m)) : String(format: "%.1f", m)
+    }
+
+    /// Where a place on the panel falls in the picture.
+    func point(_ x: Double, _ y: Double) -> CGPoint {
+      CGPoint(x: anchor.x + (x - corner.x) * scale, y: anchor.y + (y - corner.y) * scale)
+    }
+  }
+
+  /// The layout that shows all of `inset`'s curve in `size`: 8 times at most, less when the curve is larger.
+  static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
+    let xs = inset.points.map(\.x)
+    let ys = inset.points.map(\.y)
+    guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
+      return Layout(scale: maximumScale, anchor: .zero, corner: Point(x: 0, y: 0))
+    }
+    let corner = Point<PanelPixels>(x: inset.id.isRight ? maxX : minX, y: inset.id.isBottom ? maxY : minY)
+    let width = max(maxX - minX, 1)
+    let height = max(maxY - minY, 1)
+    let scale = min(maximumScale, (size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
+    let anchor = CGPoint(
+      x: inset.id.isRight ? size.width - margin : margin, y: inset.id.isBottom ? size.height - margin : margin)
+    return Layout(scale: scale, anchor: anchor, corner: corner)
+  }
+
+  var body: some View {
+    let layout = Self.layout(of: inset, in: Self.size)
+    Canvas { context, size in
+      guard !inset.points.isEmpty else { return }
+      let id = inset.id
+      // the two straight edges run from the screen's corner on across the picture, past where the curve leaves them
+      var edges = Path()
+      let far = CGPoint(x: id.isRight ? 0 : size.width, y: id.isBottom ? 0 : size.height)
+      edges.move(to: CGPoint(x: layout.anchor.x, y: far.y))
+      edges.addLine(to: layout.anchor)
+      edges.addLine(to: CGPoint(x: far.x, y: layout.anchor.y))
+      context.stroke(edges, with: .color(Palette.secondary), lineWidth: 1)
+      for pt in inset.points {
+        // the panel px holding the point; the last px of a right or bottom edge ends at the screen's corner
+        let x = min(pt.x.rounded(.down), id.isRight ? layout.corner.x - 1 : pt.x)
+        let y = min(pt.y.rounded(.down), id.isBottom ? layout.corner.y - 1 : pt.y)
+        context.fill(
+          Path(CGRect(origin: layout.point(x, y), size: CGSize(width: layout.scale, height: layout.scale))),
+          with: .color(Palette.gold))
+      }
+    }
+    .frame(width: Self.size.width, height: Self.size.height)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
+    .clipShape(RoundedRectangle(cornerRadius: Token.Radius.preview))
+  }
+}
+
+/// The screen as a small rectangle with one corner marked; a corner macOS reports square is drawn square.
+struct ScreenMap: View {
+  let corner: ScreenCornerID
+  /// The corners that are square.
+  var squareCorners: Set<ScreenCornerID> = []
+  static let size = CGSize(width: 78, height: 50)
+
+  var body: some View {
+    Canvas { context, size in
+      let screen = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+      func radius(_ id: ScreenCornerID) -> Double { squareCorners.contains(id) ? 0 : Token.Radius.preview }
+      context.stroke(
+        Self.outline(
+          screen, topLeft: radius(.topLeft), topRight: radius(.topRight), bottomRight: radius(.bottomRight),
+          bottomLeft: radius(.bottomLeft)), with: .color(Palette.secondary), lineWidth: 1)
+      let x = corner == .topLeft || corner == .bottomLeft ? screen.minX : screen.maxX
+      let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
+      context.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(Palette.gold))
+    }
+    .frame(width: Self.size.width, height: Self.size.height)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
+  }
+
+  /// A rectangle with each corner's own radius, 0 for a square one.
+  static func outline(_ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: r.minX + topLeft, y: r.minY))
+    path.addLine(to: CGPoint(x: r.maxX - topRight, y: r.minY))
+    if topRight > 0 {
+      path.addArc(
+        center: CGPoint(x: r.maxX - topRight, y: r.minY + topRight), radius: topRight, startAngle: .degrees(-90),
+        endAngle: .degrees(0), clockwise: false)
+    }
+    path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - bottomRight))
+    if bottomRight > 0 {
+      path.addArc(
+        center: CGPoint(x: r.maxX - bottomRight, y: r.maxY - bottomRight), radius: bottomRight, startAngle: .degrees(0),
+        endAngle: .degrees(90), clockwise: false)
+    }
+    path.addLine(to: CGPoint(x: r.minX + bottomLeft, y: r.maxY))
+    if bottomLeft > 0 {
+      path.addArc(
+        center: CGPoint(x: r.minX + bottomLeft, y: r.maxY - bottomLeft), radius: bottomLeft, startAngle: .degrees(90),
+        endAngle: .degrees(180), clockwise: false)
+    }
+    path.addLine(to: CGPoint(x: r.minX, y: r.minY + topLeft))
+    if topLeft > 0 {
+      path.addArc(
+        center: CGPoint(x: r.minX + topLeft, y: r.minY + topLeft), radius: topLeft, startAngle: .degrees(180),
+        endAngle: .degrees(270), clockwise: false)
+    }
+    path.closeSubpath()
+    return path
   }
 }
 
@@ -147,36 +353,52 @@ struct HUDCard: View {
       StageStrip(stages: hud.stages)
       Divider().overlay(Palette.hairline)
       VStack(alignment: .leading, spacing: 3) {
-        Text("TARGET").font(.system(size: 9, weight: .semibold)).tracking(0.8).foregroundStyle(Palette.secondary)
+        Text("TARGET").font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8).foregroundStyle(
+          Palette.secondary)
         HStack(alignment: .firstTextBaseline) {
-          Text(hud.target).font(.system(size: 14, weight: .semibold))
+          Text(hud.target).font(.system(size: Token.Size.title, weight: .semibold))
           Spacer()
-          Text(hud.value).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
+          Text(hud.value).font(.system(size: Token.Size.figure, weight: .bold, design: .rounded)).monospacedDigit()
             .foregroundStyle(Palette.gold)
         }
-        Text(hud.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary).monospacedDigit()
+        Text(hud.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
       }
-      HStack(spacing: 6) {
-        ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
-          Text(chip.title).font(.system(size: 11, weight: chip.selected ? .semibold : .regular))
-            .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(chip.selected ? Palette.ring : Color.white.opacity(0.1)))
+      if let inset = hud.inset {
+        GoalLines(goal: hud.goal, misfits: hud.misfits)
+        ScreenCornerPanel(inset: inset, chips: hud.cornerChips)
+        if let help = hud.help {
+          Text(help).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        Spacer()
-        Text(hud.step).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.paper).monospacedDigit()
+        CornerChips(chips: hud.cornerChips)
       }
-      Text(hud.pointerHint).font(.system(size: 12)).foregroundStyle(Palette.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      if hud.inset == nil {
+        HStack(spacing: 6) {
+          ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
+            Text(chip.title).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
+              .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
+              .padding(.horizontal, 8).padding(.vertical, 2)
+              .background(Capsule().fill(chip.selected ? Palette.ring : Token.chipFill))
+          }
+          Spacer()
+          Text(hud.step).font(.system(size: Token.Size.label, weight: .medium)).foregroundStyle(Palette.paper)
+            .monospacedDigit()
+        }
+        GoalLines(goal: hud.goal, misfits: hud.misfits)
+        Text(hud.pointerHint).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       FlowKeys(keys: hud.keys)
       if let notice = hud.notice {
-        Text(notice).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Palette.tagText)
+        Text(notice).font(.system(size: Token.Size.notice, weight: .semibold)).foregroundStyle(Palette.tagText)
           .fixedSize(horizontal: false, vertical: true)
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
+          .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
-      Text(hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      if !hud.caption.isEmpty {
+        Text(hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+      }
       ActionRow(actions: hud.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
@@ -195,19 +417,19 @@ struct FlowKeys: View {
       ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
         HStack(spacing: 5) {
           KeyCap(keys: k.keys)
-          Text(k.action).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+          Text(k.action).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         }
       }
     }
   }
 }
 
-/// The whole outline at 2.5 times its size on the screen: the housing's silhouette in grey, the dots, and the centre
+/// The whole outline at 1.8 times its size on the screen: the housing's silhouette in grey, the dots, and the centre
 /// line it mirrors about.
 struct OutlinePreview: View {
   let fit: HandFit
-  /// Points per panel pixel: 2.5 times a panel pixel's 0.5 pt.
-  static let pointsPerPixel = 1.25
+  /// Points per panel pixel: 1.8 times a panel pixel's 0.5 pt.
+  static let pointsPerPixel = 0.9
   /// The most the picture may be wide, in points; a wider notch is drawn smaller to fit.
   static let maximumWidth = 480.0
 
@@ -234,10 +456,10 @@ struct OutlinePreview: View {
       centre.move(to: p(fit.centre, -4))
       centre.addLine(to: p(fit.centre, fit.depth + 6))
       context.stroke(
-        centre, with: .color(Palette.gold.opacity(0.8)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+        centre, with: .color(Token.centreLine), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
   }
 }
 
@@ -266,7 +488,43 @@ struct HolePreview: View {
       }
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
+  }
+}
+
+/// The Review's screen corners under their heading: two columns of corner, shape, and state chip, then the back line.
+struct ScreenCornerRows: View {
+  let rows: [ReviewRow]
+  var body: some View {
+    if let group = rows.first?.group {
+      let corners = rows.filter { $0.corner != nil }
+      VStack(alignment: .leading, spacing: 5) {
+        Text(group.uppercased()).font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8)
+          .foregroundStyle(Palette.secondary)
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+          ForEach(0..<(corners.count + 1) / 2, id: \.self) { r in
+            GridRow {
+              ForEach(corners[(r * 2)..<min(r * 2 + 2, corners.count)], id: \.label) { row in
+                HStack(spacing: 5) {
+                  Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
+                    .foregroundStyle(Palette.secondary).frame(width: 80, alignment: .leading)
+                  Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
+                    .frame(width: 62, alignment: .leading)
+                  Text(row.cornerState == .square ? "square" : row.detail)
+                    .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
+                    .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
+                      Capsule().fill(Token.chipFill))
+                }
+              }
+            }
+          }
+        }
+        if let back = rows.first(where: { $0.corner == nil }) {
+          Text(back.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
   }
 }
 
@@ -281,55 +539,64 @@ struct ReviewCard: View {
       StageStrip(stages: session.hud.stages)
       Divider().overlay(Palette.hairline)
       HStack {
-        Text("Review outline").font(.system(size: 14, weight: .semibold))
+        Text("Review outline").font(.system(size: Token.Size.title, weight: .semibold))
         Spacer()
         Text(session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit").font(
-          .system(size: 12, weight: .semibold)
+          .system(size: Token.Size.body, weight: .semibold)
         ).foregroundStyle(Palette.ring)
       }
-      Text(context.display).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(context.display).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
       HStack {
         Spacer()
         if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
         Spacer()
       }
       VStack(spacing: 5) {
-        ForEach(Array(session.reviewRows.enumerated()), id: \.offset) { _, row in
+        ForEach(Array(session.reviewRows.filter { $0.group == nil }.enumerated()), id: \.offset) { _, row in
           HStack(alignment: .firstTextBaseline) {
-            Text(row.label).font(.system(size: 12)).foregroundStyle(Palette.secondary).frame(
+            Text(row.label).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).frame(
               width: 96, alignment: .leading)
-            Text(row.value).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().frame(
+            Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit().frame(
               width: 84, alignment: .leading)
-            Text(row.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+            Text(row.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
               .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
           }
         }
       }
+      ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
       VStack(alignment: .leading, spacing: 3) {
-        Text("Saves to").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.secondary)
-        Text(session.kind == .hole ? context.holePath : context.seedPath).font(.system(size: 12, design: .monospaced))
-          .fixedSize(horizontal: false, vertical: true)
+        Text("Saves to").font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.secondary)
+        Text(session.kind == .hole ? context.holePath : context.seedPath).font(
+          .system(size: Token.Size.body, design: .monospaced)
+        )
+        .fixedSize(horizontal: false, vertical: true)
         if session.kind == .hole {
           if session.replacesHoleFile {
             Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
-              .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+              .font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
+                horizontal: false, vertical: true)
           }
         } else if session.replacesSeed {
           Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-            .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
+              horizontal: false, vertical: true)
         }
       }
-      Text(session.reviewStatusLine).font(.system(size: 12)).foregroundStyle(Palette.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(session.reviewStatusLine).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(session.hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+      }
       if let notice = session.hud.notice {
-        Text(notice).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.tagText)
+        Text(notice).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.tagText)
           .fixedSize(horizontal: false, vertical: true)
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
+          .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
       FlowKeys(
-        keys: (session.kind == .hole
+        keys: (session.kind == .hole || session.startedFromOutline
           ? []
           : [KeyHint(keys: "D", action: "Detail")]) + [
             KeyHint(keys: "⌫", action: "Back"),

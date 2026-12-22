@@ -14,7 +14,7 @@ The real outline of a MacBook's notch, in pixels, with a stated error. macOS rep
 ## Quick start
 
 ```sh
-git clone https://github.com/iamramtin/notched && cd notched
+git clone https://github.com/toshrun/notched && cd notched
 swift build -c release
 .build/release/notched doctor
 ```
@@ -25,7 +25,7 @@ swift build -c release
 
 ```swift
 // Package.swift: ScreenShape ships in 0.5.0; until it is tagged, use branch: "main"
-.package(url: "https://github.com/iamramtin/notched", from: "0.5.0")
+.package(url: "https://github.com/toshrun/notched", from: "0.5.0")
 // target dependency
 .product(name: "Notched", package: "notched")
 ```

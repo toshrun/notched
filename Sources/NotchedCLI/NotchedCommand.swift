@@ -171,9 +171,11 @@ struct Doctor: ParsableCommand {
   func run() throws {
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
+    // a record file stands for another Mac: only this Mac's own display has an outline to read
+    let outline = record == nil ? MainActor.assumeIsolated { Operations.builtInOutline() } : nil
     let report = Operations.doctor(
       record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []),
-      catalogue: try Operations.catalogue(atPath: catalogue))
+      catalogue: try Operations.catalogue(atPath: catalogue), outline: outline)
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
   }

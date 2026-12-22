@@ -6,7 +6,7 @@ Notched is a Swift package, with Notched Measure and NotchFit as packages of the
 
 ## Tests
 
-Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and NotchFit built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and NotchFit built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), `commits` (pull requests only: downloads go-template's `check-commits.sh`, `check-attribution.sh` and `commit-msg` at the commit pinned in `ci.yml`, fails when a sha256 differs, then checks every commit message and the added lines for attribution; needs the `GO_TEMPLATE_READ_TOKEN` secret, go-template being private; the pin moves by pull request), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
 
 ```sh
 swift test -c release
@@ -30,7 +30,20 @@ After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, r
 
 ## Documentation pictures
 
+`Tests/Support/BezelPathFixture.swift` is Apple's real display outline the outline tests read: the element dump of `NSScreen.bezelPath` from a Mac17,2 (macOS 27.3, build 26C62), transcribed as it was printed. Its `corner`, `lowerCorner` and `shoulder` rows are this repository's fit of that path. Nothing writes the file; a path from another Mac or build is added beside it, not over it.
+
 `sh scripts/docs-images.sh` (macOS only) regenerates every picture under `docs/images/`; `sh scripts/docs-images.sh DIR` writes them to `DIR` instead. The NotchFit and NotchHalo screens are rendered offscreen from their views by tests that write only when `NOTCHED_DOC_IMAGES` names a folder, so nothing is shown on screen and no Screen Recording is needed. The other pictures are `notched` output, cropped or reduced with `sips`. Two runs on one Mac and macOS build give byte-identical files; another macOS build can rasterise text differently. Keep each picture under 1 MB, and give it alt text that says what it shows.
+
+## Dependencies
+
+Notched has one remote dependency, swift-argument-parser, pinned in four `Package.resolved` files: the root package, `Examples`, `apps/Measure` and `apps/NotchFit`. Dependabot updates only the GitHub Actions; it does not update the Swift packages, because its updater runs on Linux, where the three packages that use `NotchedMac` cannot resolve. To move the pin, on macOS, update all four in one commit and run the macOS job's steps above:
+
+```sh
+swift package update
+swift package update --package-path Examples
+swift package update --package-path apps/Measure
+swift package update --package-path apps/NotchFit
+```
 
 ## Releasing
 
@@ -120,14 +133,17 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Snug | Press ← once | Width 368 px; the dots touch the housing on both sides and no grey shows; one more ← hides them |
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
 | Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
-| Shoulders | Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
+| Shoulders | Without an outline start: Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
+| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting and shows its whole curve, magnified as far as fits (8 times at most; the label states the real factor), beside a map of the screen; the four chips read fitting, next, and waiting, or square for a corner macOS reports square; → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner not measured; the Review lists the four corners under Screen corners. Nothing is drawn on the panel's corners yet and nothing is saved from this stage |
 | Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and while the sides are mirrored both follow; hovering changes nothing |
 | Sides apart | S in Box, Tab, then the arrows and a drag on each side; save and open it again | Only the focused side moves and the HUD names it; the reopened fit shows both sides as saved, and Backspace in Box returns each edge to where the fit started |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |
-| Detail | In the review, D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review |
+| Detail | Without an outline start: in the review, D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review |
+| Outline start (macOS 26.5 and later, no seed) | Open it with no seed; Return through the stages | Shoulders start about 14 px, not 0; there is no Detail stage, so D in the review does nothing; Return saves |
+| The saved file, outline start | `notched validate "<seed file>"` | `valid, status seed`, schema 0.6; measurements `hand-fit` and `macos-bezel-path`, every vertex sigma null |
 | Review and save | Return to Review, then Return | The values, the file, and "seed" are listed; Return saves, and the toast shows at the bottom right |
 | A second save keeps the first | Run it again and save | The first Return in Review asks for a second; afterwards `<model>-<width>x<height>.previous.json` holds the earlier seed |
-| The saved file | `notched validate "<seed file>"` | `valid, status seed`; method `hand-fit`, every vertex sigma null |
+| The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
 | A session starts from it | Open Notched Measure | Its Seed section names the hand fit, and a session can start |
 | A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, and nothing is fitted |
 | External display | Make an external display main | The outline and HUD open on the built-in display only |

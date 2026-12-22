@@ -34,6 +34,9 @@ final class FitWindowController {
   let displayID: UInt32
   let window: OverlayWindow
   private let canvas: CanvasView
+  /// The Screen corners curves over the whole screen, under the fit window.
+  private let cornersWindow: ScreenCornersWindow
+  private let cornersView: ScreenCornersView
   private var blinkTimer: Timer?
   private var buttonDown = false
   private var cursorParked = false
@@ -48,6 +51,18 @@ final class FitWindowController {
     layout = FitLayout(geometry: display.geometry)
     canvas = CanvasView(layout: layout)
     window = OverlayWindow(contentRect: layout.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    cornersView = ScreenCornersView(layout: layout)
+    cornersWindow = ScreenCornersWindow(
+      contentRect: layout.screenFrame, styleMask: .borderless, backing: .buffered, defer: false)
+    cornersWindow.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+    cornersWindow.isOpaque = false
+    cornersWindow.backgroundColor = .clear
+    cornersWindow.hasShadow = false
+    cornersWindow.isReleasedWhenClosed = false
+    cornersWindow.ignoresMouseEvents = true
+    cornersWindow.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+    cornersWindow.contentView = cornersView
+    cornersWindow.setFrame(layout.screenFrame, display: true)
     window.controller = self
     window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
     window.isOpaque = false
@@ -78,6 +93,7 @@ final class FitWindowController {
   func show() {
     redraw()
     NSApp.activate(ignoringOtherApps: true)
+    cornersWindow.orderFront(nil)
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(window.contentView)
     updateFullScreen()
@@ -99,11 +115,13 @@ final class FitWindowController {
     if cursorParked { NSCursor.unhide() }
     cursorParked = false
     window.orderOut(nil)
+    cornersWindow.orderOut(nil)
   }
 
   func redraw() {
     let s = model.session
     canvas.update(session: s, dotsVisible: model.dotsVisible || !s.blinking)
+    cornersView.update(session: s)
     if s.blinking, blinkTimer == nil {
       blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.model.dotsVisible.toggle() }
@@ -172,6 +190,7 @@ final class FitWindowController {
       case "s": return .sides
       case "h": return .mode
       case "r": return .startOver
+      case "u": return .notMeasured
       default: return .other
       }
     }

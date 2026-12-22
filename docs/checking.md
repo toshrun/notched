@@ -139,12 +139,13 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
+NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
-1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
-2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.
-3. **Shoulders.** Press → from 0 px until the dots follow the housing where it meets the top edge, then Return.
-4. **Review.** Read the values, the file, and `seed`, then Return to save.
+1. **Box.** Goal: every orange mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
+2. **Corners.** Goal: every orange mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.
+3. **Shoulders.** Goal: every orange mark visible and touching the black where the notch meets the top edge. A mark disappears near the top: larger radius (→). A gap between mark and black near the top: smaller radius (←). Then Return.
+4. **Screen corners.** For each of the panel's four outer corners, starting at the top left: Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off. Then Return for the next corner. A corner shown as square is skipped. U, then U again, leaves a corner not measured. The app starts every corner from a typical shape (R 70 px) for now; the corners are not saved to the seed yet (#109 writes them). The orange line is also drawn on the panel's own corner.
+5. **Review.** Goal: the values match the fit you saw; then save. Read the values, the file, and `seed`, then Return to save.
 
    ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to in the default seeds folder, and the status seed. With `--seeds`, the card names that folder instead](images/notchfit-review.png)
 

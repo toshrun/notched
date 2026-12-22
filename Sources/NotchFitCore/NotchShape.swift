@@ -5,7 +5,8 @@ import NotchedCore
 
 /// A rectangle hanging from the panel's top edge. Its lower corners are quarter ellipses of radii `cornerX` and
 /// `cornerY`; each upper corner flares outward into the top edge along a concave quarter circle of radius `shoulder`,
-/// tangent to the top edge and to the side.
+/// tangent to the top edge and to the side, or a concave quarter superellipse of the same radius when
+/// `shoulderExponent` is not 2.
 ///
 /// The sides are mirrored about `centre` unless `init(centre:leftSide:rightSide:depth:exponent:)` made them differ.
 /// `halfWidth`, `cornerX`, `cornerY`, and `shoulder` are both sides' values while mirrored and the right side's while
@@ -37,12 +38,14 @@ public struct NotchShape: Equatable, Sendable {
   public var shoulder: Double
   /// The lower corners' squareness: 2 is a quarter ellipse, larger is squarer, as in NotchedDesign's superellipse.
   public var exponent: Double
+  /// The shoulders' squareness, the same measure: 2 is the quarter circle every shoulder has been.
+  public var shoulderExponent: Double
   /// The left side's own values when they differ from the right side's; nil while mirrored.
   public private(set) var apartLeft: Side?
 
   public init(
     centre: Double, halfWidth: Double, depth: Double, cornerX: Double = 0, cornerY: Double = 0, shoulder: Double = 0,
-    exponent: Double = 2
+    exponent: Double = 2, shoulderExponent: Double = 2
   ) {
     self.centre = centre
     self.halfWidth = halfWidth
@@ -51,13 +54,17 @@ public struct NotchShape: Equatable, Sendable {
     self.cornerY = cornerY
     self.shoulder = shoulder
     self.exponent = exponent
+    self.shoulderExponent = shoulderExponent
   }
 
   /// A notch whose sides differ. Two equal sides are the mirrored notch, and take its code path.
-  public init(centre: Double, leftSide: Side, rightSide: Side, depth: Double, exponent: Double = 2) {
+  public init(
+    centre: Double, leftSide: Side, rightSide: Side, depth: Double, exponent: Double = 2, shoulderExponent: Double = 2
+  ) {
     self.init(
       centre: centre, halfWidth: rightSide.halfWidth, depth: depth, cornerX: rightSide.cornerX,
-      cornerY: rightSide.cornerY, shoulder: rightSide.shoulder, exponent: exponent)
+      cornerY: rightSide.cornerY, shoulder: rightSide.shoulder, exponent: exponent,
+      shoulderExponent: shoulderExponent)
     apartLeft = leftSide == rightSide ? nil : leftSide
   }
 
@@ -87,7 +94,7 @@ public struct NotchShape: Equatable, Sendable {
     func half(_ side: Side, edge: Double) -> NotchShape {
       NotchShape(
         centre: xs, halfWidth: abs(edge - xs), depth: depth, cornerX: side.cornerX, cornerY: side.cornerY,
-        shoulder: side.shoulder, exponent: exponent)
+        shoulder: side.shoulder, exponent: exponent, shoulderExponent: shoulderExponent)
     }
     return (half(l, edge: left), half(rightSide, edge: right))
   }
@@ -96,7 +103,7 @@ public struct NotchShape: Equatable, Sendable {
   public func grown(by distance: Double, shoulder: Double) -> NotchShape {
     NotchShape(
       centre: centre, halfWidth: halfWidth + distance, depth: depth + distance, cornerX: cornerX + distance,
-      cornerY: cornerY + distance, shoulder: shoulder, exponent: exponent)
+      cornerY: cornerY + distance, shoulder: shoulder, exponent: exponent, shoulderExponent: shoulderExponent)
   }
 
   /// The shape with every size grown by `distance` px and each side's shoulder grown by `shoulderGrowth`; the sides
@@ -109,7 +116,7 @@ public struct NotchShape: Equatable, Sendable {
     }
     return NotchShape(
       centre: centre, leftSide: grow(leftSide), rightSide: grow(rightSide), depth: depth + distance,
-      exponent: exponent)
+      exponent: exponent, shoulderExponent: shoulderExponent)
   }
 
   /// Whether the point lies inside the cut-out. The sides, the bottom, and the top edge count as inside; the shoulder's
@@ -125,7 +132,8 @@ public struct NotchShape: Equatable, Sendable {
       guard shoulder > 0, y < shoulder, dx <= halfWidth + shoulder else { return false }
       let ex = dx - (halfWidth + shoulder)
       let ey = y - shoulder
-      return ex * ex + ey * ey >= shoulder * shoulder
+      if shoulderExponent == 2 { return ex * ex + ey * ey >= shoulder * shoulder }
+      return pow(abs(ex), shoulderExponent) + pow(abs(ey), shoulderExponent) >= pow(shoulder, shoulderExponent)
     }
     if cornerX > 0, cornerY > 0, dx > halfWidth - cornerX, y > depth - cornerY {
       let ex = (dx - (halfWidth - cornerX)) / cornerX
@@ -156,7 +164,18 @@ public struct NotchShape: Equatable, Sendable {
       }
     }
     if shoulder > 0 {
-      arc(cx: right + shoulder, cy: shoulder, rx: shoulder, ry: shoulder, exponent: 2, from: -.pi / 2, to: -.pi)
+      let first = raw.count
+      arc(
+        cx: right + shoulder, cy: shoulder, rx: shoulder, ry: shoulder, exponent: shoulderExponent, from: -.pi / 2,
+        to: -.pi)
+      // A squarer shoulder hugs the top edge: points within the profile's 0.001 px resolution of it would round onto
+      // the edge and read as overlapping it. The arc leaves the edge at a slope of at least 0.005 instead, which
+      // moves it by less than 0.01 px.
+      if shoulderExponent > 2 {
+        for k in (first + 1)..<raw.count {
+          raw[k] = Point(x: raw[k].x, y: max(raw[k].y, 0.005 * (right + shoulder - raw[k].x)))
+        }
+      }
     }
     if cornerX > 0, cornerY > 0 {
       arc(cx: right - cornerX, cy: depth - cornerY, rx: cornerX, ry: cornerY, exponent: exponent, from: 0, to: .pi / 2)

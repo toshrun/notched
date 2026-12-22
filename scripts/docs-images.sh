@@ -48,8 +48,8 @@ JSON
 sips -Z 1024 "$work/target/edge.png" --out "$work/camera-target.png" >/dev/null
 
 mkdir -p "$out"
-for name in notchfit-hud.png notchfit-corners.png notchfit-detail.png notchfit-review.png notchfit-dots.png \
-  halo-even.png halo-uneven.png; do
+for name in notchfit-hud.png notchfit-corners.png notchfit-screen-corners.png notchfit-detail.png notchfit-review.png \
+  notchfit-dots.png halo-even.png halo-uneven.png; do
   cp "$work/screens/$name" "$out/$name"
 done
 cp "$work/hole-fit.svg" "$work/coverage-seed.png" "$work/camera-target.png" "$out/"

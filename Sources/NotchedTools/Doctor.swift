@@ -3,6 +3,7 @@
 // anywhere. Matching a profile to a display is `Operations.matchingProfiles`, the code `identify` uses too.
 import Foundation
 import NotchedCore
+import NotchedDesign
 import NotchedProfiles
 
 /// What a display's cut-out is and how far to trust the answer, from the profile that applies and the model catalogue.
@@ -60,12 +61,19 @@ public struct DoctorReport: Equatable, Sendable {
   public let cutout: CutoutAnswer
   /// The top inset macOS reports, in points: the safe area under the top edge, 0 with no cut-out.
   public let safeAreaTop: Double
+  /// The display outline macOS reports, or why it could not be read; nil when no read was tried (a record file, or a
+  /// platform without macOS), which leaves the report as it was.
+  public let outline: Result<ScreenOutline, OutlineFailure>?
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
   /// model stated to have no cut-out, which has no profile to find.
   public static let noProfileExitStatus: Int32 = 4
 
-  public init(record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue) {
+  public init(
+    record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
+    outline: Result<ScreenOutline, OutlineFailure>? = nil
+  ) {
+    self.outline = outline
     key = record.key
     osVersion = record.os.version
     osBuild = record.os.build
@@ -119,15 +127,94 @@ public struct DoctorReport: Equatable, Sendable {
     let profileLine =
       profile.map(Operations.profileLine)
       ?? (cutout.isKnownNone ? "none needed: no cut-out" : "none published for \(key.modelIdentifier)")
-    return [
-      "This Mac: \(panel)",
-      "Profile: \(profileLine)",
-      "Good for: \(goodFor)",
-      "Next: \(next)",
-    ].joined(separator: "\n")
+    return
+      (["This Mac: \(panel)"] + outlineLines + [
+        "Profile: \(profileLine)",
+        "Good for: \(goodFor)",
+        "Next: \(next)",
+      ]).joined(separator: "\n")
   }
 
-  /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`.
+  /// The lines about the display outline: none when no read was tried. What macOS reports is `reported`, never
+  /// measured, so the lines say where it came from and never raise the profile's status.
+  var outlineLines: [String] {
+    guard let outline else { return [] }
+    switch outline {
+    case .failure(let why):
+      return ["Outline: not read (\(why)); the start values fall back to the reported rectangle"]
+    case .success(let o):
+      func one(_ piece: OutlinePiece) -> String {
+        let name = piece.name.rawValue.replacingOccurrences(of: " corner", with: "")
+        return "\(name) \(Self.shapeText(piece.shape))"
+      }
+      var lines = [
+        "Outline: reported by macOS (bezelPath, build \(o.source.osBuild), scale \(Self.fixed(o.source.scale, 3))), "
+          + "largest fit deviation \(Self.fixed(o.pieces.map(\.maxDeviation).max() ?? 0, 2)) px",
+        "Screen corners: \([o.topLeft, o.topRight, o.bottomLeft, o.bottomRight].map(one).joined(separator: "; "))",
+        "Notch: x \(Self.fixed(o.notchLeft, 1))...\(Self.fixed(o.notchRight, 1)) px, depth \(Self.fixed(o.notchDepth, 1)) px; "
+          + [o.leftShoulder, o.rightShoulder, o.leftLowerCorner, o.rightLowerCorner].map(one).joined(separator: "; "),
+      ]
+      if let reportedRectangle {
+        let d = o.notchOffset(from: reportedRectangle)
+        lines.append(
+          "Notch vs macOS areas: left \(Self.signed(d.left)) px, right \(Self.signed(d.right)) px")
+      }
+      return lines
+    }
+  }
+
+  static func fixed(_ v: Double, _ places: Int) -> String { String(format: "%.\(places)f", v) }
+  /// A signed offset to a tenth; one that rounds to nothing is `0.0`, never `-0.0`.
+  static func signed(_ v: Double) -> String { (v * 10).rounded() == 0 ? "0.0" : String(format: "%+.1f", v) }
+  static func shapeText(_ shape: OutlineShape) -> String {
+    switch shape {
+    case .square: "square"
+    case .circular(let r): "circle R \(fixed(r, 1))"
+    case .superellipse(let r, let n): "superellipse R \(fixed(r, 1)) n \(fixed(n, 1))"
+    }
+  }
+
+  /// `{"read": true, "source", "pieces", "notch", "offsetFromReported"}` or `{"read": false, "reason"}`.
+  var outlineJSON: JSONValue {
+    switch outline {
+    case nil: return .null
+    case .failure(let why): return .object(["read": .bool(false), "reason": .string(why.description)])
+    case .success(let o):
+      func shape(_ s: OutlineShape) -> JSONValue {
+        switch s {
+        case .square: .object(["kind": .string("square")])
+        case .circular(let r): .object(["kind": .string("circular"), "radius": .number(r)])
+        case .superellipse(let r, let n):
+          .object(["kind": .string("superellipse"), "radius": .number(r), "exponent": .number(n)])
+        }
+      }
+      var pieces: [String: JSONValue] = [:]
+      for piece in o.pieces {
+        pieces[piece.name.key] = .object([
+          "shape": shape(piece.shape), "maxDeviation": .number(piece.maxDeviation),
+          "vertex": .object(["x": .number(piece.vertex.x), "y": .number(piece.vertex.y)]),
+        ])
+      }
+      var out: [String: JSONValue] = [
+        "read": .bool(true), "method": .string(ScreenOutline.method),
+        "source": .object([
+          "osBuild": .string(o.source.osBuild), "scale": .number((o.source.scale * 1000).rounded() / 1000),
+        ]),
+        "pieces": .object(pieces),
+        "notch": .object([
+          "left": .number(o.notchLeft), "right": .number(o.notchRight), "depth": .number(o.notchDepth),
+        ]),
+      ]
+      if let reportedRectangle {
+        let d = o.notchOffset(from: reportedRectangle)
+        out["offsetFromReported"] = .object(["left": .number(d.left), "right": .number(d.right)])
+      }
+      return .object(out)
+    }
+  }
+
+  /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
+  /// and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
       .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])
@@ -136,7 +223,7 @@ public struct DoctorReport: Equatable, Sendable {
       profile.map {
         .object(["id": .string($0.id), "digest": .string($0.digest)].merging(Operations.status($0)) { a, _ in a })
       } ?? .null
-    return .object([
+    var fields: [String: JSONValue] = [
       "ok": .bool(true),
       "model": .string(key.modelIdentifier),
       "panel": .object(["width": .integer(key.panelWidth), "height": .integer(key.panelHeight)]),
@@ -147,7 +234,9 @@ public struct DoctorReport: Equatable, Sendable {
       "profile": profileJSON,
       "goodFor": .string(goodFor),
       "next": .string(next),
-    ])
+    ]
+    if outline != nil { fields["outline"] = outlineJSON }
+    return .object(fields)
   }
 }
 
@@ -171,8 +260,9 @@ extension Operations {
 
   /// The report for `record` against `profiles` (published ones and the folders').
   public static func doctor(
-    record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
+    outline: Result<ScreenOutline, OutlineFailure>? = nil
   ) -> DoctorReport {
-    DoctorReport(record: record, profiles: profiles, catalogue: catalogue)
+    DoctorReport(record: record, profiles: profiles, catalogue: catalogue, outline: outline)
   }
 }

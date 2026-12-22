@@ -37,10 +37,14 @@ extension Profile {
       "units": .object(["length": .string("panel-px"), "parallax": .string("mm")]),
       "measurements": .array(
         measurements.map {
-          .object([
+          var m: [String: JSONValue] = [
             "method": .string($0.method.rawValue), "version": .string($0.version), "date": .string($0.date),
             "contributor": .string($0.contributor),
-          ])
+          ]
+          if let osBuild = $0.osBuild { m["osBuild"] = .string(osBuild) }
+          if let scale = $0.scale { m["scale"] = n(scale) }
+          if let fits = $0.fits { m["fits"] = fits.json }
+          return .object(m)
         }),
       "evidenceDigest": evidenceDigest.map(JSONValue.string) ?? .null,
       "observer": observer.map(\.json) ?? .null,
@@ -155,7 +159,9 @@ extension Profile {
       }
       return Measurement(
         method: method, version: try str(m["version"], "version"), date: try str(m["date"], "date"),
-        contributor: try str(m["contributor"], "contributor"))
+        contributor: try str(m["contributor"], "contributor"),
+        osBuild: try m["osBuild"].map { try str($0, "osBuild") },
+        scale: try optNum(m["scale"], "scale"), fits: try m["fits"].map { try BezelPathFits.decode($0) })
     }
     let evidence = v["evidenceDigest"].flatMap { $0.isNull ? nil : $0.stringValue }
     var observer: ObserverSummary?
@@ -307,7 +313,11 @@ extension PanelCorner {
     switch curve {
     case .circular: return .object(["curve": .string("circular"), "radius": .number(radius)])
     case .superellipse(let exponent):
-      return .object(["curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent)])
+      var fields: [String: JSONValue] = [
+        "curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent),
+      ]
+      if let radiusY { fields["radiusY"] = .number(radiusY) }
+      return .object(fields)
     }
   }
 
@@ -317,10 +327,16 @@ extension PanelCorner {
     switch v?["curve"]?.stringValue {
     case "circular":
       guard v?["exponent"] == nil else { throw fail("is circular and has an exponent") }
+      guard v?["radiusY"] == nil || v?["radiusY"]?.isNull == true else { throw fail("is circular and has a radiusY") }
       return .circular(radius: radius)
     case "superellipse":
       guard let exponent = v?["exponent"]?.doubleValue else { throw fail("is a superellipse without an exponent") }
-      return .superellipse(radius: radius, exponent: exponent)
+      var radiusY: Double?
+      if let raw = v?["radiusY"], !raw.isNull {
+        guard let y = raw.doubleValue else { throw fail("has a radiusY that is not a number") }
+        radiusY = y
+      }
+      return .superellipse(radius: radius, radiusY: radiusY, exponent: exponent)
     default: throw fail("has an unknown curve")
     }
   }
@@ -384,5 +400,55 @@ extension ObserverSummary {
     return ObserverSummary(
       handle: handle, vernier: vernier, matching: MatchingCalibration(offset: offset, gain: gain, maxBias: maxBias),
       width: try Interval.decode(v["width"]), centre: try Interval.decode(v["centre"]), canCorroborate: can)
+  }
+}
+
+extension BezelPieceFit {
+  var json: JSONValue {
+    switch curve {
+    case .square: return .object(["curve": .string("square"), "deviation": .number(deviation)])
+    case .circular:
+      return .object(["curve": .string("circular"), "radius": .number(radius), "deviation": .number(deviation)])
+    case .superellipse(let exponent):
+      return .object([
+        "curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent),
+        "deviation": .number(deviation),
+      ])
+    }
+  }
+
+  static func decode(_ v: JSONValue?, _ name: String) throws -> BezelPieceFit {
+    func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: bezel path fit \(name) \(what)") }
+    guard let deviation = v?["deviation"]?.doubleValue else { throw fail("has no deviation") }
+    switch v?["curve"]?.stringValue {
+    case "square":
+      guard v?["radius"] == nil, v?["exponent"] == nil else { throw fail("is square and has a radius or exponent") }
+      return BezelPieceFit(curve: .square, radius: 0, deviation: deviation)
+    case "circular":
+      guard let radius = v?["radius"]?.doubleValue else { throw fail("has no radius") }
+      guard v?["exponent"] == nil else { throw fail("is circular and has an exponent") }
+      return BezelPieceFit(curve: .circular, radius: radius, deviation: deviation)
+    case "superellipse":
+      guard let radius = v?["radius"]?.doubleValue else { throw fail("has no radius") }
+      guard let exponent = v?["exponent"]?.doubleValue else { throw fail("is a superellipse without an exponent") }
+      return BezelPieceFit(curve: .superellipse(exponent: exponent), radius: radius, deviation: deviation)
+    default: throw fail("has an unknown curve")
+    }
+  }
+}
+
+extension BezelPathFits {
+  var json: JSONValue { .object(Dictionary(uniqueKeysWithValues: named.map { ($0.name, $0.fit.json) })) }
+
+  static func decode(_ v: JSONValue) throws -> BezelPathFits {
+    BezelPathFits(
+      topLeft: try BezelPieceFit.decode(v["topLeft"], "topLeft"),
+      topRight: try BezelPieceFit.decode(v["topRight"], "topRight"),
+      bottomLeft: try BezelPieceFit.decode(v["bottomLeft"], "bottomLeft"),
+      bottomRight: try BezelPieceFit.decode(v["bottomRight"], "bottomRight"),
+      leftShoulder: try BezelPieceFit.decode(v["leftShoulder"], "leftShoulder"),
+      rightShoulder: try BezelPieceFit.decode(v["rightShoulder"], "rightShoulder"),
+      leftLowerNotchCorner: try BezelPieceFit.decode(v["leftLowerNotchCorner"], "leftLowerNotchCorner"),
+      rightLowerNotchCorner: try BezelPieceFit.decode(v["rightLowerNotchCorner"], "rightLowerNotchCorner"))
   }
 }

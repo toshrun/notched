@@ -124,6 +124,9 @@ public enum MeasurementMethod: String, Sendable, CaseIterable {
   case observerMatching = "observer-matching"
   /// A shape set by eye against the housing, with no camera and no reduction. Schema 0.3.
   case handFit = "hand-fit"
+  /// The display outline macOS reports as `NSScreen.bezelPath`, read and fitted: what macOS reports, not an observation
+  /// of the glass. Schema 0.6, with the macOS build and the normalisation scale it was read at.
+  case macosBezelPath = "macos-bezel-path"
 
   /// Methods that reduce evidence to a measured contour.
   public var isReduction: Bool { [.edgeIntegration, .photometry, .observerVernier, .observerMatching].contains(self) }
@@ -220,12 +223,87 @@ public struct Measurement: Equatable, Sendable {
   public var date: String
   /// A handle; never a real name, email, or host.
   public var contributor: String
+  /// The macOS build (`kern.osversion`, such as `25F80`) the display outline was read on. Set for `macos-bezel-path`
+  /// and for no other method.
+  public var osBuild: String?
+  /// The scale that normalised the outline to the display's frame. Set for `macos-bezel-path` and for no other method.
+  public var scale: Double?
+  /// How each piece of the display outline was fitted. Set for `macos-bezel-path` and for no other method.
+  public var fits: BezelPathFits?
 
-  public init(method: MeasurementMethod, version: String, date: String, contributor: String) {
+  public init(
+    method: MeasurementMethod, version: String, date: String, contributor: String, osBuild: String? = nil,
+    scale: Double? = nil, fits: BezelPathFits? = nil
+  ) {
     self.method = method
     self.version = version
     self.date = date
     self.contributor = contributor
+    self.osBuild = osBuild
+    self.scale = scale
+    self.fits = fits
+  }
+}
+
+/// One piece of the display outline macOS reports, fitted: its curve, its radius and the largest distance from the
+/// reported path to the curve, sides included. Panel pixels.
+public struct BezelPieceFit: Equatable, Sendable {
+  public enum Curve: Equatable, Sendable {
+    /// Two straight runs meet at a point.
+    case square
+    /// A quarter circle.
+    case circular
+    /// `|x/r|^n + |y/r|^n = 1`, 2 < n <= 8.
+    case superellipse(exponent: Double)
+  }
+
+  public var curve: Curve
+  /// Greater than 0; 0 for a square piece, which has none.
+  public var radius: Double
+  /// At least 0.
+  public var deviation: Double
+
+  public init(curve: Curve, radius: Double, deviation: Double) {
+    self.curve = curve
+    self.radius = radius
+    self.deviation = deviation
+  }
+}
+
+/// The eight pieces of the display outline, fitted: the four screen corners, the notch's two shoulders and its two lower
+/// corners. What macOS reports, not an observation of the glass.
+public struct BezelPathFits: Equatable, Sendable {
+  public var topLeft: BezelPieceFit
+  public var topRight: BezelPieceFit
+  public var bottomLeft: BezelPieceFit
+  public var bottomRight: BezelPieceFit
+  public var leftShoulder: BezelPieceFit
+  public var rightShoulder: BezelPieceFit
+  public var leftLowerNotchCorner: BezelPieceFit
+  public var rightLowerNotchCorner: BezelPieceFit
+
+  public init(
+    topLeft: BezelPieceFit, topRight: BezelPieceFit, bottomLeft: BezelPieceFit, bottomRight: BezelPieceFit,
+    leftShoulder: BezelPieceFit, rightShoulder: BezelPieceFit, leftLowerNotchCorner: BezelPieceFit,
+    rightLowerNotchCorner: BezelPieceFit
+  ) {
+    self.topLeft = topLeft
+    self.topRight = topRight
+    self.bottomLeft = bottomLeft
+    self.bottomRight = bottomRight
+    self.leftShoulder = leftShoulder
+    self.rightShoulder = rightShoulder
+    self.leftLowerNotchCorner = leftLowerNotchCorner
+    self.rightLowerNotchCorner = rightLowerNotchCorner
+  }
+
+  /// The pieces by their name in a document, in a fixed order.
+  public var named: [(name: String, fit: BezelPieceFit)] {
+    [
+      ("topLeft", topLeft), ("topRight", topRight), ("bottomLeft", bottomLeft), ("bottomRight", bottomRight),
+      ("leftShoulder", leftShoulder), ("rightShoulder", rightShoulder), ("leftLowerNotchCorner", leftLowerNotchCorner),
+      ("rightLowerNotchCorner", rightLowerNotchCorner),
+    ]
   }
 }
 
@@ -319,18 +397,29 @@ public struct PanelCorner: Equatable, Sendable {
   }
 
   public var curve: Curve
-  /// Panel pixels, greater than 0.
+  /// Panel pixels, greater than 0: how far the curve reaches along the top or bottom edge. For a circular corner, and a
+  /// superellipse with no `radiusY`, also how far it reaches along the side edge.
   public var radius: Double
+  /// Panel pixels, greater than 0: how far a superellipse reaches along the side edge. Nil means equal to `radius`;
+  /// a circular corner ignores it and is never written with one.
+  public var radiusY: Double?
 
-  public init(curve: Curve, radius: Double) {
+  public init(curve: Curve, radius: Double, radiusY: Double? = nil) {
     self.curve = curve
     self.radius = radius
+    self.radiusY = radiusY
+  }
+
+  /// How far the curve reaches along the side edge: `radiusY`, else `radius`.
+  public var verticalRadius: Double {
+    if case .circular = curve { return radius }
+    return radiusY ?? radius
   }
 
   public static func circular(radius: Double) -> PanelCorner { PanelCorner(curve: .circular, radius: radius) }
 
-  public static func superellipse(radius: Double, exponent: Double) -> PanelCorner {
-    PanelCorner(curve: .superellipse(exponent: exponent), radius: radius)
+  public static func superellipse(radius: Double, radiusY: Double? = nil, exponent: Double) -> PanelCorner {
+    PanelCorner(curve: .superellipse(exponent: exponent), radius: radius, radiusY: radiusY)
   }
 }
 
@@ -374,8 +463,10 @@ public struct Profile: Equatable, Sendable {
   /// The first schema version that allows `panel.corners` and a cut-out of kind `none`. A profile that uses either is
   /// written in it.
   public static let cornersSchemaVersion = "0.5"
+  /// The first schema version that allows a `macos-bezel-path` measurement. A profile that has one is written in it.
+  public static let bezelPathSchemaVersion = "0.6"
   /// The schema versions `decode` accepts, oldest first.
-  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5"]
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5", "0.6"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -415,6 +506,8 @@ public struct Profile: Equatable, Sendable {
   ) {
     if let schema {
       self.schema = schema
+    } else if measurements.contains(where: { $0.method == .macosBezelPath }) {
+      self.schema = Profile.bezelPathSchemaVersion
     } else if panel?.corners != nil || cutout?.kind == .noCutout {
       self.schema = Profile.cornersSchemaVersion
     } else {
