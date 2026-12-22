@@ -35,10 +35,15 @@
 
     @MainActor
     init(facts: DisplayFacts, allowSeed: Bool) {
-      let seeds = allowSeed ? currentNotchSeeds() : []
+      self.init(
+        facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [], published: BundledProfiles.all)
+    }
+
+    /// The shape from `seeds` and `published` as given: a published profile at `seed` or better wins over a seed.
+    init(facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile]) {
       self.init(
         key: facts.key, geometry: facts.geometry, reportedNotch: facts.fingerprint.reportedNotch,
-        profiles: addingSeeds(seeds, to: BundledProfiles.all), allowSeed: allowSeed)
+        profiles: addingSeeds(seeds, to: published), allowSeed: allowSeed)
     }
 
     /// The shape of the built-in display, seeds allowed; nil only when no built-in display is active.

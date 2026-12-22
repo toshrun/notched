@@ -35,7 +35,8 @@ public enum Operations {
     _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
     if FileManager.default.fileExists(atPath: reference) { return try loadProfile(reference) }
-    let matches = profiles(in: directories, published: published, seeds: seeds).filter { $0.id == reference }
+    // an id finds every seed, even one a published profile outranks for its display
+    let matches = (profiles(in: directories, published: published) + seeds.load()).filter { $0.id == reference }
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,

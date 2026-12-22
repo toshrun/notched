@@ -14,7 +14,11 @@ public enum SeedSource: Equatable, Sendable {
   /// `~/Library/Application Support/Notched/seeds`, where NotchFit and Notched Measure save. Reading it first moves a
   /// `Notched Measure/seeds` folder of 0.4 or earlier there, once.
   public static var standard: SeedSource {
-    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    standard(applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+  }
+
+  /// The seeds folder under `applicationSupport`, after the same one-time move of a legacy folder.
+  public static func standard(applicationSupport support: URL) -> SeedSource {
     _ = try? SeedsFolder.migrate(applicationSupport: support)
     return .folder(SeedsFolder.url(applicationSupport: support).path)
   }
@@ -23,10 +27,12 @@ public enum SeedSource: Equatable, Sendable {
   /// same default `ScreenShape` and `Notch` use.
   public static var `default`: SeedSource { SeedsFolder.answersByDefault ? standard : .off }
 
-  /// The source `--seeds DIR` and `--no-seeds` name, or `default` for neither. Both together are a usage error.
-  public static func choose(folder: String?, disabled: Bool) throws -> SeedSource {
+  /// The source `--seeds DIR` and `--no-seeds` name, or `fallback` for neither. Both together are a usage error.
+  public static func choose(folder: String?, disabled: Bool, fallback: @autoclosure () -> SeedSource = .default) throws
+    -> SeedSource
+  {
     switch (folder, disabled) {
-    case (nil, false): return .default
+    case (nil, false): return fallback()
     case (nil, true): return .off
     case (let folder?, false): return .folder(folder)
     case (.some, true): throw NotchedError(.usage, "--seeds and --no-seeds cannot be given together")

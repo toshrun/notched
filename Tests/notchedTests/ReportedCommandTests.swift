@@ -297,7 +297,7 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
   private let vectors = packageRoot.appendingPathComponent("vectors").path
 
   @Test func aMatchingProfileExitsZeroAndSaysWhatItIsGoodFor() throws {
-    let r = try run(["doctor", "--record", nativeRecord, "--profiles", vectors])
+    let r = try run(["doctor", "--record", nativeRecord, "--profiles", vectors, "--no-seeds"])
     #expect(r.status == 0, "\(r.stderr)")
     let lines = r.stdout.split(separator: "\n").map(String.init)
     #expect(lines.count == 4, "\(lines)")
@@ -308,18 +308,18 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
   }
 
   @Test func noMatchingProfileExitsFourAndStillReports() throws {
-    let r = try run(["doctor", "--record", nativeRecord])
+    let r = try run(["doctor", "--record", nativeRecord, "--no-seeds"])
     #expect(r.status == 4, "\(r.stderr)")
     #expect(r.stdout.contains("Profile: none published for Test1,1"), "\(r.stdout)")
     #expect(r.stdout.contains("Next: Make a profile: docs/check-a-mac.md"), "\(r.stdout)")
-    let j = try run(["doctor", "--record", nativeRecord, "--json"])
+    let j = try run(["doctor", "--record", nativeRecord, "--no-seeds", "--json"])
     #expect(j.status == 4)
     let doc = try JSONValue.parse(Array(j.stdout.utf8))
     #expect(doc["ok"] == .bool(true) && doc["profile"] == .null && doc["model"] == .string("Test1,1"))
   }
 
   @Test func theJSONNamesTheProfile() throws {
-    let j = try run(["doctor", "--record", nativeRecord, "--profiles", vectors, "--json"])
+    let j = try run(["doctor", "--record", nativeRecord, "--profiles", vectors, "--no-seeds", "--json"])
     #expect(j.status == 0, "\(j.stderr)")
     let doc = try JSONValue.parse(Array(j.stdout.utf8))
     #expect(doc["profile"]?["id"] == .string("synthetic-seed") && doc["profile"]?["status"] == .string("seed"))

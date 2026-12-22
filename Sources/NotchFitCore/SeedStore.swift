@@ -68,13 +68,15 @@ public func saveHoleSeed(_ profile: Profile, in seeds: URL) throws -> URL {
 }
 
 /// What `notched doctor` prints for a saved seed, in the words NotchFit's saved message uses. A test runs `doctor` on a
-/// seed and checks both lines, so the message cannot drift from the command.
+/// seed and checks the lines, so the message cannot drift from the command.
 public enum SavedSeedNote {
+  /// The status part of the `Profile:` line.
+  public static let doctorStatus = "seed (not authoritative)"
   /// The `Profile:` line's content for the seed `id`.
-  public static func doctorProfile(id: String) -> String { "\(id): seed (not authoritative)" }
+  public static func doctorProfile(id: String) -> String { "\(id): \(doctorStatus)" }
   /// The `Next:` line's content.
   public static let doctorNext = "Measure it properly: docs/measuring.md"
-  /// The sentence the saved message adds: what `notched doctor` and the other commands now say.
+  /// The sentence the saved message adds. A published profile at seed or better for the display is listed instead.
   public static let text =
-    "`notched doctor` now lists it as `<id>: seed (not authoritative)`, exits 0, and says Next: \(doctorNext)"
+    "Unless a published profile for this display is a seed or better, notched doctor now lists it as \(doctorStatus), exits 0, and says Next: \(doctorNext)"
 }

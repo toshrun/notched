@@ -45,6 +45,19 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     }
   }
 
+  @Test func anIDFindsASeedAPublishedProfileOutranksForItsDisplay() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try write(try variant(id: "saved-seed", date: "2026-12-01"), as: "Test1,1-3024x1964.json", in: dir)
+    let published = try variant(id: "published-seed", date: "2026-01-01")
+    // the display's profiles leave the saved seed out; its id still finds it
+    #expect(
+      Operations.profiles(in: [], published: [published], seeds: .folder(dir.path)).map(\.id) == ["published-seed"])
+    #expect(
+      try Operations.resolveProfile("saved-seed", directories: [], published: [published], seeds: .folder(dir.path)).id
+        == "saved-seed")
+  }
+
   @Test func aMissingFolderIsNotAnError() {
     let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-\(UUID().uuidString)")
     var said: [String] = []
@@ -112,18 +125,14 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
   @Test func theSourceIsChosenByTheTwoOptions() throws {
     #expect(try SeedSource.choose(folder: nil, disabled: true) == .off)
     #expect(try SeedSource.choose(folder: "/tmp/x", disabled: false) == .folder("/tmp/x"))
-    #expect(try SeedSource.choose(folder: nil, disabled: false) == .default)
+    #expect(try SeedSource.choose(folder: nil, disabled: false, fallback: .folder("/tmp/d")) == .folder("/tmp/d"))
     #expect(throws: NotchedError.self) { try SeedSource.choose(folder: "/tmp/x", disabled: true) }
   }
 
   @Test func oneDefaultServesEveryReader() {
     #expect(SeedsFolder.answersByDefault, "a seed may answer unless a caller says otherwise")
-    #expect(SeedSource.default == SeedSource.standard)
-    if case .folder(let path) = SeedSource.standard {
-      #expect(path.hasSuffix("/Notched/seeds"), "\(path)")
-    } else {
-      Issue.record("the standard source is a folder")
-    }
+    let support = FileManager.default.temporaryDirectory.appendingPathComponent("support-\(UUID().uuidString)")
+    #expect(SeedSource.standard(applicationSupport: support) == .folder(support.path + "/Notched/seeds"))
   }
 
   @Test func theMCPServerReadsSeedsOnEveryCall() throws {
@@ -159,7 +168,8 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     #expect(report.exitStatus == 0)
     #expect(report.text.contains("Profile: \(SavedSeedNote.doctorProfile(id: "saved-seed"))"), "\(report.text)")
     #expect(report.text.contains("Next: \(SavedSeedNote.doctorNext)"), "\(report.text)")
-    #expect(SavedSeedNote.text.contains(SavedSeedNote.doctorProfile(id: "<id>")))
+    #expect(SavedSeedNote.text.contains(SavedSeedNote.doctorStatus))
+    #expect(!SavedSeedNote.text.contains("<") && !SavedSeedNote.text.contains("`"))
     #expect(SavedSeedNote.text.contains(SavedSeedNote.doctorNext))
   }
 }

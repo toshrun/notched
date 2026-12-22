@@ -105,7 +105,14 @@ public struct Notch: Sendable {
     guard let display = activeDisplayFacts().first(where: \.isBuiltIn) else { return nil }
     let extra = extraProfiles.map { validProfiles(in: $0.path) } ?? []
     let seeds = allowSeed ? currentSeeds(in: seedsFolder ?? Self.seedsFolder) : []
-    return Notch(display: display, profiles: addingSeeds(seeds, to: extra + BundledProfiles.all), allowSeed: allowSeed)
+    return Notch(
+      display: display, extra: extra, seeds: seeds, published: BundledProfiles.all, allowSeed: allowSeed)
+  }
+
+  /// The notch from `extra` and `published` profiles and `seeds`: a profile at `seed` or better among the first two
+  /// wins over a seed.
+  init?(display: DisplayFacts, extra: [Profile], seeds: [Profile], published: [Profile], allowSeed: Bool) {
+    self.init(display: display, profiles: addingSeeds(seeds, to: extra + published), allowSeed: allowSeed)
   }
 
   /// The outline prepared for `NotchedDesign`: clearance, smooth unions, and fits. Its results carry `status`.
