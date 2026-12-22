@@ -91,48 +91,34 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(screenCornerSession(outline: nil, locks: 2).hud.inset == nil)
   }
 
-  /// The squares of the inset as the view draws them, as rectangles in the picture.
-  private func insetLayout(radius: Double, corner: ScreenCornerID = .topLeft) -> (
-    ScreenCornerInsetView.Layout, [CGPoint]
-  ) {
+  /// The inset of `corner` on a display whose four corners are all rounded with radius `radius`.
+  private func inset(radius: Double, corner: ScreenCornerID = .topLeft, nudges: Int = 0) -> ScreenCornerInset {
     let outline = Dictionary(
       uniqueKeysWithValues: ScreenCornerID.allCases.map {
         ($0, ScreenCornerOrigin.reported(.superellipse(radius: radius, exponent: 4)))
       })
     var s = screenCornerSession(outline: outline)
     while s.activeScreenCorner != corner { _ = s.press(.lock) }
-    let inset = s.hud.inset!
-    let layout = ScreenCornerInsetView.layout(of: inset, in: ScreenCornerInsetView.size)
-    return (layout, inset.points.map { layout.point($0.x, $0.y) })
+    for _ in 0..<nudges { _ = s.press(.right) }
+    return s.hud.inset!
   }
 
-  @Test func aSmallCornerIsMagnifiedEightTimes() {
-    let (layout, _) = insetLayout(radius: 20)
-    #expect(layout.magnification == 8 && layout.magnificationText == "8")
-  }
-
-  @Test(arguments: [30.0, 64, 120, 400], ScreenCornerID.allCases)
-  func theWholeCurveShowsFromOneEdgeToTheOther(_ radius: Double, _ corner: ScreenCornerID) {
-    let (layout, drawn) = insetLayout(radius: radius, corner: corner)
+  @Test(arguments: [20.0, 64, 120, 400], ScreenCornerID.allCases)
+  func theInsetIsEightTimesAtEveryRadius(_ radius: Double, _ corner: ScreenCornerID) {
+    let crop = inset(radius: radius, corner: corner).crop
+    // the picture is the crop at 4 pt a px, and a panel px is 0.5 pt on the screen: 8 times
     let size = ScreenCornerInsetView.size
-    #expect(layout.scale <= ScreenCornerInsetView.maximumScale)
-    for p in drawn {
-      #expect(p.x >= 0 && p.x <= size.width && p.y >= 0 && p.y <= size.height, "\(p) in \(radius) px \(corner)")
-    }
-    // the curve spans the full radius in both directions from the screen's corner
-    let xs = drawn.map(\.x)
-    let ys = drawn.map(\.y)
-    #expect(abs((xs.max()! - xs.min()!) - radius * layout.scale) < 1e-6)
-    #expect(abs((ys.max()! - ys.min()!) - radius * layout.scale) < 1e-6)
-    if radius > 30 { #expect(layout.magnification < 8, "a large corner is drawn smaller, and says so") }
+    #expect(size == CGSize(width: 400, height: 136))
+    #expect(size.width / Double(crop.width) / ScreenCornerInsetView.pointsPerPixel == 8)
+    #expect(size.height / Double(crop.height) / ScreenCornerInsetView.pointsPerPixel == 8)
   }
 
-  @Test func theLabelStatesTheRealMagnification() {
-    let (layout, _) = insetLayout(radius: 100)
-    // 120 pt tall less two margins over 100 px
-    let expected = (120 - 2 * ScreenCornerInsetView.margin) / 100 / 0.5
-    #expect(abs(layout.magnification - expected) < 1e-9)
-    #expect(layout.magnificationText == String(format: "%.1f", expected))
+  @Test @MainActor func theLabelStatesTheMagnificationAndThePixelSize() throws {
+    let s = screenCornerSession(outline: roundedOutline)
+    let withLabel = try render.render(ScreenCornerPanel(title: "t", inset: s.hud.inset!, chips: s.hud.cornerChips))
+    let secondary = [0xfb, 0xfa, 0xf7]
+    #expect(ScreenCornerInsetView.magnification == 8)
+    #expect(try render.count(withLabel, near: secondary, tolerance: 120) > 0)
   }
 
   @Test func theMapDrawsASquareCornerSquare() throws {
@@ -208,6 +194,70 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(full - height(try render.render(HUDCard(hud: noHelp))) > 15, "the help line")
   }
 
+  /// The card with the corner `id` active, on a display whose four corners are rounded.
+  private func card(at id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrigin]? = roundedOutline)
+    -> FitSession
+  {
+    var s = screenCornerSession(outline: outline)
+    while s.activeScreenCorner != id { _ = s.press(.lock) }
+    return s
+  }
+
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func theHUDCardDrawsTheCropWithItsGoldGreyAndBlack(_ id: ScreenCornerID) throws {
+    let s = card(at: id)
+    let image = try render.render(HUDCard(hud: s.hud))
+    let gold = try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6)
+    let grey = try render.count(image, near: [0x80, 0x80, 0x80], tolerance: 2)
+    let black = try render.count(image, near: [0, 0, 0], tolerance: 2)
+    #expect(grey > 50_000, "the glass is flat grey: \(grey) px")
+    #expect(black > 2_000, "the bezel is black: \(black) px")
+    #expect(gold > 3_000, "the dots are gold: \(gold) px")
+    var flat = s.hud
+    let cells = flat.inset!.glass.count
+    flat.inset?.glass = Array(repeating: false, count: cells)
+    #expect(
+      try render.count(try render.render(HUDCard(hud: flat)), near: [0x80, 0x80, 0x80], tolerance: 2) < grey / 10)
+    #expect(
+      s.hud.cornerTitle
+        == "\(id.name.prefix(1).uppercased())\(id.name.dropFirst()), \(ScreenCornerID.allCases.firstIndex(of: id)! + 1) of 4"
+    )
+  }
+
+  @Test @MainActor func theCardNamesTheCornerAboveTheInset() throws {
+    let hud = card(at: .bottomRight).hud
+    #expect(hud.cornerTitle == "Bottom right, 3 of 4")
+    var untitled = hud
+    untitled.cornerTitle = ""
+    let with = height(try render.render(HUDCard(hud: hud)))
+    let without = height(try render.render(HUDCard(hud: untitled)))
+    #expect(with > without, "an empty title takes no more room than the title line")
+    // the title is drawn: paper-coloured text over the card
+    #expect(
+      try render.count(try render.render(HUDCard(hud: hud)), near: [0xfb, 0xfa, 0xf7])
+        > render.count(try render.render(HUDCard(hud: untitled)), near: [0xfb, 0xfa, 0xf7]))
+  }
+
+  @Test(arguments: ScreenCornerID.allCases, [true, false])
+  @MainActor func theFirstViewOfEveryCornerAlreadyShowsDots(_ id: ScreenCornerID, _ reported: Bool) throws {
+    let s = card(at: id, outline: reported ? roundedOutline : nil)
+    let hud = s.hud
+    #expect(!(hud.inset?.dots.isEmpty ?? true), "the HUD crop holds curve px")
+    let view = ScreenCornersView(layout: FitLayout(geometry: geometry))
+    view.update(session: s)
+    let line = view.lines[try #require(s.screenCornersDrawn.firstIndex(of: id))]
+    #expect(line.path?.isEmpty == false, "the curve is on the screen")
+    let image = try render.render(HUDCard(hud: hud))
+    #expect(try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6) > 3_000)
+  }
+
+  /// One still of the HUD card per corner, on a display whose four corners are rounded.
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func stillsOfTheInsetAtEachCorner(_ id: ScreenCornerID) throws {
+    let image = try render.render(HUDCard(hud: card(at: id).hud))
+    try snapshot(image, "screen-corners-inset-\(id.name.replacingOccurrences(of: " ", with: "-")).png")
+  }
+
   @Test @MainActor func theReviewCardShowsTheGroupWithItsRows() throws {
     var s = screenCornerSession(outline: squareTopLeftOutline)
     _ = s.press(.right)
@@ -234,6 +284,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
 }
 
 @Suite struct ScreenCornersOverlayTests {
+  private let render = RenderTests()
+
   @Test func theOverlayCoversTheWholePanelAndMapsPanelPixelsToPoints() {
     let layout = FitLayout(geometry: geometry)
     #expect(layout.screenFrame.size == CGSize(width: 1512, height: 982))
@@ -245,9 +297,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let view = ScreenCornersView(layout: FitLayout(geometry: geometry))
     var s = screenCornerSession(outline: proLikeOutline)
     view.update(session: s)
-    func boxes() -> [CGRect] {
-      (view.layer?.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.path?.boundingBoxOfPath }
-    }
+    func boxes() -> [CGRect] { view.lines.compactMap { $0.path?.boundingBoxOfPath } }
     var drawn = boxes()
     #expect(drawn.count == 1)
     // R 64 px is 32 pt, anchored at the top-left corner
@@ -259,13 +309,115 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(drawn.count == 2, "the fitted corner stays beside the active one")
     let topRight = try #require(drawn.last)
     #expect(abs(topRight.maxX - 1512) < 0.01 && abs(topRight.minY) < 0.01)
-    let line = try #require((view.layer?.sublayers?.first as? CAShapeLayer)?.lineWidth)
+    let line = try #require(view.lines.first?.lineWidth)
     #expect(line == 0.5, "1 panel px is half a point at 2×")
     _ = s.press(.back)
     _ = s.press(.back)
     #expect(s.stage == .shoulders)
     view.update(session: s)
     #expect(boxes().isEmpty, "nothing is drawn outside the stage")
+  }
+
+  /// The overlay on the corner `id` of a session whose four corners are rounded.
+  @MainActor private func overlay(at id: ScreenCornerID) -> (ScreenCornersView, FitSession) {
+    let view = ScreenCornersView(layout: FitLayout(geometry: geometry))
+    var s = screenCornerSession(outline: roundedOutline)
+    while s.activeScreenCorner != id { _ = s.press(.lock) }
+    view.update(session: s)
+    return (view, s)
+  }
+
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func theGreyPatchSitsUnderTheCurveInTheTokenColour(_ id: ScreenCornerID) throws {
+    let (view, s) = overlay(at: id)
+    let patch = try #require(view.patch)
+    #expect(patch.backgroundColor == Token.screenGreyCG)
+    // 300 px is 150 pt, flush with the panel's corner
+    #expect(patch.frame.size == CGSize(width: 150, height: 150))
+    #expect(patch.frame.minX == (id.isRight ? 1512 - 150 : 0) && patch.frame.minY == (id.isBottom ? 982 - 150 : 0))
+    let layers = try #require(view.layer?.sublayers)
+    let active = view.lines[try #require(s.screenCornersDrawn.firstIndex(of: id))]
+    #expect(layers.firstIndex(of: patch)! < layers.firstIndex(of: active)!, "the grey is under the line")
+    #expect(layers.firstIndex(of: active)! < layers.firstIndex(of: try #require(view.arrow))!, "the arrow is over it")
+    let line = try #require(active.path?.boundingBoxOfPath)
+    #expect(patch.frame.insetBy(dx: -0.01, dy: -0.01).contains(line))
+  }
+
+  @Test @MainActor func theArrowPathIsAShaftAndAHeadEndingAtTheTip() {
+    let path = ScreenCornersView.arrowPath(tail: CGPoint(x: 100, y: 100), tip: CGPoint(x: 20, y: 20))
+    let shaft = ScreenCornersView.shaftWidth
+    #expect(path.contains(CGPoint(x: 21, y: 21)), "the tip end is filled")
+    #expect(!path.contains(CGPoint(x: 19, y: 19)), "nothing goes past the tip")
+    #expect(path.contains(CGPoint(x: 100, y: 100)), "the tail end is filled")
+    // across the diagonal, 5 pt off: inside the head near the tip, outside the shaft near the tail
+    let side = CGVector(dx: 0.5.squareRoot(), dy: -0.5.squareRoot())
+    func off(_ p: CGPoint, _ d: Double) -> CGPoint { CGPoint(x: p.x + side.dx * d, y: p.y + side.dy * d) }
+    #expect(path.contains(off(CGPoint(x: 30, y: 30), 5)))
+    #expect(!path.contains(off(CGPoint(x: 80, y: 80), 5)))
+    #expect(path.contains(off(CGPoint(x: 80, y: 80), shaft / 2 - 0.5)))
+    #expect(shaft >= 6)
+  }
+
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func theArrowPointsAtTheActiveCorner(_ id: ScreenCornerID) throws {
+    let (view, s) = overlay(at: id)
+    let arrow = try #require(view.arrow)
+    let guides = try #require(s.screenCornerGuides)
+    let layout = FitLayout(geometry: geometry)
+    let tip = layout.screenPoint(fromPanel: guides.tip)
+    let tail = layout.screenPoint(fromPanel: guides.tail)
+    let corner = CGPoint(x: id.isRight ? 1512 : 0, y: id.isBottom ? 982 : 0)
+    func gap(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
+    let path = try #require(arrow.path)
+    #expect(gap(tip, corner) < gap(tail, corner), "the tip is the end nearer the corner")
+    #expect(arrow.fillColor == Token.goldCG)
+    let nearTip = CGPoint(x: tip.x + (tail.x - tip.x) * 0.02, y: tip.y + (tail.y - tip.y) * 0.02)
+    #expect(path.contains(tail) && path.contains(nearTip))
+    // 160 px is 80 pt long
+    #expect(abs(gap(tip, tail) - 80) < 1e-6)
+  }
+
+  @Test @MainActor func theGuidesAreGoneAfterLeavingTheStage() {
+    var (view, s) = overlay(at: .topLeft)
+    #expect(view.patch != nil && view.arrow != nil)
+    _ = s.press(.back)
+    view.update(session: s)
+    #expect(view.patch == nil && view.arrow == nil && view.lines.isEmpty)
+    #expect((view.layer?.sublayers ?? []).isEmpty)
+  }
+
+  /// Draws the overlay's layers over the 150 pt square at the panel's corner `id`, as the screen shows them.
+  @MainActor private func picture(of view: ScreenCornersView, at id: ScreenCornerID) throws -> CGImage {
+    let side = 150
+    let scale = 4
+    let context = try #require(
+      CGContext(
+        data: nil, width: side * scale, height: side * scale, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    // y down, the way the view lays its layers out
+    context.translateBy(x: 0, y: CGFloat(side * scale))
+    context.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+    context.translateBy(x: id.isRight ? -(1512 - 150) : 0, y: id.isBottom ? -(982 - 150) : 0)
+    for sub in view.layer?.sublayers ?? [] { draw(sub, in: context) }
+    return try #require(context.makeImage())
+  }
+
+  private func draw(_ layer: CALayer, in context: CGContext) {
+    context.saveGState()
+    context.translateBy(x: layer.frame.minX, y: layer.frame.minY)
+    layer.render(in: context)
+    context.restoreGState()
+  }
+
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func theOverlayStillShowsTheGreyTheLineAndTheArrow(_ id: ScreenCornerID) throws {
+    let (view, _) = overlay(at: id)
+    let image = try picture(of: view, at: id)
+    let grey = try render.count(image, near: [0x80, 0x80, 0x80], tolerance: 2)
+    let gold = try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6)
+    #expect(grey > image.width * image.height / 2, "the patch fills most of the picture")
+    #expect(gold > 3000, "the arrow and the line are drawn")
+    try snapshot(image, "screen-corners-overlay-\(id.name.replacingOccurrences(of: " ", with: "-")).png")
   }
 }
 

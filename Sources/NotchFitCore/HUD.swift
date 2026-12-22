@@ -65,6 +65,9 @@ public struct HUDContent: Equatable, Sendable {
   public var cornerChips: [CornerChip] = []
   /// The magnified active corner; nil outside the Screen corners stage.
   public var inset: ScreenCornerInset?
+  /// Which corner is fitted and its place among the rounded ones, such as "Bottom right, 2 of 3"; empty outside the
+  /// Screen corners stage.
+  public var cornerTitle = ""
 }
 
 /// The caption the Review stage carries.
@@ -292,6 +295,7 @@ extension FitSession {
     }
     content.cornerChips = cornerChips
     content.inset = screenCornerInset
+    content.cornerTitle = screenCornerTitle
   }
 
   /// The HUD while a hole is fitted: Place, Size, and Review.

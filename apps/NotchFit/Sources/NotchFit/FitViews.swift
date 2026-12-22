@@ -128,96 +128,76 @@ struct CornerChips: View {
   }
 }
 
-/// The active corner's whole curve beside a small map of the screen with that corner marked.
+/// The corner's name and place, the magnified crop of the panel round its curve, and a small map of the screen with
+/// that corner marked.
 struct ScreenCornerPanel: View {
+  let title: String
   let inset: ScreenCornerInset
   let chips: [CornerChip]
   var body: some View {
-    let layout = ScreenCornerInsetView.layout(of: inset, in: ScreenCornerInsetView.size)
-    HStack(alignment: .top, spacing: 12) {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).font(.system(size: Token.Size.body, weight: .semibold))
       ScreenCornerInsetView(inset: inset)
-      VStack(spacing: 6) {
+      HStack(alignment: .center, spacing: 12) {
+        Text("\(ScreenCornerInsetView.magnification)× magnified · 1 px a square")
+          .font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
+        Spacer()
         ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
-        Text("\(layout.magnificationText)× magnified").font(.system(size: Token.Size.label))
-          .foregroundStyle(Palette.secondary)
-        Text("1 px a square").font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
       }
-      .frame(maxWidth: .infinity)
     }
   }
 }
 
-/// The corner's curve, one filled square per panel pixel, with the two screen edges as lines running on past the
-/// curve. The picture is as large as shows the whole curve, from one straight edge to the other, anchored at the
-/// screen's corner.
+/// A fixed crop of the panel round the active corner's curve, 8 times its size on the screen: one square per panel px.
+/// Black is the bezel, grey the glass, the gold squares the curve's own px, and the two screen edges run as lines where
+/// the crop reaches them. So the dots, the last visible px next to them, and the bezel read together.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
-  static let size = CGSize(width: 240, height: 120)
-  /// The space kept clear round the curve, in points.
-  static let margin = 8.0
-  /// The most points per panel px: 4, which is 8 times a panel px's 0.5 pt.
-  static let maximumScale = 4.0
-  /// Points per panel px at a magnification of 1.
+  /// Points per panel px at the reference display: the real size on the screen.
   static let pointsPerPixel = 0.5
-
-  /// How the curve is drawn in a picture of `size`.
-  struct Layout: Equatable {
-    /// Points per panel px.
-    var scale: Double
-    /// Where the screen's corner falls in the picture.
-    var anchor: CGPoint
-    /// The screen's corner in panel px.
-    var corner: Point<PanelPixels>
-
-    /// The magnification over the real size on the screen.
-    var magnification: Double { scale / ScreenCornerInsetView.pointsPerPixel }
-
-    /// The magnification as the label says it: whole when it is whole, else one decimal.
-    var magnificationText: String {
-      let m = (magnification * 10).rounded() / 10
-      return m == m.rounded() ? String(Int(m)) : String(format: "%.1f", m)
-    }
-
-    /// Where a place on the panel falls in the picture.
-    func point(_ x: Double, _ y: Double) -> CGPoint {
-      CGPoint(x: anchor.x + (x - corner.x) * scale, y: anchor.y + (y - corner.y) * scale)
-    }
-  }
-
-  /// The layout that shows all of `inset`'s curve in `size`: 8 times at most, less when the curve is larger.
-  static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
-    let xs = inset.points.map(\.x)
-    let ys = inset.points.map(\.y)
-    guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
-      return Layout(scale: maximumScale, anchor: .zero, corner: Point(x: 0, y: 0))
-    }
-    let corner = Point<PanelPixels>(x: inset.id.isRight ? maxX : minX, y: inset.id.isBottom ? maxY : minY)
-    let width = max(maxX - minX, 1)
-    let height = max(maxY - minY, 1)
-    let scale = min(maximumScale, (size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
-    let anchor = CGPoint(
-      x: inset.id.isRight ? size.width - margin : margin, y: inset.id.isBottom ? size.height - margin : margin)
-    return Layout(scale: scale, anchor: anchor, corner: corner)
-  }
+  /// Times the real size.
+  static let magnification = 8
+  /// Points per panel px in the picture.
+  static let scale = Double(magnification) * pointsPerPixel
+  static let size = CGSize(
+    width: Double(ScreenCornerInset.cropWidth) * scale, height: Double(ScreenCornerInset.cropHeight) * scale)
 
   var body: some View {
-    let layout = Self.layout(of: inset, in: Self.size)
-    Canvas { context, size in
-      guard !inset.points.isEmpty else { return }
-      let id = inset.id
-      // the two straight edges run from the screen's corner on across the picture, past where the curve leaves them
+    let crop = inset.crop
+    let k = Self.scale
+    Canvas { context, _ in
+      var glass = Path()
+      for row in 0..<crop.height {
+        // one rectangle per run of glass px in the row
+        var column = 0
+        while column < crop.width {
+          guard inset.glass[row * crop.width + column] else {
+            column += 1
+            continue
+          }
+          let start = column
+          while column < crop.width, inset.glass[row * crop.width + column] { column += 1 }
+          glass.addRect(
+            CGRect(x: Double(start) * k, y: Double(row) * k, width: Double(column - start) * k, height: k))
+        }
+      }
+      context.fill(glass, with: .color(Token.screenGrey))
+      // the screen's edges, where the crop reaches them
       var edges = Path()
-      let far = CGPoint(x: id.isRight ? 0 : size.width, y: id.isBottom ? 0 : size.height)
-      edges.move(to: CGPoint(x: layout.anchor.x, y: far.y))
-      edges.addLine(to: layout.anchor)
-      edges.addLine(to: CGPoint(x: far.x, y: layout.anchor.y))
+      let right = Double(inset.panelWidth - crop.x) * k
+      let bottom = Double(inset.panelHeight - crop.y) * k
+      for x in [Double(-crop.x) * k, right] where x >= 0 && x <= Self.size.width {
+        edges.move(to: CGPoint(x: x, y: 0))
+        edges.addLine(to: CGPoint(x: x, y: Self.size.height))
+      }
+      for y in [Double(-crop.y) * k, bottom] where y >= 0 && y <= Self.size.height {
+        edges.move(to: CGPoint(x: 0, y: y))
+        edges.addLine(to: CGPoint(x: Self.size.width, y: y))
+      }
       context.stroke(edges, with: .color(Palette.secondary), lineWidth: 1)
-      for pt in inset.points {
-        // the panel px holding the point; the last px of a right or bottom edge ends at the screen's corner
-        let x = min(pt.x.rounded(.down), id.isRight ? layout.corner.x - 1 : pt.x)
-        let y = min(pt.y.rounded(.down), id.isBottom ? layout.corner.y - 1 : pt.y)
+      for dot in inset.dots {
         context.fill(
-          Path(CGRect(origin: layout.point(x, y), size: CGSize(width: layout.scale, height: layout.scale))),
+          Path(CGRect(x: (dot.x - Double(crop.x)) * k, y: (dot.y - Double(crop.y)) * k, width: k, height: k)),
           with: .color(Palette.gold))
       }
     }
@@ -305,7 +285,7 @@ struct HUDCard: View {
       }
       if let inset = hud.inset {
         GoalLines(goal: hud.goal, misfits: hud.misfits)
-        ScreenCornerPanel(inset: inset, chips: hud.cornerChips)
+        ScreenCornerPanel(title: hud.cornerTitle, inset: inset, chips: hud.cornerChips)
         if let help = hud.help {
           Text(help).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
             .fixedSize(horizontal: false, vertical: true)
