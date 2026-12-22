@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/notched-dark.svg">
-    <img src="docs/brand/notched.svg" width="112" alt="Notched icon: a display's notch traced by its measured outline">
-  </picture>
+  <img src="docs/brand/notched.svg" width="112" alt="Notched icon: a tape measure bent round a notch, and two eyes checking it">
 </p>
 
 # Notched
