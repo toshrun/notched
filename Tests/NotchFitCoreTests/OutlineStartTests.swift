@@ -81,24 +81,22 @@ import Testing
     let o = try Self.outline()
     var s = Self.session(o)
     #expect(s.startedFromOutline)
-    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Review"])
-    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
+    for _ in 0..<7 { _ = s.press(.lock) }
     #expect(s.stage == .review)
     #expect(s.press(.refine) == .none && s.stage == .review, "D does nothing in Review")
     #expect(!s.hud.keys.contains { $0.keys == "D" })
     #expect(s.press(.lock) == .save)
   }
 
-  @Test func theDetailStageStaysWhenThereIsNoOutline() throws {
+  @Test func theDetailStageStaysReachableWhenThereIsNoOutline() throws {
     let o = try Self.outline()
     var s = Self.session(o, source: false)
     #expect(!s.startedFromOutline)
-    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Review", "Detail"])
-    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
+    for _ in 0..<7 { _ = s.press(.lock) }
     #expect(s.press(.refine) == .none && s.stage == .detail)
-    #expect(Stage.sequence(for: .notch, fromOutline: false).count == 5)
-    #expect(Stage.sequence(for: .notch, fromOutline: true) == [.box, .corners, .shoulders, .review])
-    #expect(Stage.sequence(for: .hole, fromOutline: true) == Stage.sequence(for: .hole))
+    #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .screenCorners, .review])
   }
 
   @Test func theBoxStageSaysWhereTheStartCameFrom() throws {

@@ -55,3 +55,8 @@ struct Housing {
     return n
   }
 }
+
+/// Locks stage after stage until the notch session reaches the Review (every screen corner confirmed as it stands).
+func lockToReview(_ s: inout FitSession) {
+  for _ in 0..<20 where s.stage != .review { _ = s.press(.lock) }
+}

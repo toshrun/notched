@@ -569,7 +569,7 @@ private struct HoleHousing {
     #expect(t.hud.notice?.contains("not the display's seed") == true && t.hud.notice?.contains("replaces it") == true)
     #expect(t.press(.lock) == .save)
     var n = session(replaces: true, replacesHole: true)
-    for _ in 0..<3 { _ = n.press(.lock) }
+    lockToReview(&n)
     #expect(n.press(.lock) == .none, "the notch still asks about its own seed")
     #expect(n.hud.notice?.contains("A seed for this display") == true)
   }
@@ -626,13 +626,13 @@ private struct HoleHousing {
       s.hud.stages == [
         StageStep(number: 1, title: "Box", state: .current), StageStep(number: 2, title: "Corners", state: .upcoming),
         StageStep(number: 3, title: "Shoulders", state: .upcoming),
-        StageStep(number: 4, title: "Review", state: .upcoming),
-        StageStep(number: 5, title: "Detail", state: .upcoming),
+        StageStep(number: 4, title: "Screen corners", state: .upcoming),
+        StageStep(number: 5, title: "Review", state: .upcoming),
       ])
-    for _ in 0..<3 { _ = s.press(.lock) }
+    lockToReview(&s)
     _ = s.press(.refine)
     #expect(s.hud.stages.map(\.state) == [.done, .done, .done, .done, .current])
-    #expect(Stage.sequence(for: .notch).map(\.rawValue) == [0, 1, 2, 3, 4])
+    #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .screenCorners, .review])
   }
 }
 

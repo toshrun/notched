@@ -3,10 +3,13 @@
 import Foundation
 import NotchedCore
 
-/// The steps of a hand fit, then the review. A notch is fitted in `box`, `corners`, and `shoulders`; a hole in `place`
-/// and `size`. `review` closes both.
+/// The steps of a hand fit, then the review. A notch is fitted in `box`, `corners`, `shoulders`, and `screenCorners`; a
+/// hole in `place` and `size`. `review` closes both.
 public enum Stage: Int, CaseIterable, Sendable {
-  case box, corners, shoulders, review
+  case box, corners, shoulders
+  /// A notch: the panel's four outer screen corners.
+  case screenCorners
+  case review
   /// Optional, after the review: the corners' squareness.
   case detail
   /// A hole: where the box lies.
@@ -19,6 +22,7 @@ public enum Stage: Int, CaseIterable, Sendable {
     case .box: "Box"
     case .corners: "Corners"
     case .shoulders: "Shoulders"
+    case .screenCorners: "Screen corners"
     case .review: "Review"
     case .detail: "Detail"
     case .place: "Place"
@@ -26,11 +30,11 @@ public enum Stage: Int, CaseIterable, Sendable {
     }
   }
 
-  /// The stages a fit of `kind` goes through, in order. A notch fit started from the display outline macOS reports
-  /// (`fromOutline`) has no `detail`: its corners' squareness already comes from the outline.
-  public static func sequence(for kind: FitKind, fromOutline: Bool = false) -> [Stage] {
+  /// The stages a fit of `kind` goes through, in order. A notch's `detail` is not a step: it stays reachable from the
+  /// review.
+  public static func sequence(for kind: FitKind) -> [Stage] {
     switch kind {
-    case .notch: fromOutline ? [.box, .corners, .shoulders, .review] : [.box, .corners, .shoulders, .review, .detail]
+    case .notch: [.box, .corners, .shoulders, .screenCorners, .review]
     case .hole: [.place, .size, .review]
     }
   }
@@ -93,7 +97,7 @@ extension HandFit {
       let reach = max(shoulder, zoneReach)
       guard dx >= halfWidth, dx <= halfWidth + reach, y >= 0, y <= reach else { return nil }
       return .shoulder
-    case .review, .detail, .place, .size:
+    case .screenCorners, .review, .detail, .place, .size:
       return nil
     }
   }

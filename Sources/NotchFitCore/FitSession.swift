@@ -24,6 +24,8 @@ public enum FitKey: Equatable, Sendable {
   case nextSide
   /// H: switch between fitting a notch and a hole, in the first stage only.
   case mode
+  /// U: in Screen corners, leave the corner not measured (asked once, confirmed by a second U).
+  case notMeasured
   /// Any other key.
   case other
 }
@@ -48,7 +50,7 @@ public struct FitSession: Equatable, Sendable {
   /// Where the fit began: the reported box recentred, or an existing seed's parameters.
   public let start: HandFit
   public private(set) var fit: HandFit
-  public private(set) var stage = Stage.box
+  public internal(set) var stage = Stage.box
   public private(set) var target = Target.width
   /// Whether a notch or a hole is being fitted. Switching keeps both fits.
   public private(set) var kind = FitKind.notch
@@ -80,6 +82,17 @@ public struct FitSession: Equatable, Sendable {
   public private(set) var confirmingReplace = false
   /// Whether the dots blink (0.4 s on, 0.4 s off).
   public private(set) var blinking = false
+  /// The outline macOS reports for the panel's screen corners, normalised; nil when it reports none.
+  public let screenOutline: [ScreenCornerID: ScreenCornerOrigin]?
+  /// The four screen corners in tracing order, each with its start, nudge and decision.
+  ///
+  /// Not saved: a profile carries no screen corners yet, so saving writes the same file with or without them
+  /// (persisting them belongs to #109).
+  public internal(set) var screenCorners: [ScreenCornerFit]
+  /// The screen corner the keys move in the Screen corners stage.
+  public internal(set) var activeScreenCorner = ScreenCornerID.topLeft
+  /// U was pressed once on a screen corner: the next U leaves it not measured, any other key cancels the question.
+  public internal(set) var confirmingNotMeasured = false
 
   /// - Parameters:
   ///   - reported: the rectangle macOS reports, in panel px.
@@ -90,11 +103,18 @@ public struct FitSession: Equatable, Sendable {
   ///   - outlineSource: where the outline `start` was read from came from, when `start` is that outline's fit.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
+  ///   - screenOutline: the screen corners macOS reports, or nil for none: each corner then starts from a typical shape.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
     startedFromSeed: Bool = false, outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
-    replacesHoleFile: Bool = false
+    replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil
   ) {
+    self.screenOutline = screenOutline
+    screenCorners = ScreenCornerID.allCases.map { id in
+      let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
+      return ScreenCornerFit(
+        id: id, start: reported.normalised(panelWidth: start.panelWidth, panelHeight: start.panelHeight))
+    }
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
     self.outlineSource = outlineSource
@@ -145,6 +165,11 @@ public struct FitSession: Equatable, Sendable {
       confirmingCancel = false
       return .none
     }
+    if confirmingNotMeasured {
+      confirmingNotMeasured = false
+      if key == .notMeasured { leaveScreenCornerNotMeasured() }
+      return .none
+    }
     if key != .lock { confirmingReplace = false }
     let step = Self.step(shift: shift)
     switch key {
@@ -177,7 +202,13 @@ public struct FitSession: Equatable, Sendable {
         target = fit.circular ? .cornerRadius : .cornerX
       }
     case .left, .right, .up, .down:
-      move(key, by: step)
+      if kind == .notch, stage == .screenCorners {
+        moveScreenCorner(key, shift: shift)
+      } else {
+        move(key, by: step)
+      }
+    case .notMeasured:
+      if kind == .notch, stage == .screenCorners { confirmingNotMeasured = true }
     case .other:
       break
     }
@@ -194,7 +225,14 @@ public struct FitSession: Equatable, Sendable {
       stage = .shoulders
       target = .shoulder
     case .shoulders:
-      stage = .review
+      if let first = roundedScreenCorner(after: nil) {
+        stage = .screenCorners
+        activeScreenCorner = first
+      } else {
+        stage = .review
+      }
+    case .screenCorners:
+      confirmScreenCorner()
     case .review:
       if replacesSeed && !confirmingReplace {
         confirmingReplace = true
@@ -221,9 +259,21 @@ public struct FitSession: Equatable, Sendable {
     case .shoulders:
       stage = .corners
       target = fit.circular ? .cornerRadius : .cornerX
+    case .screenCorners:
+      if let previous = roundedScreenCorner(before: activeScreenCorner) {
+        activeScreenCorner = previous
+      } else {
+        stage = .shoulders
+        target = .shoulder
+      }
     case .review:
-      stage = .shoulders
-      target = .shoulder
+      if let last = roundedScreenCorner(before: nil) {
+        stage = .screenCorners
+        activeScreenCorner = last
+      } else {
+        stage = .shoulders
+        target = .shoulder
+      }
     case .detail:
       stage = .review
     case .place, .size:
@@ -261,7 +311,7 @@ public struct FitSession: Equatable, Sendable {
         target = .shoulder
         fit.setShoulder(fit.shoulder + sign * step)
       }
-    case .review:
+    case .screenCorners, .review:
       break
     case .detail:
       target = .squareness
@@ -297,7 +347,7 @@ public struct FitSession: Equatable, Sendable {
       guard horizontal else { return true }
       target = .shoulder
       fit.setShoulder(own.shoulder + sign * step, side: side)
-    case .review, .detail, .place, .size:
+    case .screenCorners, .review, .detail, .place, .size:
       return false
     }
     return true
@@ -380,9 +430,11 @@ public struct FitSession: Equatable, Sendable {
 
   /// The picture over the panel for what is being fitted.
   public func raster(window: PixelRect, apronDistance: Double, dotsVisible: Bool = true) -> [UInt8] {
-    kind == .hole
-      ? hole.raster(window: window, apronDistance: apronDistance, dotsVisible: dotsVisible)
-      : fit.raster(window: window, apronDistance: apronDistance, dotsVisible: dotsVisible)
+    if kind == .hole { return hole.raster(window: window, apronDistance: apronDistance, dotsVisible: dotsVisible) }
+    var out = fit.raster(
+      window: window, apronDistance: apronDistance, dotsVisible: dotsVisible && stage != .screenCorners)
+    if stage == .screenCorners { drawScreenCorners(into: &out, window: window) }
+    return out
   }
 
   /// The panel row of the fitted shape's lower edge: the notch's depth or the hole's bottom.

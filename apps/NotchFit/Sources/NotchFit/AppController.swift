@@ -113,7 +113,8 @@ final class AppController {
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
           within: region),
-      replacesHoleFile: holeSeedFileExists(display.key, in: seeds))
+      replacesHoleFile: holeSeedFileExists(display.key, in: seeds),
+      screenOutline: outline.map { ScreenCornerOrigin.corners(of: $0) })
     let url = seedURL(display.key, in: seeds)
     let holeURL = holeSeedURL(display.key, in: seeds)
     let g = display.geometry

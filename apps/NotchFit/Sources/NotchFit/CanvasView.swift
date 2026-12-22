@@ -51,7 +51,7 @@ final class CanvasView: NSView {
     picture.contentsScale = window?.backingScaleFactor ?? CGFloat(layout.scale)
     for l in markLayers { l.removeFromSuperlayer() }
     markLayers = []
-    if session.stage != .review {
+    if session.stage != .review, session.stage != .screenCorners {
       for m in session.marks {
         let l = CAShapeLayer()
         let gap = FitLayout.markGap

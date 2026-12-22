@@ -86,6 +86,9 @@ import Testing
       out.append(s)
       _ = s.press(.lock)
     }
+    // Screen corners locks one corner a press, four in all, before Review
+    for _ in 0..<4 where s.stage == .screenCorners { _ = s.press(.lock) }
+    out.append(s)
     _ = s.press(.refine)
     out.append(s)
     var hole = session()
@@ -108,8 +111,10 @@ import Testing
     #expect(Set(stages.map(\.stage)) == Set(Stage.allCases))
     for s in stages {
       let h = s.hud
-      #expect(h.goal.hasPrefix("Goal: ") && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
-      #expect(h.misfits.isEmpty == (s.stage == .review), "\(s.stage)")
+      let lineGoal =
+        s.stage == .screenCorners ? h.goal.hasPrefix("Trace each screen corner") : h.goal.hasPrefix("Goal: ")
+      #expect(lineGoal && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
+      #expect(h.misfits.isEmpty == (s.stage == .review || s.stage == .screenCorners), "\(s.stage)")
       for line in h.misfits { #expect(line.contains("("), "\(s.stage): \(line)") }
     }
   }
@@ -156,17 +161,21 @@ import Testing
     #expect(s.hud.notice?.contains("esc again closes") == true)
     _ = s.press(.other)
     #expect(s.hud.notice == nil)
-    for _ in 0..<4 { _ = s.press(.lock) }
+    lockToReview(&s)
+    _ = s.press(.lock)
     #expect(s.hud.notice?.contains("replaces it") == true)
   }
 
   @Test func neitherTheHUDNorTheReviewMentionASide() {
     var s = session()
     var texts: [String] = []
-    for _ in 0..<4 {
+    for _ in 0..<8 {
       let h = s.hud
-      texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
-      texts += s.reviewRows.flatMap { [$0.label, $0.value, $0.detail] }
+      // the screen corners are named top left and so on: they are not the notch's sides
+      if s.stage != .screenCorners {
+        texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
+      }
+      texts += s.reviewRows.filter { $0.group == nil }.flatMap { [$0.label, $0.value, $0.detail] }
       _ = s.press(.lock)
     }
     for t in texts { #expect(!t.lowercased().contains("left") && !t.lowercased().contains("right"), "\(t)") }
@@ -264,6 +273,8 @@ import Testing
       huds.append(notch.hud)
       _ = notch.press(.lock)
     }
+    for _ in 0..<4 where notch.stage == .screenCorners { _ = notch.press(.lock) }
+    huds.append(notch.hud)
     _ = notch.press(.refine)
     huds.append(notch.hud)
     for _ in 0..<2 {
@@ -273,7 +284,7 @@ import Testing
     for h in huds {
       for text in [h.goal] + h.misfits { #expect(measuring.contains(text), "measuring.md lacks: \(text)") }
     }
-    for h in huds.prefix(4) {
+    for h in huds.prefix(5) {
       #expect(checking.contains(h.goal), "checking.md lacks: \(h.goal)")
     }
   }
