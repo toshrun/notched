@@ -819,7 +819,8 @@ extension RowMask {
     p = try p.sealed()
     let r = try validateProfile(bytes: try p.fileBytes())
     #expect(r.problems == [] && r.profile == p, "\(r.problems)")
-    let back = try #require(r.profile?.measurements[1].fits)
+    let profile = try #require(r.profile)
+    let back = try #require(profile.measurements[1].fits)
     #expect(back.leftShoulder.curve == .circular && back.leftShoulder.radius == 10.125)
     #expect(back.bottomRight.curve == .superellipse(exponent: 8))
   }
