@@ -349,8 +349,10 @@ struct HUDCard: View {
 /// The key hints in rows that wrap.
 struct FlowKeys: View {
   let keys: [KeyHint]
+  /// The narrowest a key and its action may be, in points.
+  var minimum = 110.0
   var body: some View {
-    let columns = [GridItem(.adaptive(minimum: 110), spacing: 8, alignment: .leading)]
+    let columns = [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .leading)]
     LazyVGrid(columns: columns, alignment: .leading, spacing: 5) {
       ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
         HStack(spacing: 5) {
@@ -532,17 +534,19 @@ struct ReviewCard: View {
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
+      if session.kind == .notch, !session.startedFromOutline {
+        // optional, so on its own line and apart from the keys that carry on
+        FlowKeys(keys: [KeyHint(keys: "D", action: FitSession.squarerCornersControl)], minimum: 240)
+      }
       FlowKeys(
-        keys: (session.kind == .hole || session.startedFromOutline
-          ? []
-          : [KeyHint(keys: "D", action: "Detail")]) + [
-            KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
-            KeyHint(
-              keys: "⏎",
-              action: session.kind == .hole
-                ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-                : (session.confirmingReplace ? "Replace seed" : "Save seed")),
-          ])
+        keys: [
+          KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
+          KeyHint(
+            keys: "⏎",
+            action: session.kind == .hole
+              ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
+              : (session.confirmingReplace ? "Replace seed" : "Save seed")),
+        ])
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -558,19 +562,27 @@ struct FitRootView: View {
 
   var body: some View {
     let session = model.session
+    let top = layout.hudTop(bottom: session.shapeBottom)
     ZStack(alignment: .top) {
       Color.clear
-      Group {
-        if session.stage == .review {
-          ReviewCard(session: session, context: model.review)
-        } else {
-          HUDCard(hud: session.hud)
-        }
+      // the card at its own height when the window has room for it, else the same card in a scroll view
+      ViewThatFits(in: .vertical) {
+        card(session)
+        ScrollView(.vertical, showsIndicators: false) { card(session) }
       }
+      .frame(maxHeight: FitLayout.height - top, alignment: .top)
       .opacity(model.arrowHeld ? 0.4 : 1)
       .animation(.easeOut(duration: 0.12), value: model.arrowHeld)
-      .padding(.top, layout.hudTop(bottom: session.shapeBottom))
+      .padding(.top, top)
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
+  }
+
+  @ViewBuilder private func card(_ session: FitSession) -> some View {
+    if session.stage == .review {
+      ReviewCard(session: session, context: model.review)
+    } else {
+      HUDCard(hud: session.hud)
+    }
   }
 }

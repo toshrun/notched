@@ -12,7 +12,7 @@ public enum FitKey: Equatable, Sendable {
   /// Backspace: back one stage; in Box, reset the box.
   case back
   case escape
-  /// D: in Review, refine the corners' squareness.
+  /// D: Review's optional "Squarer corners" control, which opens Detail.
   case refine
   /// E: circular or elliptical corners.
   case toggleCorners
@@ -24,7 +24,7 @@ public enum FitKey: Equatable, Sendable {
   case nextSide
   /// H: switch between fitting a notch and a hole, in the first stage only.
   case mode
-  /// U: in Screen corners, leave the corner not measured (asked once, confirmed by a second U).
+  /// U: in Screen corners, leave the corner unmeasured (asked once, confirmed by a second U or Return).
   case notMeasured
   /// Any other key.
   case other
@@ -91,7 +91,8 @@ public struct FitSession: Equatable, Sendable {
   public internal(set) var screenCorners: [ScreenCornerFit]
   /// The screen corner the keys move in the Screen corners stage.
   public internal(set) var activeScreenCorner = ScreenCornerID.topLeft
-  /// U was pressed once on a screen corner: the next U leaves it not measured, any other key cancels the question.
+  /// U, or Return on a typical corner never adjusted, asked whether to leave the screen corner unmeasured: U or Return
+  /// leaves it, any other key cancels the question.
   public internal(set) var confirmingNotMeasured = false
 
   /// - Parameters:
@@ -167,7 +168,7 @@ public struct FitSession: Equatable, Sendable {
     }
     if confirmingNotMeasured {
       confirmingNotMeasured = false
-      if key == .notMeasured { leaveScreenCornerNotMeasured() }
+      if key == .notMeasured || key == .lock { leaveScreenCornerNotMeasured() }
       return .none
     }
     if key != .lock { confirmingReplace = false }
@@ -232,7 +233,7 @@ public struct FitSession: Equatable, Sendable {
         stage = .review
       }
     case .screenCorners:
-      confirmScreenCorner()
+      if returnAsksBeforeFitting { confirmingNotMeasured = true } else { confirmScreenCorner() }
     case .review:
       if replacesSeed && !confirmingReplace {
         confirmingReplace = true

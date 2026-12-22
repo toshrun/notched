@@ -196,6 +196,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     lockToReview(&s)
     #expect(s.press(.lock) == .none && s.confirmingReplace)
     #expect(s.press(.back) == .none && !s.confirmingReplace && s.stage == .screenCorners)
+    _ = s.press(.right)
     _ = s.press(.lock)
     _ = s.press(.lock)
     #expect(s.press(.lock) == .save)

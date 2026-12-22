@@ -60,3 +60,12 @@ struct Housing {
 func lockToReview(_ s: inout FitSession) {
   for _ in 0..<20 where s.stage != .review { _ = s.press(.lock) }
 }
+
+/// Returns through every stage to Review, nudging each screen corner once, so Return fits it without asking whether to
+/// leave it unmeasured.
+func fitToReview(_ s: inout FitSession) {
+  for _ in 0..<20 where s.stage != .review {
+    if s.stage == .screenCorners { _ = s.press(.right) }
+    _ = s.press(.lock)
+  }
+}
