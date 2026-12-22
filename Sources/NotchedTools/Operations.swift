@@ -246,7 +246,7 @@ public enum Operations {
         let cutout = CutoutAnswer(
           key: k, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first,
           catalogue: BundledCatalogue.catalogue)
-        if matches.isEmpty && cutout.isKnownNone {
+        if matches.isEmpty && cutout.hasNothingToProfile {
           line += "\n  no cut-out (\(cutout.trust)); nothing to profile"
         } else if matches.isEmpty {
           line +=

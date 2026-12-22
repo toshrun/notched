@@ -24,7 +24,8 @@ private let pro = "apple-support-108052"
 /// The 40 identifiers, in file order, with the values their cited sources state; the rows are pinned to the file.
 private let pinnedRows: [Pinned] = [
   Pinned(
-    identifier: "MacBookAir10,1", identifierSource: air, panel: ([2560, 1600], ["apple-support-111883"]), kind: nil),
+    identifier: "MacBookAir10,1", identifierSource: air, panel: ([2560, 1600], ["apple-support-111883"]),
+    kind: (.noCutout, ["notchdude-which-macbooks"])),
   Pinned(identifier: "Mac14,2", identifierSource: air, panel: ([2560, 1664], ["apple-support-111867"]), kind: nil),
   Pinned(identifier: "Mac15,12", identifierSource: air, panel: ([2560, 1664], ["apple-support-118551"]), kind: nil),
   Pinned(identifier: "Mac16,12", identifierSource: air, panel: ([2560, 1664], ["apple-support-122209"]), kind: nil),
@@ -148,6 +149,10 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
     "2026-11-29"
   ),
   ("macworld-touchscreen-guide", "Touchscreen MacBook Pro guide", "Updated Nov 10, 2026", "2026-11-29"),
+  (
+    "notchdude-which-macbooks", "Which MacBooks have a notch, and do notch apps work on external monitors?",
+    "2 October 2026", "2026-12-23"
+  ),
   ("sixcolors-review", "Six Colors review", "November 5, 2026 6:00 AM PT", "2026-11-29"),
 ]
 
@@ -164,6 +169,10 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
   ),
   "macworld-touchscreen-guide": (
     "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html", nil
+  ),
+  "notchdude-which-macbooks": (
+    "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
+    "The M1 MacBook Air (2020) has a flat top bezel."
   ),
   "sixcolors-review": (
     "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/",
