@@ -8,9 +8,9 @@ The nine approved frames of the redesign, as SVG and PNG. They show the finished
 | `notched-02-fit-box` | Notch fit, Box |
 | `notched-03-fit-corners` | Notch fit, Corners |
 | `notched-04-fit-review` | Notch fit, Review |
-| `notched-05-edge-scaled` | Edge check, a scaled display mode |
-| `notched-06-edge-no-notch` | Edge check, no notch |
-| `notched-07-saved-toast` | The saved toast |
+| `notched-05-edge-scaled` | Notch fit, on a scaled display mode |
+| `notched-06-edge-no-notch` | Notch fit, on a display with no notch |
+| `notched-07-saved-toast` | The toast after a seed is saved |
 | `notched-08-measure-report` | Notched Measure, Report |
 | `notched-09-measure-inspector` | Notched Measure, Inspector |
 
