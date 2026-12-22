@@ -82,7 +82,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   @Test func theHUDShowsTheGoalHelpAndInset() throws {
     let s = screenCornerSession(outline: proLikeOutline)
     let hud = s.hud
-    #expect(hud.target == "Screen corners — top left")
+    #expect(hud.target == "Screen corners")
     #expect(hud.goal == FitSession.screenCornersGoalWithOutline)
     #expect(hud.help == FitSession.screenCornersHelp)
     let inset = try #require(hud.inset)
@@ -222,6 +222,34 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       s.hud.cornerTitle
         == "\(id.name.prefix(1).uppercased())\(id.name.dropFirst()), \(ScreenCornerID.allCases.firstIndex(of: id)! + 1) of 4"
     )
+  }
+
+  /// The inset alone, so the card's other parts cannot supply a colour: a bezel px is black, a glass px flat grey and
+  /// a curve px gold, each sampled at the centre of its square.
+  @Test(arguments: ScreenCornerID.allCases)
+  @MainActor func theInsetDrawsABezelPxBlackAGlassPxGreyAndACurvePxGold(_ id: ScreenCornerID) throws {
+    let inset = try #require(card(at: id).hud.inset)
+    let image = try render.render(ScreenCornerInsetView(inset: inset))
+    let k = Int(ScreenCornerInsetView.scale * 2)
+    // the render pads the view by 20 pt, which is 40 px
+    func colour(column: Int, row: Int) throws -> [Int] {
+      try render.pixel(image, 40 + column * k + k / 2, 40 + row * k + k / 2)
+    }
+    let dots = Set(inset.dots.map { [Int($0.x) - inset.crop.x, Int($0.y) - inset.crop.y] })
+    func firstCell(glass: Bool) throws -> (Int, Int) {
+      let cells = (5..<30).flatMap { row in (5..<95).map { ($0, row) } }
+      return try #require(
+        cells.first { !dots.contains([$0.0, $0.1]) && inset.glass[$0.1 * inset.crop.width + $0.0] == glass })
+    }
+    let bezel = try firstCell(glass: false)
+    let glass = try firstCell(glass: true)
+    let dot = try #require(dots.first { (5..<95).contains($0[0]) && (5..<30).contains($0[1]) })
+    func near(_ got: [Int], _ want: [Int], _ tolerance: Int) -> Bool {
+      (0..<3).allSatisfy { abs(got[$0] - want[$0]) <= tolerance }
+    }
+    #expect(near(try colour(column: bezel.0, row: bezel.1), [0, 0, 0], 2), "bezel \(bezel)")
+    #expect(near(try colour(column: glass.0, row: glass.1), [0x80, 0x80, 0x80], 2), "glass \(glass)")
+    #expect(near(try colour(column: dot[0], row: dot[1]), [0xe8, 0x96, 0x2e], 6), "dot \(dot)")
   }
 
   @Test @MainActor func theCardNamesTheCornerAboveTheInset() throws {

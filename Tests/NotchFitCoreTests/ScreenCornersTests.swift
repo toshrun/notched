@@ -26,7 +26,7 @@ private func atScreenCorners(outline: [ScreenCornerID: ScreenCornerOrigin]? = ni
 }
 
 private let goalTail =
-  "If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off."
+  "If part of the line is cut off, press → until the whole line shows on the screen's own corner (the HUD crop shows only the middle of the corner, at 8×), and stop at the first press where none is cut off."
 
 @Suite struct ScreenCornerStageTests {
   @Test func theStageIsFourthOfFiveAndNamedScreenCorners() {
@@ -70,7 +70,7 @@ private let goalTail =
   @Test func theHUDNamesTheCornerValueKeysAndInset() {
     var s = atScreenCorners(outline: proOutline)
     var h = s.hud
-    #expect(h.target == "Screen corners — top left" && h.value == "R 70 · n 4")
+    #expect(h.target == "Screen corners" && h.value == "R 70 · n 4")
     #expect(h.detail == "on the outline macOS reports")
     #expect(
       h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U", "esc"]
@@ -398,6 +398,42 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     let y = id.isBottom ? Double(panelHeight) - d : d
     #expect(Double(crop.x) <= x && x <= Double(crop.x + crop.width), "\(id) R \(radius) x")
     #expect(Double(crop.y) <= y && y <= Double(crop.y + crop.height), "\(id) R \(radius) y")
+  }
+
+  /// The rule by hand: x = round(diagonal x - 50), y = round(diagonal y - 17), then moved inside the panel
+  /// (x within 0...2924, y within 0...1930). The diagonal point is R * (1 - 2^-0.25) = 0.1591 R from both edges.
+  @Test(arguments: [
+    // R 64: 10.18 px in, so every crop is clamped against the panel
+    (ScreenCornerID.topLeft, 64.0, 0, 0), (.topRight, 64, 2924, 0), (.bottomRight, 64, 2924, 1930),
+    (.bottomLeft, 64, 0, 1930),
+    // R 120: 19.09 px in; the vertical position is centred, the horizontal one is still clamped
+    (.topLeft, 120, 0, 2), (.topRight, 120, 2924, 2), (.bottomRight, 120, 2924, 1928), (.bottomLeft, 120, 0, 1928),
+    // R 400: 63.64 px in; centred both ways
+    (.topLeft, 400, 14, 47), (.topRight, 400, 2910, 47), (.bottomRight, 400, 2910, 1883), (.bottomLeft, 400, 14, 1883),
+  ])
+  func theCropIsCentredOnTheDiagonalPointThenMovedInsideThePanel(
+    _ id: ScreenCornerID, _ radius: Double, _ x: Int, _ y: Int
+  ) {
+    #expect(
+      at(id, outline: outline(radius: radius)).screenCornerCrop(id) == PixelRect(x: x, y: y, width: 100, height: 34),
+      "\(id) R \(radius)")
+  }
+
+  /// A corner of R 20 on the bottom right: its curve starts on the right edge and ends on the bottom edge, so the
+  /// first and last points lie on the panel's edge and belong to the last column and the last row.
+  @Test func dotsOfABottomRightCornerKeepTheEdgePointsInTheLastPxAndRepeatNone() throws {
+    let s = at(.bottomRight, outline: outline(radius: 20))
+    let dots = try #require(s.hud.inset).dots.map { [Int($0.x), Int($0.y)] }
+    // from (3024, 1944) on the right edge to (3004, 1964) on the bottom edge, one entry per px
+    let expected: [[Int]] = [
+      [3023, 1944], [3023, 1945], [3023, 1946], [3023, 1947], [3023, 1948], [3023, 1949], [3023, 1950], [3023, 1951],
+      [3023, 1952], [3023, 1953], [3023, 1954], [3023, 1955], [3023, 1956], [3022, 1957], [3022, 1958], [3021, 1959],
+      [3021, 1960], [3020, 1961], [3019, 1961], [3018, 1962], [3017, 1962], [3017, 1963], [3016, 1963], [3015, 1963],
+      [3014, 1963], [3013, 1963], [3012, 1963], [3011, 1963], [3010, 1963], [3009, 1963], [3008, 1963], [3007, 1963],
+      [3006, 1963], [3005, 1963], [3004, 1963],
+    ]
+    #expect(dots == expected)
+    #expect(Set(dots).count == dots.count)
   }
 
   @Test(arguments: ScreenCornerID.allCases)

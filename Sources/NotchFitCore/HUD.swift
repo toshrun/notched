@@ -260,11 +260,11 @@ extension FitSession {
 
   /// What to do in the Screen corners stage, with a macOS outline to start from.
   public static let screenCornersGoalWithOutline =
-    "Trace each screen corner with the orange line. It starts on the outline macOS reports. If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off."
+    "Trace each screen corner with the orange line. It starts on the outline macOS reports. If part of the line is cut off, press → until the whole line shows on the screen's own corner (the HUD crop shows only the middle of the corner, at 8×), and stop at the first press where none is cut off."
 
   /// What to do in the Screen corners stage, from a typical shape.
   public static let screenCornersGoalTypical =
-    "Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. If part of the line is cut off, press → until the whole line shows from one straight edge round to the other, and stop at the first press where none is cut off."
+    "Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. If part of the line is cut off, press → until the whole line shows on the screen's own corner (the HUD crop shows only the middle of the corner, at 8×), and stop at the first press where none is cut off."
 
   /// What to do when the line looks wrong.
   public static let screenCornersHelp =
@@ -274,7 +274,7 @@ extension FitSession {
   fileprivate func screenCornersHUD(_ content: inout HUDContent) {
     let id = activeScreenCorner
     let c = screenCorner(id)
-    content.target = "Screen corners — \(id.name)"
+    content.target = "Screen corners"
     content.step = "1 px"
     content.goal = hasScreenOutline ? Self.screenCornersGoalWithOutline : Self.screenCornersGoalTypical
     content.help = Self.screenCornersHelp
