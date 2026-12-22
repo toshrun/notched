@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedProfiles
 import NotchedTools
 import Testing
 
@@ -44,13 +45,33 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     #expect(report.text.contains("Profile: none needed: no cut-out"))
   }
 
-  @Test func anUnstatedNoCutoutDisplayIsSystemReportedAndStillExitsFour() throws {
+  @Test func anUnstatedNoCutoutDisplayIsSystemReportedExitsZeroAndAsksForNoProfile() throws {
     for expected in [nil, CutoutKind.notch] {
       let report = Operations.doctor(
         record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
       #expect(report.cutout.kind == .noCutout && report.cutout.trust == "systemReported")
-      #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
+      #expect(report.exitStatus == 0)
+      #expect(!report.text.contains("Make a profile") && !report.goodFor.contains("not the real shape"))
+      #expect(report.next == "No cut-out reported by macOS; nothing to profile.")
     }
+  }
+
+  @Test func theBundledCatalogueStatesTheM1AirHasNoCutout() throws {
+    let m1Air = ProfileKey(
+      modelIdentifier: "MacBookAir10,1", panelWidth: 2560, panelHeight: 1600, displayVendor: 1552, displayProduct: 41000
+    )
+    let inputs = ReportedInputs(
+      key: m1Air, osVersion: "0.0", osBuild: "0A0", framebufferWidth: 2560, framebufferHeight: 1600, pointWidth: 1280,
+      pointHeight: 800, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: 1280, height: 800),
+      visibleFrame: Rect(x: 0, y: 0, width: 1280, height: 775),
+      safeAreaInsets: ReportedGeometry.Insets(top: 0, left: 0, bottom: 0, right: 0),
+      auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+    let report = Operations.doctor(
+      record: try ReportedGeometry(inputs, libraryVersion: "0.5.0"), profiles: [], catalogue: BundledCatalogue.catalogue
+    )
+    #expect(report.cutout.kind == .noCutout && report.cutout.trust == "measured")
+    #expect(!report.cutout.sources.isEmpty)
+    #expect(report.exitStatus == 0)
   }
 
   @Test func aReportedCutoutIsNeverOverruledByTheCatalogue() throws {

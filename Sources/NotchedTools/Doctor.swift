@@ -41,6 +41,10 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// A model stated to have no cut-out: nothing to profile, so no profile is missing.
   public var isKnownNone: Bool { kind == .noCutout && trust == "measured" }
 
+  /// A display with no cut-out, stated or only reported by macOS: there is no cut-out to profile, so no profile is
+  /// missing.
+  public var hasNothingToProfile: Bool { kind == .noCutout }
+
   public var json: JSONValue {
     .object([
       "kind": .string(kind.rawValue), "trust": .string(trust), "sources": .array(sources.map(JSONValue.string)),
@@ -66,7 +70,7 @@ public struct DoctorReport: Equatable, Sendable {
   public let outline: Result<ScreenOutline, OutlineFailure>?
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
-  /// model stated to have no cut-out, which has no profile to find.
+  /// display with no cut-out, which has no profile to find.
   public static let noProfileExitStatus: Int32 = 4
 
   public init(
@@ -84,12 +88,16 @@ public struct DoctorReport: Equatable, Sendable {
     safeAreaTop = record.safeAreaInsets.top
   }
 
-  public var exitStatus: Int32 { profile == nil && !cutout.isKnownNone ? Self.noProfileExitStatus : 0 }
+  public var exitStatus: Int32 { profile == nil && !cutout.hasNothingToProfile ? Self.noProfileExitStatus : 0 }
 
   /// What the profile's status is good for, in plain words.
   public var goodFor: String {
     if cutout.isKnownNone {
       return "No cut-out: the top edge is plain, the safe area under it is 0, and nothing needs measuring."
+    }
+    if profile == nil && cutout.hasNothingToProfile {
+      return
+        "No cut-out reported by macOS: the top edge is plain and the safe area under it is 0; the catalogue does not state it."
     }
     guard let profile else {
       return
@@ -113,6 +121,7 @@ public struct DoctorReport: Equatable, Sendable {
   /// The one next step.
   public var next: String {
     if cutout.isKnownNone { return "Nothing: place content from the top edge, with no special case." }
+    if profile == nil && cutout.hasNothingToProfile { return "No cut-out reported by macOS; nothing to profile." }
     guard let profile else { return "Make a profile: docs/check-a-mac.md" }
     switch profile.status {
     case .reported, .seed: return "Measure it properly: docs/measuring.md"
@@ -126,7 +135,9 @@ public struct DoctorReport: Equatable, Sendable {
     let panel = "\(key.modelIdentifier), panel \(key.panelWidth)×\(key.panelHeight), macOS \(osVersion) (\(osBuild))"
     let profileLine =
       profile.map(Operations.profileLine)
-      ?? (cutout.isKnownNone ? "none needed: no cut-out" : "none published for \(key.modelIdentifier)")
+      ?? (cutout.isKnownNone
+        ? "none needed: no cut-out"
+        : cutout.hasNothingToProfile ? "none needed: no cut-out reported" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
         "Profile: \(profileLine)",
