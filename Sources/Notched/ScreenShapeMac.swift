@@ -14,7 +14,7 @@
     /// Measure and NotchFit (`trust` is then `seed`). A screen with no cut-out, such as an external display, has
     /// `cutout == .none`.
     @MainActor
-    public init(for screen: NSScreen, allowSeed: Bool = true) {
+    public init(for screen: NSScreen, allowSeed: Bool = SeedsFolder.answersByDefault) {
       let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
       if let facts = activeDisplayFacts().first(where: { $0.displayID == number?.uint32Value }) {
         self.init(facts: facts, allowSeed: allowSeed)
@@ -38,7 +38,7 @@
       let seeds = allowSeed ? currentNotchSeeds() : []
       self.init(
         key: facts.key, geometry: facts.geometry, reportedNotch: facts.fingerprint.reportedNotch,
-        profiles: seeds + BundledProfiles.all, allowSeed: allowSeed)
+        profiles: addingSeeds(seeds, to: BundledProfiles.all), allowSeed: allowSeed)
     }
 
     /// The shape of the built-in display, seeds allowed; nil only when no built-in display is active.
@@ -169,9 +169,6 @@
     let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     _ = try? SeedsFolder.migrate(applicationSupport: support)
     let folder = SeedsFolder.url(applicationSupport: support)
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-    return names.sorted().filter { $0.hasSuffix(".json") && !$0.hasSuffix(".previous.json") }.compactMap {
-      try? loadProfile(atPath: folder.appendingPathComponent($0).path)
-    }.filter { $0.status == .seed && $0.resolvedCutout.kind == .notch }
+    return SeedsFolder.read(folder).seeds
   }
 #endif
