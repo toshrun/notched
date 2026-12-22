@@ -1,0 +1,26 @@
+# Approved frames
+
+The nine approved frames of the redesign, as SVG and PNG. They show the finished look and layout, and `docs/design/rigging/` holds the values they are drawn with. Copies only: do not edit or redraw one here.
+
+| Frame | Shows |
+|---|---|
+| `notched-01-measure` | Notched Measure |
+| `notched-02-fit-box` | Notch fit, Box |
+| `notched-03-fit-corners` | Notch fit, Corners |
+| `notched-04-fit-review` | Notch fit, Review |
+| `notched-05-edge-scaled` | Edge check, a scaled display mode |
+| `notched-06-edge-no-notch` | Edge check, no notch |
+| `notched-07-saved-toast` | The saved toast |
+| `notched-08-measure-report` | Notched Measure, Report |
+| `notched-09-measure-inspector` | Notched Measure, Inspector |
+
+Where a frame and shipped behaviour differ, behaviour wins, and the pull request says so.
+
+`docs/design/rigging/` is Rigging, the shared design library, at version 68: its rules (`RULES.md`), the generated Notched colours and sizes (`RiggingNotched.swift`, `rigging.tokens.json`), and the icon set (`icons.json`).
+
+| Copied from | At | Files |
+|---|---|---|
+| toshrun/lab, `duet/designs/glass/` | `6b72afe` | the frames |
+| toshrun/kit, `rigging/` | tag `rigging-v68` (`5df5542`) | `docs/design/rigging/` |
+
+A newer version replaces every file from the same source in one pull request, with this table.

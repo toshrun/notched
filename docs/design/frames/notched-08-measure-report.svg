@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="820" viewBox="0 0 960 820" role="img" aria-label="notched-08-measure-report">
+<defs><linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.09)"/><stop offset="0.54" stop-color="rgba(255,255,255,0.09)" stop-opacity="0"/></linearGradient><linearGradient id="gl-frost" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.075)"/><stop offset="1" stop-color="rgba(255,255,255,0.075)" stop-opacity="0"/></linearGradient></defs>
+<rect x="0" y="0" width="960" height="820" rx="0" fill="#0F0B20"/>
+<rect x="60" y="24" width="840" height="720" rx="26.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="60" y="24" width="840" height="720" rx="26.0" fill="url(#gl-frost)"/>
+<rect x="60" y="24" width="840" height="720" rx="26.0" fill="url(#gl-sheen)"/>
+<rect x="60.5" y="24.5" width="839" height="719" rx="25.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<circle cx="80" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="98" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="116" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<text x="480.0" y="49.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Notched Measure</text>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="374.94" y="64.5" width="210.12" height="27" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="411.5" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Measure</text>
+<rect x="446.52" y="66" width="58.8" height="24" rx="6.0" fill="#B5A6F2"/>
+<text x="475.9" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#1A1238" text-anchor="middle">Report</text>
+<text x="544.4" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Inspector</text>
+<rect x="76" y="108" width="220" height="620" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="76" y="108" width="220" height="620" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="76" y="108" width="220" height="620" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="76.5" y="108.5" width="219" height="619" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<rect x="82" y="118" width="208" height="28" rx="8.0" fill="rgba(255,255,255,0.15)"/>
+<rect x="82" y="118" width="208" height="28" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="82" y="118" width="208" height="28" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="82.5" y="118.5" width="207" height="27" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="92.0" y="137.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-18-a.jsonl</text>
+<text x="92.0" y="169.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-18-b.jsonl</text>
+<text x="92.0" y="201.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-19-a.jsonl</text>
+<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="#B5A6F2"/>
+<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="482.48" y="111.5" width="133" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="1"/>
+<text x="549.0" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#1A1238" text-anchor="middle">Reduce selected</text>
+<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="367.40000000000003" y="111.5" width="102" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="418.4" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Export logs</text>
+<rect x="316" y="158" width="568" height="170" rx="12.0" fill="rgba(255,255,255,0.035)"/>
+<rect x="316" y="158" width="568" height="170" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="316" y="158" width="568" height="170" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="316.5" y="158.5" width="567" height="169" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<path d="M450.0 188 V254 Q450.0 278 474.0 278 H726.0 Q750.0 278 750.0 254 V188" fill="none" stroke="rgba(247,245,255,0.72)" stroke-width="1.5"/>
+<line x1="450.0" y1="218.0" x2="450.0" y2="230.0" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="450.0" cy="224.0" r="2.5" fill="#B5A6F2"/>
+<line x1="475.0" y1="255.5" x2="475.0" y2="267.5" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="475.0" cy="261.5" r="2.5" fill="#B5A6F2"/>
+<line x1="500.0" y1="272" x2="500.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="500.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="525.0" y1="272" x2="525.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="525.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="550.0" y1="272" x2="550.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="550.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="575.0" y1="272" x2="575.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="575.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="600.0" y1="272" x2="600.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="600.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="625.0" y1="272" x2="625.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="625.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="650.0" y1="272" x2="650.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="650.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="675.0" y1="272" x2="675.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="675.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="700.0" y1="272" x2="700.0" y2="284" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="700.0" cy="278" r="2.5" fill="#B5A6F2"/>
+<line x1="725.0" y1="255.5" x2="725.0" y2="267.5" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="725.0" cy="261.5" r="2.5" fill="#B5A6F2"/>
+<line x1="750.0" y1="218.0" x2="750.0" y2="230.0" stroke="#B5A6F2" stroke-width="1.5"/>
+<circle cx="750.0" cy="224.0" r="2.5" fill="#B5A6F2"/>
+<text x="330.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">95% intervals along the normal</text>
+<text x="316.0" y="356.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Status: candidate (the evidence supports candidate)</text>
+<circle cx="320" cy="375.92" r="4" fill="#E98BDA"/>
+<text x="330.0" y="380.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#E98BDA" text-anchor="start">Capped</text>
+<text x="376.1" y="380.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">at candidate: noPanelDescription. One observer, no photo of the panel.</text>
+<text x="316.0" y="404.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Panel: no layout stated; choose a panel description to lift the cap</text>
+<text x="316.0" y="428.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Instrument verification: none (observer method)</text>
+<text x="316.0" y="452.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Width 370.4 px, 95% 369.8 to 371.0</text>
+<text x="316.0" y="476.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Centre 1512.1 px, 95% 1511.7 to 1512.5; centred on the panel: p 0.62</text>
+<text x="316.0" y="500.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Bounds per segment (95%)</text>
+<text x="316.0" y="524.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">straight, edge: 0.4 px over 96 points</text>
+<text x="316.0" y="548.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Calibration</text>
+<text x="316.0" y="572.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">M0: known = 0.02 + 0.99 × matched; largest bias 0.11</text>
+<text x="316.0" y="596.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Checks</text>
+<circle cx="320" cy="615.92" r="4" fill="#A9DC76"/>
+<text x="330.0" y="620.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#A9DC76" text-anchor="start">Pass</text>
+<text x="363.1" y="620.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">blocks: eight blocks, each with its practice dot</text>
+<circle cx="320" cy="637.92" r="4" fill="#FF6188"/>
+<text x="330.0" y="642.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#FF6188" text-anchor="start">Fail</text>
+<text x="357.8" y="642.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">lapses: 6% of catch trials missed, over 5%</text>
+<rect x="768.4399999999999" y="697" width="116" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="768.4399999999999" y="697" width="116" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="768.4399999999999" y="697" width="116" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="768.9399999999999" y="697.5" width="115" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="826.2" y="717.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Export profile</text>
+<rect x="616.9599999999999" y="697" width="139" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="616.9599999999999" y="697" width="139" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="616.9599999999999" y="697" width="139" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="617.4599999999999" y="697.5" width="138" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="686.7" y="717.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Panel description</text>
+<rect x="0" y="760" width="960" height="60" rx="0" fill="#0F0B20"/>
+<text x="24.0" y="784.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Notched Measure: Report tab</text>
+<text x="24.0" y="803.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Same lines and actions on glass (R91); a failed check shows its state colour beside the word, never red</text>
+</svg>

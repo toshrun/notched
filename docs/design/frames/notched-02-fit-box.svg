@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" role="img" aria-label="notched-02-fit-box">
+<defs><linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.09)"/><stop offset="0.54" stop-color="rgba(255,255,255,0.09)" stop-opacity="0"/></linearGradient><linearGradient id="gl-frost" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.075)"/><stop offset="1" stop-color="rgba(255,255,255,0.075)" stop-opacity="0"/></linearGradient></defs>
+<rect x="0" y="0" width="960" height="560" rx="0" fill="#0F0B20"/>
+<rect x="0" y="0" width="960" height="560" rx="0" fill="#2A333D"/>
+<rect x="0" y="0.0" width="960" height="24.0" rx="0" fill="rgba(28,30,34,0.86)"/>
+<text x="14.0" y="16.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13.0" font-weight="500" fill="#F2F2F0" text-anchor="start">Finder</text>
+<text x="65.7" y="16.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13.0" font-weight="400" fill="#F2F2F0" text-anchor="start">File   Edit   View</text>
+<text x="946.0" y="16.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12.0" font-weight="400" fill="#F2F2F0" text-anchor="end">Sun 20 Dec  09:12</text>
+<path data-surface="notch" d="M386.0 0.0 Q386.0 0.0 386.0 0.0 V23.5 Q386.0 32.0 394.5 32.0 H565.5 Q574.0 32.0 574.0 23.5 V0.0 Q574.0 0.0 574.0 0.0 Z" fill="#000000"/>
+<path d="M381.0 0 V23.5 Q381.0 37.0 394.5 37.0 H565.5 Q579.0 37.0 579.0 23.5 V0" fill="none" stroke="#B5A6F2" stroke-width="1.5" stroke-dasharray="1.5 4" stroke-linecap="round"/>
+<line x1="480.0" y1="0" x2="480.0" y2="45.0" stroke="#B8B1D6" stroke-width="0.75" stroke-dasharray="3 3"/>
+<rect data-surface="notch" x="256.0" y="47.0" width="448" height="316" rx="28.5" fill="#000000" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<circle cx="281.0" cy="73.0" r="9" fill="#B5A6F2"/>
+<text x="281.0" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="500" fill="#1A1238" text-anchor="middle">1</text>
+<text x="296.0" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="start">Box</text>
+<circle cx="350.1892" cy="73.0" r="9" fill="rgba(255,255,255,0.075)"/>
+<text x="350.2" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="#C9C3E3" text-anchor="middle">2</text>
+<text x="365.2" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">Corners</text>
+<circle cx="441.2568" cy="73.0" r="9" fill="rgba(255,255,255,0.075)"/>
+<text x="441.3" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="#C9C3E3" text-anchor="middle">3</text>
+<text x="456.3" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">Shoulders</text>
+<circle cx="546.062" cy="73.0" r="9" fill="rgba(255,255,255,0.075)"/>
+<text x="546.1" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="#C9C3E3" text-anchor="middle">4</text>
+<text x="561.1" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">Review</text>
+<circle cx="636.6208" cy="73.0" r="9" fill="rgba(255,255,255,0.075)"/>
+<text x="636.6" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="#C9C3E3" text-anchor="middle">5</text>
+<text x="651.6" y="77.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">Detail</text>
+<line x1="272.0" y1="93.0" x2="688.0" y2="93.0" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="272.0" y="115.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="500" fill="#C9C3E3" text-anchor="start">TARGET</text>
+<text x="272.0" y="139.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="15" font-weight="500" fill="#F7F5FF" text-anchor="start">Width, both sides</text>
+<text x="688.0" y="141.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="22" font-weight="500" fill="#B5A6F2" text-anchor="end">370 px</text>
+<text x="272.0" y="161.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">start: reported width, recentred · edges 1327 and 1697</text>
+<rect x="272.0" y="175.0" width="50" height="22" rx="11" fill="#B5A6F2"/>
+<text x="282.0" y="190.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#1A1238" text-anchor="start">Width</text>
+<rect x="328.0" y="175.0" width="89" height="22" rx="11" fill="rgba(255,255,255,0.075)"/>
+<rect x="328.0" y="175.0" width="89" height="22" rx="11" fill="url(#gl-frost)"/>
+<rect x="328.0" y="175.0" width="89" height="22" rx="11" fill="url(#gl-sheen)"/>
+<rect x="328.5" y="175.5" width="88" height="21" rx="10.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="338.0" y="190.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#C9C3E3" text-anchor="start">Depth 64 px</text>
+<text x="688.0" y="190.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="end">1 px a side</text>
+<text x="272.0" y="223.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">Pointer near a side · drag sets the width, keys refine</text>
+<rect x="272.0" y="236.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="arrow-left" transform="translate(276.00 240.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><line x1="19.5" y1="12" x2="4.5" y2="12"/><polyline points="10,6.5 4.5,12 10,17.5"/></g>
+<rect x="299.0" y="236.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="arrow-right" transform="translate(303.00 240.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><line x1="4.5" y1="12" x2="19.5" y2="12"/><polyline points="14,6.5 19.5,12 14,17.5"/></g>
+<text x="330.0" y="253.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">width</text>
+<rect x="410.66666666666663" y="236.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="arrow-up" transform="translate(414.67 240.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><line x1="12" y1="19.5" x2="12" y2="4.5"/><polyline points="6.5,10 12,4.5 17.5,10"/></g>
+<rect x="437.66666666666663" y="236.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="arrow-down" transform="translate(441.67 240.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><line x1="12" y1="4.5" x2="12" y2="19.5"/><polyline points="6.5,14 12,19.5 17.5,14"/></g>
+<text x="468.7" y="253.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">depth</text>
+<rect x="549.3333333333333" y="236.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="shift" transform="translate(553.33 240.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><polygon points="12,4 19.5,12 15.5,12 15.5,19.5 8.5,19.5 8.5,12 4.5,12"/></g>
+<text x="580.3" y="253.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">4 px</text>
+<rect x="272.0" y="266.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="return" transform="translate(276.00 270.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><polyline points="18.5,5 18.5,10.5 18.50,10.50 18.38,11.41 18.03,12.25 17.47,12.97 16.75,13.53 15.91,13.88 15.00,14.00 6,14"/><polyline points="9.5,10.5 6,14 9.5,17.5"/></g>
+<text x="303.0" y="283.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">lock</text>
+<rect x="410.66666666666663" y="266.0" width="24" height="24" rx="6" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<g data-icon="delete" transform="translate(414.67 270.00) scale(0.6667)" fill="none" stroke="#F7F5FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="#F7F5FF"><polygon points="3.5,12 8.5,5.5 20.5,5.5 20.5,18.5 8.5,18.5"/><line x1="11.5" y1="9.5" x2="16.5" y2="14.5"/><line x1="16.5" y1="9.5" x2="11.5" y2="14.5"/></g>
+<text x="441.7" y="283.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">reset</text>
+<rect x="549.3333333333333" y="269.0" width="18" height="18" rx="5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="558.3" y="281.6" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="500" fill="#F7F5FF" text-anchor="middle">B</text>
+<text x="576.3" y="283.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">blink</text>
+<rect x="272.0" y="299.0" width="26" height="18" rx="5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="284.9" y="311.6" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="500" fill="#F7F5FF" text-anchor="middle">esc</text>
+<text x="307.0" y="313.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">cancel</text>
+<text x="272.0" y="343.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#C9C3E3" text-anchor="start">hand fit, saves as a seed, below measured</text>
+<rect x="0" y="490" width="960" height="70" rx="0" fill="#0F0B20"/>
+<text x="24.0" y="514.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">NotchFit HUD: Box, width</text>
+<text x="24.0" y="533.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">NotchFit, apps frozen: same content and keys, on --hud-fill black (R88) with glass chips and keys (R91), Notched&#x27;s violet</text>
+</svg>

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1090" viewBox="0 0 960 1090" role="img" aria-label="notched-01-measure">
+<defs><linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.09)"/><stop offset="0.54" stop-color="rgba(255,255,255,0.09)" stop-opacity="0"/></linearGradient><linearGradient id="gl-frost" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.075)"/><stop offset="1" stop-color="rgba(255,255,255,0.075)" stop-opacity="0"/></linearGradient></defs>
+<rect x="0" y="0" width="960" height="1090" rx="0" fill="#0F0B20"/>
+<rect x="120" y="24" width="720" height="990" rx="26.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="120" y="24" width="720" height="990" rx="26.0" fill="url(#gl-frost)"/>
+<rect x="120" y="24" width="720" height="990" rx="26.0" fill="url(#gl-sheen)"/>
+<rect x="120.5" y="24.5" width="719" height="989" rx="25.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<circle cx="140" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="158" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="176" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<text x="480.0" y="49.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Notched Measure</text>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="374.94" y="64.5" width="210.12" height="27" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<rect x="376.44" y="66" width="70.08" height="24" rx="6.0" fill="#B5A6F2"/>
+<text x="411.5" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#1A1238" text-anchor="middle">Measure</text>
+<text x="475.9" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Report</text>
+<text x="544.4" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Inspector</text>
+<text x="148.0" y="108.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="rgba(247,245,255,0.72)" text-anchor="start">Display</text>
+<rect x="144" y="116" width="672" height="224" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="144" y="116" width="672" height="224" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="144" y="116" width="672" height="224" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="144.5" y="116.5" width="671" height="223" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="158.0" y="144.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Model</text>
+<text x="802.0" y="144.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="end">Mac16,6</text>
+<line x1="158" y1="156" x2="802" y2="156" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="176.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Panel</text>
+<text x="802.0" y="176.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="end">3024×1964 px</text>
+<line x1="158" y1="188" x2="802" y2="188" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="208.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Mode</text>
+<text x="802.0" y="208.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="end">3024×1964 px</text>
+<line x1="158" y1="220" x2="802" y2="220" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="240.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Reported notch</text>
+<text x="802.0" y="240.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="end">185×32 pt at x 663.5</text>
+<line x1="158" y1="252" x2="802" y2="252" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="272.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Colour profile</text>
+<text x="802.0" y="272.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="end">Color LCD</text>
+<line x1="158" y1="284" x2="802" y2="284" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<rect x="693.2" y="291" width="109" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="693.2" y="291" width="109" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="693.2" y="291" width="109" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="693.7" y="291.5" width="108" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="747.6" y="311.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Check again</text>
+<text x="148.0" y="366.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="rgba(247,245,255,0.72)" text-anchor="start">Observer</text>
+<rect x="144" y="374" width="672" height="92" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="144" y="374" width="672" height="92" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="144" y="374" width="672" height="92" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="144.5" y="374.5" width="671" height="91" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="158.0" y="406.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Handle</text>
+<rect x="318" y="388" width="484" height="28" rx="8.0" fill="rgba(255,255,255,0.035)"/>
+<rect x="318" y="388" width="484" height="28" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="318" y="388" width="484" height="28" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="318.5" y="388.5" width="483" height="27" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="328.0" y="406.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.62)" text-anchor="start">Type a name: letters, digits, - or _</text>
+<line x1="158" y1="422" x2="802" y2="422" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="444.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Display glass</text>
+<text x="780.0" y="444.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="end">Glossy</text>
+<g data-icon="chev" transform="translate(784.00 432.00) scale(0.6667)" fill="none" stroke="rgba(247,245,255,0.72)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" color="rgba(247,245,255,0.72)"><polyline points="10,7 15,12 10,17"/></g>
+<text x="148.0" y="492.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="rgba(247,245,255,0.72)" text-anchor="start">Seed</text>
+<rect x="144" y="500" width="672" height="154" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="144" y="500" width="672" height="154" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="144" y="500" width="672" height="154" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="144.5" y="500.5" width="671" height="153" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="158.0" y="529.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Seed</text>
+<rect x="662" y="512" width="107.44" height="26" rx="8.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="662" y="512" width="107.44" height="26" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="662" y="512" width="107.44" height="26" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="662.5" y="512.5" width="106.44" height="25" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<rect x="664" y="514" width="54.96" height="22" rx="6.0" fill="#B5A6F2"/>
+<text x="691.5" y="529.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#1A1238" text-anchor="middle">Notch</text>
+<text x="743.2" y="529.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Hole</text>
+<line x1="158" y1="542" x2="802" y2="542" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="560.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole.</text>
+<line x1="158" y1="570" x2="802" y2="570" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="588.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Seed Mac16,6: 412 vertices, from hand-fit. A seed starts a session; it is never presented as the outline.</text>
+<line x1="158" y1="598" x2="802" y2="598" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<rect x="707.24" y="605" width="95" height="32" rx="16.0" fill="#B5A6F2"/>
+<rect x="707.24" y="605" width="95" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="707.24" y="605" width="95" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="707.74" y="605.5" width="94" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="1"/>
+<text x="754.6" y="625.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#1A1238" text-anchor="middle">Run probe</text>
+<rect x="495.96000000000004" y="605" width="199" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="495.96000000000004" y="605" width="199" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="495.96000000000004" y="605" width="199" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="496.46000000000004" y="605.5" width="198" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="595.6" y="625.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Probe from a row-mask file</text>
+<rect x="256.60000000000014" y="605" width="227" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="256.60000000000014" y="605" width="227" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="256.60000000000014" y="605" width="227" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="257.10000000000014" y="605.5" width="226" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="370.3" y="625.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Import a row-mask file as seed</text>
+<text x="148.0" y="680.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="rgba(247,245,255,0.72)" text-anchor="start">Session</text>
+<rect x="144" y="688" width="672" height="120" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="144" y="688" width="672" height="120" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="144" y="688" width="672" height="120" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="144.5" y="688.5" width="671" height="119" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="158.0" y="714.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open,</text>
+<line x1="158" y1="724" x2="802" y2="724" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="742.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">about 50 cm from the screen.</text>
+<line x1="158" y1="752" x2="802" y2="752" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<rect x="676.56" y="759" width="125" height="32" rx="16.0" fill="#B5A6F2"/>
+<rect x="676.56" y="759" width="125" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="676.56" y="759" width="125" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="677.06" y="759.5" width="124" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="1"/>
+<text x="739.3" y="779.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#1A1238" text-anchor="middle">Start a session</text>
+<text x="148.0" y="834.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="rgba(247,245,255,0.72)" text-anchor="start">Camera target</text>
+<rect x="144" y="842" width="672" height="148" rx="12.0" fill="rgba(255,255,255,0.10)"/>
+<rect x="144" y="842" width="672" height="148" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="144" y="842" width="672" height="148" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="144.5" y="842.5" width="671" height="147" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="158.0" y="868.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Shows the frames of a camera session file full screen, one to one on the panel, to photograph</text>
+<line x1="158" y1="878" x2="802" y2="878" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="896.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden</text>
+<line x1="158" y1="906" x2="802" y2="906" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<text x="158.0" y="924.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">for each photo), Esc closes. Nothing is recorded and nothing is measured.</text>
+<line x1="158" y1="934" x2="802" y2="934" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+<rect x="648.22" y="941" width="154" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="648.22" y="941" width="154" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="648.22" y="941" width="154" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="648.72" y="941.5" width="153" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="725.1" y="961.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Show camera target</text>
+<rect x="0" y="1030" width="960" height="60" rx="0" fill="#0F0B20"/>
+<text x="24.0" y="1054.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Notched Measure: Measure tab</text>
+<text x="24.0" y="1073.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">The grouped form as it is today, on a glass window and glass sections (R91), dark only, violet primary</text>
+</svg>
