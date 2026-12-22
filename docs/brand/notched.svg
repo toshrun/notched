@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Notched: a display's notch traced by its measured outline">
-  <rect width="128" height="128" rx="28" fill="#5b3fc4"/>
-  <!-- the display -->
-  <rect x="20" y="32" width="88" height="64" rx="8" fill="#f7f5ff"/>
-  <!-- its notch -->
-  <path d="M44 32 H84 V40 A7 7 0 0 1 77 47 H51 A7 7 0 0 1 44 40 Z" fill="#1a1238"/>
-  <!-- its measured outline -->
-  <path d="M39.5 32 V40 A11.5 11.5 0 0 0 51 51.5 H77 A11.5 11.5 0 0 0 88.5 40 V32" fill="none" stroke="#5b3fc4" stroke-width="2" stroke-dasharray="3 2.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="128" height="128" role="img" aria-label="Notched: a tape measure bent round a notch, and two eyes checking it">
+  <clipPath id="notched-tile"><path d="M1000.0 500.0L999.7 644.8L998.8 693.6L997.4 729.3L995.4 758.4L992.8 783.4L989.6 805.3L985.8 824.9L981.4 842.6L976.3 858.8L970.7 873.7L964.4 887.3L957.4 899.9L949.7 911.6L941.4 922.3L932.2 932.2L922.3 941.4L911.6 949.7L899.9 957.4L887.3 964.4L873.7 970.7L858.8 976.3L842.6 981.4L824.9 985.8L805.3 989.6L783.4 992.8L758.4 995.4L729.3 997.4L693.6 998.8L644.8 999.7L500.0 1000.0L355.2 999.7L306.4 998.8L270.7 997.4L241.6 995.4L216.6 992.8L194.7 989.6L175.1 985.8L157.4 981.4L141.2 976.3L126.3 970.7L112.7 964.4L100.1 957.4L88.4 949.7L77.7 941.4L67.8 932.2L58.6 922.3L50.3 911.6L42.6 899.9L35.6 887.3L29.3 873.7L23.7 858.8L18.6 842.6L14.2 824.9L10.4 805.3L7.2 783.4L4.6 758.4L2.6 729.3L1.2 693.6L0.3 644.8L0.0 500.0L0.3 355.2L1.2 306.4L2.6 270.7L4.6 241.6L7.2 216.6L10.4 194.7L14.2 175.1L18.6 157.4L23.7 141.2L29.3 126.3L35.6 112.7L42.6 100.1L50.3 88.4L58.6 77.7L67.8 67.8L77.7 58.6L88.4 50.3L100.1 42.6L112.7 35.6L126.3 29.3L141.2 23.7L157.4 18.6L175.1 14.2L194.7 10.4L216.6 7.2L241.6 4.6L270.7 2.6L306.4 1.2L355.2 0.3L500.0 0.0L644.8 0.3L693.6 1.2L729.3 2.6L758.4 4.6L783.4 7.2L805.3 10.4L824.9 14.2L842.6 18.6L858.8 23.7L873.7 29.3L887.3 35.6L899.9 42.6L911.6 50.3L922.3 58.6L932.2 67.8L941.4 77.7L949.7 88.4L957.4 100.1L964.4 112.7L970.7 126.3L976.3 141.2L981.4 157.4L985.8 175.1L989.6 194.7L992.8 216.6L995.4 241.6L997.4 270.7L998.8 306.4L999.7 355.2Z"/></clipPath>
+  <g clip-path="url(#notched-tile)">
+  <!-- the tile -->
+  <rect width="1000" height="1000" fill="#5B3FC4"/>
+  <!-- the drawing -->
+  <path d="M240 0Q285 0 285 45V315A115 115 0 0 0 400 430H600A115 115 0 0 0 715 315V45Q715 0 760 0Z" fill="#000" /><path d="M205 -60V330A190 190 0 0 0 395 520H605A190 190 0 0 0 795 330V170" fill="none" stroke="#F7DE4B" stroke-width="130" stroke-linecap="round" stroke-linejoin="round" style="stroke-linecap:butt"/><path d="M165 -60V330A230 230 0 0 0 395 560H605A230 230 0 0 0 835 330V175" fill="none" stroke="#2A1A66" stroke-width="50" stroke-dasharray="15 56"/><rect x="712" y="128" width="166" height="58" rx="18" fill="#FF4F45" /><g transform="translate(388 790) rotate(0)"><clipPath id="notched-1"><ellipse rx="78" ry="92.3"/></clipPath><ellipse rx="78" ry="92.3" fill="#F4EEE3"/><circle cx="7.8" cy="-35.1" r="42.9" fill="#17151A" clip-path="url(#notched-1)"/></g><g transform="translate(612 790) rotate(0)"><clipPath id="notched-2"><ellipse rx="78" ry="92.3"/></clipPath><ellipse rx="78" ry="92.3" fill="#F4EEE3"/><circle cx="7.8" cy="-35.1" r="42.9" fill="#17151A" clip-path="url(#notched-2)"/></g>
+  </g>
 </svg>
