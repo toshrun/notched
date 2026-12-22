@@ -6,7 +6,7 @@ public let profileSchemaText = #"""
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://github.com/toshrun/notched/schema/profile.schema.json",
     "title": "Notched display cut-out profile",
-    "description": "Schema 0.5. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
+    "description": "Schema 0.6. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
     "type": "object",
     "additionalProperties": false,
     "required": ["schema", "id", "key", "fingerprint", "definition", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
@@ -24,20 +24,27 @@ public let profileSchemaText = #"""
       {
         "description": "cutout and panel need schema 0.4 or later.",
         "anyOf": [
-          { "properties": { "schema": { "enum": ["0.4", "0.5"] } } },
+          { "properties": { "schema": { "enum": ["0.4", "0.5", "0.6"] } } },
           { "properties": { "cutout": false, "panel": false } }
         ]
       },
       {
         "description": "panel.corners needs schema 0.5.",
         "anyOf": [
-          { "properties": { "schema": { "const": "0.5" } } },
+          { "properties": { "schema": { "enum": ["0.5", "0.6"] } } },
           { "properties": { "panel": { "properties": { "corners": false } } } }
+        ]
+      },
+      {
+        "description": "A macos-bezel-path measurement needs schema 0.6.",
+        "anyOf": [
+          { "properties": { "schema": { "const": "0.6" } } },
+          { "properties": { "measurements": { "items": { "properties": { "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching", "hand-fit"] } } } } } }
         ]
       }
     ],
     "properties": {
-      "schema": { "enum": ["0.2", "0.3", "0.4", "0.5"] },
+      "schema": { "enum": ["0.2", "0.3", "0.4", "0.5", "0.6"] },
       "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },
       "key": { "$ref": "#/$defs/key" },
       "fingerprint": { "$ref": "#/$defs/fingerprint" },
@@ -322,15 +329,88 @@ public let profileSchemaText = #"""
         }
       },
       "measurement": {
+        "description": "One measurement. osBuild, scale and fits are required for macos-bezel-path (schema 0.6) and absent for every other method.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "version", "date", "contributor"],
+            "properties": {
+              "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching", "hand-fit"] },
+              "version": { "type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$" },
+              "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+              "contributor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "version", "date", "contributor", "osBuild", "scale", "fits"],
+            "properties": {
+              "method": { "const": "macos-bezel-path" },
+              "version": { "type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$" },
+              "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+              "contributor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" },
+              "osBuild": { "description": "kern.osversion of the macOS the outline was read on.", "type": "string", "pattern": "^[0-9]+[A-Z][0-9]+[a-z]?$" },
+              "scale": { "description": "The factor that normalised the outline to the display's frame.", "type": "number", "exclusiveMinimum": 0 },
+              "fits": { "$ref": "#/$defs/bezelPathFits" }
+            }
+          }
+        ]
+      },
+      "bezelPathFits": {
+        "description": "How each of the display outline's eight pieces was fitted: the four screen corners, the notch's two shoulders and its two lower corners. What macOS reports, fitted; no observation of the glass. Schema 0.6.",
         "type": "object",
         "additionalProperties": false,
-        "required": ["method", "version", "date", "contributor"],
+        "required": ["topLeft", "topRight", "bottomLeft", "bottomRight", "leftShoulder", "rightShoulder", "leftLowerNotchCorner", "rightLowerNotchCorner"],
         "properties": {
-          "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching", "hand-fit"] },
-          "version": { "type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$" },
-          "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
-          "contributor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" }
+          "topLeft": { "$ref": "#/$defs/bezelPieceFit" },
+          "topRight": { "$ref": "#/$defs/bezelPieceFit" },
+          "bottomLeft": { "$ref": "#/$defs/bezelPieceFit" },
+          "bottomRight": { "$ref": "#/$defs/bezelPieceFit" },
+          "leftShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+          "rightShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+          "leftLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" },
+          "rightLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" }
         }
+      },
+      "bezelPieceFit": {
+        "description": "One piece's curve and the largest distance from the reported path to it, in panel pixels, sides included. square: two straight runs meet at a point, with no radius. circular: a quarter circle. superellipse: |x/r|^n + |y/r|^n = 1 with exponent n, 2 < n <= 8. The radius and exponent bounds are a corner's.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "deviation"],
+            "properties": {
+              "curve": { "const": "square" },
+              "deviation": { "type": "number", "minimum": 0 },
+              "radius": false,
+              "exponent": false
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "radius", "deviation"],
+            "properties": {
+              "curve": { "const": "circular" },
+              "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "deviation": { "type": "number", "minimum": 0 },
+              "exponent": false
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "radius", "exponent", "deviation"],
+            "properties": {
+              "curve": { "const": "superellipse" },
+              "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "exponent": { "type": "number", "exclusiveMinimum": 2, "maximum": 8 },
+              "deviation": { "type": "number", "minimum": 0 }
+            }
+          }
+        ]
       }
     }
   }

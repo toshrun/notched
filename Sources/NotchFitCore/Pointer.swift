@@ -26,10 +26,11 @@ public enum Stage: Int, CaseIterable, Sendable {
     }
   }
 
-  /// The stages a fit of `kind` goes through, in order.
-  public static func sequence(for kind: FitKind) -> [Stage] {
+  /// The stages a fit of `kind` goes through, in order. A notch fit started from the display outline macOS reports
+  /// (`fromOutline`) has no `detail`: its corners' squareness already comes from the outline.
+  public static func sequence(for kind: FitKind, fromOutline: Bool = false) -> [Stage] {
     switch kind {
-    case .notch: [.box, .corners, .shoulders, .review, .detail]
+    case .notch: fromOutline ? [.box, .corners, .shoulders, .review] : [.box, .corners, .shoulders, .review, .detail]
     case .hole: [.place, .size, .review]
     }
   }

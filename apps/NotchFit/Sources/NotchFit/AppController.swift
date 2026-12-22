@@ -3,6 +3,7 @@ import AppKit
 import Foundation
 import NotchFitCore
 import NotchedCore
+import NotchedDesign
 import NotchedMac
 import SwiftUI
 
@@ -82,13 +83,32 @@ final class AppController {
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)
     let reading = existing.map { HandFit.start(reading: $0) }
-    let start = reading?.fit ?? started
+    // a saved seed is a person's work and starts the fit; without one, the outline macOS reports does, when it reads;
+    // when it does not, the reported box, as ever
+    var outline: ScreenOutline?
+    if reading?.fit == nil, case .success(let read) = readScreenOutline(of: display) {
+      outline = read
+    }
+    let outlineFit = outline.map {
+      HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
+    }
+    let start = reading?.fit ?? outlineFit ?? started
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
+    // a seed saved from the outline keeps saying so when it is saved again
+    let seedOutlineSource =
+      reading?.fit == nil
+      ? nil
+      : existing.flatMap {
+        HandFit.outlineSource(
+          of: $0, frame: (display.geometry.pointWidth, display.geometry.pointHeight),
+          panelScale: display.geometry.panelScale)
+      }
     let session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
       seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
+      outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
       hole: holeStart
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
