@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" role="img" aria-label="notched-09-measure-inspector">
+<defs><linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.09)"/><stop offset="0.54" stop-color="rgba(255,255,255,0.09)" stop-opacity="0"/></linearGradient><linearGradient id="gl-frost" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.075)"/><stop offset="1" stop-color="rgba(255,255,255,0.075)" stop-opacity="0"/></linearGradient></defs>
+<rect x="0" y="0" width="960" height="640" rx="0" fill="#0F0B20"/>
+<rect x="60" y="24" width="840" height="540" rx="26.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="60" y="24" width="840" height="540" rx="26.0" fill="url(#gl-frost)"/>
+<rect x="60" y="24" width="840" height="540" rx="26.0" fill="url(#gl-sheen)"/>
+<rect x="60.5" y="24.5" width="839" height="539" rx="25.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<circle cx="80" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="98" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<circle cx="116" cy="44" r="5" fill="rgba(255,255,255,0.10)"/>
+<text x="480.0" y="49.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Notched Measure</text>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-frost)"/>
+<rect x="374.44" y="64" width="211.12" height="28" rx="8.0" fill="url(#gl-sheen)"/>
+<rect x="374.94" y="64.5" width="210.12" height="27" rx="7.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="411.5" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Measure</text>
+<text x="475.9" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#F7F5FF" text-anchor="middle">Report</text>
+<rect x="505.32" y="66" width="78.24000000000001" height="24" rx="6.0" fill="#B5A6F2"/>
+<text x="544.4" y="82.3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#1A1238" text-anchor="middle">Inspector</text>
+<rect x="113.23999999999998" y="111" width="121" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="113.23999999999998" y="111" width="121" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="113.23999999999998" y="111" width="121" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="113.73999999999998" y="111.5" width="120" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="173.6" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Open a profile</text>
+<rect x="84" y="158" width="792" height="260" rx="12.0" fill="rgba(255,255,255,0.035)"/>
+<rect x="84" y="158" width="792" height="260" rx="12.0" fill="url(#gl-frost)"/>
+<rect x="84" y="158" width="792" height="260" rx="12.0" fill="url(#gl-sheen)"/>
+<rect x="84.5" y="158.5" width="791" height="259" rx="11.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<path d="M230.0 198 Q260.0 198 260.0 222 V288 Q260.0 318 290.0 318 H670.0 Q700.0 318 700.0 288 V222 Q700.0 198 730.0 198" fill="none" stroke="#B5A6F2" stroke-width="2"/>
+<text x="84.0" y="450.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="14" font-weight="500" fill="#F7F5FF" text-anchor="start">mbp14-m5-seed</text>
+<text x="84.0" y="474.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Status seed (not authoritative); instrument verification none; alignment unverified</text>
+<text x="84.0" y="498.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Error, 95th percentile: straight not measured, corner not measured px</text>
+<text x="84.0" y="522.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">hand-fit 2026-12-15 by iamramtin</text>
+<rect x="0" y="580" width="960" height="60" rx="0" fill="#0F0B20"/>
+<text x="24.0" y="604.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Notched Measure: Inspector tab</text>
+<text x="24.0" y="623.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Same profile view on a glass window (R91), the outline in --stage-outline violet</text>
+</svg>
