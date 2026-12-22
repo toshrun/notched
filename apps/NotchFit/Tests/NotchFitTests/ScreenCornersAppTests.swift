@@ -11,7 +11,7 @@ import Testing
 
 /// A session on the Mac17,2 display's reported rectangle, with the screen outline macOS reports (or none), at the
 /// Screen corners stage unless `locks` says otherwise.
-func screenCornerSession(outline: [ScreenCornerID: ScreenCornerStart]?, locks: Int = 3) -> FitSession {
+func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, locks: Int = 3) -> FitSession {
   let start = HandFit.start(
     panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
   var s = FitSession(
@@ -22,14 +22,14 @@ func screenCornerSession(outline: [ScreenCornerID: ScreenCornerStart]?, locks: I
 }
 
 /// What a Pro-like panel reports: the top two corners rounded, the bottom two square.
-let proLikeOutline: [ScreenCornerID: ScreenCornerStart] = [
+let proLikeOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   .topLeft: .reported(.superellipse(radius: 64, exponent: 4)),
   .topRight: .reported(.superellipse(radius: 64, exponent: 4)),
   .bottomRight: .square, .bottomLeft: .square,
 ]
 
 /// Every corner reported rounded.
-let roundedOutline: [ScreenCornerID: ScreenCornerStart] = [
+let roundedOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   .topLeft: .reported(.superellipse(radius: 64, exponent: 4)),
   .topRight: .reported(.superellipse(radius: 64, exponent: 4)),
   .bottomRight: .reported(.superellipse(radius: 64, exponent: 4)),
@@ -37,7 +37,7 @@ let roundedOutline: [ScreenCornerID: ScreenCornerStart] = [
 ]
 
 /// The top left corner is square; the other three are rounded.
-let squareTopLeftOutline: [ScreenCornerID: ScreenCornerStart] = [
+let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   .topLeft: .square,
   .topRight: .reported(.superellipse(radius: 64, exponent: 4)),
   .bottomRight: .reported(.superellipse(radius: 64, exponent: 4)),
@@ -97,7 +97,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerStart] = [
   ) {
     let outline = Dictionary(
       uniqueKeysWithValues: ScreenCornerID.allCases.map {
-        ($0, ScreenCornerStart.reported(.superellipse(radius: radius, exponent: 4)))
+        ($0, ScreenCornerOrigin.reported(.superellipse(radius: radius, exponent: 4)))
       })
     var s = screenCornerSession(outline: outline)
     while s.activeScreenCorner != corner { _ = s.press(.lock) }

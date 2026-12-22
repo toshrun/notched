@@ -139,7 +139,7 @@ extension FitSession {
         content.value = px(f.width)
         content.detail =
           f.width == start.width && f.left == start.left && !seedUnread
-          ? "start: \(startedFromSeed ? "the saved seed" : "reported width, recentred") · edges \(Int(f.left)) and \(Int(f.right))"
+          ? "start: \(startedFromSeed ? "the saved seed" : (startedFromOutline ? "the display outline macOS reports" : "reported width, recentred")) · edges \(Int(f.left)) and \(Int(f.right))"
           : "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
         content.step = "1 px a side"
         content.pointerHint = "Pointer near a side · drag sets the width, keys refine"
@@ -189,18 +189,18 @@ extension FitSession {
       content.detail =
         own.shoulder == 0
         ? "minimum, 0 px · the side runs straight to the top edge"
-        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
+        : "\(shoulderKind) · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
       content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
-      content.chips = [HUDChip(title: "Quarter-round", selected: true)]
+      content.chips = [HUDChip(title: shoulderKind.prefix(1).uppercased() + shoulderKind.dropFirst(), selected: true)]
     case .screenCorners:
       screenCornersHUD(&content)
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
-      content.keys = [
-        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
-        KeyHint(keys: "esc", action: "cancel"),
-      ]
+      content.keys =
+        [KeyHint(keys: "⏎", action: "save")] + (startedFromOutline ? [] : [KeyHint(keys: "D", action: "detail")]) + [
+          KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+        ]
     case .place, .size:
       break
     case .detail:
@@ -457,13 +457,13 @@ extension FitSession {
     if apart {
       rows += [
         corner("Left corner", f.values(of: .left)), corner("Right corner", f.values(of: .right)),
-        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: "quarter-round"),
-        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: shoulderKind),
+        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: shoulderKind),
       ]
     } else {
       rows += [
         corner("Lower corners", f.values(of: .right)),
-        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: shoulderKind),
       ]
     }
     rows += [
@@ -507,7 +507,20 @@ extension FitSession {
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
   /// The line under the rows of what is being fitted.
-  public var reviewStatusLine: String { kind == .hole ? Self.holeReviewStatus : Self.reviewStatus }
+  public var reviewStatusLine: String {
+    if kind == .hole { return Self.holeReviewStatus }
+    return startedFromOutline ? Self.outlineReviewStatus : Self.reviewStatus
+  }
+
+  /// How the shoulders are curved: the quarter circle every shoulder was, or the display outline's superellipse.
+  var shoulderKind: String {
+    fit.shoulderExponent == HandFit.roundExponent
+      ? "quarter-round" : "superellipse, n \(squareness(fit.shoulderExponent))"
+  }
+
+  /// The line under the rows of a fit that started from the display outline macOS reports.
+  public static let outlineReviewStatus =
+    "seed · methods hand-fit and macos-bezel-path, schema 0.6 · the start is what macOS reports, not what the glass shows · no measured error · not shown as the outline. Only a Notched Measure session or a camera reduction can make it measured."
 
   /// The line under the rows: what the file is, and what it is not.
   public static let reviewStatus =

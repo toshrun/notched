@@ -1,27 +1,39 @@
-// The saved result: a hand fit as a schema 0.3 seed profile.
+// The saved result: a hand fit as a seed profile, schema 0.3, or 0.6 when it started from the display outline.
 import Foundation
 import NotchedCore
+import NotchedDesign
 
 extension HandFit {
   /// A sealed seed profile for this fit: status `seed`, scope `device`, one `hand-fit` measurement, no sigma, error,
   /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask. It
   /// is schema 0.3 with no cut-out statement, and records `notchFitVersion` when the sides are mirrored (what the
-  /// first release drew) and `handFitVersion` when they differ.
+  /// first release drew) and `handFitVersion` when they differ, and `outlineFitVersion` when it started from the display outline or its shoulders are
+  /// superellipses.
+  ///
+  /// A fit that started from the display outline macOS reports (`outline`) also carries a `macos-bezel-path`
+  /// measurement with the macOS build and the normalisation scale, which makes the profile schema 0.6. That measurement
+  /// is where the start came from; the status stays `seed`: a person set the shape, and macOS only reported it.
   ///
   /// - Parameters:
   ///   - key: the display the fit is for.
   ///   - fingerprint: what macOS reported for it.
   ///   - date: YYYY-MM-DD.
   ///   - contributor: the contributor's handle.
-  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+  ///   - outline: where the outline the fit started from was read, or nil when it started from anything else.
+  public func profile(
+    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, outline: ScreenOutline.Source? = nil
+  ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
     let shape = shape
+    // an outline start, or superellipse shoulders, reopen only by the outline reading; mirrored fits keep their bytes
+    let fromOutline = outline != nil || shoulderExponent != Self.roundExponent
+    let version = fromOutline ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion)
     return try handFitProfile(
-      contour: shape.contour(), cutout: nil, idSuffix: "", version: shape.isMirrored ? notchFitVersion : handFitVersion,
-      key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+      contour: shape.contour(), cutout: nil, idSuffix: "", version: version, key: key, fingerprint: fingerprint,
+      date: date, contributor: contributor, outline: outline)
   }
 }
 
@@ -44,15 +56,21 @@ extension HoleFit {
 private func handFitProfile(
   contour: [Point<PanelPixels>], cutout: Cutout?, idSuffix: String, version: String, key: ProfileKey,
   fingerprint: Fingerprint,
-  date: String, contributor: String
+  date: String, contributor: String, outline: ScreenOutline.Source? = nil
 ) throws -> Profile {
-  try Profile(
+  var measurements = [Measurement(method: .handFit, version: version, date: date, contributor: contributor)]
+  if let outline {
+    measurements.append(
+      Measurement(
+        method: .macosBezelPath, version: outlineReadVersion, date: date, contributor: contributor,
+        osBuild: outline.osBuild, scale: (outline.scale * 1000).rounded() / 1000, fits: outline.fits))
+  }
+  return try Profile(
     id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)\(idSuffix)", key: key,
     fingerprint: fingerprint,
     contour: contour.map { ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil) }, status: .seed,
     scope: .device,
-    measurements: [Measurement(method: .handFit, version: version, date: date, contributor: contributor)],
-    cutout: cutout
+    measurements: measurements, cutout: cutout
   ).sealed()
 }
 

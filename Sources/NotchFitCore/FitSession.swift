@@ -2,6 +2,7 @@
 // what it holds; nothing here touches AppKit.
 import Foundation
 import NotchedCore
+import NotchedDesign
 
 /// A key NotchFit reacts to.
 public enum FitKey: Equatable, Sendable {
@@ -69,6 +70,12 @@ public struct FitSession: Equatable, Sendable {
   public let seedUnread: Bool
   /// Whether the start is the fit the saved seed describes, not the reported box recentred.
   public let startedFromSeed: Bool
+  /// Where the display outline the start was read from came from, or nil when the start is anything else. A fit that
+  /// has it starts on the outline's corners and shoulders, has no Detail stage, and saves with a `macos-bezel-path`
+  /// measurement.
+  public let outlineSource: ScreenOutline.Source?
+  /// Whether the start is the display outline macOS reports.
+  public var startedFromOutline: Bool { outlineSource != nil }
   /// Esc was pressed once: the next Esc closes, any other key resumes.
   public private(set) var confirmingCancel = false
   /// Return was pressed once in Review with a seed to replace: the next Return saves.
@@ -76,7 +83,7 @@ public struct FitSession: Equatable, Sendable {
   /// Whether the dots blink (0.4 s on, 0.4 s off).
   public private(set) var blinking = false
   /// The outline macOS reports for the panel's screen corners, normalised; nil when it reports none.
-  public let screenOutline: [ScreenCornerID: ScreenCornerStart]?
+  public let screenOutline: [ScreenCornerID: ScreenCornerOrigin]?
   /// The four screen corners in tracing order, each with its start, nudge and decision.
   ///
   /// Not saved: a profile carries no screen corners yet, so saving writes the same file with or without them
@@ -93,15 +100,15 @@ public struct FitSession: Equatable, Sendable {
   ///   - replacesSeed: whether a seed for this display is already saved.
   ///   - seedUnread: whether the saved seed has its sides apart but could not be rebuilt.
   ///   - startedFromSeed: whether `start` is the fit the saved seed describes.
+  ///   - outlineSource: where the outline `start` was read from came from, when `start` is that outline's fit.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
   ///   - screenOutline: the screen corners macOS reports, or nil for none: each corner then starts from a typical shape.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
-    startedFromSeed: Bool = false, hole: HoleFit? = nil, replacesHoleFile: Bool = false,
-    screenOutline: [ScreenCornerID: ScreenCornerStart]? = nil
+    startedFromSeed: Bool = false, outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
+    replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil
   ) {
-    // TODO(#109): the app passes nil until the reader of the outline macOS reports lands.
     self.screenOutline = screenOutline
     screenCorners = ScreenCornerID.allCases.map { id in
       let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
@@ -110,6 +117,7 @@ public struct FitSession: Equatable, Sendable {
     }
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
+    self.outlineSource = outlineSource
     self.reported = reported
     self.start = start
     fit = start
@@ -178,7 +186,7 @@ public struct FitSession: Equatable, Sendable {
     case .nextSide:
       if kind == .notch, fit.sides == .apart, [.box, .corners, .shoulders].contains(stage) { side = side.other }
     case .refine:
-      if kind == .notch, stage == .review {
+      if kind == .notch, stage == .review, !startedFromOutline {
         stage = .detail
         target = .squareness
       }
@@ -416,7 +424,8 @@ public struct FitSession: Equatable, Sendable {
     if kind == .hole {
       return try hole.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
     }
-    return try fit.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+    return try fit.profile(
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor, outline: outlineSource)
   }
 
   /// The picture over the panel for what is being fitted.

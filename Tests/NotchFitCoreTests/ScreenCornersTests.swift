@@ -5,7 +5,7 @@ import Testing
 
 private let reportedRound = PanelCorner.superellipse(radius: 70, exponent: 4)
 
-private func session(outline: [ScreenCornerID: ScreenCornerStart]? = nil) -> FitSession {
+private func session(outline: [ScreenCornerID: ScreenCornerOrigin]? = nil) -> FitSession {
   let start = HandFit.start(
     panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
   return FitSession(
@@ -13,13 +13,13 @@ private func session(outline: [ScreenCornerID: ScreenCornerStart]? = nil) -> Fit
 }
 
 /// The Pro: macOS reports the top two corners rounded and the bottom two square.
-private let proOutline: [ScreenCornerID: ScreenCornerStart] = [
+private let proOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   .topLeft: .reported(reportedRound), .topRight: .reported(reportedRound), .bottomRight: .square,
   .bottomLeft: .square,
 ]
 
 /// A session in the Screen corners stage.
-private func atScreenCorners(outline: [ScreenCornerID: ScreenCornerStart]? = nil) -> FitSession {
+private func atScreenCorners(outline: [ScreenCornerID: ScreenCornerOrigin]? = nil) -> FitSession {
   var s = session(outline: outline)
   for _ in 0..<3 { _ = s.press(.lock) }
   return s
@@ -118,7 +118,7 @@ private let goalTail =
   }
 
   @Test func allSquareSkipsTheStage() {
-    let square = Dictionary(uniqueKeysWithValues: ScreenCornerID.allCases.map { ($0, ScreenCornerStart.square) })
+    let square = Dictionary(uniqueKeysWithValues: ScreenCornerID.allCases.map { ($0, ScreenCornerOrigin.square) })
     var s = session(outline: square)
     for _ in 0..<3 { _ = s.press(.lock) }
     #expect(s.stage == .review)
@@ -243,7 +243,7 @@ private let goalTail =
   func aReportedRadiusOfZeroOrLessIsASquareCorner(_ radius: Double) {
     let outline = Dictionary(
       uniqueKeysWithValues: ScreenCornerID.allCases.map {
-        ($0, ScreenCornerStart.reported(.superellipse(radius: radius, exponent: 4)))
+        ($0, ScreenCornerOrigin.reported(.superellipse(radius: radius, exponent: 4)))
       })
     let s = atScreenCorners(outline: outline)
     #expect(s.screenCorners.allSatisfy { $0.start == .square })
@@ -252,7 +252,7 @@ private let goalTail =
   }
 
   @Test func aReportedRadiusOutsideTheClampIsClampedAtTheStart() {
-    let outline: [ScreenCornerID: ScreenCornerStart] = [
+    let outline: [ScreenCornerID: ScreenCornerOrigin] = [
       .topLeft: .reported(.superellipse(radius: 5000, exponent: 4)),
       .topRight: .reported(.superellipse(radius: 0.25, exponent: 4)),
       .bottomRight: .square, .bottomLeft: .square,
@@ -337,7 +337,7 @@ private let goalTail =
 }
 
 @Suite struct ScreenCornerReviewTests {
-  private func review(_ outline: [ScreenCornerID: ScreenCornerStart]?) -> [ReviewRow] {
+  private func review(_ outline: [ScreenCornerID: ScreenCornerOrigin]?) -> [ReviewRow] {
     var s = atScreenCorners(outline: outline)
     _ = s.press(.right)
     while s.stage == .screenCorners { _ = s.press(.lock) }

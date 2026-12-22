@@ -1,6 +1,6 @@
 # Definition
 
-For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `panel.corners` and makes a cut-out of kind `none` valid. Profiles that need none of these stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4, and one that uses `panel.corners` or kind `none` in schema 0.5.
+For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `panel.corners` and makes a cut-out of kind `none` valid; 0.6 adds the `macos-bezel-path` method. Profiles that need none of these stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4, one that uses `panel.corners` or kind `none` in schema 0.5, and one with a `macos-bezel-path` measurement in schema 0.6.
 
 ## Coordinates
 
@@ -127,6 +127,10 @@ Schema 0.4's optional `panel` states how the panel is built:
 
 Corners carry no error of their own. They are hand-fit values until a measured corner method exists: `error` and `status` do not cover them, whatever the profile's status, and a consumer treats them as `seed`. The validator does not refuse a corner on a profile above `seed`.
 
+Corner values read from the display outline macOS reports (`NSScreen.bezelPath`) are `reported`: they are what macOS says, never measured. They are recorded by the measurement method `macos-bezel-path`, schema 0.6, with three extra fields, all required for that method and absent for every other: `osBuild` (kern.osversion, such as `26C62`), `scale` (the factor that normalised the path to the display's frame, greater than 0), and `fits`. The method is not a reduction method: it needs no sigma, carries no error figures, and never raises `status`. A profile NotchFit saves from that start is a `seed` whose measurements are `hand-fit` and `macos-bezel-path`. [Decision 0001](decisions/0001-path-derived-corner-trust.md) gives the reasons.
+
+`fits` states how each of the outline's eight pieces was fitted, so a reader sees what the path said apart from what the hand fit then set. Its keys are `topLeft`, `topRight`, `bottomLeft`, `bottomRight` (the screen corners), `leftShoulder`, `rightShoulder` (the notch's top corners, where the notch leaves the top edge), and `leftLowerNotchCorner`, `rightLowerNotchCorner`, all eight stated. Each piece is `{"curve": "square", "deviation": D}` (two straight runs meet at a point), `{"curve": "circular", "radius": R, "deviation": D}`, or `{"curve": "superellipse", "radius": R, "exponent": N, "deviation": D}`, with `R` in panel pixels greater than 0 and `N` greater than 2 and at most 8, as for a panel corner, and `D` the largest distance in panel pixels, at least 0, from the path to the fitted curve, sides included. A square piece has no `radius` and no `exponent`. The values are what macOS reported, fitted, to the thousandth; they are neither measured nor the hand fit's own, and they enter neither the contour nor the digest of any derived geometry.
+
 `subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
 
 ## Model catalogue
@@ -225,7 +229,7 @@ A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or fol
 
 ## Problems the schema cannot express
 
-The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or 0.5, and `panel.corners` only in schema 0.5. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
+The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or later, `panel.corners` only in schema 0.5 or later, and the `macos-bezel-path` method only in schema 0.6. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
 
 Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
 
@@ -234,6 +238,11 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `cutout-needs-schema-0.4` | `cutout` in a profile of schema 0.2 or 0.3 |
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
 | `corners-need-schema-0.5` | `panel.corners` in a profile of schema 0.2, 0.3, or 0.4 |
+| `bezel-path-needs-schema-0.6` | a `macos-bezel-path` measurement in a profile of schema 0.5 or earlier |
+| `bezel-path-alone-is-reported` | a profile whose only measurement is `macos-bezel-path`, with a status other than `reported` |
+| `bezel-path-fits-missing` | a `macos-bezel-path` measurement with no `fits` (in a profile built in memory; a document fails the schema) |
+| `fits-need-bezel-path` | `fits` on a measurement of any other method (in a profile built in memory; a document fails the schema) |
+| `bezel-path-fit-invalid` | a piece of `fits` with a deviation below 0 or not finite, a radius not above 0, an exponent outside 2 < n <= 8, or a square piece with a radius (in a profile built in memory; a document fails the schema) |
 | `cutout-none-refused` | kind `none` in a profile of schema 0.2, 0.3, or 0.4, whatever else it states |
 | `corner-radius-too-large` | a corner radius above half the panel's width or height, or two corners on one edge together longer than the edge |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |

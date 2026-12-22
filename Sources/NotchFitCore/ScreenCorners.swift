@@ -2,6 +2,7 @@
 // shape) and nudged along its diagonal until the drawn line follows the glass.
 import Foundation
 import NotchedCore
+import NotchedDesign
 
 /// One of the panel's four outer corners, in tracing order.
 public enum ScreenCornerID: CaseIterable, Hashable, Sendable {
@@ -22,22 +23,39 @@ public enum ScreenCornerID: CaseIterable, Hashable, Sendable {
 }
 
 /// What a screen corner starts as.
-public enum ScreenCornerStart: Equatable, Sendable {
+public enum ScreenCornerOrigin: Equatable, Sendable {
   /// The corner macOS reports, in panel px.
   case reported(PanelCorner)
   /// A corner macOS reports as square: never fitted.
   case square
 
   /// The shape every corner starts from when macOS reports no outline: a superellipse of exponent 4, radius 70 px.
-  public static let typical = ScreenCornerStart.reported(.superellipse(radius: 70, exponent: 4))
+  public static let typical = ScreenCornerOrigin.reported(.superellipse(radius: 70, exponent: 4))
 
   /// The start a session uses on a panel: a reported radius of 0 or less is a square corner, and any other radius is
   /// held between 1 px and half the panel's shorter side, so the first → never moves a corner outward.
-  func normalised(panelWidth: Int, panelHeight: Int) -> ScreenCornerStart {
+  func normalised(panelWidth: Int, panelHeight: Int) -> ScreenCornerOrigin {
     guard case .reported(let corner) = self else { return self }
     guard corner.radius > 0 else { return .square }
     let radius = min(max(corner.radius, 1), Double(min(panelWidth, panelHeight)) / 2)
     return .reported(PanelCorner(curve: corner.curve, radius: radius))
+  }
+}
+
+extension ScreenCornerOrigin {
+  /// The four screen corners of `outline`, each as macOS reports it: a square one is `square`, any other `reported`.
+  public static func corners(of outline: ScreenOutline) -> [ScreenCornerID: ScreenCornerOrigin] {
+    func origin(_ piece: OutlinePiece) -> ScreenCornerOrigin {
+      switch piece.shape {
+      case .square: .square
+      case .circular(let radius): .reported(.circular(radius: radius))
+      case .superellipse(let radius, let exponent): .reported(.superellipse(radius: radius, exponent: exponent))
+      }
+    }
+    return [
+      .topLeft: origin(outline.topLeft), .topRight: origin(outline.topRight),
+      .bottomLeft: origin(outline.bottomLeft), .bottomRight: origin(outline.bottomRight),
+    ]
   }
 }
 
@@ -66,12 +84,12 @@ public enum ScreenCornerDecision: Equatable, Sendable {
 /// One screen corner in a session: where it started, how far it was nudged, and what was decided.
 public struct ScreenCornerFit: Equatable, Sendable {
   public let id: ScreenCornerID
-  public let start: ScreenCornerStart
+  public let start: ScreenCornerOrigin
   /// Px along the corner's diagonal, 0 at the start. Without a macOS outline it is the change of the radius itself.
   public internal(set) var nudge = 0.0
   public internal(set) var decision = ScreenCornerDecision.pending
 
-  init(id: ScreenCornerID, start: ScreenCornerStart) {
+  init(id: ScreenCornerID, start: ScreenCornerOrigin) {
     self.id = id
     self.start = start
   }

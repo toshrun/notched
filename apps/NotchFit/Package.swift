@@ -12,6 +12,7 @@ let package = Package(
       name: "NotchFit",
       dependencies: [
         .product(name: "NotchedCore", package: "notched"),
+        .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
       ]),
@@ -20,6 +21,7 @@ let package = Package(
       dependencies: [
         "NotchFit",
         .product(name: "NotchedCore", package: "notched"),
+        .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
       ]),

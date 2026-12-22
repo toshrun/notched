@@ -148,6 +148,10 @@ public struct DisplayGeometry: Equatable, Sendable {
   /// Framebuffer pixels per point.
   public var scale: Double { Double(framebufferWidth) / pointWidth }
 
+  /// Panel pixels per point. The framebuffer's `scale` is not this on a scaled mode: the Air's default mode renders
+  /// 3420 px over 1710 pt (2.0) onto a 2880 px panel (about 1.684).
+  public var panelScale: Double { Double(panelWidth) / pointWidth }
+
   /// Whether the framebuffer is the panel's own size, so framebuffer pixels lie on panel pixels.
   public var isNative: Bool { framebufferWidth == panelWidth && framebufferHeight == panelHeight }
 

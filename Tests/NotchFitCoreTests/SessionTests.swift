@@ -293,8 +293,8 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     _ = s.press(.left, shift: true)
     #expect(s.fit.exponent == 2.0, "round is the minimum")
     for _ in 0..<100 { _ = s.press(.right, shift: true) }
-    #expect(s.fit.exponent == 6.0)
-    #expect(s.hud.value == "6.0" && s.hud.stages.last?.state == .current)
+    #expect(s.fit.exponent == 8.0, "the schema's largest")
+    #expect(s.hud.value == "8.0" && s.hud.stages.last?.state == .current)
   }
 
   @Test func returnGoesBackToReviewAndThenSaves() {
