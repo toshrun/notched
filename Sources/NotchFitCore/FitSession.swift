@@ -224,8 +224,9 @@ public struct FitSession: Equatable, Sendable {
     return .none
   }
 
-  /// Discards every value set since the start and returns to the first stage of a notch fit. What the session was
-  /// made from (the reported box, the starts, and the seed facts) is kept, so nothing is asked again.
+  /// Discards every value set since the start, each screen corner's nudge and decision included, and returns to the
+  /// first stage of a notch fit. What the session was made from (the reported box, the starts, the screen outline,
+  /// and the seed facts) is kept, so nothing is asked again.
   public mutating func startOver() {
     fit = start
     stage = .box
@@ -237,6 +238,10 @@ public struct FitSession: Equatable, Sendable {
     confirmingCancel = false
     confirmingReplace = false
     blinking = false
+    // each screen corner made again from its own start, as `init` makes it
+    screenCorners = screenCorners.map { ScreenCornerFit(id: $0.id, start: $0.start) }
+    activeScreenCorner = .topLeft
+    confirmingNotMeasured = false
   }
 
   private mutating func lock() -> FitEvent {

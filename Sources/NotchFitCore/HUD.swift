@@ -285,7 +285,7 @@ extension FitSession {
     content.keys = [
       KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
       KeyHint(keys: "⏎", action: "next corner"), KeyHint(keys: "⌫", action: "back"),
-      KeyHint(keys: "U", action: "not measured"), KeyHint(keys: "esc", action: "cancel"),
+      KeyHint(keys: "U", action: "not measured"),
     ]
     content.pointerHint = "Keys only · the line follows the corner's own shape"
     if hasScreenOutline {

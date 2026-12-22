@@ -26,21 +26,28 @@ private func session() -> FitSession {
   return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
 }
 
-/// The sessions at every notch stage and a hole's.
-private func sessions() -> [(String, FitSession)] {
-  var out: [(String, FitSession)] = []
+/// A session at every stage of a notch fit and of a hole fit, with the stage it must be in.
+private func sessions() -> [(name: String, stage: Stage, session: FitSession)] {
+  var out: [(name: String, stage: Stage, session: FitSession)] = []
   var s = session()
-  for name in ["box", "corners", "shoulders", "review"] {
-    out.append((name, s))
+  for (name, stage) in [
+    ("box", Stage.box), ("corners", .corners), ("shoulders", .shoulders), ("screen corners", .screenCorners),
+  ] {
+    out.append((name, stage, s))
     _ = s.press(.lock)
   }
+  // Screen corners locks one corner a press: the Review comes after the last
+  for _ in 0..<4 where s.stage == .screenCorners { _ = s.press(.lock) }
+  out.append(("review", .review, s))
+  _ = s.press(.refine)
+  out.append(("detail", .detail, s))
   s = session()
   _ = s.press(.mode)
-  out.append(("place", s))
+  out.append(("place", .place, s))
   _ = s.press(.lock)
-  out.append(("size", s))
+  out.append(("size", .size, s))
   _ = s.press(.lock)
-  out.append(("hole review", s))
+  out.append(("hole review", .review, s))
   return out
 }
 
@@ -71,7 +78,12 @@ private func sessions() -> [(String, FitSession)] {
         fingerprint: Fingerprint(reportedNotch: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2),
         geometry: geometry),
       model: FitModel(session: session(), review: ReviewContext(display: "", seedPath: "", previousName: "")))
-    for (name, s) in sessions() {
+    let staged = sessions()
+    // every stage of both fits is here, Detail after the Review it is opened from: a stage added later fails this
+    #expect(staged.filter { $0.session.kind == .notch }.map(\.stage) == Stage.sequence(for: .notch) + [.detail])
+    #expect(staged.filter { $0.session.kind == .hole }.map(\.stage) == Stage.sequence(for: .hole))
+    for (name, stage, s) in staged {
+      #expect(s.stage == stage, "\(name) is in \(s.stage)")
       window.model.session = s
       let event = try keyEvent(code: 12, characters: "q", flags: .command)
       #expect(!window.handle(event), "\(name): ⌘Q is not taken by the window")

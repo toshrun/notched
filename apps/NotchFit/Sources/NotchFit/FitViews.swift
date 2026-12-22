@@ -331,8 +331,8 @@ struct QuitCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text(FitSession.quitQuestion).font(.system(size: 14, weight: .semibold))
-      Text(FitSession.quitNote).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(FitSession.quitQuestion).font(.system(size: Token.Size.title, weight: .semibold))
+      Text(FitSession.quitNote).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       ActionRow(actions: FitSession.quitActions, perform: perform)
     }
