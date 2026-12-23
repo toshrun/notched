@@ -196,10 +196,11 @@ extension EnvironmentValues {
 /// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet. A label of several
 /// keys, glyphs between spaces such as "← →", is one keycap per key, as frames 02 and 03 draw them: each a square of
 /// the keycap's height, two to a row, `NotchedSpace.keycapGap` apart across and down, and read as the one label. The
-/// four arrows are a block of two by two, so their action keeps the width of its column.
+/// four arrows are a block of two by two, so their action keeps the width of its column. A key of one glyph ("⇧", "B")
+/// is that same square, so every key of one glyph in a grid of hints is one size; only a word ("esc") is wider.
 struct KeyCap: View {
   let keys: String
-  /// A keycap's height, and the side of each keycap of a label of several keys.
+  /// A keycap's height, and the side of a key of one glyph and of each keycap of a label of several keys.
   static let side = 18.0
   @Environment(\.onAccent) private var onAccent
 
@@ -217,17 +218,20 @@ struct KeyCap: View {
       VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
         ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in
           HStack(spacing: NotchedSpace.keycapGap) {
-            ForEach(Array(row.enumerated()), id: \.offset) { _, key in
-              drawn(glyph(key).frame(width: Self.side, height: Self.side))
-            }
+            ForEach(Array(row.enumerated()), id: \.offset) { _, key in square(key) }
           }
         }
       }
       .accessibilityElement(children: .ignore).accessibilityLabel(keys)
+    } else if keys.count == 1 {
+      square(keys)
     } else {
       drawn(glyph(keys).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
     }
   }
+
+  /// `key` on a square keycap of `side`.
+  private func square(_ key: String) -> some View { drawn(glyph(key).frame(width: Self.side, height: Self.side)) }
 
   private func glyph(_ key: String) -> some View {
     Text(key).font(.system(size: Size.caption, weight: .semibold, design: .rounded))

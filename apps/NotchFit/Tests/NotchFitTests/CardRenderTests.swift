@@ -413,6 +413,32 @@ struct Pixels {
     }
   }
 
+  /// Every key of one glyph is the same square keycap, the keycap's height across, as frames 02 and 03 draw a grid of
+  /// hints: a ⇧ or a ⌫ no wider than an arrow. Only a word, such as "esc", is wider.
+  @Test @MainActor func aKeyOfOneGlyphIsASquareKeycap() throws {
+    var hole = session()
+    _ = hole.press(.mode)
+    try #require(hole.kind == .hole)
+    let shown = (session().hud.keys + hole.hud.keys + FitSession.actions).map(\.keys).filter { $0.count == 1 }
+    let glyphs = Set(shown + ["R", "⏎", "⇧", "⌫", "B", "E", "D", "H", "S", "⇥", "U"])
+    let side = scale * Int(KeyCap.side)
+    /// The width and height, in pixels, of the key `KeyCap(keys:)` draws on the card's black.
+    func size(_ keys: String) throws -> (width: Int, height: Int) {
+      let p = try Pixels(render.render(KeyCap(keys: keys).background(Palette.surface)))
+      func key(_ x: Int, _ y: Int) -> Bool { !p.isClear(x, y) && !p.holds(black, x, y) }
+      let columns = (0..<p.width).filter { x in (0..<p.height).contains { key(x, $0) } }
+      let rows = (0..<p.height).filter { y in (0..<p.width).contains { key($0, y) } }
+      return (columns.count, rows.count)
+    }
+    for glyph in glyphs.sorted() {
+      let drawn = try size(glyph)
+      #expect(drawn.width == side, "\(glyph): a keycap \(drawn.width) px wide, not the square's \(side)")
+      #expect(drawn.height == side, "\(glyph): a keycap \(drawn.height) px tall, not the square's \(side)")
+    }
+    let word = try size("esc")
+    #expect(word.width > side, "esc, a word, keeps its padding: \(word.width) px wide")
+  }
+
   /// The relative luminance of an opaque sRGB pixel, for a contrast ratio.
   private func luminance(_ pixel: [UInt8]) -> Double {
     let linear = pixel.prefix(3).map { byte -> Double in
