@@ -242,6 +242,62 @@ struct Pixels {
     }
   }
 
+  /// The relative luminance of an opaque sRGB pixel, for a contrast ratio.
+  private func luminance(_ pixel: [UInt8]) -> Double {
+    let linear = pixel.prefix(3).map { byte -> Double in
+      let c = Double(byte) / 255
+      return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+
+  /// A keycap in a primary button sits on the accent: the library's key fill for the accent, an even one-point rim of
+  /// the keycap line in the accent's ink, and its glyph in that ink, at least 4.5:1 against the key's fill (R4).
+  @Test @MainActor func aKeycapOnTheAccentTakesTheAccentsInk() throws {
+    let accent = onBlack(RiggingNotched.Dark.hudBtnAccent)
+    let fill = onBlack(RiggingNotched.Dark.hudBtnAccent, RiggingNotched.Dark.hudKeyOnAccent)
+    let rim = onBlack(
+      RiggingNotched.Dark.hudBtnAccent, RiggingNotched.Dark.hudKeyOnAccent, RiggingNotched.Light.lineKeycap)
+    #expect(!near(rim, fill) && !near(fill, accent), "the rim \(rim), the fill \(fill) and the accent differ")
+    for keys in ["R", "esc"] {
+      let p = try Pixels(
+        render.render(
+          Button(action: {}) { KeyCap(keys: keys) }.buttonStyle(CardButtonStyle(primary: true))))
+      // from the button's violet inwards to the keycap: along the middle row, and down the middle column
+      let y = p.height / 2
+      let x = p.width / 2
+      let rows = 0..<p.height
+      let columns = 0..<p.width
+      let firstLeft = try #require(columns.first { near(p[$0, y], accent) })
+      let firstRight = try #require(columns.last { near(p[$0, y], accent) })
+      let firstTop = try #require(rows.first { near(p[x, $0], accent) })
+      let firstBottom = try #require(rows.last { near(p[x, $0], accent) })
+      let left = try #require((firstLeft..<p.width).first { !near(p[$0, y], accent) })
+      let right = try #require((0...firstRight).last { !near(p[$0, y], accent) })
+      let top = try #require((firstTop..<p.height).first { !near(p[x, $0], accent) })
+      let bottom = try #require((0...firstBottom).last { !near(p[x, $0], accent) })
+      let sides = [
+        (0...scale).map { p[left + $0, y] }, (0...scale).map { p[right - $0, y] },
+        (0...scale).map { p[x, top + $0] }, (0...scale).map { p[x, bottom - $0] },
+      ]
+      for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
+        #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "\(keys): the rim at the \(side) is \(pixels)")
+        #expect(near(pixels[scale], fill), "\(keys): the fill inside the rim at the \(side) is \(pixels)")
+      }
+      // the glyph: the pixel inside the rim that stands out most from the fill
+      var glyph = fill
+      for gy in (top + scale)...(bottom - scale) {
+        for gx in (left + scale)...(right - scale)
+        where abs(luminance(p[gx, gy]) - luminance(fill)) > abs(luminance(glyph) - luminance(fill)) {
+          glyph = p[gx, gy]
+        }
+      }
+      let (light, dark) = (max(luminance(glyph), luminance(fill)), min(luminance(glyph), luminance(fill)))
+      let contrast = (light + 0.05) / (dark + 0.05)
+      #expect(contrast >= 4.5, "\(keys): the glyph \(glyph) is \(contrast):1 against the fill \(fill)")
+    }
+  }
+
   /// A chip that is not selected is the chip fill with an even one-point rim of the card's ring colour; the selected
   /// one is the accent to its edge, with no rim.
   @Test @MainActor func anUnselectedChipHasAnEvenRimAndTheSelectedOneNone() throws {

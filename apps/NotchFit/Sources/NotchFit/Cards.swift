@@ -69,12 +69,13 @@ struct EdgeCaseCard: View {
   }
 }
 
-/// A card's button: a capsule 28 pt high; violet with ink text when primary.
+/// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent.
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
+      .environment(\.onAccent, primary)
       .padding(.horizontal, 12).frame(height: 28)
       .background(Capsule(style: .continuous).fill(primary ? Palette.accent : Palette.control))
       .opacity(configuration.isPressed ? 0.7 : 1)

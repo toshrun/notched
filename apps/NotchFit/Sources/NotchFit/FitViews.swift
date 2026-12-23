@@ -29,6 +29,11 @@ enum Palette {
   static let key = D.hudKey
   /// A keycap's rim.
   static let keyRim = D.lineKeycap
+  /// A keycap's fill on the accent, inside a primary button; its glyph is `ink`.
+  static let keyOnAccent = D.hudKeyOnAccent
+  /// A keycap's rim on the accent. The library has no line for it, so this is its keycap line drawn in the accent's
+  /// ink (the light palette's `lineKeycap`: that ink at 35%), as the dark palette's is the HUD's text at 35%.
+  static let keyRimOnAccent = RiggingNotched.Light.lineKeycap
   /// An unselected chip and an upcoming stage dot.
   static let chip = D.hudTag
   /// The selected one of a row of chips that each carry a state word.
@@ -131,15 +136,31 @@ struct StageStrip: View {
   }
 }
 
-/// A key: the library's key fill with an even one-point rim, drawn inside its edge.
+/// Whether what is drawn sits on the accent: a primary button's label says so (`CardButtonStyle`).
+private struct OnAccentKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var onAccent: Bool {
+    get { self[OnAccentKey.self] }
+    set { self[OnAccentKey.self] = newValue }
+  }
+}
+
+/// A key: the library's key fill with an even one-point rim, drawn inside its edge. On the accent, inside a primary
+/// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet.
 struct KeyCap: View {
   let keys: String
+  @Environment(\.onAccent) private var onAccent
+
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous)
-    Text(keys).font(.system(size: Size.caption, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
+    Text(keys).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
+      .foregroundStyle(onAccent ? Palette.ink : Palette.paper)
       .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-      .background(shape.fill(Palette.key))
-      .overlay(shape.strokeBorder(Palette.keyRim, lineWidth: 1))
+      .background(shape.fill(onAccent ? Palette.keyOnAccent : Palette.key))
+      .overlay(shape.strokeBorder(onAccent ? Palette.keyRimOnAccent : Palette.keyRim, lineWidth: 1))
   }
 }
 
