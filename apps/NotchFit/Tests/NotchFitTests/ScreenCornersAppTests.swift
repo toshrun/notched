@@ -412,6 +412,16 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(arrow.fillColor == Token.goldCG)
     let nearTip = CGPoint(x: tip.x + (tail.x - tip.x) * 0.02, y: tip.y + (tail.y - tip.y) * 0.02)
     #expect(path.contains(tail) && path.contains(nearTip))
+    // 5 pt off the shaft's axis on either side: inside the head 12 pt from the tip, outside the shaft 12 pt from the tail
+    let along = CGVector(dx: (tail.x - tip.x) / gap(tip, tail), dy: (tail.y - tip.y) / gap(tip, tail))
+    func beside(_ end: CGPoint, toward direction: Double, side: Double) -> CGPoint {
+      CGPoint(
+        x: end.x + along.dx * 12 * direction - along.dy * side, y: end.y + along.dy * 12 * direction + along.dx * side)
+    }
+    for side in [-5.0, 5.0] {
+      #expect(path.contains(beside(tip, toward: 1, side: side)), "the head is at the end nearer the corner")
+      #expect(!path.contains(beside(tail, toward: -1, side: side)), "the far end is the shaft alone")
+    }
     // 160 px is 80 pt long
     #expect(abs(gap(tip, tail) - 80) < 1e-6)
   }
