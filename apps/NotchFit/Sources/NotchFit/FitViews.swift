@@ -152,13 +152,13 @@ struct ScreenCornerPanel: View {
 /// screen's corner.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
-  static let size = CGSize(width: 240, height: 120)
+  nonisolated static let size = CGSize(width: 240, height: 120)
   /// The space kept clear round the curve, in points.
-  static let margin = 8.0
+  nonisolated static let margin = 8.0
   /// The most points per panel px: 4, which is 8 times a panel px's 0.5 pt.
-  static let maximumScale = 4.0
+  nonisolated static let maximumScale = 4.0
   /// Points per panel px at a magnification of 1.
-  static let pointsPerPixel = 0.5
+  nonisolated static let pointsPerPixel = 0.5
 
   /// How the curve is drawn in a picture of `size`.
   struct Layout: Equatable {
@@ -185,7 +185,7 @@ struct ScreenCornerInsetView: View {
   }
 
   /// The layout that shows all of `inset`'s curve in `size`: 8 times at most, less when the curve is larger.
-  static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
+  nonisolated static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
     let xs = inset.points.map(\.x)
     let ys = inset.points.map(\.y)
     guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
@@ -251,7 +251,9 @@ struct ScreenMap: View {
   }
 
   /// A rectangle with each corner's own radius, 0 for a square one.
-  static func outline(_ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double) -> Path {
+  nonisolated static func outline(
+    _ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double
+  ) -> Path {
     var path = Path()
     path.move(to: CGPoint(x: r.minX + topLeft, y: r.minY))
     path.addLine(to: CGPoint(x: r.maxX - topRight, y: r.minY))
@@ -283,8 +285,69 @@ struct ScreenMap: View {
   }
 }
 
+/// The key a button stands for: pressing it does what the key does.
+func fitKey(for hint: KeyHint) -> FitKey {
+  switch hint.keys {
+  case "R": return .startOver
+  case "esc": return .escape
+  case "⏎": return .lock
+  default: return .other
+  }
+}
+
+/// The frames of the buttons, in the window's content space, so the window lets a click on one through to it.
+struct ButtonFramesKey: PreferenceKey {
+  static let defaultValue: [CGRect] = []
+  static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+/// The buttons on their own row, bottom right, with their keys; the rightmost is the primary one.
+struct ActionRow: View {
+  let actions: [KeyHint]
+  var perform: (FitKey) -> Void = { _ in }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Spacer(minLength: 0)
+      ForEach(Array(actions.enumerated()), id: \.offset) { index, hint in
+        Button(action: { perform(fitKey(for: hint)) }) {
+          HStack(spacing: 5) {
+            Text(hint.action)
+            KeyCap(keys: hint.keys)
+          }
+        }
+        .buttonStyle(CardButtonStyle(primary: index == actions.count - 1))
+        .background(
+          GeometryReader { proxy in
+            Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
+          })
+      }
+    }
+  }
+}
+
+/// What Esc opens: the question, and Start over, Quit, and Keep fitting.
+struct QuitCard: View {
+  var perform: (FitKey) -> Void = { _ in }
+  static let width = HUDCard.width
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(FitSession.quitQuestion).font(.system(size: Token.Size.title, weight: .semibold))
+      Text(FitSession.quitNote).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      ActionRow(actions: FitSession.quitActions, perform: perform)
+    }
+    .foregroundStyle(Palette.paper)
+    .padding(16)
+    .frame(width: Self.width, alignment: .leading)
+    .fitCard()
+  }
+}
+
 struct HUDCard: View {
   let hud: HUDContent
+  var perform: (FitKey) -> Void = { _ in }
   static let width = 448.0
 
   var body: some View {
@@ -338,6 +401,7 @@ struct HUDCard: View {
       if !hud.caption.isEmpty {
         Text(hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
       }
+      ActionRow(actions: hud.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -432,7 +496,7 @@ struct HolePreview: View {
   }
 }
 
-/// The Review's screen corners under their heading: two columns of corner, shape, and state chip, then the back line.
+/// The Review's screen corners under their heading: one row each of corner, shape, and state chip, then the back line.
 struct ScreenCornerRows: View {
   let rows: [ReviewRow]
   var body: some View {
@@ -442,20 +506,15 @@ struct ScreenCornerRows: View {
         Text(group.uppercased()).font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8)
           .foregroundStyle(Palette.secondary)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-          ForEach(0..<(corners.count + 1) / 2, id: \.self) { r in
+          ForEach(corners, id: \.label) { row in
             GridRow {
-              ForEach(corners[(r * 2)..<min(r * 2 + 2, corners.count)], id: \.label) { row in
-                HStack(spacing: 5) {
-                  Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
-                    .foregroundStyle(Palette.secondary).frame(width: 80, alignment: .leading)
-                  Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
-                    .frame(width: 62, alignment: .leading)
-                  Text(row.cornerState == .square ? "square" : row.detail)
-                    .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
-                    .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
-                      Capsule().fill(Token.chipFill))
-                }
-              }
+              Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
+                .foregroundStyle(Palette.secondary)
+              Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
+              Text(row.cornerState == .square ? "square" : row.detail)
+                .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
+                .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
+                  Capsule().fill(Token.chipFill))
             }
           }
         }
@@ -471,6 +530,7 @@ struct ScreenCornerRows: View {
 struct ReviewCard: View {
   let session: FitSession
   let context: ReviewContext
+  var perform: (FitKey) -> Void = { _ in }
   static let width = 520.0
 
   var body: some View {
@@ -540,13 +600,14 @@ struct ReviewCard: View {
       }
       FlowKeys(
         keys: [
-          KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
+          KeyHint(keys: "⌫", action: "Back"),
           KeyHint(
             keys: "⏎",
             action: session.kind == .hole
               ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
               : (session.confirmingReplace ? "Replace seed" : "Save seed")),
         ])
+      ActionRow(actions: FitSession.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -576,13 +637,19 @@ struct FitRootView: View {
       .padding(.top, top)
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
+    .coordinateSpace(name: "fit")
+    .onPreferenceChange(ButtonFramesKey.self) { frames in
+      MainActor.assumeIsolated { model.buttonFrames = frames }
+    }
   }
 
   @ViewBuilder private func card(_ session: FitSession) -> some View {
-    if session.stage == .review {
-      ReviewCard(session: session, context: model.review)
+    if session.confirmingCancel {
+      QuitCard(perform: model.perform)
+    } else if session.stage == .review {
+      ReviewCard(session: session, context: model.review, perform: model.perform)
     } else {
-      HUDCard(hud: session.hud)
+      HUDCard(hud: session.hud, perform: model.perform)
     }
   }
 }

@@ -71,8 +71,8 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(h.target == "Screen corners — top left" && h.value == "R 70 · n 4")
     #expect(h.detail == "on the outline macOS reports")
     #expect(
-      h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U", "esc"]
-        && h.keys.map(\.action) == ["outward / inward", "half step", "next corner", "back", "unmeasured", "cancel"])
+      h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U"]
+        && h.keys.map(\.action) == ["outward / inward", "half step", "next corner", "back", "unmeasured"])
     #expect(h.inset?.id == .topLeft && h.inset?.points == s.screenCornerPoints(.topLeft))
     _ = s.press(.right, shift: true)
     h = s.hud
@@ -469,5 +469,95 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     }
     _ = s.press(.refine)
     #expect(s.stage == .detail && !s.hud.stages.contains { $0.title == "Detail" })
+  }
+}
+
+/// Start over and the quit card where the screen corners are fitted.
+@Suite struct ScreenCornerStartOverTests {
+  /// A session with a seed to replace, on the screen outline the Pro reports or on none.
+  private func made(reported: Bool) -> FitSession {
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    return FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true,
+      screenOutline: reported ? proOutline : nil)
+  }
+
+  /// `made(reported:)` after the keys set every value they reach: the hole moved and sized, then the notch's box, its
+  /// sides apart, a lower corner, a shoulder and the blink, then the first screen corner nudged and fitted and the
+  /// second left not measured.
+  private func fitted(reported: Bool) -> FitSession {
+    var s = made(reported: reported)
+    for key in [FitKey.mode, .right, .lock, .down, .back, .mode] { _ = s.press(key) }
+    for key in [FitKey.left, .sides, .nextSide, .blink, .lock, .right, .lock, .right, .lock] { _ = s.press(key) }
+    for key in [FitKey.right, .lock, .notMeasured, .notMeasured] { _ = s.press(key) }
+    return s
+  }
+
+  @Test(arguments: [false, true])
+  func startOverLeavesTheSessionAsItWasMade(_ reported: Bool) {
+    let fresh = made(reported: reported)
+    var s = fitted(reported: reported)
+    #expect(s.fit.sides == .apart && s.side == .left && s.blinking && s.hole != s.holeStart)
+    #expect(s.screenCorners[0].nudge == 1 && s.screenCorners[0].decision == .confirmed)
+    #expect(s.screenCorners[1].decision == .notMeasured && s.activeScreenCorner != .topLeft)
+    // the Pro's two rounded corners are done, so its fit is in the Review; with no outline two corners remain
+    #expect(s.stage == (reported ? .review : .screenCorners))
+    #expect(s.press(.startOver) == .none)
+    #expect(s == fresh, "R leaves nothing of the fit, the screen corners included")
+
+    var onTheCard = fitted(reported: reported)
+    #expect(onTheCard.press(.escape) == .none && onTheCard.confirmingCancel)
+    #expect(onTheCard.press(.startOver) == .none)
+    #expect(onTheCard == fresh, "Esc then R leaves the same")
+
+    var replacing = fitted(reported: reported)
+    lockToReview(&replacing)
+    #expect(replacing.press(.lock) == .none && replacing.confirmingReplace, "the Review asks before replacing the seed")
+    #expect(replacing.press(.startOver) == .none)
+    #expect(replacing == fresh, "R with the Review's question open leaves the same")
+  }
+
+  /// Through the keys R only closes the U question, so the question is open here when `startOver()` itself is called.
+  @Test(arguments: [false, true])
+  func startOverClosesTheNotMeasuredQuestion(_ reported: Bool) {
+    var s = made(reported: reported)
+    for key in [FitKey.lock, .lock, .lock, .right, .notMeasured] { _ = s.press(key) }
+    #expect(s.stage == .screenCorners && s.confirmingNotMeasured && s.screenCorners[0].nudge == 1)
+    s.startOver()
+    #expect(s == made(reported: reported))
+  }
+
+  @Test func rDuringTheQuestionOnlyClosesItAndTheNextRStartsOver() {
+    var s = atScreenCorners()
+    _ = s.press(.right)
+    _ = s.press(.notMeasured)
+    #expect(s.press(.startOver) == .none)
+    #expect(!s.confirmingNotMeasured && s.stage == .screenCorners, "the first R closes the question")
+    #expect(s.screenCorners[0].nudge == 1 && s.screenCorners[0].decision == .pending, "and keeps the fit")
+    #expect(s.press(.startOver) == .none)
+    #expect(s == session(), "the next R starts over")
+  }
+
+  @Test func escDuringTheQuestionOnlyClosesItAndTheNextEscOpensTheCard() {
+    var s = atScreenCorners()
+    _ = s.press(.notMeasured)
+    #expect(s.press(.escape) == .none && !s.confirmingNotMeasured && !s.confirmingCancel)
+    #expect(s.press(.escape) == .none && s.confirmingCancel, "the next Esc opens the card")
+    #expect(s.press(.escape) == .close, "and Esc on the card quits")
+  }
+
+  @Test func theQuitCardOverAScreenCornerHoldsEveryKeyButItsThree() {
+    var s = atScreenCorners()
+    _ = s.press(.right)
+    let before = s
+    #expect(s.press(.escape) == .none && s.confirmingCancel)
+    let opened = s
+    for key in everyKeyButTheQuitCardsThree {
+      #expect(s.press(key) == .none, "\(key)")
+      #expect(s == opened, "\(key) moved something behind the card")
+    }
+    #expect(s.press(.lock) == .none)
+    #expect(s == before, "Return closes the card and fits no corner")
   }
 }

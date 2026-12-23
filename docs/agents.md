@@ -6,13 +6,23 @@ The command line is the vendor-neutral path: any tool that can run a program and
 
 Every result that comes from a profile carries its `status` and `authoritative` flag. Only `measured` or better may be presented as the real outline; a `seed` stays a seed through every operation.
 
+## Seeds
+
+NotchFit and Notched Measure save a hand fit or probe as a seed in `~/Library/Application Support/Notched/seeds`. The command line and the MCP server read that folder too, so after a save `doctor` lists the seed instead of saying `none published`.
+
+- **Where.** `identify`, `doctor`, `show`, `compare`, `mcp` and `notched-mcp`, and so every tool that takes a profile (`list_displays`, `get_profile`, `get_coverage`, `export_path`, `validate_shape`), look in that folder. `--seeds DIR` reads `DIR` instead, and `--no-seeds` leaves seeds out; both together exit 2. A profile id is found among every seed, even one that a published profile outranks for its display (which `doctor` and `identify` then leave out). `export`, `design`, and `validate-shape` read no seeds: give a seed's path. The MCP server reads the folder on every call, so a seed saved while it runs is found.
+- **Label.** A seed's `status` is `seed` and its `authoritative` flag is false, everywhere. `doctor` prints `Profile: ID: seed (not authoritative)` and `Next: Measure it properly: docs/measuring.md`, and exits 0 once a seed matches. NotchFit's saved message says the same.
+- **Order.** A published profile (or one in `--profiles`) at `seed` or better wins over a seed for the same display, whatever their dates; a published `reported` profile does not, since a seed ranks above it. Among seeds, the most recently measured wins.
+- **One default.** A seed may answer unless the caller says otherwise: `ScreenShape(for:)`, `ScreenShape.builtIn`, `ScreenShape.model(_:)`, `Notch.builtIn`, the command line, and the MCP server all default to allowing seeds, from `SeedsFolder.answersByDefault`. Pass `allowSeed: false` or `--no-seeds` to leave them out. The `Operations` functions and `MCPServer(profileDirectories:)` default to `seeds: .off`, so a test or an embedding reads nothing from a user's folder; `serveMCP` and the commands pass `SeedSource.default`.
+- **Failures are not errors.** A missing or unreadable folder gives no seeds and no message. A `.json` file that is not a valid seed (invalid, or valid with another status) is skipped and named on standard error as `notched: seed skipped: FILE: WHY`, and the rest are read. `.previous.json` copies and hole fits (`.hole.json`) are never the display's seed and are not named.
+
 ## Operations
 
 Each surface names an operation in its own idiom, and the table is the mapping: Swift `camelCase` (`Operations.*` in `NotchedTools`), a command line verb, and an MCP `snake_case` tool; no surface is renamed or aliased to match another. The JSON shape is the same on every surface that has the operation, and `SurfaceParityTests` runs the Swift call, the command, and the tool on `vectors/profile-synthetic-seed.json` and compares the three documents' values.
 
 | Swift call | Command | MCP tool | JSON shape | Surfaces |
 | --- | --- | --- | --- | --- |
-| `Operations.displays(profileDirectories:)` | `identify --json` | `list_displays` | `{"displays", "ok"}`, one entry per display with its `cutout` and matching profiles | All three; macOS only |
+| `Operations.displays(profileDirectories:seeds:)` | `identify --json` | `list_displays` | `{"displays", "ok"}`, one entry per display with its `cutout` and matching profiles | All three; macOS only |
 | `Operations.describe(_:)` | `show --json` | `get_profile` | `{"ok", "id", "digest", "scope", ...}`: key, status, error figures, shape, methods, `cutout`, `panel` | All three |
 | `Operations.coverage(_:mode:)` | `export --format coverage [--mode WxH]` | `get_coverage` | `{"ok", "bounds", "values", "resolution", "native"}` with the derivation and status; indented on the command line, compact on the tool, same values | All three |
 | `Operations.path(_:format:offset:)` | `export --format svg\|svg-path\|points [--offset=PX] --json` | `export_path` | `{"ok", "format", "offset", "data", "maxDeviation"}` with the derivation and status | All three |
@@ -30,7 +40,7 @@ Each surface names an operation in its own idiom, and the table is the mapping: 
 | `NotchContour` and the `NotchedDesign` functions | `design` | none | The segments, offsets, ring, union, clearance, and fits | Swift and command line: design work, not a lookup; `export_path` gives the outline |
 | `reduceObserverLogs(_:panel:)` and `reduceSession(_:startProfile:load:)` (in `NotchedCore`) | `reduce` | none | A profile file, and a summary | Swift and command line: it reads evidence files and writes a profile, a measurement step |
 | `targetLayout(...)` and the frame drawing (in `NotchedCore`) | `target` | none | PNG files | Swift and command line: draws pictures for a camera session |
-| `serveMCP(profileDirectories:)` | `mcp` | the server itself | none | Starts the MCP server |
+| `serveMCP(profileDirectories:seeds:)` | `mcp` | the server itself | none | Starts the MCP server |
 
 The command line also has `report --out FILE`, which writes the record's file, and the hidden `coverage`, the earlier name of `models`.
 
@@ -38,7 +48,7 @@ The command line also has `report --out FILE`, which writes the record's file, a
 
 | MCP tool | Command | Result |
 | --- | --- | --- |
-| `list_displays` | `notched identify --json [--profiles DIR]` | The active displays and their matching profiles, published or in the directories, most trusted first (macOS only) |
+| `list_displays` | `notched identify --json [--profiles DIR] [--seeds DIR \| --no-seeds]` | The active displays and their matching profiles, published or in the directories, most trusted first (macOS only) |
 | `get_profile` | `notched show PROFILE --json` | A profile's key, status, error figures, shape, methods, and the `cutout` and `panel` it states |
 | `get_coverage` | `notched export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
 | `export_path` | `notched export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
@@ -61,10 +71,10 @@ The command line also has `report --out FILE`, which writes the record's file, a
 
 | Command | Takes |
 | --- | --- |
-| `compare`, `show`, `export`, `design`, `validate-shape` | A profile file path, or the id of a published profile or one in `--profiles DIR`; none means the built-in display's best profile |
+| `compare`, `show`, `export`, `design`, `validate-shape` | A profile file path, or the id of a published profile or one in `--profiles DIR` (and, for `compare` and `show`, a seed: [Seeds](#seeds)); none means the built-in display's best profile |
 | `validate` | One or more files: profiles, reported-geometry records, or model catalogues |
 | `reduce`, `target` | Evidence files (`reduce`) or a camera session file (`target`) |
-| `identify`, `models`, `release-assets` | No profile argument. `--profiles DIR` names folders of profile files besides the published ones |
+| `identify`, `models`, `release-assets` | No profile argument. `--profiles DIR` names folders of profile files besides the published ones; `identify` also takes `--seeds DIR` and `--no-seeds` ([Seeds](#seeds)) |
 | `report`, `transform` | No profile argument |
 
 A published profile is a file too, in `Sources/NotchedProfiles/Profiles/`, so `notched show Sources/NotchedProfiles/Profiles/Mac17,2-3024x1964-hand-fit-2026-11-07.json` reads the profile that `notched compare Mac17,2-3024x1964-hand-fit-2026-11-07` names by id. MCP tools take either form in their `profile` argument ([MCP server](#mcp-server)).
@@ -108,13 +118,13 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 
 ## MCP server
 
-Take `notched-mcp` from a release archive (macOS on Apple silicon; [Releasing](../CONTRIBUTING.md#releasing)), or build it with the package (`swift build -c release`), which writes `.build/release/notched-mcp`. `notched mcp` runs the same server. An unknown argument prints `notched-mcp: unknown argument --nope` on standard error and exits 2; `--help` prints `usage: notched-mcp [--profiles DIR]...` and a line about the server, and exits 0.
+Take `notched-mcp` from a release archive (macOS on Apple silicon; [Releasing](../CONTRIBUTING.md#releasing)), or build it with the package (`swift build -c release`), which writes `.build/release/notched-mcp`. `notched mcp` runs the same server. An unknown argument prints `notched-mcp: unknown argument --nope` on standard error and exits 2; `--help` prints `usage: notched-mcp [--profiles DIR]... [--seeds DIR | --no-seeds]` and a line about the server, and exits 0.
 
 ```sh
-notched-mcp [--profiles DIR]...
+notched-mcp [--profiles DIR]... [--seeds DIR | --no-seeds]
 ```
 
-`--profiles` names directories of profile files, searched with the profiles published with Notched. Tools take a `profile` argument, either a file path or a profile id among those; without one they use the built-in display's most trusted profile among them. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
+`--profiles` names directories of profile files, searched with the profiles published with Notched and the [seeds](#seeds) folder (`--seeds DIR` changes it, `--no-seeds` leaves it out). Tools take a `profile` argument, either a file path or a profile id among those; without one they use the built-in display's most trusted profile among them. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
 
 To check the server answers:
 

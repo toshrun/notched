@@ -117,6 +117,28 @@ import Testing
     }
   }
 
+  /// Esc is the Quit button's key in every stage, so no stage lists it among its key hints as well.
+  @Test func everyStageCarriesTheTwoButtonsAndNoEscHint() {
+    let stages = everyStage()
+    #expect(Set(stages.map(\.stage)) == Set(Stage.allCases))
+    #expect(FitSession.actions == [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit")])
+    for s in stages {
+      #expect(s.hud.actions == FitSession.actions, "\(s.kind) \(s.stage)")
+      #expect(!s.hud.keys.contains { $0.keys == "esc" }, "\(s.kind) \(s.stage): \(s.hud.keys)")
+    }
+  }
+
+  /// The quit card in the words #104 gives it: its question, and its three buttons with their keys in the order they
+  /// are drawn, the primary one last.
+  @Test func theQuitCardAsksItsQuestionAndNamesItsThreeButtons() {
+    #expect(FitSession.quitQuestion == "Quit without saving?")
+    #expect(
+      FitSession.quitActions == [
+        KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit"),
+        KeyHint(keys: "⏎", action: "Keep fitting"),
+      ])
+  }
+
   @Test func theHUDShowsTheEdgeNotTheDotColumn() {
     var s = session()
     _ = s.press(.left)
@@ -155,10 +177,8 @@ import Testing
 
   @Test func noticesAskTheirQuestions() {
     var s = session()
-    _ = s.press(.escape)
-    #expect(s.hud.notice?.contains("esc again closes") == true)
-    _ = s.press(.other)
     #expect(s.hud.notice == nil)
+    #expect(s.hud.actions == FitSession.actions)
     lockToReview(&s)
     _ = s.press(.lock)
     #expect(s.hud.notice?.contains("replaces it") == true)

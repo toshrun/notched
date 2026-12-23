@@ -9,14 +9,20 @@ public struct MCPServer: Sendable {
   public var profileDirectories: [String]
   /// The published profiles, searched with the directories.
   public var publishedProfiles: [Profile]
+  /// Where seeds are read from, on every call, so a seed saved while the server runs is found. `off` by default here,
+  /// so a test or an embedding reads nothing from the user's folder; `serveMCP` passes `SeedSource.default`.
+  public var seeds: SeedSource
   var session: MCPSession
 
   /// The protocol version agreed at initialize.
   public var protocolVersion: String? { session.protocolVersion }
 
-  public init(profileDirectories: [String], publishedProfiles: [Profile] = BundledProfiles.all) {
+  public init(
+    profileDirectories: [String], publishedProfiles: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+  ) {
     self.profileDirectories = profileDirectories
     self.publishedProfiles = publishedProfiles
+    self.seeds = seeds
     session = MCPSession(
       name: "notched-mcp", version: Notched.version,
       instructions:
@@ -66,16 +72,17 @@ public struct MCPServer: Sendable {
 
   static let profileProperty = prop(
     "string",
-    "A profile file path, or a profile id among the published profiles and the server's profile directories. Omitted: the built-in display's most trusted profile there."
+    "A profile file path, or a profile id among the published profiles, the server's profile directories, and the seeds folder. Omitted: the built-in display's most trusted profile there. A seed is labelled `seed` and is never authoritative."
   )
 
   static let spaces = JSONValue.array(Operations.Space.allCases.map { .string($0.rawValue) })
 
   func profile(_ args: ToolArguments) throws -> Profile {
     if let ref = try args.string("profile") {
-      return try Operations.resolveProfile(ref, directories: profileDirectories, published: publishedProfiles)
+      return try Operations.resolveProfile(
+        ref, directories: profileDirectories, published: publishedProfiles, seeds: seeds)
     }
-    return try Operations.builtInProfile(directories: profileDirectories, published: publishedProfiles)
+    return try Operations.builtInProfile(directories: profileDirectories, published: publishedProfiles, seeds: seeds)
   }
 
   func geometry(_ args: ToolArguments) throws -> DisplayGeometry {
@@ -114,7 +121,8 @@ public struct MCPServer: Sendable {
         "The active displays: model, native panel size, vendor, product, current mode, the notch macOS reports, and the matching profiles with their status. macOS only; needs no Screen Recording permission.",
       input: schema([:]),
       run: { _, s in
-        try Operations.displays(profileDirectories: s.profileDirectories, published: s.publishedProfiles)
+        try Operations.displays(
+          profileDirectories: s.profileDirectories, published: s.publishedProfiles, seeds: s.seeds)
       }),
     Tool(
       name: "get_profile",
