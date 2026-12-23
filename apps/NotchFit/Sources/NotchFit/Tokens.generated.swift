@@ -26,6 +26,9 @@ enum Token {
   /// The measurement stage and a screen preview: a screen is black. Exempt from R1.
   static let stage = Color(.sRGB, red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, opacity: 1.0)
   static let stageCG = CGColor(srgbRed: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 1.0)
+  /// Flat mid-grey under the screen corner being fitted, so the dots and the bezel's edge read against it whatever the wallpaper.
+  static let screenGrey = Color(.sRGB, red: 0x80 / 255, green: 0x80 / 255, blue: 0x80 / 255, opacity: 1.0)
+  static let screenGreyCG = CGColor(srgbRed: 0x80 / 255, green: 0x80 / 255, blue: 0x80 / 255, alpha: 1.0)
   /// The HUD's border.
   static let hairline = Color(.sRGB, red: 0xff / 255, green: 0xff / 255, blue: 0xff / 255, opacity: 0.16)
   static let hairlineCG = CGColor(srgbRed: 0xff / 255, green: 0xff / 255, blue: 0xff / 255, alpha: 0.16)
@@ -102,6 +105,7 @@ enum Token {
     "color.slack": "#55555c@1.0",
     "color.pointer": "#d98c1a@1.0",
     "color.stage": "#000000@1.0",
+    "color.screenGrey": "#808080@1.0",
     "color.hairline": "#ffffff@0.16",
     "color.secondary": "#fbfaf7@0.62",
     "color.border": "#1c1a17@0.16",
