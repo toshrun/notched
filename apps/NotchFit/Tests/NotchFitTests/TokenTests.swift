@@ -236,11 +236,15 @@ struct TokenTests {
 
   @Test func everyTypeSizeIsALibrarySizeOrNamedInTheRules() throws {
     let library = try Self.read("vendor/Rigging/Sources/Rigging/RiggingNotched.swift")
+    // each mirrored size against its own library style, read from the vendored line that declares it
     for (name, size) in [
       ("caption", Size.caption), ("secondary", Size.secondary), ("body", Size.body), ("heading", Size.heading),
       ("title", Size.title),
     ] {
-      #expect(library.contains("size: \(Int(size)), weight"), "Size.\(name) \(size) is not a library type size")
+      let style = try Regex(#"static let \#(name) = Font\.system\(size: ([0-9.]+),"#)
+      let declared = library.firstMatch(of: style).flatMap { Double($0.output[1].substring ?? "") }
+      #expect(declared != nil, "RiggingNotched.Typography.\(name) is declared with a size in the vendored file")
+      #expect(size == declared, "Size.\(name) \(size) is not RiggingNotched.Typography.\(name)'s size")
     }
     let rules = try Self.read("docs/design/rules.md")
     for name in [
