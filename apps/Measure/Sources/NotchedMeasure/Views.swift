@@ -368,11 +368,35 @@ struct EstimateView: View {
   let reported: Rect<PanelPixels>?
 
   var body: some View {
+    EstimatePlot(
+      contour: report.profile?.polygon ?? [],
+      marks: report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }.map(EstimatePlot.Mark.init),
+      reported: reported)
+  }
+}
+
+/// An estimate drawn as frame 08 draws it: the contour, a line 1.5 pt wide; each measured point's 95% interval as a
+/// bar along its normal, with a dot at its estimate (`Look.estimateDot`) in the bar's colour, so a point shows where its
+/// interval is shorter than the dot; and the reported rectangle, dashed. The view fits the contour and the points.
+struct EstimatePlot: View {
+  /// One measured point: where it was asked and along which normal, its estimate and 95% interval there, px along the
+  /// normal, and whether it is a vernier point, drawn in `Look.vernier`; any other is drawn in `Look.outline`.
+  struct Mark {
+    let point: Point<PanelPixels>
+    let normal: Vector<PanelPixels>
+    let offset: Double
+    let lower: Double
+    let upper: Double
+    let vernier: Bool
+  }
+
+  let contour: [Point<PanelPixels>]
+  let marks: [Mark]
+  let reported: Rect<PanelPixels>?
+
+  var body: some View {
     Canvas { ctx, size in
-      let contour = report.profile?.polygon ?? []
-      let points = report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }
-      let all = contour + points.map(\.point.point)
-      guard let fit = Fit(all, size: size) else { return }
+      guard let fit = Fit(contour + marks.map(\.point), size: size) else { return }
       if let r = reported {
         ctx.stroke(Path(fit.rect(r)), with: .color(Look.reported), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
       }
@@ -380,17 +404,29 @@ struct EstimateView: View {
         var path = Path()
         path.addLines(contour.map(fit.point))
         path.closeSubpath()
-        ctx.stroke(path, with: .color(Look.contour), lineWidth: 1)
+        ctx.stroke(path, with: .color(Look.contour), lineWidth: 1.5)
       }
-      for e in points {
-        let a = e.point.point + e.point.normal * e.lower
-        let b = e.point.point + e.point.normal * e.upper
+      let radius = Look.estimateDot / 2
+      for m in marks {
+        let colour = m.vernier ? Look.vernier : Look.outline
         var bar = Path()
-        bar.move(to: fit.point(a))
-        bar.addLine(to: fit.point(b))
-        ctx.stroke(bar, with: .color(e.point.task == .vernier ? Look.vernier : Look.outline), lineWidth: 2)
+        bar.move(to: fit.point(m.point + m.normal * m.lower))
+        bar.addLine(to: fit.point(m.point + m.normal * m.upper))
+        ctx.stroke(bar, with: .color(colour), lineWidth: 2)
+        let centre = fit.point(m.point + m.normal * m.offset)
+        let dot = CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius)
+        ctx.fill(Path(ellipseIn: dot), with: .color(colour))
       }
     }
+  }
+}
+
+extension EstimatePlot.Mark {
+  /// A measured point's mark: its estimate and interval along its normal.
+  init(_ e: PointEstimate) {
+    self.init(
+      point: e.point.point, normal: e.point.normal, offset: e.offset, lower: e.lower, upper: e.upper,
+      vernier: e.point.task == .vernier)
   }
 }
 

@@ -13,17 +13,29 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   URL(fileURLWithPath: $0, isDirectory: true)
 }
 
-/// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
-@MainActor private func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
+/// `view` hosted, laid out at `size`, in a window that is never shown.
+@MainActor private func host<V: View>(_ view: V, size: CGSize) -> (window: NSWindow, view: NSView) {
   _ = NSApplication.shared
   let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
   host.frame = CGRect(origin: .zero, size: size)
   let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
   window.contentView = host
   host.layoutSubtreeIfNeeded()
-  let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-  host.cacheDisplay(in: host.bounds, to: rep)
+  return (window, host)
+}
+
+/// What `view` draws now, by AppKit at 2x into a bitmap.
+@MainActor private func draw(_ view: NSView) throws -> NSBitmapImageRep {
+  view.layoutSubtreeIfNeeded()
+  let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+  view.cacheDisplay(in: view.bounds, to: rep)
   return rep
+}
+
+/// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
+@MainActor private func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
+  try draw(host(view, size: size).view)
 }
 
 /// The synthetic seed, for the inspector with a profile open.
@@ -235,6 +247,100 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     #expect(near(centre, fill), "the field's middle is \(centre), not the library's fill \(fill)")
     let outside = try pixel(image, left - 1, midY)
     #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
+  }
+
+  /// The field shows when it has focus, as macOS's focus ring did: its rim is then the library's focus colour, one point
+  /// and alike on all four sides, and the library's line again once focus leaves.
+  @Test @MainActor func theFieldsRimIsTheFocusColourWhileItHasFocus() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.fieldFill, over: window)
+    let rim = try blend(Look.fieldRim, over: fill)
+    let focus = try blend(Look.fieldFocus, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    #expect(!near(focus, rim), "the focus colour \(focus) shows against the rim \(rim)")
+    let size = CGSize(width: 200, height: 40)
+    let field = TextField("", text: .constant("")).labelsHidden().lookField().frame(width: 180)
+    let (shown, view) = host(field.measureLook(), size: size)
+    /// The rim at the middle of each side, as `theFieldHasTheLibrarysFillAndAnEvenRim` reads it.
+    func sides() throws -> [(String, [Int])] {
+      let image = try #require(try draw(view).cgImage)
+      let (left, right, top, bottom) = (20, 2 * 190 - 1, 12, 2 * 34 - 1)
+      let (midX, midY) = (2 * 100, 2 * 20)
+      return try [("left", left, midY), ("right", right, midY), ("top", midX, top), ("bottom", midX, bottom)].map {
+        ($0.0, try pixel(image, $0.1, $0.2))
+      }
+    }
+    /// Lets SwiftUI take in a change of first responder.
+    func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    func fields(in view: NSView) -> [NSTextField] {
+      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+    }
+    let text = try #require(fields(in: view).first, "the field is an NSTextField under the hosting view")
+    for (side, edge) in try sides() { #expect(near(edge, rim), "unfocused, the \(side) rim is \(edge), not \(rim)") }
+    #expect(shown.makeFirstResponder(text), "the field takes focus")
+    settle()
+    for (side, edge) in try sides() {
+      #expect(near(edge, focus), "with focus, the \(side) rim is \(edge), not the focus colour \(focus)")
+    }
+    #expect(shown.makeFirstResponder(nil), "focus leaves the field")
+    settle()
+    for (side, edge) in try sides() { #expect(near(edge, rim), "after focus, the \(side) rim is \(edge), not \(rim)") }
+  }
+
+  /// Text with no type of its own takes the library's body, never the system's body style.
+  @Test @MainActor func textWithNoTypeOfItsOwnTakesTheLibrarysBody() throws {
+    final class Seen { var font: Font?? }
+    struct Probe: View {
+      let seen: Seen
+      @Environment(\.font) private var font
+      var body: some View {
+        seen.font = .some(font)
+        return Text("Handle")
+      }
+    }
+    let seen = Seen()
+    _ = try render(Probe(seen: seen).measureLook(), size: CGSize(width: 100, height: 20))
+    let font = try #require(seen.font, "the probe is drawn")
+    #expect(
+      font == RiggingNotched.Typography.body, "text with no type of its own is drawn in \(String(describing: font))")
+  }
+
+  /// An estimate draws every measured point as frame 08 does: a dot 5 pt across in the point's colour on the contour,
+  /// even where its interval is shorter than the dot, and the dot stands out from the contour beside it.
+  @Test @MainActor func anEstimatesPointsAreDotsThatStandOutFromTheContour() throws {
+    // a notch-like contour, its lower edge at y 40, and one point of each colour asked 1 px inside it, its estimate on
+    // the edge and its interval 1 px long
+    let contour = [(0.0, 0.0), (0, 40), (100, 40), (100, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+    let marks = [(30.0, false), (70.0, true)].map { x, vernier in
+      EstimatePlot.Mark(
+        point: Point(x: x, y: 39), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5, vernier: vernier)
+    }
+    let size = CGSize(width: 400, height: 200)
+    let image = try #require(
+      try render(EstimatePlot(contour: contour, marks: marks, reported: nil).measureLook(), size: size).cgImage)
+    let fit = try #require(Fit(contour + marks.map(\.point), size: size))
+    func near(_ a: [Int], _ b: [Int], within: Int) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= within } }
+    // the contour on its lower edge, halfway between the two points, at 2x
+    let row = Int(2 * fit.point(Point(x: 50, y: 40)).y)
+    let line = try pixel(image, Int(2 * fit.point(Point(x: 50, y: 40)).x), row)
+    let drawn = try blend(Look.contour, over: try bytes(NSColor(Look.window)))
+    #expect(near(line, drawn, within: 6), "the contour is \(line), not the library's secondary text colour \(drawn)")
+    for mark in marks {
+      let name = mark.vernier ? "a vernier point" : "a point of another task"
+      let colour = try bytes(NSColor(mark.vernier ? Look.vernier : Look.outline))
+      let centre = Int(2 * fit.point(mark.point).x)
+      // the dot is at the estimate, on the contour's row, not where the point was asked; along the contour through its
+      // centre it is about 10 px across at 2x, the bar alone 4 px
+      var run = 0
+      for x in (centre - 8)...(centre + 8) where near(try pixel(image, x, row), colour, within: 8) { run += 1 }
+      #expect((8...12).contains(run), "\(name) is \(run) px across the contour, not a dot 5 pt across")
+      // 1.5 pt along the contour from the centre: inside the dot, clear of the bar, on the contour
+      let beside = try pixel(image, centre + 3, row)
+      #expect(near(beside, colour, within: 8), "beside its bar, \(name) is \(beside), not its colour \(colour)")
+      #expect(
+        zip(beside, line).contains { abs($0 - $1) >= 32 },
+        "\(name), \(beside), stands out from the contour it lies on, \(line), by at least 32 in a channel")
+    }
   }
 
   /// A button built disabled is drawn disabled, the primary and the others alike, as Run probe is in a scaled mode and

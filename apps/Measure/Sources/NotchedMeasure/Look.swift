@@ -12,12 +12,14 @@ enum Look {
   static let secondary = D.textSecondary
   /// A text field's prompt, as frame 01 draws it.
   static let prompt = D.textTertiary
-  /// The measured contour in an estimate.
+  /// The measured contour in an estimate, as frame 08 draws it.
   static let contour = D.textSecondary
   /// The rectangle macOS reports, dashed, behind the contour.
   static let reported = D.textTertiary
-  /// A profile's outline in the inspector, and an interval bar of a task other than vernier.
+  /// A profile's outline in the inspector, and in an estimate the bar and dot of a point of a task other than vernier.
   static let outline = D.stageOutline
+  /// Text with no type of its own: the library's body.
+  static let body = RiggingNotched.Typography.body
   /// A note: the library's caption.
   static let caption = RiggingNotched.Typography.caption
   /// A heading inside the report and a form section's heading: the library's section.
@@ -29,6 +31,9 @@ enum Look {
   /// A text field's even one-point rim: the library's window line, the rim frame 01 draws round the window and the
   /// field alike.
   static let fieldRim = D.lineWindow
+  /// A text field's rim while it has focus: the library's focus colour, one point and even, where macOS's bezel drew
+  /// its focus ring.
+  static let fieldFocus = D.focus
   /// A text field's height in frame 01.
   static let fieldHeight = 28.0
   /// Ink on the accent.
@@ -50,7 +55,10 @@ enum Look {
   /// A state dot's diameter: the library's dot (`glyph(state, 'dot')`, 8 px, in its RULES.md), as frame 08 draws it
   /// before a state word.
   static let stateDot = 8.0
-  /// A vernier bar in the inspector.
+  /// A measured point's dot in an estimate: 5 pt across, as frame 08 draws one at every point, so a point shows where
+  /// its interval is shorter than the dot.
+  static let estimateDot = 5.0
+  /// A vernier point's bar and dot in an estimate.
   static let vernier = D.stateRunning
   static let buttonHeight = 28.0
 }
@@ -135,11 +143,12 @@ struct StateLine: View {
 }
 
 extension View {
-  /// The dark window colour under the whole window, violet as the accent, and the look's buttons. The content is dark
-  /// wherever it is drawn, and its window is dark with it: title bar, sheets and menus, whatever the system's
-  /// appearance.
+  /// The dark window colour under the whole window, violet as the accent, the library's body type for text with none
+  /// of its own, and the look's buttons. The content is dark wherever it is drawn, and its window is dark with it:
+  /// title bar, sheets and menus, whatever the system's appearance.
   func measureLook() -> some View {
     self
+      .font(Look.body)
       .buttonStyle(LookButtonStyle())
       .tint(Look.accent)
       .foregroundStyle(Look.text)
@@ -152,17 +161,25 @@ extension View {
   /// The primary action: violet.
   func primaryAction() -> some View { buttonStyle(LookButtonStyle(primary: true)) }
 
-  /// A text field drawn in the library's values, as frame 01 draws it, in place of the system's bezel: the library's
-  /// fill, an even one-point rim and the row radius, its text in the library's secondary type.
-  func lookField() -> some View {
+  /// A text field drawn in the library's values (`LookField`), in place of the system's bezel.
+  func lookField() -> some View { modifier(LookField()) }
+}
+
+/// A text field drawn in the library's values, as frame 01 draws it, in place of the system's bezel: the library's
+/// fill, an even one-point rim and the row radius, its text in the library's secondary type. While the field has
+/// focus its rim is the library's focus colour, so a person sees where typing goes.
+struct LookField: ViewModifier {
+  @FocusState private var focused: Bool
+
+  func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.row, style: .continuous)
-    return
-      self
+    content
       .textFieldStyle(.plain)
+      .focused($focused)
       .font(Look.field)
       .padding(.horizontal, RiggingNotched.Space.s2)
       .frame(height: Look.fieldHeight)
       .background(shape.fill(Look.fieldFill))
-      .overlay(shape.strokeBorder(Look.fieldRim, lineWidth: 1))
+      .overlay(shape.strokeBorder(focused ? Look.fieldFocus : Look.fieldRim, lineWidth: 1))
   }
 }
