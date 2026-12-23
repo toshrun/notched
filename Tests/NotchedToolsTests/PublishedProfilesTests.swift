@@ -115,6 +115,22 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       #expect(Operations.noProfileFailure([], profiles: []) == nil)
     }
 
+    /// `identify --json` prints the whole listing with the failure's keys merged in, and `list_displays` the listing alone.
+    @Test func identifyDocumentMergesTheFailureIntoTheListing() throws {
+      let seed = try loadProfile(atPath: seedVector)
+      let listing = try #require(try Operations.displays(facts, profiles: []).objectValue)
+      let missing = try #require(try Operations.identifyDocument(facts, profiles: []).failure)
+      let doc = try #require(try Operations.identifyDocument(facts, profiles: []).document.objectValue)
+      #expect(missing.exitStatus == 4)
+      #expect(doc["ok"] == .bool(false) && doc["error"] == .string("no-profile"))
+      #expect(doc["message"] == .string(missing.message) && doc["displays"] == listing["displays"])
+      // with a profile nothing is merged: the document is the listing, and no status
+      let ok = try Operations.identifyDocument(facts, profiles: [seed])
+      let plain = try Operations.displays(facts, profiles: [seed])
+      #expect(ok.failure == nil && ok.document == plain)
+      #expect(ok.document.objectValue?["error"] == nil)
+    }
+
     /// `identify` lists each display's profiles most trusted first, and a next step under a display without one.
     @Test func identifyListsTheMostTrustedFirst() throws {
       let seed = try loadProfile(atPath: seedVector)

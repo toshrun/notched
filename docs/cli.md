@@ -46,9 +46,9 @@ One table, for every command. `--json` failures print `{"ok": false, "error": CO
 | 1 | failed: an unreadable or invalid file, a profile id or file not found or invalid, no display | `file`, `profile`, `display` | all |
 | 2 | usage: a command line the parser or the command refuses | `usage` | all |
 | 3 | `validate-shape`: the shape is outside the tolerance. A result, not a failure: `ok` is `true` and `within` is `false` | none | `validate-shape` |
-| 4 | no profile for a display that has a cut-out | `no-profile` | `doctor`, `identify`, `show`, `compare` |
+| 4 | no profile for a display that has a cut-out | `no-profile` | `doctor`, `identify`, `show`, `compare`, and `export`, `design`, `validate-shape` when given no PROFILE and the built-in display has none |
 
-Exit 4 is one answer with one JSON shape, `{"ok": false, "error": "no-profile", "message": "no profile published for Mac15,13"}`. `show` and `compare` print only that, when given no profile and the built-in display has none. `doctor` and `identify` print their report as well, with those three keys in it, so the report is never lost. `reduce --json` carries `error` and `message` when it fails, as every failure does.
+Exit 4 is one answer with one JSON shape, `{"ok": false, "error": "no-profile", "message": "no profile published for Mac15,13"}`. `show`, `compare`, `export`, `design` and `validate-shape` print only that, when given no profile and the built-in display has none. `doctor` and `identify` print their report as well, with those three keys in it, so the report is never lost. `reduce --json` carries `error` and `message` when it fails, as every failure does; a successful camera-session `reduce --json` also has an `error` key, the profile's error figures, so read `ok` first, never the presence of `error`.
 
 ## Sample output
 

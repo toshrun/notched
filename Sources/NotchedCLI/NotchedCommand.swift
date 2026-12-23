@@ -171,9 +171,7 @@ struct Identify: ParsableCommand {
       // the listing is printed whole; a display with a cut-out and no profile adds the failure's keys and its status
       let missing = Operations.noProfileFailure(displays, profiles: known)
       if json {
-        var doc = try Operations.displays(displays, profiles: known)
-        if let missing { doc = .object(doc.objectValue!.merging(missing.json.objectValue!) { _, new in new }) }
-        printJSON(doc)
+        printJSON(try Operations.identifyDocument(displays, profiles: known).document)
       } else {
         print(try Operations.identifyText(displays, profiles: known))
       }

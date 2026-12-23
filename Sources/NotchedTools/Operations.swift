@@ -226,6 +226,19 @@ public enum Operations {
       return best
     }
 
+    /// What `identify --json` prints: the `displays` listing, with the no-profile failure's keys merged in when a display
+    /// with a cut-out has no profile, and that failure, whose status `identify` exits with. `list_displays` lists only.
+    public static func identifyDocument(
+      _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    ) throws -> (document: JSONValue, failure: NotchedError?) {
+      let listing = try displays(facts, profiles: profiles, catalogue: catalogue)
+      guard let missing = noProfileFailure(facts, profiles: profiles, catalogue: catalogue) else {
+        return (listing, nil)
+      }
+      let merged = listing.objectValue!.merging(missing.json.objectValue!) { _, new in new }
+      return (.object(merged), missing)
+    }
+
     /// Each display of `facts` with the `profiles` for it, most trusted first: `identify --json` and `list_displays`.
     public static func displays(
       _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
