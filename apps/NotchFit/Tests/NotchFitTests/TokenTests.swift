@@ -45,6 +45,17 @@ struct TokenTests {
     #expect(libraryVersion == version, "vendor/Rigging/VERSION differs from docs/design/rigging/VERSION")
   }
 
+  /// The token file the library replaced, its generator, and the Swift it wrote for each app stay gone: a value the
+  /// library lacks lives in vendor/Rigging, named in docs/design/rules.md.
+  @Test func theRetiredTokenFilesStayGone() {
+    for path in [
+      "docs/design/tokens.json", "scripts/gen-tokens.py", "apps/NotchFit/Sources/NotchFit/Tokens.generated.swift",
+      "apps/Measure/Sources/NotchedMeasure/Tokens.generated.swift",
+    ] {
+      #expect(!FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path), "\(path) is back")
+    }
+  }
+
   /// Every line of the portable core, comments and strings included: it names the picture's colours in words.
   private static func coreLines() throws -> [(place: String, line: String)] {
     let base = root.appendingPathComponent("Sources/NotchFitCore")
