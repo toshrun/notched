@@ -1,6 +1,6 @@
 # Command line
 
-For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Every command takes `--json` and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents and exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
+For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Every command takes `--json` and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents, [Exit statuses](#exit-statuses) the one table of exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
 
 Profile-based recipes below use the synthetic test profile in `vectors/`, which describes no real display, so they run on any Mac from the repository root.
 
@@ -9,7 +9,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | Command | Does | Recipe |
 |---|---|---|
 | `identify` | Lists each display, the rectangle macOS reports, and any published profile (macOS) | `notched identify` |
-| `doctor` | Names this Mac's profile, what it is good for, and the next step, and on this Mac the display outline macOS reports (corners, notch, and its offset from the auxiliary areas); exits 4 with no profile, unless the display has no cut-out (stated by the catalogue, or only reported by macOS) | `notched doctor` |
+| `doctor` | Names this Mac's profile, what it is good for, and the next step, and on this Mac the display outline macOS reports (corners, notch, and its offset from the auxiliary areas); exits 4 (no profile) unless the display has no cut-out (stated by the catalogue, or only reported by macOS) | `notched doctor` |
 | `report` | Prints what macOS reports about the built-in display as a record (macOS) | `notched report --out record.json` |
 | `compare` | Sets a profile's box against the rectangle macOS reports, edge by edge | `notched compare PROFILE` |
 | `show` | Summarises a profile: key, status, errors, shape | `notched show vectors/profile-synthetic-seed.json` |
@@ -35,6 +35,20 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `models` | Which catalogued Mac models have profiles and records | `notched models --markdown` |
 | `release-assets` | Writes, or checks, the release files of every published profile | `notched release-assets --out assets` |
 | `mcp` | Runs the MCP server over standard input and output | `notched mcp` ([MCP server](mcp.md)) |
+
+## Exit statuses
+
+One table, for every command. `--json` failures print `{"ok": false, "error": CODE, "message": TEXT}`.
+
+| Status | Means | `error` | Commands |
+|---|---|---|---|
+| 0 | ok | none | all; `doctor` and `identify` also for a display with no cut-out |
+| 1 | failed: an unreadable or invalid file, a profile id or file not found or invalid, no display | `file`, `profile`, `display` | all |
+| 2 | usage: a command line the parser or the command refuses | `usage` | all |
+| 3 | `validate-shape`: the shape is outside the tolerance. A result, not a failure: `ok` is `true` and `within` is `false` | none | `validate-shape` |
+| 4 | no profile for a display that has a cut-out | `no-profile` | `doctor`, `identify`, `show`, `compare` |
+
+Exit 4 is one answer with one JSON shape, `{"ok": false, "error": "no-profile", "message": "no profile published for Mac15,13"}`. `show` and `compare` print only that, when given no profile and the built-in display has none. `doctor` and `identify` print their report as well, with those three keys in it, so the report is never lost. `reduce --json` carries `error` and `message` when it fails, as every failure does.
 
 ## Sample output
 

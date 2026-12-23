@@ -2,9 +2,9 @@
 // display (`report`), compares a profile with it (`compare`), and lists which catalogued models have profiles and
 // records (`models`). Needs no Screen Recording permission.
 //
-// Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
-// {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
-// timeout, or usage.
+// Exit status, the same for every command: 0 ok, 1 failed, 2 usage, 3 validate-shape outside its tolerance, 4 no profile
+// for the display. With --json, every command prints one JSON object, and failures print
+// {"ok": false, "error": CODE, "message": TEXT} with CODE one of display, profile, no-profile, file, or usage.
 import ArgumentParser
 import Foundation
 import NotchedCore
@@ -31,9 +31,9 @@ struct NotchedCommand: ParsableCommand {
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
     ])
 
-  /// Runs the command; parse errors exit 2, failures 1.
+  /// Runs the command; parse errors exit 2, failures 1. `--json` is read from the parsed options; a command line the
+  /// parser refuses has none, so there it is a `--json` before any `--`.
   static func main() {
-    let json = CommandLine.arguments.contains("--json")
     let command: ParsableCommand
     do {
       command = try parseAsRoot()
@@ -43,8 +43,10 @@ struct NotchedCommand: ParsableCommand {
         print(fullMessage(for: error))
         terminate(0)
       }
-      fail(NotchedError(.usage, fullMessage(for: error)), json: json)
+      let beforeTerminator = CommandLine.arguments.dropFirst().prefix { $0 != "--" }
+      fail(NotchedError(.usage, fullMessage(for: error)), json: beforeTerminator.contains("--json"))
     }
+    let json = (command as? JSONOutput)?.json ?? false
     do {
       var c = command
       try c.run()
@@ -67,6 +69,10 @@ struct NotchedCommand: ParsableCommand {
     }
   }
 }
+
+/// A command that prints JSON with `--json`: `main` reads the flag from the parsed command, never from the raw
+/// arguments, where an option's value or a point can be the text `--json`.
+protocol JSONOutput { var json: Bool { get } }
 
 /// The process's exit, outside any type, where `exit` would name ParsableCommand's own method.
 func terminate(_ status: Int32) -> Never { exit(status) }
@@ -112,11 +118,15 @@ func statusJSON(_ p: Profile) -> [String: JSONValue] { Operations.status(p) }
 
 /// The profile a command works on: `reference` as a file path or an id among the published profiles and those in
 /// `directory`; with no reference, this display's most trusted profile (macOS). Unless `json`, a profile the command
-/// chose or found by id is named on standard error: id, digest, status.
-func chosenProfile(_ reference: String?, directory: String?, json: Bool) throws -> Profile {
+/// chose or found by id is named on standard error: id, digest, status. `id` names a profile by id only, whatever
+/// files exist.
+func chosenProfile(_ reference: String?, id: String? = nil, directory: String?, json: Bool) throws -> Profile {
   let directories = directory.map { [$0] } ?? []
   let p: Profile
-  if let reference {
+  if let id {
+    guard reference == nil else { throw NotchedError(.usage, "give PROFILE or --id, not both") }
+    p = try Operations.profile(id: id, directories: directories)
+  } else if let reference {
     p = try Operations.resolveProfile(reference, directories: directories)
     if FileManager.default.fileExists(atPath: reference) { return p }
   } else {
@@ -140,11 +150,16 @@ struct Identify: ParsableCommand {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
       let known = Operations.profiles(in: profiles.map { [$0] } ?? [])
+      // the listing is printed whole; a display with a cut-out and no profile adds the failure's keys and its status
+      let missing = Operations.noProfileFailure(displays, profiles: known)
       if json {
-        printJSON(try Operations.displays(displays, profiles: known))
+        var doc = try Operations.displays(displays, profiles: known)
+        if let missing { doc = .object(doc.objectValue!.merging(missing.json.objectValue!) { _, new in new }) }
+        printJSON(doc)
       } else {
         print(try Operations.identifyText(displays, profiles: known))
       }
+      if let missing { terminate(missing.exitStatus) }
     #else
       throw NotchedError(.display, "identify reads displays through macOS; it is not available on this platform")
     #endif
@@ -157,8 +172,8 @@ struct Doctor: ParsableCommand {
     discussion: """
       Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
       plain words, what that status is good for, and one next step. Exits 0 when a profile matches or the catalogue \
-      states the model has no cut-out (then the report says `none`, `measured`), and 4 otherwise; the report is \
-      printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      states the model has no cut-out (then the report says `none`, `measured`), and 4 (no profile) otherwise; the \
+      report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
       display, so the command also runs where macOS is not available.
       """)
 
@@ -185,11 +200,12 @@ struct Show: ParsableCommand {
   static let configuration = CommandConfiguration(abstract: "Summarise a profile: key, status, errors, and shape.")
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
     if json {
       printJSON(Operations.describe(p))
       return
@@ -347,12 +363,13 @@ struct Compare: ParsableCommand {
       """)
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     let comparison = try ReportedComparison(profile: p, record: r)
@@ -536,13 +553,15 @@ extension Reduce {
       return
     }
     // the report object already says which checks failed; a second JSON object would not parse as one document
+    let failed = r.checks.filter { $0.blocking && !$0.passed }.map(\.name).joined(separator: ", ")
+    let failure = NotchedError(.profile, "no profile: blocking check failed: \(failed)")
     if json {
+      o.merge(failure.json.objectValue!) { _, new in new }
       printJSON(.object(o))
-      throw ExitCode(1)
+      throw ExitCode(failure.exitStatus)
     }
     printReport(r)
-    let failed = r.checks.filter { $0.blocking && !$0.passed }.map(\.name).joined(separator: ", ")
-    throw NotchedError(.profile, "no profile: blocking check failed: \(failed)")
+    throw failure
   }
 
   func printReport(_ r: ObserverReport) {
@@ -589,6 +608,7 @@ struct Export: ParsableCommand {
   }
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
@@ -605,7 +625,7 @@ struct Export: ParsableCommand {
     if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
       throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
     }
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
     switch format {
     case .coverage, .coveragePNG:
       var m: DisplayMode?
@@ -833,13 +853,14 @@ struct ValidateShape: ParsableCommand {
     abstract:
       "Compare a drawn shape (SVG path data, an SVG file, or a picture of it) with a profile's outline, within a tolerance.",
     discussion: """
-      Exit status 1 when the shape departs from the outline by more than the tolerance. --image traces the outline of \
+      Exit status 3 when the shape departs from the outline by more than the tolerance. --image traces the outline of \
       the largest area of the --ink colour (hex, sRGB) in a picture and needs macOS (ImageIO): the picture is \
       converted to sRGB first, an untagged one is read as sRGB, and colours outside sRGB are clipped. Pixel (i, j) of \
       a picture is the square [i, i+1) × [j, j+1) of --space, its top-left at that space's origin.
       """)
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "An SVG file whose first path is the shape.") var shape: String?
   @Option(help: "SVG path data.") var path: String?
@@ -859,7 +880,7 @@ struct ValidateShape: ParsableCommand {
   func run() throws {
     // first, so that --image gives the same answer on Linux whatever else is wrong
     if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
@@ -907,7 +928,7 @@ struct ValidateShape: ParsableCommand {
       }
       if let note = doc["note"]?.stringValue { print("note: \(note)") }
     }
-    if doc["within"]?.boolValue != true { throw ExitCode(1) }
+    if doc["within"]?.boolValue != true { throw ExitCode(ExitStatus.outsideTolerance) }
   }
 }
 
@@ -927,6 +948,7 @@ struct Design: ParsableCommand {
       """)
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "Offsets in px, comma separated; negative shrinks.") var offsets = "-4,4,8,16,32"
   @Option(help: "A ring between two offsets: INNER,OUTER.") var ring: String?
@@ -947,7 +969,7 @@ struct Design: ParsableCommand {
   }
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
     let c = try NotchContour(profile: p)
     let distances = try numbers(offsets, "offsets")
     let polygon = try c.offsets(distances, method: .polygon)
@@ -1219,3 +1241,19 @@ struct Mcp: ParsableCommand {
 
   func run() throws { serveMCP(profileDirectories: profiles) }
 }
+
+extension Identify: JSONOutput {}
+extension Doctor: JSONOutput {}
+extension Show: JSONOutput {}
+extension Validate: JSONOutput {}
+extension Report: JSONOutput {}
+extension Compare: JSONOutput {}
+extension Target: JSONOutput {}
+extension Reduce: JSONOutput {}
+extension Export: JSONOutput {}
+extension ReleaseAssetsCommand: JSONOutput {}
+extension TransformPoints: JSONOutput {}
+extension ValidateShape: JSONOutput {}
+extension Design: JSONOutput {}
+extension Models: JSONOutput { var json: Bool { options.json } }
+extension Coverage: JSONOutput { var json: Bool { options.json } }

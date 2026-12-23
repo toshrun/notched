@@ -4,6 +4,10 @@ import NotchedDesign
 import NotchedTools
 import Testing
 
+#if canImport(NotchedMac)
+  import NotchedMac
+#endif
+
 /// One operation, three callers: the Swift `Operations` function, the `notched` command, and the MCP tool give the same
 /// JSON document for the same input (docs/agents.md, "Operations"). Each case parses what each surface printed and
 /// compares the documents' values, so a surface that drifts in a number, a field, or a flag fails.
@@ -138,7 +142,7 @@ private func expectSame(
     }
   }
 
-  /// `validate-shape` exits 1 when the shape is outside the tolerance, which is a result, not a failure.
+  /// `validate-shape` exits 3 when the shape is outside the tolerance, which is a result, not a failure.
   @Test func validateShapeIsValidateShape() throws {
     let near = "M1328 0 L1696 0 L1696 64 L1328 64 Z"
     let far = "M1000 0 L2000 0 L2000 300 L1000 300 Z"
@@ -148,7 +152,7 @@ private func expectSame(
       let t = try callTool(
         "validate_shape", #"{"profile":"\#(seedVector)","svg_or_path":"\#(shape)","tolerance":\#(tolerance)}"#)
       let expected = try canonical(operation)
-      #expect(line.status == (operation["within"] == .bool(true) ? 0 : 1), "\(line.stderr)")
+      #expect(line.status == (operation["within"] == .bool(true) ? 0 : 3), "\(line.stderr)")
       #expect(!t.isError)
       #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
       #expect(try canonical(t.structured) == expected)
@@ -182,7 +186,7 @@ private func expectSame(
       #"{"profile":"\#(seedVector)","svg_or_path":"\#(shape)","tolerance":0.5,"space":"framebuffer-px","geometry":\#(try canonical(Operations.geometryJSON(geometry)))}"#
     )
     let expected = try canonical(operation)
-    #expect(line.status == (operation["within"] == .bool(true) ? 0 : 1), "\(line.stderr)")
+    #expect(line.status == (operation["within"] == .bool(true) ? 0 : 3), "\(line.stderr)")
     #expect(!t.isError)
     #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
     #expect(try canonical(t.structured) == expected)
@@ -230,12 +234,22 @@ private func expectSame(
       }
       let line = try runCLI(cli)
       let t = try callTool("list_displays", "{}", directories: [empty.path])
-      #expect(line.status == 0, "\(line.stderr)")
+      // the command adds the no-profile failure to the same listing, and exits 4 for it; the tool lists only
+      let missing = Operations.noProfileFailure(
+        MainActor.assumeIsolated { activeDisplayFacts() }, profiles: Operations.profiles(in: [empty.path]))
+      #expect(line.status == (missing == nil ? 0 : 4), "\(line.stderr)")
       #expect(!t.isError)
       let expected = try canonical(operation)
-      #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
+      var listed = try #require(try JSONValue.parse(line.stdout).objectValue)
+      if let missing {
+        #expect(listed["ok"] == .bool(false) && listed["error"] == .string("no-profile"))
+        #expect(listed["message"] == .string(missing.message))
+        for key in ["ok", "error", "message"] { listed[key] = nil }
+        listed["ok"] = .bool(true)
+      }
+      #expect(try canonical(.object(listed)) == expected)
       #expect(try canonical(t.structured) == expected)
-      #expect(line.stdout == t.text + [10])
+      if missing == nil { #expect(line.stdout == t.text + [10]) }
     }
 
     @MainActor
