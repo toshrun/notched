@@ -35,7 +35,7 @@ import Notched
 | `cutoutRect` | A frame over the cut-out, in AppKit global points |
 | `swiftUIShape` | The outline as a SwiftUI `Shape` |
 
-`ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change. Seeds are allowed by default and labelled `seed`; pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
+`ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change. Seeds are allowed by default and labelled `seed`, as in the command line and the MCP server ([Seeds](agents.md#seeds)); pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
 
 ## Screenshots
 
@@ -65,7 +65,7 @@ Notched is 0.x: a minor release may break callers, and the [changelog](../CHANGE
 
 | `Notch` | `ScreenShape` |
 |---|---|
-| `Notch.builtIn(allowSeed: true)` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
+| `Notch.builtIn()` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
 | `notch.status`, `notch.source` | `shape.trust`, `shape.profileID` |
 | `try notch.ring(6, 14)` (pixels) | `shape.notchRing(inner: 3, outer: 7)` (points) |
 | `notch.screenRect(padding: 64)` | `shape.cutoutRect.insetBy(dx: -32, dy: 0)` |

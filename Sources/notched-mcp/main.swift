@@ -1,15 +1,18 @@
 // notched-mcp: the geometry MCP server, over standard input and output. One JSON-RPC message per line in, one
 // response per line out; diagnostics go to standard error. It ends when its input does.
 //
-//   notched-mcp [--profiles DIR]...
+//   notched-mcp [--profiles DIR]... [--seeds DIR | --no-seeds]
 //
 // Profile directories and the published profiles are searched for profiles by id and for the built-in display's
-// profile, the most trusted first. No tool captures the screen, so the server needs no Screen Recording permission.
+// profile, the most trusted first. Seeds are read from `~/Library/Application Support/Notched/seeds`, or `--seeds DIR`,
+// or not at all with `--no-seeds`; a seed is labelled `seed` and is never authoritative. No tool captures the screen, so the server needs no Screen Recording permission.
 import Foundation
 import NotchedCore
 import NotchedTools
 
 var directories: [String] = []
+var seedsFolder: String?
+var noSeeds = false
 var args = CommandLine.arguments.dropFirst()
 while let a = args.popFirst() {
   switch a {
@@ -19,12 +22,21 @@ while let a = args.popFirst() {
       exit(2)
     }
     directories.append(dir)
+  case "--seeds":
+    guard let dir = args.popFirst() else {
+      FileHandle.standardError.write(Data("notched-mcp: --seeds needs a directory\n".utf8))
+      exit(2)
+    }
+    seedsFolder = dir
+  case "--no-seeds":
+    noSeeds = true
   case "--version":
     print(Notched.version)
     exit(0)
   case "--help", "-h":
     print(
-      "usage: notched-mcp [--profiles DIR]...\nThe Notched geometry MCP server, over standard input and output.")
+      "usage: notched-mcp [--profiles DIR]... [--seeds DIR | --no-seeds]\nThe Notched geometry MCP server, over standard input and output."
+    )
     exit(0)
   default:
     FileHandle.standardError.write(Data("notched-mcp: unknown argument \(a)\n".utf8))
@@ -32,4 +44,9 @@ while let a = args.popFirst() {
   }
 }
 
-serveMCP(profileDirectories: directories)
+do {
+  serveMCP(profileDirectories: directories, seeds: try SeedSource.choose(folder: seedsFolder, disabled: noSeeds))
+} catch {
+  FileHandle.standardError.write(Data("notched-mcp: \(error)\n".utf8))
+  exit(2)
+}

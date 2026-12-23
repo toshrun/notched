@@ -4453,6 +4453,10 @@ let embeddedCatalogueText = #"""
   {
     "models": [
       {
+        "expectedCutout": {
+          "kind": "none",
+          "sources": ["notchdude-which-macbooks"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "MacBookAir10,1",
         "name": "MacBook Air (M1, 2020)",
@@ -4903,6 +4907,7 @@ let embeddedCatalogueText = #"""
       {"dated": "Thursday October 29, 2026 8:58 AM PDT", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide", "url": "https://www.macrumors.com/guide/macbook-pro-mini-led-vs-oled/"},
       {"dated": "Nov 9, 2026", "id": "macworld-16-review", "publisher": "Macworld", "quote": "16.3-inch tandem OLED; 3472-by-2266 native resolution at 254 pixels per inch", "read": "2026-11-29", "supports": "16-inch PROLED native resolution", "title": "16-inch MacBook Pro with PROLED XDR Display review: Simply irresistible", "url": "https://www.macworld.com/article/3279129/touchscreen-macbook-pro-proled-display-review.html"},
       {"dated": "Updated Nov 10, 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide", "url": "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html"},
+      {"dated": "2 October 2026", "id": "notchdude-which-macbooks", "publisher": "NotchDude", "quote": "The M1 MacBook Air (2020) has a flat top bezel.", "read": "2026-12-23", "supports": "the M1 MacBook Air (2020) has no notch", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
       {"dated": "November 5, 2026 6:00 AM PT", "id": "sixcolors-review", "publisher": "Six Colors", "quote": "is now a small circular cut-out from the display.", "read": "2026-11-29", "supports": "the cutout is a small hole; the island is drawn", "title": "Six Colors review", "url": "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/"}
     ]
   }
