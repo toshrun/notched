@@ -86,6 +86,49 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// Every pixel of `image` as sRGB bytes, row by row from the top left, four to a pixel.
+  private func pixels(_ image: CGImage) throws -> [UInt8] {
+    var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let context = try #require(
+      CGContext(
+        data: &data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return data
+  }
+
+  /// The columns, in points, of the pixels of `image`, drawn at 2x, in `rows` (points) that are `colour` within 6 a
+  /// channel.
+  private func columns(of colour: [Int], in image: CGImage, rows: Range<Int>) throws -> [Int] {
+    let data = try pixels(image)
+    var found: [Int] = []
+    for y in (2 * rows.lowerBound)..<min(image.height, 2 * rows.upperBound) {
+      for x in 0..<image.width {
+        let i = (y * image.width + x) * 4
+        if (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= 6 }) { found.append(x / 2) }
+      }
+    }
+    return found
+  }
+
+  /// The Report tab's buttons, as frame 08 draws them: on their row at the right, Reduce selected, the primary, the
+  /// rightmost, Export logs to its left.
+  @Test @MainActor func theReportTabsButtonsSitAtTheRightWithThePrimaryLast() throws {
+    let accent = try bytes(NSColor(Look.accent))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
+      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let width = Int(Self.tabSize.width)
+      // the buttons' row is the pane's first, 28 pt high; the list left of the pane is at most 280 pt wide
+      let lit = try columns(of: accent, in: image, rows: 0..<28).filter { $0 >= 300 }
+      #expect(lit.count > 2000, "Reduce selected is drawn in the accent: \(lit.count) pixels")
+      #expect(lit.allSatisfy { $0 >= width / 2 }, "the accent button sits at the right: from \(lit.min() ?? 0) pt")
+      #expect(lit.contains { $0 >= width - 4 }, "the accent button ends at the right edge: at \(lit.max() ?? 0) pt")
+    }
+  }
+
   /// Whether `window` draws its title bar, sheets and menus dark.
   @MainActor private func isDark(_ window: NSWindow) -> Bool {
     window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

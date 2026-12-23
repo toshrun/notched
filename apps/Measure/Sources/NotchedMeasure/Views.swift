@@ -100,7 +100,7 @@ struct MeasureTab: View {
           LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
         }
         if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
-        Button("Check again") { model.refresh() }
+        ButtonRow(buttons: [RowButton("Check again") { model.refresh() }])
       }
       Section("Observer") {
         TextField("Handle", text: $model.handle, prompt: Text("Type a name: letters, digits, - or _"))
@@ -139,15 +139,16 @@ struct MeasureTab: View {
             "No seed yet. The probe makes one: a few hundred quick yes-or-no questions about a blinking dot at the notch's edge. It explains itself on screen, with a practice dot first. NotchFit makes a quicker one by hand."
           )
         }
-        HStack {
-          Button("Run probe") { model.startProbe() }.primaryAction().disabled(!model.ready || model.seedKind == .hole)
-          Button("Probe from a row-mask file…") {
-            if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
-          }.disabled(!model.ready || model.seedKind == .hole)
-          Button("Import a row-mask file as seed…") {
-            if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
-          }.disabled(model.facts == nil || model.seedKind == .hole)
-        }
+        ButtonRow(
+          buttons: [
+            RowButton("Import a row-mask file as seed…", enabled: model.facts != nil && model.seedKind != .hole) {
+              if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
+            },
+            RowButton("Probe from a row-mask file…", enabled: model.ready && model.seedKind != .hole) {
+              if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
+            },
+          ],
+          primary: RowButton("Run probe", enabled: model.ready && model.seedKind != .hole) { model.startProbe() })
       }
       Section("Session") {
         switch model.activity {
@@ -159,7 +160,7 @@ struct MeasureTab: View {
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
-          Button("Continue with block \(next)") { model.continueSession() }.primaryAction()
+          ButtonRow(primary: RowButton("Continue with block \(next)") { model.continueSession() })
         case .measuring:
           Text("A session is running on the built-in display.")
         case .probing:
@@ -172,9 +173,8 @@ struct MeasureTab: View {
               ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
               : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
-          Button("Start a session") { model.startSession() }
-            .primaryAction()
-            .disabled(!model.sessionNeeds.isEmpty)
+          ButtonRow(
+            primary: RowButton("Start a session", enabled: model.sessionNeeds.isEmpty) { model.startSession() })
           if !model.sessionNeeds.isEmpty {
             Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
               .foregroundStyle(Look.secondary)
@@ -186,10 +186,11 @@ struct MeasureTab: View {
           "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
         )
         .font(Look.caption)
-        Button("Show camera target…") {
-          if let url = openFile() { model.showCameraTarget(url) }
-        }
-        .disabled(!model.ready || model.activity != .idle)
+        ButtonRow(buttons: [
+          RowButton("Show camera target…", enabled: model.ready && model.activity == .idle) {
+            if let url = openFile() { model.showCameraTarget(url) }
+          }
+        ])
       }
     }
     .formStyle(.grouped)
@@ -211,10 +212,12 @@ struct ReportTab: View {
         .frame(minWidth: 200)
       VStack(alignment: .leading, spacing: 8) {
         HStack {
-          Button("Reduce selected") { model.reduceSelected() }.primaryAction().disabled(
-            model.selected.isEmpty || model.reducing)
-          Button("Export logs…") { model.exportLogs() }.disabled(model.selected.isEmpty)
           if model.reducing { ProgressView().controlSize(.small) }
+          ButtonRow(
+            buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
+            primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
+              model.reduceSelected()
+            })
         }
         if let r = model.report {
           ReportView(model: model, report: r)
@@ -278,10 +281,11 @@ struct ReportView: View {
           Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
             c.passed ? Look.text : Look.failed)
         }
-        HStack {
-          Button("Panel description…") { model.choosePanel() }
-          if let p = report.profile { Button("Export profile…") { model.export(profile: p) } }
-        }
+        ButtonRow(
+          buttons: [
+            RowButton("Panel description…") { model.choosePanel() },
+            report.profile.map { p in RowButton("Export profile…") { model.export(profile: p) } },
+          ].compactMap { $0 })
       }
       .textSelection(.enabled)
     }
@@ -293,7 +297,7 @@ struct InspectorTab: View {
 
   var body: some View {
     VStack(alignment: .leading) {
-      Button("Open a profile…") { model.inspect() }
+      ButtonRow(buttons: [RowButton("Open a profile…") { model.inspect() }])
       if let p = model.inspected {
         ProfileShape(profile: p).frame(height: 260)
         Text("\(p.id)").bold()

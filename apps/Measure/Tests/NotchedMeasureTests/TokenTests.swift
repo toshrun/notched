@@ -64,6 +64,16 @@ struct TokenTests {
     }
   }
 
+  /// Every button in the tabs is in a `ButtonRow`, which sets the row at the right and its primary last, as frames 01
+  /// and 08 draw them; a button written on its own sits wherever its container puts it. The alert's OK is macOS's.
+  @Test func everyButtonIsInAButtonRow() throws {
+    let button = try Regex(#"\bButton\(|\.primaryAction\(\)"#)
+    for (place, line) in try Self.codeLines() where !place.contains("/Look.swift:") {
+      guard line.contains(button), !line.contains(#"Button("OK") { model.message = nil }"#) else { continue }
+      Issue.record("\(place) draws a button outside a ButtonRow: \(line)")
+    }
+  }
+
   @Test func noAmberNoShadowNoLitEdge() throws {
     // amber, a shadow, a lit edge, and the library's warm yellow, which reads as amber: `stateYou` and its family
     let banned = try Regex(

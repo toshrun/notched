@@ -53,6 +53,38 @@ struct LookButtonStyle: ButtonStyle {
   }
 }
 
+/// One button in a `ButtonRow`: its label, whether it can act now, and what it does.
+struct RowButton {
+  let title: String
+  var enabled = true
+  let action: @MainActor () -> Void
+
+  init(_ title: String, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
+    self.title = title
+    self.enabled = enabled
+    self.action = action
+  }
+}
+
+/// Buttons on their own row at the right, as frames 01 and 08 draw them: the others in order, then the primary, the
+/// rightmost.
+struct ButtonRow: View {
+  var buttons: [RowButton] = []
+  var primary: RowButton?
+
+  var body: some View {
+    HStack(spacing: RiggingNotched.Space.s3) {
+      Spacer(minLength: 0)
+      ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
+        Button(button.title, action: button.action).disabled(!button.enabled)
+      }
+      if let primary {
+        Button(primary.title, action: primary.action).primaryAction().disabled(!primary.enabled)
+      }
+    }
+  }
+}
+
 extension View {
   /// The dark window colour under the whole window, violet as the accent, and the look's buttons. The content is dark
   /// wherever it is drawn, and its window is dark with it: title bar, sheets and menus, whatever the system's
