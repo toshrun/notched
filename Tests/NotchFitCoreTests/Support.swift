@@ -60,3 +60,34 @@ struct Housing {
 func lockToReview(_ s: inout FitSession) {
   for _ in 0..<20 where s.stage != .review { _ = s.press(.lock) }
 }
+
+/// Every key, in the order `FitKey` declares them. The `switch` has no `default`, so a case added to `FitKey` does not
+/// compile here until it has its place in the chain, and a test that walks the keys cannot miss it.
+let everyKey: [FitKey] = {
+  func key(after key: FitKey) -> FitKey? {
+    switch key {
+    case .left: .right
+    case .right: .up
+    case .up: .down
+    case .down: .lock
+    case .lock: .back
+    case .back: .escape
+    case .escape: .startOver
+    case .startOver: .refine
+    case .refine: .toggleCorners
+    case .toggleCorners: .blink
+    case .blink: .sides
+    case .sides: .nextSide
+    case .nextSide: .mode
+    case .mode: .notMeasured
+    case .notMeasured: .other
+    case .other: nil
+    }
+  }
+  var keys = [FitKey.left]
+  while let next = key(after: keys[keys.count - 1]) { keys.append(next) }
+  return keys
+}()
+
+/// Every key but the quit card's three (Esc, R, and Return): the keys the open card holds.
+let everyKeyButTheQuitCardsThree = everyKey.filter { ![.escape, .startOver, .lock].contains($0) }

@@ -131,7 +131,9 @@ public struct ScreenShape: Sendable, Equatable {
   ///
   /// Nil when no published profile outlines the model's cut-out: without a screen there is no reported rectangle to
   /// fall back to. The model catalogue is not read: it lists models and panels, never geometry.
-  public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape? {
+  public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault)
+    -> ScreenShape?
+  {
     let profiles = BundledProfiles.all.filter {
       $0.key.modelIdentifier == id && [.notch, .hole].contains($0.resolvedCutout.kind)
     }

@@ -15,7 +15,7 @@ Good for: The outline falls back to the rectangle macOS reports, which has squar
 Next: Make a profile: docs/check-a-mac.md
 ```
 
-The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. A Mac the catalogue states has no cut-out has nothing to profile: `doctor` says `none`, `measured`, and exits 0. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:
+The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. A Mac with no cut-out has nothing to profile and `doctor` exits 0: `none`, `measured` where the catalogue states it (the MacBook Air (M1, 2020)), `none`, `systemReported` where it does not. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:
 
 ```sh
 notched report
@@ -63,7 +63,7 @@ A real pair never gives zeros: the rectangle has square corners, and a hand fit 
 
 | Tool | Gives | Effort |
 |---|---|---|
-| NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build ([`checking.md`](checking.md#build-notchfit)) |
+| NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build ([`checking.md`](checking.md#build-notchfit)); Start over (R) and Quit (Esc) are on every card ([controls](checking.md#see-the-outline)) |
 | Notched Measure | A `measured` profile with 95% bounds | One session of about 90 minutes in a dark room, plus one close-up photo of the subpixels ([`measuring.md`](measuring.md)) |
 
 NotchHalo, in [`Examples/`](../Examples), draws a ring round the notch from a profile or seed, so a misfit shows: a hidden dot means the outline is too small there, a gap means too big. [`checking.md`](checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to the ring. [`contributing-profiles.md`](contributing-profiles.md) sends the result.

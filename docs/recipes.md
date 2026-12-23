@@ -161,11 +161,11 @@ notched models --markdown
 
 Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:8801d044f05074a014b35c1db5e8632ed30d29170aadfee0f90adeb37c2334af`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:34657366c967f976b3c68588594a2f85b488d048eacfaf6f53cd623279c15eca`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | not sourced …
+| MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | none …
 ```
 
 The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 21 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.

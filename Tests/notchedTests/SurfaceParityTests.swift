@@ -40,10 +40,12 @@ private func runCLI(_ arguments: [String]) throws -> (status: Int32, stdout: [UI
   return (process.terminationStatus, [UInt8](data), String(decoding: errData, as: UTF8.self))
 }
 
-private func callTool(_ name: String, _ arguments: String, directories: [String] = []) throws -> (
+private func callTool(
+  _ name: String, _ arguments: String, directories: [String] = [], seeds: SeedSource = .off
+) throws -> (
   isError: Bool, text: [UInt8], structured: JSONValue
 ) {
-  var server = MCPServer(profileDirectories: directories)
+  var server = MCPServer(profileDirectories: directories, seeds: seeds)
   _ = server.handle(
     Array(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#.utf8))
   let request =
@@ -214,14 +216,14 @@ private func expectSame(
       let empty = FileManager.default.temporaryDirectory.appendingPathComponent("parity-\(UUID().uuidString)")
       try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(at: empty) }
-      let cli = ["identify", "--json", "--profiles", empty.path]
+      let cli = ["identify", "--json", "--profiles", empty.path, "--seeds", empty.path]
       let operation: JSONValue
       do {
-        operation = try Operations.displays(profileDirectories: [empty.path])
+        operation = try Operations.displays(profileDirectories: [empty.path], seeds: .folder(empty.path))
       } catch let e as NotchedError {
         #expect(e.code == .display)
         let line = try runCLI(cli)
-        let t = try callTool("list_displays", "{}", directories: [empty.path])
+        let t = try callTool("list_displays", "{}", directories: [empty.path], seeds: .folder(empty.path))
         #expect(line.status == 1)
         #expect(t.isError)
         #expect(try JSONValue.parse(line.stdout)["error"] == .string("display"))
@@ -229,7 +231,7 @@ private func expectSame(
         return
       }
       let line = try runCLI(cli)
-      let t = try callTool("list_displays", "{}", directories: [empty.path])
+      let t = try callTool("list_displays", "{}", directories: [empty.path], seeds: .folder(empty.path))
       #expect(line.status == 0, "\(line.stderr)")
       #expect(!t.isError)
       let expected = try canonical(operation)
