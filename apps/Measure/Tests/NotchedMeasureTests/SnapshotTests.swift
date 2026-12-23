@@ -253,12 +253,18 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
 
 @Suite(.enabled(if: snapshotFolder != nil, "set NOTCHMEASURE_SNAPSHOTS to save the tabs as pictures"))
 struct SnapshotTests {
+  /// The three tabs, the Report with a simulated session's report reduced, so its plot, lines and checks show.
   @Test @MainActor func savesTheTabs() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let report = try ReportFixture.report()
     try withTemporaryStorageRoot {
-      for (name, view) in tabs(AppModel(), inspecting: try syntheticProfile()) {
-        let image = try #require(try render(view, size: CGSize(width: 760, height: 620)).cgImage)
+      let model = AppModel()
+      ReportFixture.show(report, in: model)
+      for (name, view) in tabs(model, inspecting: try syntheticProfile()) {
+        // the Report as tall as the whole report, its checks and its buttons included
+        let size = CGSize(width: 760, height: name == "report" ? 1400 : 620)
+        let image = try #require(try render(view, size: size).cgImage)
         let url = folder.appendingPathComponent("measure-\(name).png")
         let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(out, image, nil)
