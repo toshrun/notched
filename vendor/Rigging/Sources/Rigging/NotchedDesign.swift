@@ -5,10 +5,9 @@ import CoreGraphics
 import SwiftUI
 
 public enum RiggingVendor {
-  /// The library version the vendored file was generated from: the contents of `vendor/Rigging/VERSION`.
-  public static let version = 68
-  /// SHA-256 of the vendored `RiggingNotched.swift`. A test fails when the file changes without this and `version`.
-  public static let sha256 = "ddb42a007b758b8b8cff9b4c30808eab60c9c70a507a275ed01b915aac53c4d7"
+  /// The vendored library as one pair: the version in `vendor/Rigging/VERSION`, a colon, and the SHA-256 of the
+  /// vendored `RiggingNotched.swift`. A test fails when either differs from this line.
+  public static let pin = "68:ddb42a007b758b8b8cff9b4c30808eab60c9c70a507a275ed01b915aac53c4d7"
 }
 
 /// Type sizes in points. Each is the size of a library `Typography` style or, where the library has none, named in
@@ -32,7 +31,7 @@ public enum Size {
   public static let stageHint = 17.0
 }
 
-/// Corner rounding of a card attached to the notch (R99): the notch's own radius plus the card's padding.
+/// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
 public enum NotchCard {
   /// The reference Mac's notch radius, until a display's profile gives its own.
   public static let referenceNotchRadius = 8.5

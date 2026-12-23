@@ -36,12 +36,29 @@ struct TokenTests {
     let library = try Data(contentsOf: Self.root.appendingPathComponent("docs/design/rigging/RiggingNotched.swift"))
     #expect(vendored == library, "vendor/Rigging's copy differs from docs/design/rigging/RiggingNotched.swift")
     let digest = SHA256.hash(data: vendored).map { String(format: "%02x", $0) }.joined()
-    #expect(
-      digest == RiggingVendor.sha256, "RiggingNotched.swift changed: update RiggingVendor.sha256 and .version together")
     let version = try Self.read("vendor/Rigging/VERSION").trimmingCharacters(in: .whitespacesAndNewlines)
-    #expect(Int(version) == RiggingVendor.version)
+    // one pair, one literal: the file cannot change without the pin, and the pin's line shows the version beside it
+    #expect(
+      "\(version):\(digest)" == RiggingVendor.pin,
+      "RiggingNotched.swift or VERSION changed: RiggingVendor.pin is the version and the file's SHA-256 as one pair")
     let libraryVersion = try Self.read("docs/design/rigging/VERSION").trimmingCharacters(in: .whitespacesAndNewlines)
-    #expect(Int(libraryVersion) == RiggingVendor.version)
+    #expect(libraryVersion == version, "vendor/Rigging/VERSION differs from docs/design/rigging/VERSION")
+  }
+
+  /// Every line of the portable core, comments and strings included: it names the picture's colours in words.
+  private static func coreLines() throws -> [(place: String, line: String)] {
+    let base = root.appendingPathComponent("Sources/NotchFitCore")
+    let walker = try #require(FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil))
+    var found: [(String, String)] = []
+    for case let url as URL in walker where url.pathExtension == "swift" {
+      let name = url.path.replacingOccurrences(of: root.path + "/", with: "")
+      for (i, line) in try String(contentsOf: url, encoding: .utf8).split(
+        separator: "\n", omittingEmptySubsequences: false
+      ).enumerated() {
+        found.append(("\(name):\(i + 1)", String(line)))
+      }
+    }
+    return found
   }
 
   /// The lines of both apps' sources that are code, each with its file and line number.
@@ -118,6 +135,13 @@ struct TokenTests {
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(banned), "\(place): \(line)")
     }
+    // the portable core draws no view, and says its colours in words: HUD strings and comments
+    let core = try Self.coreLines()
+    #expect(core.count > 1000, "Sources/NotchFitCore is read: \(core.count) lines")
+    let word = try Regex(#"(?i)\bamber\b|\bgold\b|\borange\b"#)
+    for (place, line) in core {
+      #expect(!line.contains(word), "\(place): \(line)")
+    }
   }
 
   @Test func everyTypeSizeIsALibrarySizeOrNamedInTheRules() throws {
@@ -132,6 +156,7 @@ struct TokenTests {
     for name in ["`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`"] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
+    #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")
     #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17)
   }
 
@@ -149,6 +174,7 @@ struct TokenTests {
       return [ns.redComponent, ns.greenComponent, ns.blueComponent].map { UInt8(($0 * 255).rounded()) } + [255]
     }
     #expect(FitColour.slack == bytes(RiggingNotched.Dark.stageWall))
+    #expect(FitColour.apron == bytes(RiggingNotched.Dark.stageNotch), "the apron is the stage's black")
     #expect(FitColour.dot == bytes(RiggingNotched.Dark.hudBtnAccent))
     #expect(FitColour.mark == bytes(RiggingNotched.Dark.stageOutline))
   }

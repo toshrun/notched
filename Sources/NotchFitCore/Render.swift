@@ -7,7 +7,7 @@ import NotchedCore
 public enum FitColour {
   /// Slack: pixels inside the outline that the housing may not hide, #2a333d (Rigging's stage wall).
   public static let slack: [UInt8] = [0x2a, 0x33, 0x3d, 255]
-  /// The apron round the notch.
+  /// The apron round the notch, #000000 (Rigging's stage notch): black as the notch it extends.
   public static let apron: [UInt8] = [0, 0, 0, 255]
   /// The dots, #b5a6f2 (Rigging's accent).
   public static let dot: [UInt8] = [0xb5, 0xa6, 0xf2, 255]
