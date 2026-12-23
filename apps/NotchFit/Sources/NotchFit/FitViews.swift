@@ -193,18 +193,43 @@ extension EnvironmentValues {
 }
 
 /// A key: the library's key fill with an even one-point rim, drawn inside its edge. On the accent, inside a primary
-/// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet.
+/// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet. A label of several
+/// keys, glyphs between spaces such as "← →", is one keycap per key, as frames 02 and 03 draw them: each a square of
+/// the keycap's height, `NotchedSpace.keycapGap` apart, and read as the one label.
 struct KeyCap: View {
   let keys: String
+  /// A keycap's height, and the side of each keycap of a label of several keys.
+  static let side = 18.0
   @Environment(\.onAccent) private var onAccent
 
+  /// The keys of `label`, one per keycap: its glyphs between spaces. "esc" is one key.
+  static func caps(_ label: String) -> [String] { label.split(separator: " ").map(String.init) }
+
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous)
-    Text(keys).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
+    let caps = Self.caps(keys)
+    if caps.count > 1 {
+      HStack(spacing: NotchedSpace.keycapGap) {
+        ForEach(Array(caps.enumerated()), id: \.offset) { _, key in
+          drawn(glyph(key).frame(width: Self.side, height: Self.side))
+        }
+      }
+      .accessibilityElement(children: .ignore).accessibilityLabel(keys)
+    } else {
+      drawn(glyph(keys).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
+    }
+  }
+
+  private func glyph(_ key: String) -> some View {
+    Text(key).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
       .foregroundStyle(onAccent ? Palette.ink : Palette.paper)
-      .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-      .background(shape.fill(onAccent ? Palette.keyOnAccent : Palette.key))
-      .overlay(shape.strokeBorder(onAccent ? Palette.keyRimOnAccent : Palette.keyRim, lineWidth: 1))
+  }
+
+  private static let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous)
+
+  /// `content` on the key's fill, with its rim.
+  private func drawn(_ content: some View) -> some View {
+    content.background(Self.shape.fill(onAccent ? Palette.keyOnAccent : Palette.key))
+      .overlay(Self.shape.strokeBorder(onAccent ? Palette.keyRimOnAccent : Palette.keyRim, lineWidth: 1))
   }
 }
 

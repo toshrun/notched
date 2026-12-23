@@ -359,6 +359,44 @@ struct Pixels {
     }
   }
 
+  /// A label of several keys is one keycap per key, as frames 02 and 03 draw them, never one wide keycap round the
+  /// label: along the keycaps' middle row, one run of key per key, each a square of the keycap's height, with
+  /// `NotchedSpace.keycapGap` of the card's black between neighbours. The HUD's labels stay as they are.
+  @Test @MainActor func aLabelOfSeveralKeysIsOneKeycapPerKey() throws {
+    var hole = session()
+    _ = hole.press(.mode)
+    try #require(hole.kind == .hole)
+    let labels = Set((session().hud.keys + hole.hud.keys).map(\.keys).filter { $0.contains(" ") })
+    #expect(labels == ["← →", "↑ ↓", "← → ↑ ↓"], "the HUD's labels of several keys: \(labels.sorted())")
+    let side = scale * Int(KeyCap.side)
+    let gap = scale * Int(NotchedSpace.keycapGap)
+    for label in labels.sorted() {
+      let p = try Pixels(render.render(KeyCap(keys: label).background(Palette.surface)))
+      func key(_ x: Int, _ y: Int) -> Bool { !p.isClear(x, y) && !p.holds(black, x, y) }
+      let y = p.height / 2
+      var runs: [Range<Int>] = []
+      var start: Int?
+      for x in 0...p.width {
+        let on = x < p.width && key(x, y)
+        if on, start == nil { start = x }
+        if !on, let s = start {
+          runs.append(s..<x)
+          start = nil
+        }
+      }
+      let keys = label.split(separator: " ").count
+      #expect(runs.count == keys, "\(label): \(runs.count) keycaps along the middle row, not one per key (\(keys))")
+      for run in runs {
+        let height = (0..<p.height).filter { key(run.lowerBound + run.count / 2, $0) }.count
+        #expect(
+          run.count == side && height == side, "\(label): a keycap \(run.count) × \(height) px, not \(side) square")
+      }
+      for (a, b) in zip(runs, runs.dropFirst()) {
+        #expect(b.lowerBound - a.upperBound == gap, "\(label): \(b.lowerBound - a.upperBound) px between keycaps")
+      }
+    }
+  }
+
   /// The relative luminance of an opaque sRGB pixel, for a contrast ratio.
   private func luminance(_ pixel: [UInt8]) -> Double {
     let linear = pixel.prefix(3).map { byte -> Double in

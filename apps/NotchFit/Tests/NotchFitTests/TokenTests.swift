@@ -249,13 +249,14 @@ struct TokenTests {
     let rules = try Self.read("docs/design/rules.md")
     for name in [
       "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.screenGrey`",
-      "`NotchedColour.lineKeycapOnAccent`", "`NotchCard.referenceNotchRadius` (8.5)",
+      "`NotchedColour.lineKeycapOnAccent`", "`NotchCard.referenceNotchRadius` (8.5)", "`NotchedSpace.keycapGap` (3)",
     ] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
     #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")
     #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17)
     #expect(NotchCard.referenceNotchRadius == 8.5, "the reference notch radius is the value docs/design/rules.md names")
+    #expect(NotchedSpace.keycapGap == 3, "the gap between one label's keycaps is the value docs/design/rules.md names")
   }
 
   @Test func aCardAtTheNotchRoundsFromTheNotchAndItsPadding() {

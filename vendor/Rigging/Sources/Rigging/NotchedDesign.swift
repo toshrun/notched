@@ -45,6 +45,13 @@ public enum NotchedColour {
   public static let lineKeycapOnAccent = RiggingNotched.Light.lineKeycap
 }
 
+/// Spaces the library lacks, each named in docs/design/rules.md.
+public enum NotchedSpace {
+  /// Not in the library: the gap between the keycaps of a label of several keys, such as "← →", 3 pt as frames 02
+  /// and 03 draw it. The library's scale starts at 4 (`Space.s1`).
+  public static let keycapGap = 3.0
+}
+
 /// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
 public enum NotchCard {
   /// The reference Mac's notch radius, for a card when the notch's own radius is unknown (docs/design/rules.md R8).
