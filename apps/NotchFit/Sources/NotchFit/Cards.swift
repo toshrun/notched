@@ -50,16 +50,18 @@ struct EdgeCaseCard: View {
         horizontal: false, vertical: true)
       Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
         horizontal: false, vertical: true)
+      // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
-        if edge.opensDisplaySettings {
-          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
-        }
+        Spacer(minLength: 0)
         Button(action: close) {
           HStack(spacing: 5) {
             Text("Close")
             KeyCap(keys: "esc")
           }
         }.buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings))
+        if edge.opensDisplaySettings {
+          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
+        }
       }
     }
     .foregroundStyle(Palette.paper)
@@ -108,7 +110,7 @@ struct SavedToast: Equatable {
     "Saved beside the seeds as its own file, never as the display's seed. Notched Measure does not read it."
 }
 
-/// A toast: a card at the bottom right of the display, a tag, the detail, a note, and two actions.
+/// A toast: a card at the bottom right of the display, a tag, the detail, a note, and its actions at the right.
 struct ToastCard: View {
   let toast: SavedToast
   var openMeasure: () -> Void = {}
@@ -127,11 +129,13 @@ struct ToastCard: View {
       }
       Text(toast.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
+      // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
+        Spacer(minLength: 0)
+        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
         if !toast.hole {
           Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
         }
-        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
       }
     }
     .foregroundStyle(Palette.paper)

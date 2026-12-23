@@ -270,4 +270,17 @@ enum TallCard: String, CaseIterable, Sendable {
     #expect(hole.kind == .hole && hole.stage == .review)
     try expectTheButtonsRow(in: try render.render(ReviewCard(session: hole, context: reviewContext)), "hole review")
   }
+
+  /// The edge cards and the toast, as frames 05, 06 and 07 draw them: the buttons at the right, the primary last.
+  @Test @MainActor func theEdgeCardsAndTheToastDrawTheirButtonsAtTheRight() throws {
+    for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
+      try expectTheButtonsRow(in: try render.render(EdgeCaseCard(edge: edge)), edge.tag)
+    }
+    for toast in [
+      SavedToast(model: "Mac17,2", width: 368, depth: 64),
+      SavedToast(model: "Mac17,2", width: 40, depth: 40, hole: true),
+    ] {
+      try expectTheButtonsRow(in: try render.render(ToastCard(toast: toast)), toast.title)
+    }
+  }
 }
