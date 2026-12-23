@@ -175,6 +175,8 @@ final class AppController {
         NSApp.terminate(nil)
       },
       close: { NSApp.terminate(nil) })
+    // 24 pt of clear space round the card, in a clear window that draws no shadow: it only places the card, whose top
+    // sits 36 pt under the menu bar with the window 12 pt under it (below)
     let hosting = NSHostingView(rootView: view.padding(24))
     let size = hosting.fittingSize
     let window = CardWindow(
@@ -228,7 +230,8 @@ final class AppController {
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.contentView = hosting
     let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
-    // the card's own edge sits 12 pt in from the visible frame's corner: the view's 20 pt padding holds the shadow
+    // the card's own edge sits 12 pt in from the visible frame's corner: the view's 20 pt of clear space, less the 8 pt
+    // the window reaches past that corner. No shadow is drawn; the clear space only places the card.
     window.setFrameOrigin(
       CGPoint(x: screen.visibleFrame.maxX - size.width + 8, y: screen.visibleFrame.minY - 8))
     toast = window
