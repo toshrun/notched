@@ -360,8 +360,10 @@ struct Pixels {
   }
 
   /// A label of several keys is one keycap per key, as frames 02 and 03 draw them, never one wide keycap round the
-  /// label: along the keycaps' middle row, one run of key per key, each a square of the keycap's height, with
-  /// `NotchedSpace.keycapGap` of the card's black between neighbours. The HUD's labels stay as they are.
+  /// label, and two keys to a row, so "← → ↑ ↓" is a block of two by two: rows of key one keycap tall, with
+  /// `NotchedSpace.keycapGap` of the card's black between them; along each row's middle, one run of key per key, each a
+  /// square of the keycap's height, the same gap between neighbours; and every row starts at the same left edge. The
+  /// HUD's labels stay as they are.
   @Test @MainActor func aLabelOfSeveralKeysIsOneKeycapPerKey() throws {
     var hole = session()
     _ = hole.press(.mode)
@@ -370,30 +372,44 @@ struct Pixels {
     #expect(labels == ["← →", "↑ ↓", "← → ↑ ↓"], "the HUD's labels of several keys: \(labels.sorted())")
     let side = scale * Int(KeyCap.side)
     let gap = scale * Int(NotchedSpace.keycapGap)
-    for label in labels.sorted() {
-      let p = try Pixels(render.render(KeyCap(keys: label).background(Palette.surface)))
-      func key(_ x: Int, _ y: Int) -> Bool { !p.isClear(x, y) && !p.holds(black, x, y) }
-      let y = p.height / 2
-      var runs: [Range<Int>] = []
+    /// The runs of `on` along `0..<count`.
+    func runs(_ count: Int, _ on: (Int) -> Bool) -> [Range<Int>] {
+      var out: [Range<Int>] = []
       var start: Int?
-      for x in 0...p.width {
-        let on = x < p.width && key(x, y)
-        if on, start == nil { start = x }
-        if !on, let s = start {
-          runs.append(s..<x)
+      for i in 0...count {
+        let lit = i < count && on(i)
+        if lit, start == nil { start = i }
+        if !lit, let s = start {
+          out.append(s..<i)
           start = nil
         }
       }
+      return out
+    }
+    for label in labels.sorted() {
+      let p = try Pixels(render.render(KeyCap(keys: label).background(Palette.surface)))
+      func key(_ x: Int, _ y: Int) -> Bool { !p.isClear(x, y) && !p.holds(black, x, y) }
       let keys = label.split(separator: " ").count
-      #expect(runs.count == keys, "\(label): \(runs.count) keycaps along the middle row, not one per key (\(keys))")
-      for run in runs {
-        let height = (0..<p.height).filter { key(run.lowerBound + run.count / 2, $0) }.count
-        #expect(
-          run.count == side && height == side, "\(label): a keycap \(run.count) × \(height) px, not \(side) square")
+      let perRow = stride(from: 0, to: keys, by: 2).map { min(2, keys - $0) }
+      let rows = runs(p.height) { y in (0..<p.width).contains { key($0, y) } }
+      #expect(rows.count == perRow.count, "\(label): \(rows.count) rows of keycaps, not \(perRow.count) of two at most")
+      for (a, b) in zip(rows, rows.dropFirst()) {
+        #expect(b.lowerBound - a.upperBound == gap, "\(label): \(b.lowerBound - a.upperBound) px between rows")
       }
-      for (a, b) in zip(runs, runs.dropFirst()) {
-        #expect(b.lowerBound - a.upperBound == gap, "\(label): \(b.lowerBound - a.upperBound) px between keycaps")
+      var lefts: Set<Int> = []
+      for (row, count) in zip(rows, perRow) {
+        #expect(row.count == side, "\(label): a row of keycaps \(row.count) px tall, not \(side)")
+        let caps = runs(p.width) { key($0, row.lowerBound + row.count / 2) }
+        #expect(caps.count == count, "\(label): \(caps.count) keycaps along a row, not \(count)")
+        for cap in caps {
+          #expect(cap.count == side, "\(label): a keycap \(cap.count) px wide, not \(side)")
+        }
+        for (a, b) in zip(caps, caps.dropFirst()) {
+          #expect(b.lowerBound - a.upperBound == gap, "\(label): \(b.lowerBound - a.upperBound) px between keycaps")
+        }
+        if let first = caps.first { lefts.insert(first.lowerBound) }
       }
+      #expect(lefts.count == 1, "\(label): the rows start at \(lefts.sorted()) px")
     }
   }
 

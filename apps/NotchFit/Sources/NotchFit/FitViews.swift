@@ -195,7 +195,8 @@ extension EnvironmentValues {
 /// A key: the library's key fill with an even one-point rim, drawn inside its edge. On the accent, inside a primary
 /// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet. A label of several
 /// keys, glyphs between spaces such as "← →", is one keycap per key, as frames 02 and 03 draw them: each a square of
-/// the keycap's height, `NotchedSpace.keycapGap` apart, and read as the one label.
+/// the keycap's height, two to a row, `NotchedSpace.keycapGap` apart across and down, and read as the one label. The
+/// four arrows are a block of two by two, so their action keeps the width of its column.
 struct KeyCap: View {
   let keys: String
   /// A keycap's height, and the side of each keycap of a label of several keys.
@@ -205,12 +206,21 @@ struct KeyCap: View {
   /// The keys of `label`, one per keycap: its glyphs between spaces. "esc" is one key.
   static func caps(_ label: String) -> [String] { label.split(separator: " ").map(String.init) }
 
+  /// The keys of `label` in rows of at most two, in order: "← → ↑ ↓" is "← →" over "↑ ↓".
+  static func rows(_ label: String) -> [[String]] {
+    let keys = caps(label)
+    return stride(from: 0, to: keys.count, by: 2).map { Array(keys[$0..<min($0 + 2, keys.count)]) }
+  }
+
   var body: some View {
-    let caps = Self.caps(keys)
-    if caps.count > 1 {
-      HStack(spacing: NotchedSpace.keycapGap) {
-        ForEach(Array(caps.enumerated()), id: \.offset) { _, key in
-          drawn(glyph(key).frame(width: Self.side, height: Self.side))
+    if Self.caps(keys).count > 1 {
+      VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
+        ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in
+          HStack(spacing: NotchedSpace.keycapGap) {
+            ForEach(Array(row.enumerated()), id: \.offset) { _, key in
+              drawn(glyph(key).frame(width: Self.side, height: Self.side))
+            }
+          }
         }
       }
       .accessibilityElement(children: .ignore).accessibilityLabel(keys)
