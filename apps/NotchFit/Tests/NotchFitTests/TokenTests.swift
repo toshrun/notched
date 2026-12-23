@@ -220,18 +220,22 @@ struct TokenTests {
     #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4))
   }
 
-  /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours.
+  /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours, and its slack the
+  /// grey the library lacks, named in docs/design/rules.md.
   @Test func thePicturesColoursAreTheLibrarys() throws {
     func bytes(_ c: Color) -> [UInt8] {
       let ns = NSColor(c).usingColorSpace(.sRGB)!
       return [ns.redComponent, ns.greenComponent, ns.blueComponent].map { UInt8(($0 * 255).rounded()) } + [255]
     }
-    #expect(FitColour.slack == bytes(RiggingNotched.Dark.stageWall))
+    #expect(FitColour.slack == bytes(NotchedColour.slack), "the slack is the fit's grey the library lacks")
+    #expect(bytes(Palette.slack) == bytes(NotchedColour.slack), "a preview's housing is the same slack grey")
     #expect(FitColour.apron == bytes(RiggingNotched.Dark.stageNotch), "the apron is the stage's black")
     #expect(FitColour.dot == bytes(RiggingNotched.Dark.hudBtnAccent))
     #expect(FitColour.mark == bytes(RiggingNotched.Dark.stageOutline))
-    // the one colour the library lacks, held to the value docs/design/rules.md names
+    // the colours the library lacks, held to the values docs/design/rules.md names
     #expect(bytes(NotchedColour.screenGrey) == [0x80, 0x80, 0x80, 255])
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.screenGrey` (`#808080`)"))
+    #expect(bytes(NotchedColour.slack) == [0x55, 0x55, 0x5c, 255])
+    #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.slack` (`#55555c`)"))
   }
 }

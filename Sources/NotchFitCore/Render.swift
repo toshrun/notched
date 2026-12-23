@@ -1,12 +1,13 @@
-// The picture NotchFit lays over the notch, as pixels: a black apron round the notch, dark slate grey inside the
-// outline where the housing does not hide the panel, and the violet dots. One pixel here is one panel pixel.
+// The picture NotchFit lays over the notch, as pixels: a black apron round the notch, mid grey inside the outline
+// where the housing does not hide the panel, and the violet dots. One pixel here is one panel pixel.
 import Foundation
 import NotchedCore
 
 /// The picture's colours, as sRGB bytes.
 public enum FitColour {
-  /// Slack: pixels inside the outline that the housing may not hide, #2a333d (Rigging's stage wall).
-  public static let slack: [UInt8] = [0x2a, 0x33, 0x3d, 255]
+  /// Slack: pixels inside the outline that the housing may not hide, #55555c (`NotchedColour.slack`, a value the
+  /// Rigging library lacks, named in docs/design/rules.md).
+  public static let slack: [UInt8] = [0x55, 0x55, 0x5c, 255]
   /// The apron round the notch, #000000 (Rigging's stage notch): black as the notch it extends.
   public static let apron: [UInt8] = [0, 0, 0, 255]
   /// The dots, #b5a6f2 (Rigging's accent).

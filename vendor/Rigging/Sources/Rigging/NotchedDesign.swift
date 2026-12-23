@@ -36,6 +36,9 @@ public enum NotchedColour {
   /// Not in the library: flat mid-grey, #808080, under the screen corner being fitted and for the glass side of its
   /// magnified crop, so the line and the bezel's edge read against it whatever the wallpaper.
   public static let screenGrey = Color(.sRGB, red: 0x80 / 255.0, green: 0x80 / 255.0, blue: 0x80 / 255.0, opacity: 1)
+  /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
+  /// bright enough that a one-pixel gap shows between the dots and the black housing.
+  public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
 }
 
 /// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.

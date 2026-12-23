@@ -46,8 +46,8 @@ enum Palette {
   /// The glass side of a screen corner's crop, and the patch under the corner on the panel: not in the library.
   static let screenGrey = NotchedColour.screenGrey
   static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
-  /// The housing's silhouette in a preview.
-  static let slack = D.stageWall
+  /// The housing's silhouette in a preview: the fit's slack grey, which the library lacks.
+  static let slack = NotchedColour.slack
   /// A toast's glass.
   static let glass = D.glassPanel
   static let glassEdge = D.glassEdge
