@@ -1,6 +1,7 @@
 // The cards that are not the fit: why it cannot run, and the toast after a save.
 import AppKit
 import NotchFitCore
+import Rigging
 import SwiftUI
 
 /// Why the fit cannot run, with what to do.
@@ -44,10 +45,10 @@ struct EdgeCaseCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       TagPill(text: edge.tag)
-      Text(edge.title).font(.system(size: Token.Size.title, weight: .semibold))
-      Text(edge.body).font(.system(size: Token.Size.control)).fixedSize(
+      Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
+      Text(edge.body).font(.system(size: Size.body)).fixedSize(
         horizontal: false, vertical: true)
-      Text(edge.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
+      Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
         horizontal: false, vertical: true)
       HStack(spacing: 8) {
         if edge.opensDisplaySettings {
@@ -68,28 +69,28 @@ struct EdgeCaseCard: View {
   }
 }
 
-/// A card's button: 28 pt high, corners 10; amber with ink text when primary.
+/// A card's button: 28 pt high, corners 10; violet with ink text when primary.
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: Token.Size.control, weight: .semibold))
+    configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
       .padding(.horizontal, 12).frame(height: 28)
       .background(
-        RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(
-          primary ? Palette.gold : Token.controlFill)
+        RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(
+          primary ? Palette.accent : Palette.control)
       )
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 
-/// A tag: amber at 25% with text #f7c78a.
+/// A tag: the accent tint with its text.
 struct TagPill: View {
   let text: String
   var body: some View {
-    Text(text).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.tagText)
+    Text(text).font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.tagText)
       .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(Token.noticeFill))
+      .background(Capsule().fill(Palette.noticeFill))
   }
 }
 
@@ -123,13 +124,13 @@ struct ToastCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(toast.title).font(.system(size: Token.Size.title, weight: .semibold)).padding(.trailing, 24)
+        Text(toast.title).font(.system(size: Size.heading, weight: .semibold)).padding(.trailing, 24)
         HStack(spacing: 8) {
           TagPill(text: toast.tag)
-          Text(toast.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
+          Text(toast.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
         }
       }
-      Text(toast.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+      Text(toast.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         if !toast.hole {
@@ -141,11 +142,11 @@ struct ToastCard: View {
     .foregroundStyle(Palette.paper)
     .padding(16)
     .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .glassCard()
     .overlay(alignment: .topTrailing) {
       Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: Token.Size.tag, weight: .bold)).foregroundStyle(Palette.secondary)
-          .frame(width: 20, height: 20).background(Circle().fill(Token.controlFill))
+        Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)
+          .frame(width: 20, height: 20).background(Circle().fill(Palette.control))
       }
       .buttonStyle(.plain).padding(10).accessibilityLabel("Close")
     }

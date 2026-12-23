@@ -85,7 +85,7 @@ private func session() -> FitSession {
       let i = (r * band.width + (c - band.x)) * 4
       return Array(rgba[i..<i + 4])
     }
-    // the hole's middle is slack grey; the dot left of its middle row is gold
+    // the hole's middle is slack grey; the dot left of its middle row is the accent
     #expect(pixel(1512, 32) == FitColour.slack)
     #expect(pixel(Int(s.hole.left) - 1, 32) == FitColour.dot)
     #expect(s.marks.count == 1)

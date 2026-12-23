@@ -1,4 +1,4 @@
-// The Screen corners stage's orange curves, drawn over the whole screen so each lies on the glass's own corner. The
+// The Screen corners stage's violet curves, drawn over the whole screen so each lies on the glass's own corner. The
 // window ignores the pointer and keys; the fit window above it takes them.
 import AppKit
 import NotchFitCore
@@ -42,7 +42,7 @@ final class ScreenCornersView: NSView {
       let l = CAShapeLayer()
       l.path = path
       l.fillColor = nil
-      l.strokeColor = Token.goldCG
+      l.strokeColor = Palette.accentCG
       // 1 panel px
       l.lineWidth = 1 / CGFloat(layout.scale)
       layer?.addSublayer(l)

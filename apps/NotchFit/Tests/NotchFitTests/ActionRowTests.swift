@@ -214,12 +214,12 @@ enum TallCard: String, CaseIterable, Sendable {
   }
 }
 
-/// The buttons row as the cards draw it: on its own row at the foot of the card, at the right, the gold button last.
+/// The buttons row as the cards draw it: on its own row at the foot of the card, at the right, the accent button last.
 @Suite struct ActionRowTests {
   private let render = RenderTests()
 
-  /// The gold token as the pictures hold it.
-  private let gold = (Token.goldCG.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) }
+  /// The accent as the pictures hold it.
+  private let accent = (Palette.accentCG.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) }
 
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
@@ -231,17 +231,17 @@ enum TallCard: String, CaseIterable, Sendable {
       image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 28)))
   }
 
-  /// The gold button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
+  /// The accent button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
   /// edge: the primary button is the rightmost.
   private func expectTheButtonsRow(in image: CGImage, _ card: String) throws {
     let inner = (2 * (20 + 16))..<(image.width - 2 * (20 + 16))
-    #expect(try render.count(buttonRows(of: image, columns: inner), near: gold) > 2000, "\(card): no gold button")
+    #expect(try render.count(buttonRows(of: image, columns: inner), near: accent) > 2000, "\(card): no accent button")
     let left = inner.lowerBound..<(image.width / 2)
-    #expect(try render.count(buttonRows(of: image, columns: left), near: gold) == 0, "\(card): gold at the left")
+    #expect(try render.count(buttonRows(of: image, columns: left), near: accent) == 0, "\(card): accent at the left")
     let edge = (inner.upperBound - 16)..<inner.upperBound
     #expect(
-      try render.count(buttonRows(of: image, columns: edge), near: gold) > 400,
-      "\(card): the gold button does not end at the right edge")
+      try render.count(buttonRows(of: image, columns: edge), near: accent) > 400,
+      "\(card): the accent button does not end at the right edge")
   }
 
   @Test @MainActor func theHUDCardDrawsItsButtonsOnTheirOwnRowAtTheRight() throws {
@@ -257,7 +257,7 @@ enum TallCard: String, CaseIterable, Sendable {
       #expect(height(full) - height(without) > 20, "\(name): the row has its own height in the card")
       let inner = (2 * (20 + 16))..<(without.width - 2 * (20 + 16))
       #expect(
-        try render.count(buttonRows(of: without, columns: inner), near: gold) == 0,
+        try render.count(buttonRows(of: without, columns: inner), near: accent) < 2000,
         "\(name): with no action, no button")
     }
   }

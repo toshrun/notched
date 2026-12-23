@@ -2,6 +2,7 @@
 // view edits a result by hand.
 import AppKit
 import NotchedCore
+import Rigging
 import SwiftUI
 
 @main
@@ -92,7 +93,7 @@ struct MeasureTab: View {
           }
           LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
         }
-        if let p = model.problem { Text(p).foregroundStyle(.red) }
+        if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
         Button("Check again") { model.refresh() }
       }
       Section("Observer") {
@@ -246,7 +247,7 @@ struct ReportView: View {
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
         ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
-          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(.orange)
+          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(Look.warning)
         }
         Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
         Text("Instrument verification: none (observer method)")
@@ -269,7 +270,7 @@ struct ReportView: View {
         Text("Checks").font(.headline)
         ForEach(report.checks, id: \.name) { c in
           Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
-            c.passed ? Color.primary : Color.red)
+            c.passed ? Look.text : Look.failed)
         }
         HStack {
           Button("Panel description…") { model.choosePanel() }
@@ -352,7 +353,7 @@ struct EstimateView: View {
         var bar = Path()
         bar.move(to: fit.point(a))
         bar.addLine(to: fit.point(b))
-        ctx.stroke(bar, with: .color(e.point.task == .vernier ? .blue : .orange), lineWidth: 2)
+        ctx.stroke(bar, with: .color(e.point.task == .vernier ? Look.vernier : Look.warning), lineWidth: 2)
       }
     }
   }

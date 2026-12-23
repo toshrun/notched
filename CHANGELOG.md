@@ -13,7 +13,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 - **NotchFit starts from the outline.** With no seed, the fit starts at the outline's notch width, depth, lower corners, and shoulders. Shoulders can be superellipses (`NotchShape.shoulderExponent`), the Detail stage is not offered for such a fit, and the saved seed records `macos-bezel-path` beside `hand-fit`, with the fit of each piece. The fit tests read the element dump of `NSScreen.bezelPath` taken on a Mac17,2 (macOS 27.3, build 26C62), not a synthesized path (#127). `ScreenCornerStart` carries the panel-corner start values for the Screen corners stage (#110); the stage's own start type is `ScreenCornerOrigin`.
 - **`notched doctor` prints the outline.** `Outline`, `Screen corners`, `Notch`, and `Notch vs macOS areas` lines, and an `outline` key in `--json`, on this Mac only; `DoctorReport` takes an optional `outline`.
 
-- **Design tokens and rules.** `docs/design/tokens.json` holds every colour, radius, and type size NotchFit and Notched Measure use; `scripts/gen-tokens.py` writes them into each app, and `docs/design/rules.md` numbers the house rules (R1 on). A test fails a colour literal outside the generated file and a token no app uses. No visible change.
+- **Design rules.** `docs/design/rules.md` numbers the house rules NotchFit and Notched Measure follow (R1 on); tests fail a colour literal outside the design library's values.
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
 - **Schema 0.5.** `panel.corners` states the panel's four outer corners, each a circular or superellipse curve with a radius in panel pixels (`corners-need-schema-0.5`, `corner-radius-too-large`). Corners are hand-fit and carry no error of their own. A cut-out of kind `none`, a notchless panel with no contour, is valid in schema 0.5 and still refused in 0.4 and earlier (`cutout-none-refused`). New synthetic vectors are under `vectors/schema-0.5/`. Library: `PanelCorners`, `PanelCorner`, and `PanelConstruction.corners`.
@@ -40,6 +40,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 ### Changed
 
 Each change below alters what an existing caller sees.
+
+- **NotchFit and Notched Measure take the Rigging identity (#132).** Violet instead of amber, a pure black card at the notch with an even ring and no shadow, rounded from the notch's radius plus its padding, a glass toast, and a dark Notched Measure window; colours, radii, and sizes come from the vendored library in `apps/Rigging`, and `docs/design/tokens.json` and `scripts/gen-tokens.py` are gone. The pointer line in the probe is violet, not amber. Text, keys, and behaviour are unchanged.
 - **The command line and MCP server read saved seeds (#134).** `identify`, `doctor`, `show`, `compare`, and every MCP tool that takes a profile also look in `~/Library/Application Support/Notched/seeds`, labelled `seed`, never authoritative, below a published profile at `seed` or better; `--seeds DIR` and `--no-seeds` (also on `notched mcp` and `notched-mcp`) change it. By default `doctor`, `show` and `compare` now read the user's seeds, so a Mac with only a saved seed exits `doctor` 0, not 4. A seed may answer by default everywhere: `Notch.builtIn` now defaults to `allowSeed: true`, as `ScreenShape` did. An invalid seed is skipped and named on standard error. See [Seeds](docs/agents.md#seeds).
 - **A hole on the top edge is its own region in `design`.** `NotchContour` no longer continues the region of a hole above the panel when the hole's cut-out kind is `hole` and it lies on the top edge, so an inward offset shrinks it on every side and past its inscribed radius is refused, as for a hole inside the panel. `fitHole` fits such a hole on its whole contour, and `fitModel` refuses a hole's contour. `notched design --fit` follows the cut-out kind, not only whether the contour meets the edge.
 - **`samplePlan(seedKind: .hole)` on a contour that meets the top edge.** It was refused by name; it is now planned as a hole on the edge, and refused only when the contour touches the edge at one point instead of running along it.
@@ -71,6 +73,7 @@ Each change below alters what an existing caller sees.
 ### Changed
 
 Each change below alters what an existing caller sees.
+
 
 - **MCP arguments.** An argument of the wrong type, and a `null` argument, is a usage error naming the argument. `geometry: null` no longer means the geometry is absent.
 - **Panel pixels.** A display or geometry given in `panel-px` is refused.

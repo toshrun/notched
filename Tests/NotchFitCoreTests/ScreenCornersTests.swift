@@ -57,11 +57,11 @@ private let goalTail =
     let typical = atScreenCorners().hud
     #expect(
       typical.goal
-        == "Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. " + goalTail)
+        == "Trace each screen corner with the violet line. It starts from a typical shape, R 70 px. " + goalTail)
     let reported = atScreenCorners(outline: proOutline).hud
     #expect(
       reported.goal
-        == "Trace each screen corner with the orange line. It starts on the outline macOS reports. " + goalTail)
+        == "Trace each screen corner with the violet line. It starts on the outline macOS reports. " + goalTail)
     let help = "A cut-off line: → once more. The line looks off the glass at either end: ← one step."
     #expect(typical.help == help && reported.help == help)
     #expect(session().hud.goal.hasPrefix("Goal: ") && session().hud.help == nil)

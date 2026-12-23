@@ -5,14 +5,14 @@ import NotchedCore
 
 /// The picture's colours, as sRGB bytes.
 public enum FitColour {
-  /// Slack: pixels inside the outline that the housing may not hide, #55555c.
-  public static let slack: [UInt8] = [0x55, 0x55, 0x5c, 255]
+  /// Slack: pixels inside the outline that the housing may not hide, #2a333d (Rigging's stage wall).
+  public static let slack: [UInt8] = [0x2a, 0x33, 0x3d, 255]
   /// The apron round the notch.
   public static let apron: [UInt8] = [0, 0, 0, 255]
-  /// The dots, #f6c27a.
-  public static let dot: [UInt8] = [0xf6, 0xc2, 0x7a, 255]
-  /// The target marks, gold #e8962e.
-  public static let mark: [UInt8] = [0xe8, 0x96, 0x2e, 255]
+  /// The dots, #b5a6f2 (Rigging's accent).
+  public static let dot: [UInt8] = [0xb5, 0xa6, 0xf2, 255]
+  /// The target marks, #b5a6f2 (Rigging's stage outline).
+  public static let mark: [UInt8] = [0xb5, 0xa6, 0xf2, 255]
 }
 
 /// How far the apron reaches past the outline, in points; the window's scale turns it into pixels.
@@ -27,7 +27,7 @@ extension HandFit {
   }
 
   /// RGBA bytes, row-major, for the panel pixels in `window`: the apron in black `apronDistance` px round the outline,
-  /// slack grey inside it, and the dots in gold unless `dotsVisible` is false. Pixels beyond the apron are clear.
+  /// slack grey inside it, and the dots in the accent unless `dotsVisible` is false. Pixels beyond the apron are clear.
   public func raster(window: PixelRect, apronDistance: Double, dotsVisible: Bool = true) -> [UInt8] {
     var out = [UInt8](repeating: 0, count: window.width * window.height * 4)
     let apron = apron(distance: apronDistance)

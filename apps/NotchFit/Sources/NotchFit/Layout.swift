@@ -13,7 +13,7 @@ struct FitLayout {
   static let bandHeight = 100.0
   /// From the apron's lower edge to the HUD, in points.
   static let hudGap = 10.0
-  /// How far a gold mark stands off the outline, in points.
+  /// How far an accent mark stands off the outline, in points.
   static let markGap = 6.0
 
   let geometry: DisplayGeometry

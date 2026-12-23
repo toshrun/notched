@@ -180,8 +180,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let h = height(image)
     let layout = FitLayout(geometry: geometry)
     #expect(layout.hudTop(for: s.fit) + h <= FitLayout.height, "\(name) card is \(h) pt tall")
-    // the curve's gold squares are drawn
-    #expect(try render.count(image, near: [0xe8, 0x96, 0x2e]) > 500)
+    // the curve's accent squares are drawn
+    #expect(try render.count(image, near: [0xb5, 0xa6, 0xf2]) > 500)
     try snapshot(image, "screen-corners-\(name).png")
   }
 
@@ -197,10 +197,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(full - height(try render.render(HUDCard(hud: noInset))) > 60, "the inset and the help under it")
     var noStates = hud
     for i in noStates.cornerChips.indices { noStates.cornerChips[i].state = "" }
-    // an empty line keeps its height, so the state word shows as the gold of "fitting" and the paper of "next"
+    // an empty line keeps its height, so the state word shows as the accent of "fitting" and the paper of "next"
     let withStates = try render.render(HUDCard(hud: hud))
     let withoutStates = try render.render(HUDCard(hud: noStates))
-    let gold = [0xe8, 0x96, 0x2e]
+    let gold = [0xb5, 0xa6, 0xf2]
     #expect(
       try render.count(withStates, near: gold) - render.count(withoutStates, near: gold) > 100, "each chip's state")
     var noHelp = hud

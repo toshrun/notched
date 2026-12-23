@@ -169,9 +169,9 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
-    // the value, in gold, and the selected chip, in the dots' colour, both drawn
-    #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 100)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 100)
+    // the value, in the accent, and the selected chip, in the dots' colour, both drawn
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 100)
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 100)
     try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
   }
 
@@ -182,8 +182,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let height = Double(image.height) / 2 - 40
     #expect(height > 100, "the card is \(height) pt tall: its question or its note is not drawn")
     #expect(height < 160, "the card is \(height) pt tall")
-    // the primary button, Keep fitting, is drawn in amber
-    #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 500)
+    // the primary button, Keep fitting, is drawn in violet
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 500)
     try snapshot(image, "notchfit-quit-card.png")
   }
 
@@ -222,8 +222,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     _ = s.press(.left)
     let image = try render(OutlinePreview(fit: s.fit))
     #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a], tolerance: 4) > 200)
-    #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2], tolerance: 4) > 200)
+    #expect(try count(image, near: [0x2a, 0x33, 0x3d], tolerance: 4) > 5000)
   }
 
   @Test(arguments: [EdgeCase.noNotch, .noBuiltInDisplay, .scaled])
@@ -231,7 +231,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let image = try render(EdgeCaseCard(edge: edge))
     #expect(image.width == Int((EdgeCaseCard.width + 40) * 2))
     #expect(Double(image.height) / 2 < 400)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 50, "a primary button is drawn")
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 50, "a primary button is drawn")
     try snapshot(image, "notchfit-card-\(edge.tag.replacingOccurrences(of: " ", with: "-")).png")
   }
 
@@ -253,8 +253,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(image.width == 1080 && image.height == 200)
     // the dot beside the side's top: panel column 1327, row 10
     let dot = try pixel(image, 1327 - band.x, 10)
-    #expect(dot == [0xf6, 0xc2, 0x7a, 255])
-    #expect(try pixel(image, 1512 - band.x, 30) == [0x55, 0x55, 0x5c, 255])
-    #expect(try pixel(image, 1327 - band.x, 11) == [0xf6, 0xc2, 0x7a, 255], "every pixel along the side")
+    #expect(dot == [0xb5, 0xa6, 0xf2, 255])
+    #expect(try pixel(image, 1512 - band.x, 30) == [0x2a, 0x33, 0x3d, 255])
+    #expect(try pixel(image, 1327 - band.x, 11) == [0xb5, 0xa6, 0xf2, 255], "every pixel along the side")
   }
 }

@@ -2,10 +2,11 @@
 import AppKit
 import NotchedCore
 import NotchedMac
+import Rigging
 
 /// The probe: an explanation, a practice dot well clear of the notch, then one question per lit pixel, answered
 /// visible or hidden. The asked pixel blinks, so a single pixel is easy to find and can't be mistaken for anything
-/// else, and a steady amber line beside it, on the side away from the notch, points to it. Its result is a seed,
+/// else, and a steady violet line beside it, on the side away from the notch, points to it. Its result is a seed,
 /// never a measurement. Return saves only once every edge is placed or given up on; `done` gets the probe, or nil
 /// when left with Esc.
 @MainActor
@@ -82,8 +83,8 @@ final class ProbeRunner: PanelInput {
     blink = timer
   }
 
-  /// A mid-bright amber, easy to tell from the white dot and drawn outside the stimulus, so it adds no light to it.
-  static let pointerColor = Token.pointerCG
+  /// A mid-bright violet, easy to tell from the white dot and drawn outside the stimulus, so it adds no light to it.
+  static let pointerColor = NSColor(Look.pointer).cgColor
 
   /// A line 40 px long and 4 px thick, 8 px from the pixel on the side away from the notch: left of a left edge,
   /// right of a right edge, below the bottom edge.
@@ -100,7 +101,7 @@ final class ProbeRunner: PanelInput {
     FINDING THE EDGE OF THE NOTCH
 
     Each question shows ONE tiny white dot, blinking, right at the edge of the notch.
-    A steady amber line beside it points to it. The amber line is only a pointer: ignore it.
+    A steady violet line beside it points to it. The violet line is only a pointer: ignore it.
     Some dots sit just outside the notch and show. Others sit just under its edge and don't.
 
     →   I see the blinking dot, even faintly
@@ -115,11 +116,11 @@ final class ProbeRunner: PanelInput {
     let hint =
       missed
       ? "\n\nHINT: look at the very top edge of the screen, about 1.5 cm to the left of the notch,"
-        + "\nat the right-hand end of the amber line. The dot is one pixel; lean in a little."
+        + "\nat the right-hand end of the violet line. The dot is one pixel; lean in a little."
       : ""
     return """
       PRACTICE: this dot is well away from the notch, so it always shows.
-      It blinks at the top edge of the screen, left of the notch, at the end of the amber line.
+      It blinks at the top edge of the screen, left of the notch, at the end of the violet line.
 
       →   I see it: start the real questions
       ←   I can't find it: show a hint
@@ -129,9 +130,9 @@ final class ProbeRunner: PanelInput {
   static func questionText(_ q: ProbeQuestion, number: Int, about: Int, earlyReturn: Bool) -> String {
     let place =
       switch q.side {
-      case .left: "LEFT edge of the notch, at the right-hand end of the amber line"
-      case .right: "RIGHT edge of the notch, at the left-hand end of the amber line"
-      case .bottom: "just UNDER the middle of the notch, at the top end of the amber line"
+      case .left: "LEFT edge of the notch, at the right-hand end of the violet line"
+      case .right: "RIGHT edge of the notch, at the left-hand end of the violet line"
+      case .bottom: "just UNDER the middle of the notch, at the top end of the violet line"
       }
     return """
       Can you see the blinking white dot?

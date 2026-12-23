@@ -57,7 +57,7 @@ private struct HousingPicture: View {
         context.fill(path(fit), with: .color(Palette.slack))
         for d in fit.dots {
           let origin = p(Double(d.column), Double(d.row))
-          context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.ring))
+          context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.accent))
         }
         context.fill(path(housing), with: .color(.black))
       }

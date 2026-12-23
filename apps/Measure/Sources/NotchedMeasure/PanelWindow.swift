@@ -5,6 +5,7 @@ import AppKit
 import NotchedCore
 import NotchedMac
 import QuartzCore
+import Rigging
 
 /// Keys the runners read.
 enum RunnerKey {
@@ -86,7 +87,7 @@ final class PanelWindow {
     window.setFrame(screen.frame, display: false)
     window.level = .screenSaver
     window.isOpaque = true
-    window.backgroundColor = NSColor(Token.stage)
+    window.backgroundColor = NSColor(Look.stage)
     window.colorSpace = NSColorSpace(cgColorSpace: space.screen)
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
