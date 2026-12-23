@@ -343,6 +343,47 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// The report's estimate sits in a well, as frame 08 draws it: the library's raised fill inside one rim of its window
+  /// line, one point wide and alike on all four sides, and the well as tall as the contour's aspect asks, within
+  /// `Look.estimateHeight`, so a wide contour leaves no empty band under it.
+  @Test @MainActor func theReportsEstimateSitsInAWellSizedToItsContour() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.wellFill, over: window)
+    // the rim is drawn over the fill
+    let rim = try blend(Look.wellRim, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    #expect(!near(fill, rim) && !near(fill, window), "the fill and the rim each show against the window")
+    // the well is 500 pt wide, 10 pt in from the left and the top, and pads the plot by 24 pt: the plot is 452 pt wide.
+    // With the plot's 6 px margin, a contour 388 × 88 px is 4 wide to 1 high, 113 pt; a square one is held to 220 pt,
+    // and one 20 wide to 1 high to 64 pt
+    for (width, height, plot) in [(388.0, 88.0, 113), (88, 88, 220), (988, 38, 64)] {
+      let contour = [(0.0, 0.0), (0, height), (width, height), (width, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+      let mark = EstimatePlot.Mark(
+        point: Point(x: width / 2, y: height - 1), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5,
+        vernier: false)
+      let estimate = EstimatePlot(contour: contour, marks: [mark], reported: nil)
+      let view = EstimateWell(plot: estimate).padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).measureLook()
+      let image = try #require(try render(view, size: CGSize(width: 520, height: 300)).cgImage)
+      let name = "a contour \(Int(width)) × \(Int(height)) px"
+      // at 2x: the rim's two pixels on each side, then the fill
+      let bottom = 2 * (10 + 24 + plot + 24) - 1
+      let (left, right, top) = (20, 2 * 510 - 1, 20)
+      let (midX, midY) = (2 * 260, (top + bottom) / 2)
+      for (side, x, y, dx, dy) in [
+        ("left", left, midY, 1, 0), ("right", right, midY, -1, 0), ("top", midX, top, 0, 1),
+        ("bottom", midX, bottom, 0, -1),
+      ] {
+        let edge = try [pixel(image, x, y), pixel(image, x + dx, y + dy)]
+        #expect(edge.allSatisfy { near($0, rim) }, "\(name): the rim at the \(side) is \(edge), not \(rim)")
+        let inside = try pixel(image, x + 2 * dx, y + 2 * dy)
+        #expect(near(inside, fill), "\(name): one point in from the \(side), \(inside) is not the fill \(fill)")
+        let outside = try pixel(image, x - dx, y - dy)
+        #expect(near(outside, window), "\(name): outside the \(side) rim, \(outside) is not the window \(window)")
+      }
+    }
+  }
+
   /// A button built disabled is drawn disabled, the primary and the others alike, as Run probe is in a scaled mode and
   /// Reduce selected with nothing selected: its row draws it as the same row under `.disabled(true)` does, and not as
   /// it draws the button built enabled.

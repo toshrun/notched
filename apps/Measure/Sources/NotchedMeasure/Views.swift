@@ -268,7 +268,7 @@ struct ReportView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 6) {
-        EstimateView(report: report, reported: nil).frame(height: 220)
+        EstimateWell(plot: EstimatePlot(report, reported: nil))
         Text(
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
@@ -367,11 +367,44 @@ struct EstimateView: View {
   let report: ObserverReport
   let reported: Rect<PanelPixels>?
 
+  var body: some View { EstimatePlot(report, reported: reported) }
+}
+
+/// An estimate in its well, as frame 08 draws it in the report: the library's faint raised fill with an even one-point
+/// rim of its window line, rounded as a card, and the plot inside at its contour's aspect, so the well is as tall as
+/// the contour asks and leaves no empty band under it. With no point to plot there is no well.
+struct EstimateWell: View {
+  let plot: EstimatePlot
+
   var body: some View {
-    EstimatePlot(
-      contour: report.profile?.polygon ?? [],
-      marks: report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }.map(EstimatePlot.Mark.init),
-      reported: reported)
+    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.card, style: .continuous)
+    if let aspect = plot.aspect {
+      AspectFit(aspect: aspect, heights: Look.estimateHeight) { plot }
+        .padding(RiggingNotched.Space.s5)
+        .background(shape.fill(Look.wellFill))
+        .overlay(shape.strokeBorder(Look.wellRim, lineWidth: 1))
+    }
+  }
+}
+
+/// A view at `aspect`, width over height: as wide as offered and as tall as the aspect asks within `heights`, and
+/// centred at the aspect where a bound holds it.
+struct AspectFit: Layout {
+  let aspect: Double
+  let heights: ClosedRange<Double>
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width.flatMap { $0.isFinite ? Double($0) : nil } ?? heights.upperBound * aspect
+    return CGSize(width: width, height: min(max(width / aspect, heights.lowerBound), heights.upperBound))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let width = min(Double(bounds.width), Double(bounds.height) * aspect)
+    for subview in subviews {
+      subview.place(
+        at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+        proposal: ProposedViewSize(width: width, height: width / aspect))
+    }
   }
 }
 
@@ -393,6 +426,9 @@ struct EstimatePlot: View {
   let contour: [Point<PanelPixels>]
   let marks: [Mark]
   let reported: Rect<PanelPixels>?
+
+  /// The plot's width over its height at which the contour and the points fill it, as `Fit` frames them.
+  var aspect: Double? { Fit.aspect(of: contour + marks.map(\.point)) }
 
   var body: some View {
     Canvas { ctx, size in
@@ -418,6 +454,16 @@ struct EstimatePlot: View {
         ctx.fill(Path(ellipseIn: dot), with: .color(colour))
       }
     }
+  }
+}
+
+extension EstimatePlot {
+  /// `report`'s estimate: its contour, and its in-range points of every task but calibration.
+  init(_ report: ObserverReport, reported: Rect<PanelPixels>?) {
+    self.init(
+      contour: report.profile?.polygon ?? [],
+      marks: report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }.map(Mark.init),
+      reported: reported)
   }
 }
 
@@ -470,14 +516,29 @@ struct ProfileShape: View {
 /// Panel pixels to a view, keeping the aspect ratio, with a margin.
 struct Fit {
   let x0: Double, y0: Double, k: Double
+  /// The margin round the points, in panel pixels.
+  static let margin = 6.0
+
   init?(_ pts: [Point<PanelPixels>], size: CGSize) {
+    guard let b = Self.bounds(pts) else { return nil }
+    let m = Self.margin
+    x0 = b.minX - m
+    y0 = b.minY - m
+    k = min(Double(size.width) / (b.maxX - b.minX + 2 * m), Double(size.height) / (b.maxY - b.minY + 2 * m))
+  }
+
+  /// The width over the height of a view `pts` and their margin fill; nil with no points.
+  static func aspect(of pts: [Point<PanelPixels>]) -> Double? {
+    guard let b = bounds(pts) else { return nil }
+    return (b.maxX - b.minX + 2 * margin) / (b.maxY - b.minY + 2 * margin)
+  }
+
+  /// The least and greatest x and y of `pts`; nil with no points.
+  private static func bounds(_ pts: [Point<PanelPixels>]) -> (minX: Double, maxX: Double, minY: Double, maxY: Double)? {
     guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(), let minY = pts.map(\.y).min(),
       let maxY = pts.map(\.y).max()
     else { return nil }
-    let m = 6.0
-    x0 = minX - m
-    y0 = minY - m
-    k = min(Double(size.width) / (maxX - minX + 2 * m), Double(size.height) / (maxY - minY + 2 * m))
+    return (minX, maxX, minY, maxY)
   }
   func point(_ p: Point<PanelPixels>) -> CGPoint { CGPoint(x: (p.x - x0) * k, y: (p.y - y0) * k) }
   func rect(_ r: Rect<PanelPixels>) -> CGRect {

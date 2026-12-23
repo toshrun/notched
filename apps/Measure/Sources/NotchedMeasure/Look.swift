@@ -60,6 +60,15 @@ enum Look {
   static let estimateDot = 5.0
   /// A vernier point's bar and dot in an estimate.
   static let vernier = D.stateRunning
+  /// The report's estimate well, as frame 08 draws it: the faint white fill frame 08 draws under the estimate, as frame
+  /// 01 draws it under a field, which the field takes from the library's raised surface.
+  static let wellFill = D.surfaceRaised
+  /// The well's even one-point rim: the library's window line, as the field's.
+  static let wellRim = D.lineWindow
+  /// The shortest and the tallest an estimate's plot is drawn in its well: between them its height follows the
+  /// contour's aspect, so a wide contour leaves no empty band under it and a tall one takes no more than the 220 pt the
+  /// plot once always took; at 64 pt a flat contour's corners and bars still read.
+  static let estimateHeight = 64.0...220.0
   static let buttonHeight = 28.0
 }
 
