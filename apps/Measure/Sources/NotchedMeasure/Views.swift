@@ -243,10 +243,10 @@ struct ReportTab: View {
         }
         Spacer()
       }
-      // inset as frame 08 insets the report: the library's pane padding (20) from the split's divider and the scale's
-      // 16 from the tab's other edges, inside the pane's width, so the divider stays where it was
+      // inset as frame 08 insets the report: the library's pane padding (20) from the split's divider, inside the pane's
+      // width, so the divider stays where it was. The window's padding round the tabs insets the other edges, as it
+      // insets the other tabs, so the buttons stay put when the tab changes
       .padding(.leading, RiggingNotched.Space.gapPane)
-      .padding([.top, .trailing, .bottom], RiggingNotched.Space.s4)
       .frame(minWidth: 480)
     }
   }
