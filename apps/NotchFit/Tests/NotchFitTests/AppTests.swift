@@ -137,6 +137,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
 
   /// The library's violet, as the pictures hold it.
   static let accent = [0xb5, 0xa6, 0xf2]
+  /// The library's HUD text, as the pictures hold it.
+  static let paper = [0xf7, 0xf5, 0xff]
   /// How close a pixel is to the accent to count as it. Secondary text (#c9c3e3) fading into black comes within 24 of
   /// the accent, and 8 keeps it out, so a count of accent pixels counts fills and accent text only.
   static let accentTolerance = 8

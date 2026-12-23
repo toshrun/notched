@@ -31,6 +31,13 @@ public enum Size {
   public static let stageHint = 17.0
 }
 
+/// Colours the library lacks, each named in docs/design/rules.md.
+public enum NotchedColour {
+  /// Not in the library: flat mid-grey, #808080, under the screen corner being fitted and for the glass side of its
+  /// magnified crop, so the line and the bezel's edge read against it whatever the wallpaper.
+  public static let screenGrey = Color(.sRGB, red: 0x80 / 255.0, green: 0x80 / 255.0, blue: 0x80 / 255.0, opacity: 1)
+}
+
 /// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
 public enum NotchCard {
   /// The reference Mac's notch radius, until a display's profile gives its own.

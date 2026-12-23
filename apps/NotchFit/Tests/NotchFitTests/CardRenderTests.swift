@@ -173,6 +173,15 @@ struct Pixels {
     return under.map { UInt8(($0 * 255).rounded()) } + [255]
   }
 
+  /// The card's ring colour drawn over an opaque `pixel`.
+  private func ring(over pixel: [UInt8]) -> [UInt8] {
+    let ns = NSColor(RiggingNotched.Dark.hudEdge).usingColorSpace(.sRGB)!
+    let top = [ns.redComponent, ns.greenComponent, ns.blueComponent].map(Double.init)
+    let alpha = Double(ns.alphaComponent)
+    return zip(top, pixel.prefix(3)).map { UInt8((($0 * alpha + Double($1) / 255 * (1 - alpha)) * 255).rounded()) }
+      + [255]
+  }
+
   /// Whether `pixel` is `colour` to within 2 in every channel: the renderer blends in its own precision.
   private func near(_ pixel: [UInt8], _ colour: [UInt8]) -> Bool {
     zip(pixel, colour).allSatisfy { abs(Int($0) - Int($1)) <= 2 }
@@ -182,21 +191,41 @@ struct Pixels {
   /// all four sides, with the well's black inside it.
   @Test @MainActor func everyPreviewWellHasAnEvenRim() throws {
     let review = render.staged(.review)
-    let inset = try #require(render.staged(.screenCorners).hud.inset)
-    let wells: [(String, AnyView)] = [
-      ("the outline preview", AnyView(OutlinePreview(fit: review.fit))),
-      ("the hole preview", AnyView(HolePreview(hole: review.hole))),
-      ("the screen map", AnyView(ScreenMap(corner: .topRight))),
-      ("the corner's curve", AnyView(ScreenCornerInsetView(inset: inset))),
+    // each read where its sides are straight and bare: off the outline's centre line, and at the middle of the map,
+    // whose sides are little longer than its two corners
+    let wells: [(String, Double, AnyView)] = [
+      ("the outline preview", 0.4, AnyView(OutlinePreview(fit: review.fit))),
+      ("the hole preview", 0.4, AnyView(HolePreview(hole: review.hole))),
+      ("the screen map", 0.5, AnyView(ScreenMap(corner: .topRight))),
     ]
-    for (name, view) in wells {
-      // a third of the way along each side: clear of the centre line, the corner marker and the rounded corners
-      let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: 1.0 / 3)
+    for (name, along, view) in wells {
+      let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: along)
       for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
         #expect(Array(pixels.prefix(scale)) == Array(repeating: ring, count: scale), "\(name): the rim at the \(side)")
         #expect(pixels[scale] == black, "\(name): the well's black inside the rim at the \(side)")
       }
     }
+  }
+
+  /// The crop of a screen corner fills its well with a drawing, grey for glass and black for bezel, so its rim is the
+  /// same one point of the ring colour over whatever the drawing holds there, on all four sides.
+  @Test @MainActor func theCropOfAScreenCornerHasAnEvenRimOverItsDrawing() throws {
+    // a corner large enough that the crop lies off the panel's corner, so no screen edge runs under the rim
+    let large = Dictionary(
+      uniqueKeysWithValues: ScreenCornerID.allCases.map {
+        ($0, ScreenCornerOrigin.reported(.superellipse(radius: 400, exponent: 4)))
+      })
+    let inset = try #require(screenCornerSession(outline: large).hud.inset)
+    #expect(inset.crop.x > 0 && inset.crop.y > 0, "the crop starts \(inset.crop.x), \(inset.crop.y) px off the corner")
+    let sides = try edges(of: try Pixels(render.render(ScreenCornerInsetView(inset: inset))), depth: scale + 1)
+    var under: Set<[UInt8]> = []
+    for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
+      let inside = pixels[scale]
+      under.insert(inside)
+      let rim = ring(over: inside)
+      #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "the rim at the \(side) is \(pixels), over \(inside)")
+    }
+    #expect(under == [black, [0x80, 0x80, 0x80, 255]], "the sides show bezel and glass: \(under)")
   }
 
   /// A keycap is the library's key fill with an even one-point rim of the library's keycap line on all four sides.

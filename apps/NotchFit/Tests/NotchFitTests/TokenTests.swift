@@ -153,7 +153,7 @@ struct TokenTests {
       #expect(library.contains("size: \(Int(size)), weight"), "Size.\(name) \(size) is not a library type size")
     }
     let rules = try Self.read("docs/design/rules.md")
-    for name in ["`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`"] {
+    for name in ["`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.screenGrey`"] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
     #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")
@@ -177,5 +177,8 @@ struct TokenTests {
     #expect(FitColour.apron == bytes(RiggingNotched.Dark.stageNotch), "the apron is the stage's black")
     #expect(FitColour.dot == bytes(RiggingNotched.Dark.hudBtnAccent))
     #expect(FitColour.mark == bytes(RiggingNotched.Dark.stageOutline))
+    // the one colour the library lacks, held to the value docs/design/rules.md names
+    #expect(bytes(NotchedColour.screenGrey) == [0x80, 0x80, 0x80, 255])
+    #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.screenGrey` (`#808080`)"))
   }
 }

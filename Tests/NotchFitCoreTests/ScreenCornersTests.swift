@@ -68,7 +68,7 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
   @Test func theHUDNamesTheCornerValueKeysAndInset() {
     var s = atScreenCorners(outline: proOutline)
     var h = s.hud
-    #expect(h.target == "Screen corners — top left" && h.value == "R 70 · n 4")
+    #expect(h.target == "Screen corners" && h.value == "R 70 · n 4")
     #expect(h.detail == "on the outline macOS reports")
     #expect(
       h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U"]
@@ -436,6 +436,228 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(rows.first?.label == "Centre" && rows.first?.group == nil)
     #expect(rows.filter { $0.group == nil }.map(\.label).last == "Reported")
     #expect(rows.filter { $0.group != nil }.count == 5)
+  }
+}
+
+/// Every corner reported as a superellipse of exponent 4 and radius `radius`.
+private func outline(radius: Double) -> [ScreenCornerID: ScreenCornerOrigin] {
+  Dictionary(
+    uniqueKeysWithValues: ScreenCornerID.allCases.map {
+      ($0, ScreenCornerOrigin.reported(.superellipse(radius: radius, exponent: 4)))
+    })
+}
+
+/// The panel's width and height of `session`'s fixtures.
+private let panelWidth = 3024
+private let panelHeight = 1964
+
+private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrigin]?) -> FitSession {
+  var s = atScreenCorners(outline: outline)
+  while s.activeScreenCorner != id { _ = s.press(.lock) }
+  return s
+}
+
+@Suite struct ScreenCornerCropTests {
+  @Test(arguments: ScreenCornerID.allCases, [20.0, 64, 120, 400])
+  func theCropIs100By34ContainsTheDiagonalPointAndStaysInThePanel(_ id: ScreenCornerID, _ radius: Double) throws {
+    let s = at(id, outline: outline(radius: radius))
+    let crop = s.screenCornerCrop(id)
+    #expect(crop.width == 100 && crop.height == 34)
+    #expect(crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= panelWidth && crop.y + crop.height <= panelHeight)
+    // the curve crosses the panel's diagonal this far from both screen edges
+    let d = radius * (1 - pow(2, -0.25))
+    let x = id.isRight ? Double(panelWidth) - d : d
+    let y = id.isBottom ? Double(panelHeight) - d : d
+    #expect(Double(crop.x) <= x && x <= Double(crop.x + crop.width), "\(id) R \(radius) x")
+    #expect(Double(crop.y) <= y && y <= Double(crop.y + crop.height), "\(id) R \(radius) y")
+  }
+
+  /// The rule by hand: x = round(diagonal x - 50), y = round(diagonal y - 17), then moved inside the panel
+  /// (x within 0...2924, y within 0...1930). The diagonal point is R * (1 - 2^-0.25) = 0.1591 R from both edges.
+  @Test(arguments: [
+    // R 64: 10.18 px in, so every crop is clamped against the panel
+    (ScreenCornerID.topLeft, 64.0, 0, 0), (.topRight, 64, 2924, 0), (.bottomRight, 64, 2924, 1930),
+    (.bottomLeft, 64, 0, 1930),
+    // R 120: 19.09 px in; the vertical position is centred, the horizontal one is still clamped
+    (.topLeft, 120, 0, 2), (.topRight, 120, 2924, 2), (.bottomRight, 120, 2924, 1928), (.bottomLeft, 120, 0, 1928),
+    // R 400: 63.64 px in; centred both ways
+    (.topLeft, 400, 14, 47), (.topRight, 400, 2910, 47), (.bottomRight, 400, 2910, 1883), (.bottomLeft, 400, 14, 1883),
+  ])
+  func theCropIsCentredOnTheDiagonalPointThenMovedInsideThePanel(
+    _ id: ScreenCornerID, _ radius: Double, _ x: Int, _ y: Int
+  ) {
+    #expect(
+      at(id, outline: outline(radius: radius)).screenCornerCrop(id) == PixelRect(x: x, y: y, width: 100, height: 34),
+      "\(id) R \(radius)")
+  }
+
+  /// A corner of R 20 on the bottom right: its curve starts on the right edge and ends on the bottom edge, so the
+  /// first and last points lie on the panel's edge and belong to the last column and the last row.
+  @Test func dotsOfABottomRightCornerKeepTheEdgePointsInTheLastPxAndRepeatNone() throws {
+    let s = at(.bottomRight, outline: outline(radius: 20))
+    let dots = try #require(s.hud.inset).dots.map { [Int($0.x), Int($0.y)] }
+    // from (3024, 1944) on the right edge to (3004, 1964) on the bottom edge, one entry per px
+    let expected: [[Int]] = [
+      [3023, 1944], [3023, 1945], [3023, 1946], [3023, 1947], [3023, 1948], [3023, 1949], [3023, 1950], [3023, 1951],
+      [3023, 1952], [3023, 1953], [3023, 1954], [3023, 1955], [3023, 1956], [3022, 1957], [3022, 1958], [3021, 1959],
+      [3021, 1960], [3020, 1961], [3019, 1961], [3018, 1962], [3017, 1962], [3017, 1963], [3016, 1963], [3015, 1963],
+      [3014, 1963], [3013, 1963], [3012, 1963], [3011, 1963], [3010, 1963], [3009, 1963], [3008, 1963], [3007, 1963],
+      [3006, 1963], [3005, 1963], [3004, 1963],
+    ]
+    #expect(dots == expected)
+    #expect(Set(dots).count == dots.count)
+  }
+
+  @Test(arguments: ScreenCornerID.allCases)
+  func theCropMovesWithTheNudge(_ id: ScreenCornerID) {
+    var s = at(id, outline: outline(radius: 120))
+    let before = s.screenCornerCrop(id)
+    _ = s.press(.right)
+    #expect(s.screenCornerCrop(id) != before, "inward moves the picture with the curve")
+    #expect(s.hud.inset?.crop == s.screenCornerCrop(id))
+  }
+
+  @Test func aCropAtThePanelEdgeIsMovedBackInsideNotShrunk() {
+    // a corner of R 20 puts its diagonal point 3.3 px from the edges: the crop sits flush with them
+    #expect(
+      at(.topLeft, outline: outline(radius: 20)).screenCornerCrop(.topLeft)
+        == PixelRect(x: 0, y: 0, width: 100, height: 34))
+    #expect(
+      at(.bottomRight, outline: outline(radius: 20)).screenCornerCrop(.bottomRight)
+        == PixelRect(x: panelWidth - 100, y: panelHeight - 34, width: 100, height: 34))
+  }
+}
+
+@Suite struct ScreenCornerGlassTests {
+  @Test(arguments: ScreenCornerID.allCases)
+  func pxOutsideTheCurveAreBezelAndPxInsideAreGlassInEveryCorner(_ id: ScreenCornerID) {
+    let s = at(id, outline: outline(radius: 64))
+    func glass(_ u: Int, _ v: Int) -> Bool {
+      s.screenCornerGlassContains(id, x: id.isRight ? panelWidth - 1 - u : u, y: id.isBottom ? panelHeight - 1 - v : v)
+    }
+    #expect(!glass(0, 0), "the very corner is bezel")
+    #expect(!glass(3, 3))
+    // the curve's diagonal point is 10.5 px in
+    #expect(!glass(9, 9) && glass(11, 11))
+    #expect(glass(40, 40), "deep inside")
+    #expect(glass(0, 70) && glass(70, 0) && glass(0, 100) && glass(100, 0), "past the radius along an edge is glass")
+    #expect(!glass(0, 10), "on the edge, short of the radius, the px is bezel")
+  }
+
+  @Test func aSquareCornerIsAllGlass() {
+    let s = at(.topRight, outline: proOutline)
+    #expect(s.screenCornerGlassContains(.bottomLeft, x: 0, y: panelHeight - 1))
+  }
+
+  @Test func theGlassFollowsTheNudge() {
+    var s = at(.topLeft, outline: outline(radius: 64))
+    #expect(!s.screenCornerGlassContains(.topLeft, x: 9, y: 9))
+    _ = s.press(.left)
+    _ = s.press(.left)
+    #expect(s.screenCornerGlassContains(.topLeft, x: 9, y: 9), "outward 2 px opens the corner up")
+  }
+
+  @Test func theInsetCarriesTheGlassOfItsCropAndDotsThatLieOnTheCurve() throws {
+    let s = at(.topLeft, outline: outline(radius: 64))
+    let inset = try #require(s.hud.inset)
+    #expect(inset.glass.count == 100 * 34)
+    // the crop starts at the panel's corner: the first px is bezel and the last of the first row is glass
+    #expect(inset.glass[0] == false && inset.glass[99] == true)
+    #expect(!inset.dots.isEmpty)
+    for d in inset.dots {
+      #expect(d.x >= Double(inset.crop.x) && d.x < Double(inset.crop.x + 100) && d.y < Double(inset.crop.y + 34))
+    }
+  }
+}
+
+@Suite struct ScreenCornerTitleTests {
+  @Test func eachCornerIsNamedWithItsPlaceAmongTheRoundedCorners() {
+    var s = atScreenCorners(outline: outline(radius: 64))
+    var titles: [String] = []
+    for _ in 0..<4 {
+      titles.append(s.hud.cornerTitle)
+      _ = s.press(.lock)
+    }
+    #expect(titles == ["Top left, 1 of 4", "Top right, 2 of 4", "Bottom right, 3 of 4", "Bottom left, 4 of 4"])
+  }
+
+  @Test func aSquareCornerIsNotCounted() {
+    var s = atScreenCorners(outline: proOutline)
+    #expect(s.hud.cornerTitle == "Top left, 1 of 2")
+    _ = s.press(.lock)
+    #expect(s.hud.cornerTitle == "Top right, 2 of 2")
+    var square = atScreenCorners(
+      outline: [
+        .topLeft: .square, .topRight: .reported(reportedRound), .bottomRight: .reported(reportedRound),
+        .bottomLeft: .reported(reportedRound),
+      ])
+    #expect(square.hud.cornerTitle == "Top right, 1 of 3")
+    _ = square.press(.lock)
+    #expect(square.hud.cornerTitle == "Bottom right, 2 of 3")
+  }
+
+  @Test func theTitleIsEmptyOutsideTheStage() {
+    var s = atScreenCorners(outline: outline(radius: 64))
+    _ = s.press(.back)
+    #expect(s.stage == .shoulders && s.hud.cornerTitle.isEmpty)
+    #expect(session().hud.cornerTitle.isEmpty)
+  }
+}
+
+@Suite struct ScreenCornerGuidesTests {
+  @Test(arguments: ScreenCornerID.allCases, [20.0, 64, 120, 400])
+  func thePatchHoldsTheCurveAndTheArrowAndTheArrowPointsAtTheCorner(_ id: ScreenCornerID, _ radius: Double) throws {
+    let s = at(id, outline: outline(radius: radius))
+    let g = try #require(s.screenCornerGuides)
+    let corner = Point<PanelPixels>(x: id.isRight ? Double(panelWidth) : 0, y: id.isBottom ? Double(panelHeight) : 0)
+    #expect(g.patch.width == g.patch.height && g.patch.width == max(300, Int(2 * radius)))
+    // anchored at the panel's corner
+    #expect(g.patch.x == (id.isRight ? panelWidth - g.patch.width : 0))
+    #expect(g.patch.y == (id.isBottom ? panelHeight - g.patch.height : 0))
+    func inPatch(_ p: Point<PanelPixels>) -> Bool {
+      p.x >= Double(g.patch.x) && p.x <= Double(g.patch.x + g.patch.width) && p.y >= Double(g.patch.y)
+        && p.y <= Double(g.patch.y + g.patch.height)
+    }
+    for p in s.screenCornerPoints(id) { #expect(inPatch(p), "\(id) R \(radius) curve \(p)") }
+    #expect(inPatch(g.tail) && inPatch(g.tip))
+    let length = ((g.tail.x - g.tip.x) * (g.tail.x - g.tip.x) + (g.tail.y - g.tip.y) * (g.tail.y - g.tip.y))
+      .squareRoot()
+    #expect(abs(length - 160) < 1e-9)
+    // the tip is nearer the corner than the tail, on the diagonal, and 24 px off the curve's diagonal point
+    func distance(_ a: Point<PanelPixels>, _ b: Point<PanelPixels>) -> Double {
+      ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot()
+    }
+    #expect(distance(g.tip, corner) < distance(g.tail, corner))
+    #expect(abs((g.tip.x - corner.x).magnitude - (g.tip.y - corner.y).magnitude) < 1e-9, "on the diagonal")
+    let d = radius * (1 - pow(2, -0.25)) * 2.0.squareRoot()
+    #expect(abs(distance(g.tip, corner) - (d + 24)) < 1e-9)
+  }
+
+  @Test func thereAreNoGuidesOutsideTheStageOrOnASquareCorner() {
+    var s = atScreenCorners(outline: outline(radius: 64))
+    #expect(s.screenCornerGuides != nil)
+    _ = s.press(.back)
+    #expect(s.screenCornerGuides == nil)
+    #expect(session(outline: outline(radius: 64)).screenCornerGuides == nil)
+    // a square corner is never active, so the guides are nil only when nothing is rounded: no stage at all
+    #expect(
+      session(outline: [.topLeft: .square, .topRight: .square, .bottomRight: .square, .bottomLeft: .square])
+        .screenCornerGuides == nil)
+  }
+}
+
+@Suite struct ScreenCornerFirstViewTests {
+  @Test(arguments: ScreenCornerID.allCases, [true, false])
+  func theFirstViewOfEveryCornerDrawsDots(_ id: ScreenCornerID, _ reported: Bool) throws {
+    // no outline starts on the typical R 70 n 4; an outline starts on the reported shape
+    let s = at(id, outline: reported ? outline(radius: 64) : nil)
+    #expect(!s.screenCornerPoints(id).isEmpty)
+    #expect(s.screenCornersDrawn.contains(id))
+    let window = PixelRect(
+      x: id.isRight ? panelWidth - 120 : 0, y: id.isBottom ? panelHeight - 120 : 0, width: 120, height: 120)
+    let image = s.raster(window: window, apronDistance: 12)
+    let marks = stride(from: 0, to: image.count, by: 4).filter { image[$0 + 3] != 0 }.count
+    #expect(marks > 60, "\(id): the curve is drawn at once, \(marks) px")
   }
 }
 
