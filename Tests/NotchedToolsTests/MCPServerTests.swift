@@ -336,6 +336,11 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(g["points"]?[0] == .array([.number(664), .number(982)]))
   }
 
+  @Test func transformStatesItsTrustAsComputed() throws {
+    let r = try Operations.transform([[1328, 0]], from: .panel, to: .points, geometry: Self.geometry)
+    #expect(r["trust"] == .string("computed"))
+  }
+
   @Test func geometryFromJSON() throws {
     let v = Operations.geometryJSON(Self.geometry)
     #expect(try Operations.geometry(from: v) == Self.geometry)

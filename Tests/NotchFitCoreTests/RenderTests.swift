@@ -86,8 +86,8 @@ import Testing
       out.append(s)
       _ = s.press(.lock)
     }
-    // Screen corners locks one corner a press, four in all, before Review
-    for _ in 0..<4 where s.stage == .screenCorners { _ = s.press(.lock) }
+    // Screen corners: a corner takes a Return, or two when it was never adjusted and the question is asked
+    for _ in 0..<8 where s.stage == .screenCorners { _ = s.press(.lock) }
     out.append(s)
     _ = s.press(.refine)
     out.append(s)
@@ -111,9 +111,7 @@ import Testing
     #expect(Set(stages.map(\.stage)) == Set(Stage.allCases))
     for s in stages {
       let h = s.hud
-      let lineGoal =
-        s.stage == .screenCorners ? h.goal.hasPrefix("Trace each screen corner") : h.goal.hasPrefix("Goal: ")
-      #expect(lineGoal && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
+      #expect(h.goal.hasPrefix("Goal: ") && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
       #expect(h.misfits.isEmpty == (s.stage == .review || s.stage == .screenCorners), "\(s.stage)")
       for line in h.misfits { #expect(line.contains("("), "\(s.stage): \(line)") }
     }
@@ -293,7 +291,7 @@ import Testing
       huds.append(notch.hud)
       _ = notch.press(.lock)
     }
-    for _ in 0..<4 where notch.stage == .screenCorners { _ = notch.press(.lock) }
+    for _ in 0..<8 where notch.stage == .screenCorners { _ = notch.press(.lock) }
     huds.append(notch.hud)
     _ = notch.press(.refine)
     huds.append(notch.hud)

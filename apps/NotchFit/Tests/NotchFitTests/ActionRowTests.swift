@@ -182,7 +182,7 @@ enum TallCard: String, CaseIterable, Sendable {
     case .screenCornersAsking:
       var s = screenCornerSession(outline: roundedOutline)
       _ = s.press(.notMeasured)
-      try #require(s.stage == .screenCorners && s.hud.notice == FitSession.notMeasuredQuestion)
+      try #require(s.stage == .screenCorners && s.hud.notice?.hasPrefix(FitSession.notMeasuredQuestion) == true)
       return (s, try render.render(HUDCard(hud: s.hud)))
     case .boxUnreadApart:
       let s = try boxUnreadApart()

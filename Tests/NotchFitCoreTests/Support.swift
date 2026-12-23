@@ -61,6 +61,14 @@ func lockToReview(_ s: inout FitSession) {
   for _ in 0..<20 where s.stage != .review { _ = s.press(.lock) }
 }
 
+/// Returns through every stage to Review, nudging each screen corner once, so Return fits it without asking whether to
+/// leave it unmeasured.
+func fitToReview(_ s: inout FitSession) {
+  for _ in 0..<20 where s.stage != .review {
+    if s.stage == .screenCorners { _ = s.press(.right) }
+    _ = s.press(.lock)
+  }
+}
 /// Every key, in the order `FitKey` declares them. The `switch` has no `default`, so a case added to `FitKey` does not
 /// compile here until it has its place in the chain, and a test that walks the keys cannot miss it.
 let everyKey: [FitKey] = {

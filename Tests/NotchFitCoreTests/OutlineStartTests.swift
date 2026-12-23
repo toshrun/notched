@@ -82,7 +82,7 @@ import Testing
     var s = Self.session(o)
     #expect(s.startedFromOutline)
     #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
-    for _ in 0..<7 { _ = s.press(.lock) }
+    fitToReview(&s)
     #expect(s.stage == .review)
     #expect(s.press(.refine) == .none && s.stage == .review, "D does nothing in Review")
     #expect(!s.hud.keys.contains { $0.keys == "D" })
@@ -94,7 +94,7 @@ import Testing
     var s = Self.session(o, source: false)
     #expect(!s.startedFromOutline)
     #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
-    for _ in 0..<7 { _ = s.press(.lock) }
+    fitToReview(&s)
     #expect(s.press(.refine) == .none && s.stage == .detail)
     #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .screenCorners, .review])
   }
