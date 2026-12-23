@@ -100,6 +100,17 @@ struct TokenTests {
   static let colourLiteral =
     #"\bDivider\(|Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
 
+  /// A material: macOS blurs what lies behind it and tints it, so macOS, not the library, sets part of its colour.
+  static let material =
+    #"\b(ultraThin|thin|regular|thick|ultraThick)Material\b|\bMaterial\.|[(\s,:?]\.bar\b|NSVisualEffectView"#
+
+  /// The one material docs/design/rules.md names, file and line: the toast's backdrop blur, standing for the library
+  /// glass's blur, with the library's glass over it.
+  static let namedMaterial = (
+    file: "apps/NotchFit/Sources/NotchFit/FitViews.swift:",
+    line: ".background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))"
+  )
+
   /// A corner radius written as a number, as SwiftUI and Core Graphics take one.
   static let radiusLiteral = #"(cornerRadius|cornerWidth|cornerHeight):\s*[0-9]"#
 
@@ -108,9 +119,24 @@ struct TokenTests {
 
   @Test func noColourLiteralOutsideTheLibrary() throws {
     let literal = try Regex(Self.colourLiteral)
+    let material = try Regex(Self.material)
+    var named = 0
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(literal), "\(place) holds a colour literal or a system colour: \(line)")
+      guard line.contains(material) else { continue }
+      if place.hasPrefix(Self.namedMaterial.file),
+        line.trimmingCharacters(in: .whitespaces) == Self.namedMaterial.line
+      {
+        named += 1
+      } else {
+        Issue.record("\(place) draws a material, whose colour macOS sets: \(line)")
+      }
     }
+    // the toast's backdrop blur, once, and named where the rules list what sits outside the library
+    #expect(named == 1, "the toast's backdrop blur is drawn \(named) times, not once")
+    #expect(
+      try Self.read("docs/design/rules.md").contains("The toast's backdrop blur is macOS's `.ultraThinMaterial`"),
+      "the toast's backdrop blur, the one material, is named in docs/design/rules.md")
   }
 
   @Test func noRadiusLiteralOutsideTheLibrary() throws {
@@ -141,6 +167,15 @@ struct TokenTests {
       ".font(.system(size: Size.secondary))", "Color.clear.preference(key: K.self, value: [])",
       "view.layer?.backgroundColor = space.grey(0.35)", "NSColorSpace(cgColorSpace: space.screen)", "CardRule()",
     ] { #expect(!good.contains(colour), "\(good)") }
+    let material = try Regex(Self.material)
+    for bad in [
+      ".background(.ultraThinMaterial)", "shape.fill(.thinMaterial)", ".background(.regularMaterial, in: shape)",
+      "x ? .thickMaterial : .clear", ".fill(.ultraThickMaterial)", ".background(.bar)", "let m: Material = .bar",
+      "Material.regular", "let v = NSVisualEffectView()",
+    ] { #expect(bad.contains(material), "\(bad)") }
+    for good in [
+      ".fill(Palette.glass)", "var bar = Path()", "bar.addLine(to: b)", "let toolbar = 1", "e.point.task.bar",
+    ] { #expect(!good.contains(material), "\(good)") }
     let radius = try Regex(Self.radiusLiteral)
     for bad in [
       "RoundedRectangle(cornerRadius: 10, style: .continuous)",

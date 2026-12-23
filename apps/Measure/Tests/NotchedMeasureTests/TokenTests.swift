@@ -38,6 +38,11 @@ struct TokenTests {
   static let colourLiteral =
     #"\bDivider\(|Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
 
+  /// A material: macOS blurs what lies behind it and tints it, so macOS, not the library, sets part of its colour. The
+  /// one material docs/design/rules.md names is NotchFit's toast's backdrop blur; Notched Measure draws none.
+  static let material =
+    #"\b(ultraThin|thin|regular|thick|ultraThick)Material\b|\bMaterial\.|[(\s,:?]\.bar\b|NSVisualEffectView"#
+
   /// A corner radius written as a number, as SwiftUI and Core Graphics take one.
   static let radiusLiteral = #"(cornerRadius|cornerWidth|cornerHeight):\s*[0-9]"#
 
@@ -46,8 +51,10 @@ struct TokenTests {
 
   @Test func noColourLiteralOutsideTheLibrary() throws {
     let literal = try Regex(Self.colourLiteral)
+    let material = try Regex(Self.material)
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(literal), "\(place) holds a colour literal or a system colour: \(line)")
+      #expect(!line.contains(material), "\(place) draws a material, whose colour macOS sets: \(line)")
     }
   }
 

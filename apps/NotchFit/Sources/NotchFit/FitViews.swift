@@ -104,7 +104,9 @@ struct CardBackground: ViewModifier {
   }
 }
 
-/// A card away from the notch, `width` points wide: glass, never black.
+/// A card away from the notch, `width` points wide: glass, never black. Its backdrop blur is macOS's material, standing
+/// for the library glass's blur, which SwiftUI cannot draw from values; the library's glass and its edge lie over it.
+/// It is the one material the apps draw, named in docs/design/rules.md.
 struct GlassBackground: ViewModifier {
   let width: Double
   func body(content: Content) -> some View {
