@@ -143,6 +143,16 @@ struct KeyCap: View {
   }
 }
 
+/// The one-point band just inside a capsule's edge, to fill with the even-odd rule. A capsule's rim is filled, not
+/// stroked: AppKit's drawing of a stroked capsule adds a short bar at each end.
+struct CapsuleRim: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Capsule().path(in: rect)
+    path.addPath(Capsule().path(in: rect.insetBy(dx: 1, dy: 1)))
+    return path
+  }
+}
+
 /// A chip that names a choice: filled with the accent when selected, else the chip fill with an even one-point rim.
 struct ChoiceChip: View {
   let chip: HUDChip
@@ -151,7 +161,7 @@ struct ChoiceChip: View {
       .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
       .padding(.horizontal, 8).padding(.vertical, 2)
       .background(Capsule().fill(chip.selected ? Palette.accent : Palette.chip))
-      .overlay { if !chip.selected { Capsule().strokeBorder(Palette.hairline, lineWidth: 1) } }
+      .overlay { if !chip.selected { CapsuleRim().fill(Palette.hairline, style: FillStyle(eoFill: true)) } }
   }
 }
 

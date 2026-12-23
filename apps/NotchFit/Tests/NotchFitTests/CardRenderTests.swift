@@ -266,6 +266,41 @@ struct Pixels {
     }
   }
 
+  /// The documentation's pictures are drawn by AppKit with the CPU, which draws a stroked capsule with a short bar at
+  /// each end, outside the capsule. Drawn that way, the chip with its rim holds nothing outside its own capsule.
+  @Test @MainActor func aChipsRimStaysInsideItsCapsuleWhenAppKitDrawsIt() throws {
+    _ = NSApplication.shared
+    let chip = ChoiceChip(chip: HUDChip(title: "Depth 64 px", selected: false))
+    let host = NSHostingView(rootView: chip.padding(20).background(Palette.surface))
+    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: rep)
+    let p = try Pixels(try #require(rep.cgImage))
+    // the chip's box, from what is drawn on the black round it
+    func drawn(_ x: Int, _ y: Int) -> Bool { p[x, y][0] > 20 }
+    let columns = (0..<p.width).filter { x in (0..<p.height).contains { drawn(x, $0) } }
+    let rows = (0..<p.height).filter { y in (0..<p.width).contains { drawn($0, y) } }
+    let left = Double(try #require(columns.first))
+    let right = Double(try #require(columns.last)) + 1
+    let top = Double(try #require(rows.first))
+    let bottom = Double(try #require(rows.last)) + 1
+    let radius = (bottom - top) / 2
+    #expect(right - left > 4 * radius, "the chip is \(right - left) px wide and \(bottom - top) px high")
+    var outside = 0
+    for y in rows {
+      for x in columns where drawn(x, y) {
+        // the centre of the nearer end's half circle; a px between the two centres is inside
+        let cx = min(max(Double(x) + 0.5, left + radius), right - radius)
+        let distance = hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - (top + radius))
+        if distance > radius + 1 { outside += 1 }
+      }
+    }
+    #expect(outside == 0, "\(outside) px are drawn outside the chip's capsule")
+  }
+
   @Test @MainActor func theToastIsNotFullBlack() throws {
     let toast = try Pixels(render.render(ToastCard(toast: SavedToast(model: "Mac17,2", width: 368, depth: 64))))
     var fullBlack = 0
