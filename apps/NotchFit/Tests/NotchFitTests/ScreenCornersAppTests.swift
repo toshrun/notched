@@ -56,38 +56,43 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   }
 
   @Test func theChipsSayFittingNextAndWaiting() {
-    #expect(states(screenCornerSession(outline: roundedOutline)) == ["fitting", "next", "waiting", "waiting"])
-    #expect(states(screenCornerSession(outline: nil)) == ["fitting", "next", "waiting", "waiting"])
+    let notSet = ["fitting", "not set yet", "not set yet", "not set yet"]
+    #expect(states(screenCornerSession(outline: roundedOutline)) == notSet)
+    #expect(states(screenCornerSession(outline: nil)) == notSet)
+    #expect(screenCornerSession(outline: nil).hud.cornerChips.map(\.status) == [.fitting, .next, .waiting, .waiting])
   }
 
   @Test func aProLikePanelShowsItsSquareCorners() {
     let s = screenCornerSession(outline: proLikeOutline)
-    #expect(states(s) == ["fitting", "next", "square", "square"])
+    #expect(states(s) == ["fitting", "not set yet", "square", "square"])
     #expect(s.hud.cornerChips.map(\.selected) == [true, false, false, false])
   }
 
   @Test func theChipsSayFittedFromMacOSAndNotMeasured() {
     var s = screenCornerSession(outline: roundedOutline)
     _ = s.press(.lock)
-    #expect(states(s) == ["from macOS", "fitting", "next", "waiting"])
+    #expect(states(s) == ["set · R 64", "fitting", "not set yet", "not set yet"])
     _ = s.press(.right)
     _ = s.press(.lock)
-    #expect(states(s) == ["from macOS", "fitted", "fitting", "next"])
+    let nudged = Int(s.screenCornerShape(.topRight)!.radius.rounded())
+    #expect(nudged != 64)
+    #expect(states(s) == ["set · R 64", "set · R \(nudged)", "fitting", "not set yet"])
+    #expect(s.hud.cornerChips.map(\.status) == [.fromMacOS, .fitted, .fitting, .next])
     _ = s.press(.notMeasured)
-    #expect(s.hud.notice == "Leave this corner not measured?")
+    #expect(s.hud.notice?.hasPrefix("Leave this corner unmeasured?") == true)
     _ = s.press(.notMeasured)
-    #expect(states(s) == ["from macOS", "fitted", "not measured", "fitting"])
+    #expect(states(s) == ["set · R 64", "set · R \(nudged)", "left unmeasured", "fitting"])
   }
 
   @Test func theHUDShowsTheGoalHelpAndInset() throws {
     let s = screenCornerSession(outline: proLikeOutline)
     let hud = s.hud
     #expect(hud.target == "Screen corners")
-    #expect(hud.goal == FitSession.screenCornersGoalWithOutline)
+    #expect(hud.goal == FitSession.screenCornersGoal)
     #expect(hud.help == FitSession.screenCornersHelp)
     let inset = try #require(hud.inset)
     #expect(inset.id == .topLeft && !inset.points.isEmpty)
-    #expect(screenCornerSession(outline: nil).hud.goal == FitSession.screenCornersGoalTypical)
+    #expect(screenCornerSession(outline: nil).hud.goal == FitSession.screenCornersGoal)
     #expect(screenCornerSession(outline: nil, locks: 2).hud.inset == nil)
   }
 
@@ -133,14 +138,14 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   @Test func eachChipCarriesItsStateBesideItsText() {
     let s = screenCornerSession(outline: proLikeOutline)
     #expect(s.hud.cornerChips.map(\.status) == [.fitting, .next, .square, .square])
-    #expect(s.hud.cornerChips.map(\.status.text) == s.hud.cornerChips.map(\.state))
+    #expect(s.hud.cornerChips.map(\.state) == ["fitting", "not set yet", "square", "square"])
   }
 
   /// The HUD card's height in points, with the window's room checked.
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
   @Test(arguments: [
-    ("pro-fitting", 0), ("rounded-waiting", 1), ("typical", 2), ("notice", 3), ("mix", 4),
+    ("pro-fitting", 0), ("rounded-waiting", 1), ("typical", 2), ("notice", 3), ("mix", 4), ("return-asks", 5),
   ])
   @MainActor func theScreenCornersHUDFitsItsCardAndTheWindow(_ name: String, _ which: Int) throws {
     var s: FitSession
@@ -151,6 +156,9 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     case 3:
       s = screenCornerSession(outline: roundedOutline)
       _ = s.press(.notMeasured)
+    case 5:
+      s = screenCornerSession(outline: nil)
+      _ = s.press(.lock)
     default:
       // top left square, then fitted, not measured, and the last corner reached again with back
       s = screenCornerSession(outline: squareTopLeftOutline)
@@ -177,7 +185,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let full = height(try render.render(HUDCard(hud: hud)))
     var noGoal = hud
     noGoal.goal = ""
-    #expect(full - height(try render.render(HUDCard(hud: noGoal))) > 40, "the goal is about 4 lines")
+    #expect(full - height(try render.render(HUDCard(hud: noGoal))) > 25, "the goal is about 3 lines")
     var noInset = hud
     noInset.inset = nil
     #expect(full - height(try render.render(HUDCard(hud: noInset))) > 60, "the inset and the help under it")

@@ -70,17 +70,17 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(layout.widthPixels == 1080 && layout.originX == 972)
     #expect(Double(layout.originX) + Double(layout.widthPixels) / 2 == 1512)
     let frame = layout.frame
-    #expect(frame.width == 540 && frame.height == 900 && frame.midX == 756)
+    #expect(frame.width == 540 && frame.height == 940 && frame.midX == 756)
     #expect(frame.maxY == 982, "its top edge is the display's")
   }
 
   @Test func windowPointsMapToPanelPixels() {
-    // the window's top-left in AppKit points is (0, 900); a point 100 pt in and 30 pt down
-    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 900 - 30))
+    // the window's top-left in AppKit points is (0, 940); a point 100 pt in and 30 pt down
+    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 940 - 30))
     #expect(p == Point(x: 972 + 200, y: 60))
     #expect(layout.windowPoint(fromPanel: p) == CGPoint(x: 100, y: 30))
     // the centre line is the window's middle
-    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 900)).x == 1512)
+    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 940)).x == 1512)
   }
 
   @Test func theHUDStartsTenPointsUnderTheApron() {
@@ -148,6 +148,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
       _ = s.press(.lock)
       if s.stage == .corners { _ = s.press(.right, shift: true) }
       if s.stage == .shoulders { _ = s.press(.right, shift: true) }
+      // a nudged corner needs no question on Return
+      if s.stage == .screenCorners { _ = s.press(.right) }
     }
     return s
   }

@@ -212,7 +212,8 @@ extension FitSession {
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
       content.keys =
-        [KeyHint(keys: "⏎", action: "save")] + (startedFromOutline ? [] : [KeyHint(keys: "D", action: "detail")])
+        [KeyHint(keys: "⏎", action: "save")]
+        + (startedFromOutline ? [] : [KeyHint(keys: "D", action: Self.squarerCornersControl.lowercased())])
         + [KeyHint(keys: "⌫", action: "back")]
     case .place, .size:
       break
@@ -252,7 +253,7 @@ extension FitSession {
       }
     }
     if confirmingNotMeasured {
-      content.notice = Self.notMeasuredQuestion
+      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves it · any other key keeps fitting"
     } else if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
@@ -262,16 +263,15 @@ extension FitSession {
 }
 
 extension FitSession {
-  /// The question U asks on a screen corner.
-  public static let notMeasuredQuestion = "Leave this corner not measured?"
+  /// The question asked on a screen corner: after U, and after Return on a corner never adjusted from a typical shape.
+  public static let notMeasuredQuestion = "Leave this corner unmeasured?"
 
-  /// What to do in the Screen corners stage, with a macOS outline to start from.
-  public static let screenCornersGoalWithOutline =
-    "Trace each screen corner with the orange line. It starts on the outline macOS reports. If part of the line is cut off, press → until the whole line shows on the screen's own corner (the HUD crop shows only the middle of the corner, at 8×), and stop at the first press where none is cut off."
+  /// The label of Review's optional control that opens Detail, keyed D.
+  public static let squarerCornersControl = "Squarer corners (optional)"
 
-  /// What to do in the Screen corners stage, from a typical shape.
-  public static let screenCornersGoalTypical =
-    "Trace each screen corner with the orange line. It starts from a typical shape, R 70 px. If part of the line is cut off, press → until the whole line shows on the screen's own corner (the HUD crop shows only the middle of the corner, at 8×), and stop at the first press where none is cut off."
+  /// What to do in the Screen corners stage.
+  public static let screenCornersGoal =
+    "Goal: round each screen corner to the bezel. → until the orange line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."
 
   /// What to do when the line looks wrong.
   public static let screenCornersHelp =
@@ -283,12 +283,12 @@ extension FitSession {
     let c = screenCorner(id)
     content.target = "Screen corners"
     content.step = "1 px"
-    content.goal = hasScreenOutline ? Self.screenCornersGoalWithOutline : Self.screenCornersGoalTypical
+    content.goal = Self.screenCornersGoal
     content.help = Self.screenCornersHelp
     content.keys = [
       KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
       KeyHint(keys: "⏎", action: "next corner"), KeyHint(keys: "⌫", action: "back"),
-      KeyHint(keys: "U", action: "not measured"),
+      KeyHint(keys: "U", action: "unmeasured"),
     ]
     content.pointerHint = "Keys only · the line follows the corner's own shape"
     if hasScreenOutline {
@@ -503,8 +503,10 @@ extension FitSession {
         label: label, value: value, detail: detail, group: group, corner: id, cornerState: state)
     }
     if roundedScreenCorner(after: nil) != nil {
-      rows.append(
-        ReviewRow(label: group, value: "", detail: "⌫ goes back to any rounded corner", group: group))
+      let hint =
+        rows.contains { $0.cornerState == .notMeasured }
+        ? "Not measured: ⌫ goes back to set these corners." : "⌫ goes back to any rounded corner"
+      rows.append(ReviewRow(label: group, value: "", detail: hint, group: group))
     }
     return rows
   }
