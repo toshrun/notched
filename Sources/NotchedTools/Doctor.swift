@@ -14,11 +14,17 @@ public struct CutoutAnswer: Equatable, Sendable {
   public let trust: String
   /// The catalogue's sources for a no-cut-out answer; empty otherwise.
   public let sources: [String]
+  /// Whether the display is the Mac's own. An external display never has a catalogue row to state its cut-out, so none
+  /// is ever unknown.
+  private let isBuiltIn: Bool
 
   /// The answer for `key`. A display that reports a cut-out has the kind of its most trusted `profile`, or a
   /// `systemReported` notch. One that reports none has no cut-out: `measured` when a profile states none or the
   /// catalogue does for the model, `systemReported` otherwise.
-  public init(key: ProfileKey, reportsCutout: Bool, profile: Profile?, catalogue: ModelCatalogue?) {
+  public init(
+    key: ProfileKey, reportsCutout: Bool, profile: Profile?, catalogue: ModelCatalogue?, isBuiltIn: Bool = true
+  ) {
+    self.isBuiltIn = isBuiltIn
     if let profile, reportsCutout || profile.resolvedCutout.kind == .noCutout {
       kind = profile.resolvedCutout.kind
       trust = profile.resolvedCutout.kind == .noCutout ? "measured" : profile.status.rawValue
@@ -45,9 +51,9 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// missing.
   public var hasNothingToProfile: Bool { kind == .noCutout }
 
-  /// macOS reports no cut-out and nobody has stated one either way: no profile, no catalogue statement. Not the same as
-  /// a missing profile, which a Mac with a known cut-out lacks.
-  public var isUnknown: Bool { kind == .noCutout && trust == "systemReported" }
+  /// The Mac's own display reports no cut-out and nobody has stated one either way: no profile, no catalogue statement.
+  /// Not the same as a missing profile, which a Mac with a known cut-out lacks, and never true of an external display.
+  public var isUnknown: Bool { isBuiltIn && kind == .noCutout && trust == "systemReported" }
 
   public var json: JSONValue {
     .object([

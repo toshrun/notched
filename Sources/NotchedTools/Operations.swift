@@ -227,7 +227,8 @@ public enum Operations {
           })
         o["cutout"] =
           CutoutAnswer(
-            key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue
+            key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue,
+            isBuiltIn: d.isBuiltIn
           ).json
         return .object(o)
       }
@@ -249,7 +250,7 @@ public enum Operations {
         for m in matches { line += "\n  profile \(profileLine(m))" }
         let cutout = CutoutAnswer(
           key: k, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first,
-          catalogue: BundledCatalogue.catalogue)
+          catalogue: BundledCatalogue.catalogue, isBuiltIn: d.isBuiltIn)
         if matches.isEmpty && cutout.hasNothingToProfile {
           line +=
             cutout.isUnknown

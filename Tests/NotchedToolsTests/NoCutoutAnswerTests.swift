@@ -59,6 +59,16 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     }
   }
 
+  /// An external display has no catalogue row to state its cut-out, so its cut-out is never unknown.
+  @Test func anExternalDisplayIsNeverUnknown() {
+    for builtIn in [true, false] {
+      let answer = CutoutAnswer(
+        key: key, reportsCutout: false, profile: nil, catalogue: catalogue(expected: nil), isBuiltIn: builtIn)
+      #expect(answer.isUnknown == builtIn && answer.json["unknown"] == .bool(builtIn))
+      #expect(answer.kind == .noCutout && answer.trust == "systemReported")
+    }
+  }
+
   /// A stated absence and a missing profile are both answered, but only the unrecorded cut-out is `unknown`.
   @Test func unknownIsApartFromNoProfileAndFromNone() throws {
     let stated = Operations.doctor(

@@ -198,4 +198,51 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(ScreenShape.model("Nope1,1") == nil)
     #expect(ScreenShape.model("Mac17,2") == ScreenShape.model(identifier: "Mac17,2").shape)
   }
+
+  // MARK: answers without a shape
+
+  private func catalogued(_ expected: CutoutKind?, panel: Bool = true) -> ModelCatalogue {
+    let source = ModelCatalogue.Source(
+      id: "s1", publisher: "P", title: "T", dated: nil, read: "2026-12-01", supports: "x", url: "https://example.com")
+    return ModelCatalogue(
+      sources: [source],
+      models: [
+        ModelCatalogue.Model(
+          modelIdentifier: "Test1,1", name: "One", identifierSources: ["s1"],
+          panel: panel ? .init(width: 3024, height: 1964, sources: ["s1"]) : nil,
+          expectedCutout: expected.map { .init(kind: $0, sources: ["s1"]) })
+      ])
+  }
+
+  private func answer(_ id: String, _ profiles: [Profile], _ catalogue: ModelCatalogue?, seeds: Bool = true)
+    -> ScreenShape.ModelAnswer
+  {
+    ScreenShape.answer(identifier: id, mode: nil, allowSeed: seeds, published: profiles, catalogue: catalogue)
+  }
+
+  @Test func aPublishedNoneProfileMakesTheCutoutKnown() throws {
+    let none = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-none.json").path)
+    let id = none.key.modelIdentifier
+    // nothing in the catalogue states it, and the profile still answers: `none`, never unknown
+    let measured = try promoted(none, to: .measured, error: 0.4)
+    #expect(answer(id, [measured], nil).shape?.cutout == ScreenShape.Cutout.none)
+    // a profile that cannot be used (a seed with seeds off) leaves the cut-out recorded: no profile, not unknown
+    #expect(answer(id, [none], catalogued(nil), seeds: false) != .cutoutUnknown)
+    #expect(answer(id, [none], catalogued(nil), seeds: false) == .noProfile)
+  }
+
+  @Test func aStatedAbsenceWithNoPanelIsNotAnUnmeasuredCutout() {
+    let withPanel = answer("Test1,1", [], catalogued(.noCutout))
+    #expect(withPanel.shape?.cutout == ScreenShape.Cutout.none)
+    #expect(answer("Test1,1", [], catalogued(.noCutout, panel: false)) == .noProfile)
+  }
+
+  @Test func aProfiledModelNobodyCataloguedIsNotUnknown() throws {
+    let seed = try syntheticSeed()
+    #expect(answer("Test1,1", [seed], nil, seeds: false) == .noProfile)
+    #expect(answer("Test1,1", [], nil) == .unknownModel)
+    #expect(answer("Test1,1", [], catalogued(nil)) == .cutoutUnknown)
+    #expect(answer("Test1,1", [], catalogued(.notch)) == .noProfile)
+  }
 }

@@ -19,7 +19,10 @@ For contributors and app developers who want the reasons behind `ScreenShape`. A
 public struct ScreenShape: Sendable, Equatable {
   public init(for screen: NSScreen, allowSeed: Bool = true)
   public static var builtIn: ScreenShape? { get }               // nil only when there is no built-in display
-  public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape?   // CI, tests, Linux
+  public static func model(identifier: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ModelAnswer   // CI, tests, Linux
+  @available(*, deprecated) public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape?
+
+  public enum ModelAnswer: Sendable, Equatable { case shape(ScreenShape), noProfile, cutoutUnknown, unknownModel }
 
   public enum Cutout: Sendable { case none, notch, hole }
   public enum Trust: Sendable, Comparable { case systemReported, seed, measured(errorPixels: Double) }
