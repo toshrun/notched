@@ -108,7 +108,7 @@ struct MeasureTab: View {
           Text(
             "Nano-texture glass shows no reflection, so sessions use a fixed head position and every interval is widened by the parallax it could carry."
           )
-          .font(.caption)
+          .font(Look.caption)
         }
       }
       Section("Seed") {
@@ -122,7 +122,7 @@ struct MeasureTab: View {
           Text(
             "Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole."
           )
-          .font(.caption)
+          .font(Look.caption)
         }
         if let s = model.seed {
           Text(
@@ -170,8 +170,8 @@ struct MeasureTab: View {
             .primaryAction()
             .disabled(!model.sessionNeeds.isEmpty)
           if !model.sessionNeeds.isEmpty {
-            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(.caption)
-              .foregroundStyle(.secondary)
+            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
+              .foregroundStyle(Look.secondary)
           }
         }
       }
@@ -179,7 +179,7 @@ struct MeasureTab: View {
         Text(
           "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
         )
-        .font(.caption)
+        .font(Look.caption)
         Button("Show camera target…") {
           if let url = openFile() { model.showCameraTarget(url) }
         }
@@ -213,7 +213,7 @@ struct ReportTab: View {
         if let r = model.report {
           ReportView(model: model, report: r)
         } else {
-          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(.secondary)
+          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(Look.secondary)
         }
         Spacer()
       }
@@ -247,7 +247,7 @@ struct ReportView: View {
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
         ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
-          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(Look.warning)
+          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(Look.capped)
         }
         Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
         Text("Instrument verification: none (observer method)")
@@ -255,11 +255,11 @@ struct ReportView: View {
         if let c = report.summary.centre {
           Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
         }
-        Text("Bounds per segment (95%)").font(.headline)
+        Text("Bounds per segment (95%)").font(Look.section)
         ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
           Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
         }
-        Text("Calibration").font(.headline)
+        Text("Calibration").font(Look.section)
         ForEach(report.summary.vernier, id: \.configuration) { v in
           Text(
             "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
@@ -267,7 +267,7 @@ struct ReportView: View {
         }
         let m = report.summary.matching
         Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
-        Text("Checks").font(.headline)
+        Text("Checks").font(Look.section)
         ForEach(report.checks, id: \.name) { c in
           Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
             c.passed ? Look.text : Look.failed)
@@ -339,13 +339,13 @@ struct EstimateView: View {
       let all = contour + points.map(\.point.point)
       guard let fit = Fit(all, size: size) else { return }
       if let r = reported {
-        ctx.stroke(Path(fit.rect(r)), with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        ctx.stroke(Path(fit.rect(r)), with: .color(Look.reported), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
       }
       if !contour.isEmpty {
         var path = Path()
         path.addLines(contour.map(fit.point))
         path.closeSubpath()
-        ctx.stroke(path, with: .color(.primary), lineWidth: 1)
+        ctx.stroke(path, with: .color(Look.contour), lineWidth: 1)
       }
       for e in points {
         let a = e.point.point + e.point.normal * e.lower
@@ -353,12 +353,13 @@ struct EstimateView: View {
         var bar = Path()
         bar.move(to: fit.point(a))
         bar.addLine(to: fit.point(b))
-        ctx.stroke(bar, with: .color(e.point.task == .vernier ? Look.vernier : Look.warning), lineWidth: 2)
+        ctx.stroke(bar, with: .color(e.point.task == .vernier ? Look.vernier : Look.outline), lineWidth: 2)
       }
     }
   }
 }
 
+/// A profile's outline as a line, as the approved inspector frame draws it.
 struct ProfileShape: View {
   let profile: Profile
   var body: some View {
@@ -367,7 +368,7 @@ struct ProfileShape: View {
       var path = Path()
       path.addLines(profile.polygon.map(fit.point))
       path.closeSubpath()
-      ctx.fill(path, with: .color(.primary.opacity(0.8)))
+      ctx.stroke(path, with: .color(Look.outline), lineWidth: 2)
     }
   }
 }

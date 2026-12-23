@@ -1,4 +1,4 @@
-// Notched Measure's look: the Rigging library's dark palette, violet primary, 28 pt buttons with corners 10.
+// Notched Measure's look: the Rigging library's dark palette, violet primary, capsule buttons 28 pt high.
 import Rigging
 import SwiftUI
 
@@ -8,6 +8,18 @@ enum Look {
   static let window = D.surfaceContent
   /// Text on the window.
   static let text = D.textPrimary
+  /// A note under a control and a prompt.
+  static let secondary = D.textSecondary
+  /// The measured contour in an estimate.
+  static let contour = D.textSecondary
+  /// The rectangle macOS reports, dashed, behind the contour.
+  static let reported = D.textTertiary
+  /// A profile's outline in the inspector, and an interval bar of a task other than vernier.
+  static let outline = D.stageOutline
+  /// A note: the library's caption.
+  static let caption = RiggingNotched.Typography.caption
+  /// A heading inside the report: the library's section.
+  static let section = RiggingNotched.Typography.section
   /// Ink on the accent.
   static let ink = D.textOnAccent
   /// The primary button and selection.
@@ -21,14 +33,13 @@ enum Look {
   /// A failed check and a problem, always beside its word.
   static let failed = D.stateFailed
   /// A capped result, beside its reason.
-  static let warning = D.stateYou
+  static let capped = D.stateDecision
   /// A vernier bar in the inspector.
   static let vernier = D.stateRunning
   static let buttonHeight = 28.0
-  static let buttonCorner = RiggingNotched.Radius.chip
 }
 
-/// A button 28 pt high with corners 10: violet with ink text when primary, the library's secondary fill otherwise.
+/// A capsule button 28 pt high: violet with ink text when primary, the library's secondary fill otherwise.
 struct LookButtonStyle: ButtonStyle {
   var primary = false
   @Environment(\.isEnabled) private var isEnabled
@@ -37,10 +48,7 @@ struct LookButtonStyle: ButtonStyle {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Look.ink : Look.text)
       .padding(.horizontal, 12).frame(height: Look.buttonHeight)
-      .background(
-        RoundedRectangle(cornerRadius: Look.buttonCorner, style: .continuous)
-          .fill(primary ? Look.accent : Look.buttonFill)
-      )
+      .background(Capsule(style: .continuous).fill(primary ? Look.accent : Look.buttonFill))
       .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
   }
 }

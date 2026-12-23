@@ -109,13 +109,13 @@ final class PanelWindow {
     textLayer.contentsScale = scale
     textLayer.isWrapped = true
     textLayer.alignmentMode = .center
-    textLayer.font = NSFont.systemFont(ofSize: 22, weight: .medium)
-    textLayer.fontSize = 22
+    textLayer.font = NSFont.systemFont(ofSize: Size.stageText, weight: .medium)
+    textLayer.fontSize = Size.stageText
     hintLayer.contentsScale = scale
     hintLayer.isWrapped = true
     hintLayer.alignmentMode = .center
-    hintLayer.font = NSFont.systemFont(ofSize: 17, weight: .medium)
-    hintLayer.fontSize = 17
+    hintLayer.font = NSFont.systemFont(ofSize: Size.stageHint, weight: .medium)
+    hintLayer.fontSize = Size.stageHint
   }
 
   func show() {
