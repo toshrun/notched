@@ -230,7 +230,8 @@ struct ReportTab: View {
     HSplitView {
       List(model.logs, id: \.self, selection: $model.selected) { url in Text(url.lastPathComponent) }
         .frame(minWidth: 200)
-      VStack(alignment: .leading, spacing: 8) {
+      // a block's space between the buttons and the report, as above and below the report's estimate well
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         ButtonRow(
           buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
           primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
@@ -271,37 +272,40 @@ struct ReportView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 6) {
+      // the well a block apart from the buttons above it and the lines below it, as frame 08 sets it apart
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         EstimateWell(plot: EstimatePlot(report, reported: nil))
-        Text(
-          "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
-        ).bold()
-        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
-        Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
-        Text("Instrument verification: none (observer method)")
-        if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
-        if let c = report.summary.centre {
-          Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
-        }
-        Text("Bounds per segment (95%)").font(Look.section)
-        ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
-          Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
-        }
-        Text("Calibration").font(Look.section)
-        ForEach(report.summary.vernier, id: \.configuration) { v in
+        VStack(alignment: .leading, spacing: 6) {
           Text(
-            "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
-          )
+            "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
+          ).bold()
+          ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
+          Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
+          Text("Instrument verification: none (observer method)")
+          if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
+          if let c = report.summary.centre {
+            Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
+          }
+          Text("Bounds per segment (95%)").font(Look.section)
+          ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
+            Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
+          }
+          Text("Calibration").font(Look.section)
+          ForEach(report.summary.vernier, id: \.configuration) { v in
+            Text(
+              "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
+            )
+          }
+          let m = report.summary.matching
+          Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
+          Text("Checks").font(Look.section)
+          ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
+          ButtonRow(
+            buttons: [
+              RowButton("Panel description…") { model.choosePanel() },
+              report.profile.map { p in RowButton("Export profile…") { model.export(profile: p) } },
+            ].compactMap { $0 })
         }
-        let m = report.summary.matching
-        Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
-        Text("Checks").font(Look.section)
-        ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
-        ButtonRow(
-          buttons: [
-            RowButton("Panel description…") { model.choosePanel() },
-            report.profile.map { p in RowButton("Export profile…") { model.export(profile: p) } },
-          ].compactMap { $0 })
       }
       .textSelection(.enabled)
     }
