@@ -11,12 +11,14 @@ Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on
 ```sh
 swift test -c release
 swift test --package-path Examples -c release
-(cd apps/Measure && swift build && swift test)
+sh scripts/measure-check.sh
 (cd apps/NotchFit && swift build && swift test)
 swift run -c release notched release-assets --out release-assets
 swift run -c release notched release-assets --check release-assets
 (cd release-assets && shasum -a 256 -c SHA256SUMS)
 ```
+
+Notched Measure needs Xcode, not only the Command Line Tools: its SwiftUI macros plugin ships in Xcode. `sh scripts/measure-check.sh` builds and tests it when the active developer directory has the plugin and otherwise prints one `measure: skipped` line and exits 0; it prints `measure: built and tested` when it runs.
 
 To run the `linux` job's steps, run the same `swift test -c release` and the three release-assets lines (with `sha256sum -c`) in the `swift:6.0.3` container, for example:
 
