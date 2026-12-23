@@ -374,7 +374,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let layers = try #require(view.layer?.sublayers)
     let active = view.lines[try #require(s.screenCornersDrawn.firstIndex(of: id))]
     #expect(layers.firstIndex(of: patch)! < layers.firstIndex(of: active)!, "the grey is under the line")
-    #expect(layers.firstIndex(of: active)! < layers.firstIndex(of: try #require(view.arrow))!, "the arrow is over it")
+    let arrow = try #require(view.arrow)
+    let lineIndex = try #require(layers.firstIndex(of: active))
+    let arrowIndex = try #require(layers.firstIndex(of: arrow))
+    #expect(lineIndex < arrowIndex, "the arrow is over it")
     let line = try #require(active.path?.boundingBoxOfPath)
     #expect(patch.frame.insetBy(dx: -0.01, dy: -0.01).contains(line))
   }
@@ -419,7 +422,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     _ = s.press(.back)
     view.update(session: s)
     #expect(view.patch == nil && view.arrow == nil && view.lines.isEmpty)
-    #expect((view.layer?.sublayers ?? []).isEmpty)
+    let sublayers = view.layer?.sublayers ?? []
+    #expect(sublayers.isEmpty)
   }
 
   /// Draws the overlay's layers over the 150 pt square at the panel's corner `id`, as the screen shows them.
