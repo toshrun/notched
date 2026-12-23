@@ -125,13 +125,31 @@ struct DocImageTests {
       seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
       previousName: "Mac17,2-3024x1964.previous.json")
     try writeDocImage(try renderOnTheCPU(ReviewCard(session: review, context: context)), "notchfit-review.png")
+    // the first corner fitted and the rest left unmeasured: the hint to go back shows
+    var unmeasured = screenCornerSession(outline: roundedOutline)
+    _ = unmeasured.press(.lock)
+    for _ in 0..<3 {
+      _ = unmeasured.press(.notMeasured)
+      _ = unmeasured.press(.notMeasured)
+    }
+    try writeDocImage(
+      try renderOnTheCPU(ReviewCard(session: unmeasured, context: context)), "notchfit-review-unmeasured.png")
   }
 
-  /// The HUD in the Screen corners stage, on a Pro-like outline: the top two corners reported rounded, the bottom two
-  /// square.
+  /// The HUD in the Screen corners stage on an outline that reports every corner rounded, with the corners in each
+  /// state: one set from the outline, one nudged and set, one left unmeasured, and the active one; then with no outline,
+  /// asking on Return whether to leave a corner never adjusted unmeasured.
   @MainActor private func writeScreenCorners() throws {
-    let s = screenCornerSession(outline: proLikeOutline)
+    var s = screenCornerSession(outline: roundedOutline)
+    _ = s.press(.lock)
+    _ = s.press(.right)
+    _ = s.press(.lock)
+    _ = s.press(.notMeasured)
+    _ = s.press(.notMeasured)
     try writeDocImage(try renderOnTheCPU(HUDCard(hud: s.hud)), "notchfit-screen-corners.png")
+    var asking = screenCornerSession(outline: nil)
+    _ = asking.press(.lock)
+    try writeDocImage(try renderOnTheCPU(HUDCard(hud: asking.hud)), "notchfit-screen-corners-ask.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

@@ -109,7 +109,7 @@ public struct CornerChip: Equatable, Sendable {
   public var id: ScreenCornerID
   /// Such as "top left".
   public var name: String
-  /// The state's text, such as "fitting".
+  /// The words on the chip, such as "fitting" or "set · R 71".
   public var state: String
   /// The state the text names.
   public var status: ScreenCornerState
@@ -193,6 +193,21 @@ extension FitSession {
     return out
   }
 
+  /// The words on a corner's chip: the state, with the radius once it is set.
+  func screenCornerChipText(_ id: ScreenCornerID) -> String {
+    switch screenCornerState(id) {
+    case .fitting: "fitting"
+    case .next, .waiting: "not set yet"
+    case .fitted, .fromMacOS: "set · R \(Int((screenCornerShape(id)?.radius ?? 0).rounded()))"
+    case .square: "square"
+    case .notMeasured: "left unmeasured"
+    }
+  }
+
+  /// Whether Return on the active corner asks first: a corner with no macOS outline to start from that was never
+  /// adjusted is still the typical shape, nobody's measurement.
+  var returnAsksBeforeFitting: Bool { screenOutline == nil && screenCorner(activeScreenCorner).nudge == 0 }
+
   /// The state of a corner as its chip and the Review row say it.
   public func screenCornerState(_ id: ScreenCornerID) -> ScreenCornerState {
     let c = screenCorner(id)
@@ -213,7 +228,7 @@ extension FitSession {
   var cornerChips: [CornerChip] {
     ScreenCornerID.allCases.map {
       CornerChip(
-        id: $0, name: $0.name, state: screenCornerState($0).text, status: screenCornerState($0),
+        id: $0, name: $0.name, state: screenCornerChipText($0), status: screenCornerState($0),
         selected: stage == .screenCorners && $0 == activeScreenCorner)
     }
   }
@@ -257,7 +272,7 @@ extension FitSession {
     advanceScreenCorner()
   }
 
-  /// A second U: the active corner stays not measured; on as after ↩.
+  /// The question was answered yes: the active corner stays not measured; on as after ↩.
   mutating func leaveScreenCornerNotMeasured() {
     setScreenCorner(activeScreenCorner) { $0.decision = .notMeasured }
     advanceScreenCorner()

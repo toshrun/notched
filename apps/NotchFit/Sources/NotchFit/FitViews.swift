@@ -413,8 +413,10 @@ struct HUDCard: View {
 /// The key hints in rows that wrap.
 struct FlowKeys: View {
   let keys: [KeyHint]
+  /// The narrowest a key and its action may be, in points.
+  var minimum = 110.0
   var body: some View {
-    let columns = [GridItem(.adaptive(minimum: 110), spacing: 8, alignment: .leading)]
+    let columns = [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .leading)]
     LazyVGrid(columns: columns, alignment: .leading, spacing: 5) {
       ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
         HStack(spacing: 5) {
@@ -494,7 +496,7 @@ struct HolePreview: View {
   }
 }
 
-/// The Review's screen corners under their heading: two columns of corner, shape, and state chip, then the back line.
+/// The Review's screen corners under their heading: one row each of corner, shape, and state chip, then the back line.
 struct ScreenCornerRows: View {
   let rows: [ReviewRow]
   var body: some View {
@@ -504,20 +506,15 @@ struct ScreenCornerRows: View {
         Text(group.uppercased()).font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8)
           .foregroundStyle(Palette.secondary)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-          ForEach(0..<(corners.count + 1) / 2, id: \.self) { r in
+          ForEach(corners, id: \.label) { row in
             GridRow {
-              ForEach(corners[(r * 2)..<min(r * 2 + 2, corners.count)], id: \.label) { row in
-                HStack(spacing: 5) {
-                  Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
-                    .foregroundStyle(Palette.secondary).frame(width: 80, alignment: .leading)
-                  Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
-                    .frame(width: 62, alignment: .leading)
-                  Text(row.cornerState == .square ? "square" : row.detail)
-                    .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
-                    .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
-                      Capsule().fill(Token.chipFill))
-                }
-              }
+              Text(row.corner?.name ?? row.label).font(.system(size: Token.Size.body))
+                .foregroundStyle(Palette.secondary)
+              Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit()
+              Text(row.cornerState == .square ? "square" : row.detail)
+                .font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Palette.paper)
+                .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
+                  Capsule().fill(Token.chipFill))
             }
           }
         }
@@ -597,17 +594,19 @@ struct ReviewCard: View {
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
+      if session.kind == .notch, !session.startedFromOutline {
+        // optional, so on its own line and apart from the keys that carry on
+        FlowKeys(keys: [KeyHint(keys: "D", action: FitSession.squarerCornersControl)], minimum: 240)
+      }
       FlowKeys(
-        keys: (session.kind == .hole || session.startedFromOutline
-          ? []
-          : [KeyHint(keys: "D", action: "Detail")]) + [
-            KeyHint(keys: "⌫", action: "Back"),
-            KeyHint(
-              keys: "⏎",
-              action: session.kind == .hole
-                ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-                : (session.confirmingReplace ? "Replace seed" : "Save seed")),
-          ])
+        keys: [
+          KeyHint(keys: "⌫", action: "Back"),
+          KeyHint(
+            keys: "⏎",
+            action: session.kind == .hole
+              ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
+              : (session.confirmingReplace ? "Replace seed" : "Save seed")),
+        ])
       ActionRow(actions: FitSession.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
@@ -624,25 +623,33 @@ struct FitRootView: View {
 
   var body: some View {
     let session = model.session
+    let top = layout.hudTop(bottom: session.shapeBottom)
     ZStack(alignment: .top) {
       Color.clear
-      Group {
-        if session.confirmingCancel {
-          QuitCard(perform: model.perform)
-        } else if session.stage == .review {
-          ReviewCard(session: session, context: model.review, perform: model.perform)
-        } else {
-          HUDCard(hud: session.hud, perform: model.perform)
-        }
+      // the card at its own height when the window has room for it, else the same card in a scroll view
+      ViewThatFits(in: .vertical) {
+        card(session)
+        ScrollView(.vertical, showsIndicators: false) { card(session) }
       }
+      .frame(maxHeight: FitLayout.height - top, alignment: .top)
       .opacity(model.arrowHeld ? 0.4 : 1)
       .animation(.easeOut(duration: 0.12), value: model.arrowHeld)
-      .padding(.top, layout.hudTop(bottom: session.shapeBottom))
+      .padding(.top, top)
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
     .coordinateSpace(name: "fit")
     .onPreferenceChange(ButtonFramesKey.self) { frames in
       MainActor.assumeIsolated { model.buttonFrames = frames }
+    }
+  }
+
+  @ViewBuilder private func card(_ session: FitSession) -> some View {
+    if session.confirmingCancel {
+      QuitCard(perform: model.perform)
+    } else if session.stage == .review {
+      ReviewCard(session: session, context: model.review, perform: model.perform)
+    } else {
+      HUDCard(hud: session.hud, perform: model.perform)
     }
   }
 }
