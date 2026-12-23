@@ -129,6 +129,37 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// While a reduction runs, its spinner sits in the Report tab's button row just left of the buttons, as frame 08 sets
+  /// the row, and not across the pane from them.
+  @Test @MainActor func theReducingSpinnerSitsJustLeftOfTheButtons() throws {
+    let window = try bytes(NSColor(Look.window))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      /// The columns, in points, where the buttons' row draws other than the window colour, from the pane's left: the
+      /// split's divider is at 279 pt.
+      @MainActor func drawn() throws -> [Int] {
+        let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+        let data = try pixels(image)
+        var found: Set<Int> = []
+        for y in 0..<(2 * Int(Look.buttonHeight)) {
+          for x in (2 * 281)..<image.width {
+            let i = (y * image.width + x) * 4
+            if !(0..<3).allSatisfy({ abs(Int(data[i + $0]) - window[$0]) <= 6 }) { found.insert(x / 2) }
+          }
+        }
+        return found.sorted()
+      }
+      let buttons = try #require(try drawn().first, "the buttons are drawn")
+      model.reducing = true
+      let spinner = try drawn().filter { $0 < buttons }
+      #expect(!spinner.isEmpty, "a spinner is drawn left of the buttons, which start at \(buttons) pt")
+      #expect(
+        spinner.allSatisfy { $0 >= buttons - 40 },
+        "the spinner sits beside the buttons: from \(spinner.first ?? 0) pt, the buttons from \(buttons) pt")
+    }
+  }
+
   /// The handle field is drawn in library values, not in macOS's bezel: the library's fill inside, and one rim of the
   /// library's window line, one point wide and alike on all four sides.
   @Test @MainActor func theFieldHasTheLibrarysFillAndAnEvenRim() throws {

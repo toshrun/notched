@@ -231,14 +231,11 @@ struct ReportTab: View {
       List(model.logs, id: \.self, selection: $model.selected) { url in Text(url.lastPathComponent) }
         .frame(minWidth: 200)
       VStack(alignment: .leading, spacing: 8) {
-        HStack {
-          if model.reducing { ProgressView().controlSize(.small) }
-          ButtonRow(
-            buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
-            primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
-              model.reduceSelected()
-            })
-        }
+        ButtonRow(
+          buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
+          primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
+            model.reduceSelected()
+          }, busy: model.reducing)
         if let r = model.report {
           ReportView(model: model, report: r)
         } else {

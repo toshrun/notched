@@ -78,14 +78,17 @@ struct RowButton {
 }
 
 /// Buttons on their own row at the right, as frames 01 and 08 draw them: the others in order, then the primary, the
-/// rightmost.
+/// rightmost. While `busy`, a small spinner sits just left of them.
 struct ButtonRow: View {
   var buttons: [RowButton] = []
   var primary: RowButton?
+  /// Whether work a button started is under way.
+  var busy = false
 
   var body: some View {
     HStack(spacing: RiggingNotched.Space.s3) {
       Spacer(minLength: 0)
+      if busy { ProgressView().controlSize(.small) }
       ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
         Button(button.title, action: button.action).disabled(!button.enabled)
       }
