@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import NotchedCore
+import Rigging
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -160,19 +161,59 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// `colour`, which may be translucent, over the opaque sRGB bytes `base`.
+  private func blend(_ colour: Color, over base: [Int]) throws -> [Int] {
+    let c = try #require(NSColor(colour).usingColorSpace(.sRGB))
+    let top = [c.redComponent, c.greenComponent, c.blueComponent].map { $0 * 255 }
+    return zip(top, base).map { Int(($0 * c.alphaComponent + Double($1) * (1 - c.alphaComponent)).rounded()) }
+  }
+
+  /// The report's capped lines and checks read as they always have, the state word and the rest one string, and take
+  /// the state's colour: capped, passed (the library's, as frame 08 draws Pass), failed.
+  @Test @MainActor func aStateLineReadsAsOneStringInItsStatesColour() throws {
+    let cap = cappedLine(
+      StatusCap(
+        reason: .subpixelLayoutUnverified, status: .seed, detail: "No photo verified the panel's subpixel layout."))
+    #expect(cap.text == "Capped at seed: subpixel-layout-unverified. No photo verified the panel's subpixel layout.")
+    #expect(cap.word == "Capped" && cap.colour == Look.capped)
+    let pass = checkLine(passed: true, name: "blocks", detail: "eight blocks, each with its practice dot")
+    #expect(pass.text == "Pass blocks: eight blocks, each with its practice dot")
+    #expect(pass.word == "Pass" && pass.colour == Look.passed)
+    #expect(try bytes(NSColor(Look.passed)) == bytes(NSColor(RiggingNotched.Dark.statePassed)))
+    let fail = checkLine(passed: false, name: "lapses", detail: "6% of catch trials missed, over 5%")
+    #expect(fail.text == "Fail lapses: 6% of catch trials missed, over 5%")
+    #expect(fail.word == "Fail" && fail.colour == Look.failed)
+  }
+
+  /// A state line colours only a dot and its word, as frame 08 draws a capped line and a check: the rest is the
+  /// secondary text colour, and nothing from where the rest begins is the state's colour.
+  @Test @MainActor func aStateLineColoursItsDotAndWordAndNotTheRest() throws {
+    let state = try bytes(NSColor(Look.failed))
+    let secondary = try blend(Look.secondary, over: try bytes(NSColor(Look.window)))
+    let line = checkLine(passed: false, name: "lapses", detail: "6% of catch trials missed, over 5%")
+    let size = CGSize(width: 600, height: 40)
+    let image = try #require(
+      try render(line.frame(maxWidth: .infinity, alignment: .leading).measureLook(), size: size).cgImage)
+    let stateColumns = try columns(of: state, in: image, rows: 0..<40)
+    let restColumns = try columns(of: secondary, in: image, rows: 0..<40)
+    let dot = Int(Look.stateDot)
+    // the dot is a filled circle 8 pt across, about 200 px at 2x, and 6 pt clear of the word
+    #expect(stateColumns.filter { $0 < dot }.count > 100, "the dot: \(stateColumns.filter { $0 < dot }.count) px")
+    #expect(!stateColumns.contains { (dot..<(dot + 5)).contains($0) }, "the dot stands apart from the word")
+    #expect(stateColumns.contains { $0 >= dot + 5 }, "the word is in the state's colour")
+    #expect(restColumns.count > 100, "the rest is in the secondary colour: \(restColumns.count) px")
+    #expect(
+      (stateColumns.max() ?? .max) < (restColumns.min() ?? .min),
+      "the state's colour reaches \(stateColumns.max() ?? 0) pt, the rest starts at \(restColumns.min() ?? 0) pt")
+  }
+
   /// The handle field is drawn in library values, not in macOS's bezel: the library's fill inside, and one rim of the
   /// library's window line, one point wide and alike on all four sides.
   @Test @MainActor func theFieldHasTheLibrarysFillAndAnEvenRim() throws {
     let window = try bytes(NSColor(Look.window))
-    /// `colour`, which may be translucent, over `base`.
-    func over(_ colour: Color, _ base: [Int]) throws -> [Int] {
-      let c = try #require(NSColor(colour).usingColorSpace(.sRGB))
-      let top = [c.redComponent, c.greenComponent, c.blueComponent].map { $0 * 255 }
-      return zip(top, base).map { Int(($0 * c.alphaComponent + Double($1) * (1 - c.alphaComponent)).rounded()) }
-    }
-    let fill = try over(Look.fieldFill, window)
+    let fill = try blend(Look.fieldFill, over: window)
     // the rim is drawn over the fill
-    let rim = try over(Look.fieldRim, fill)
+    let rim = try blend(Look.fieldRim, over: fill)
     #expect(fill != rim && fill != window, "the fill and the rim each show against the window")
     let size = CGSize(width: 200, height: 40)
     let field = TextField("", text: .constant("")).labelsHidden().lookField().frame(width: 180)

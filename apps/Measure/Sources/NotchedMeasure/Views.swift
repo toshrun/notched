@@ -272,9 +272,7 @@ struct ReportView: View {
         Text(
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
-        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
-          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(Look.capped)
-        }
+        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
         Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
@@ -294,10 +292,7 @@ struct ReportView: View {
         let m = report.summary.matching
         Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
         Text("Checks").font(Look.section)
-        ForEach(report.checks, id: \.name) { c in
-          Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
-            c.passed ? Look.text : Look.failed)
-        }
+        ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
         ButtonRow(
           buttons: [
             RowButton("Panel description…") { model.choosePanel() },
@@ -307,6 +302,19 @@ struct ReportView: View {
       .textSelection(.enabled)
     }
   }
+}
+
+/// The report's line for a status cap: "Capped" in the capped colour, then the status it holds the profile at, its
+/// reason and its detail.
+func cappedLine(_ cap: StatusCap) -> StateLine {
+  StateLine(
+    word: "Capped", rest: " at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)", colour: Look.capped)
+}
+
+/// The report's line for a check: Pass in the passed colour or Fail in the failed one, then the check's name and
+/// detail.
+func checkLine(passed: Bool, name: String, detail: String) -> StateLine {
+  StateLine(word: passed ? "Pass" : "Fail", rest: " \(name): \(detail)", colour: passed ? Look.passed : Look.failed)
 }
 
 struct InspectorTab: View {

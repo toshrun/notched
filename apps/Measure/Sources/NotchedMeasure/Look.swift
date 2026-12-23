@@ -45,6 +45,11 @@ enum Look {
   static let failed = D.stateFailed
   /// A capped result, beside its reason.
   static let capped = D.stateDecision
+  /// A passed check, beside its word.
+  static let passed = D.statePassed
+  /// A state dot's diameter: the library's dot (`glyph(state, 'dot')`, 8 px, in its RULES.md), as frame 08 draws it
+  /// before a state word.
+  static let stateDot = 8.0
   /// A vernier bar in the inspector.
   static let vernier = D.stateRunning
   static let buttonHeight = 28.0
@@ -107,6 +112,26 @@ struct SectionTitle: View {
   init(_ title: String) { self.title = title }
 
   var body: some View { Text(title).font(Look.section).foregroundStyle(Look.secondary) }
+}
+
+/// A line that starts with a state word, as frame 08 draws a report's capped lines and checks: a dot and the word in
+/// the state's colour (R5), then the rest in the secondary text colour. It reads as one string, the word then the
+/// rest; the dot is drawn, not a character.
+struct StateLine: View {
+  let word: String
+  let rest: String
+  let colour: Color
+
+  /// What a person reads.
+  var text: String { word + rest }
+
+  var body: some View {
+    // the dot's bottom on the first line's baseline and 6 pt from the word, as frame 08 sets it
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Circle().fill(colour).frame(width: Look.stateDot, height: Look.stateDot)
+      Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))")
+    }
+  }
 }
 
 extension View {
