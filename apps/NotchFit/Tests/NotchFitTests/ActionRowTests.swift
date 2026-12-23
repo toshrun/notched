@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedDesign
+import Rigging
 import SwiftUI
 import Testing
 
@@ -269,6 +270,23 @@ enum TallCard: String, CaseIterable, Sendable {
     for key in [FitKey.mode, .lock, .lock] { _ = hole.press(key) }
     #expect(hole.kind == .hole && hole.stage == .review)
     try expectTheButtonsRow(in: try render.render(ReviewCard(session: hole, context: reviewContext)), "hole review")
+  }
+
+  /// An edge card leaves the library's `Space.s5` (24 pt) between its note and its buttons, as frames 05 and 06 do:
+  /// from the note's lowest drawn pixel to the buttons' top, 24 pt and at most a descender's few points more.
+  @Test @MainActor func theEdgeCardsLeaveTheFramesSpaceAboveTheirButtons() throws {
+    for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
+      let p = try Pixels(render.render(EdgeCaseCard(edge: edge)))
+      // the buttons are 28 pt high, 16 pt above the card's foot, which is 20 pt above the picture's; at 2x
+      let buttonsTop = p.height - 2 * (20 + 16 + 28)
+      let inner = (2 * (20 + 16))..<(p.width - 2 * (20 + 16))
+      let note = try #require(
+        (0..<buttonsTop).last { y in inner.contains { !p.holds([0, 0, 0, 255], $0, y) } }, "\(edge.tag): no note")
+      let gap = Double(buttonsTop - 1 - note) / 2
+      #expect(
+        gap >= Double(RiggingNotched.Space.s5) && gap <= Double(RiggingNotched.Space.s5) + 4,
+        "\(edge.tag): \(gap) pt between the note and the buttons, not the frames' \(RiggingNotched.Space.s5)")
+    }
   }
 
   /// The edge cards and the toast, as frames 05, 06 and 07 draw them: the buttons at the right, the primary last.

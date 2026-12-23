@@ -42,14 +42,19 @@ struct EdgeCaseCard: View {
   var close: () -> Void = {}
   static let width = 448.0
 
+  /// The space between the note and the buttons, as frames 05 and 06 leave it.
+  static let buttonsGap = RiggingNotched.Space.s5
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      TagPill(text: edge.tag)
-      Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
-      Text(edge.body).font(.system(size: Size.body)).fixedSize(
-        horizontal: false, vertical: true)
-      Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
-        horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: Self.buttonsGap) {
+      VStack(alignment: .leading, spacing: 10) {
+        TagPill(text: edge.tag)
+        Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
+        Text(edge.body).font(.system(size: Size.body)).fixedSize(
+          horizontal: false, vertical: true)
+        Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
+          horizontal: false, vertical: true)
+      }
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
