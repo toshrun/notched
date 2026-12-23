@@ -89,7 +89,7 @@ struct MeasureTab: View {
 
   var body: some View {
     Form {
-      Section("Display") {
+      Section {
         if let f = model.facts {
           LabeledContent("Model", value: f.key.modelIdentifier)
           LabeledContent("Panel", value: "\(f.key.panelWidth)×\(f.key.panelHeight) px")
@@ -101,10 +101,22 @@ struct MeasureTab: View {
         }
         if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
         ButtonRow(buttons: [RowButton("Check again") { model.refresh() }])
+      } header: {
+        SectionTitle("Display")
       }
-      Section("Observer") {
-        TextField("Handle", text: $model.handle, prompt: Text("Type a name: letters, digits, - or _"))
-          .textFieldStyle(.roundedBorder)
+      Section {
+        LabeledContent {
+          TextField(
+            "Handle", text: $model.handle,
+            prompt: Text("Type a name: letters, digits, - or _").foregroundStyle(Look.prompt)
+          )
+          .labelsHidden()
+          .multilineTextAlignment(.leading)
+          .lookField()
+        } label: {
+          // as tall as the field, so the label sits on the field's line
+          Text("Handle").frame(height: Look.fieldHeight)
+        }
         Picker("Display glass", selection: $model.glass) {
           Text("Not chosen").tag(Optional<CoverGlass>.none)
           Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))
@@ -116,8 +128,10 @@ struct MeasureTab: View {
           )
           .font(Look.caption)
         }
+      } header: {
+        SectionTitle("Observer")
       }
-      Section("Seed") {
+      Section {
         if model.availableSeedKinds.contains(.hole) {
           Picker("Seed", selection: $model.seedKind) {
             Text("Notch").tag(CutoutKind.notch)
@@ -149,8 +163,10 @@ struct MeasureTab: View {
             },
           ],
           primary: RowButton("Run probe", enabled: model.ready && model.seedKind != .hole) { model.startProbe() })
+      } header: {
+        SectionTitle("Seed")
       }
-      Section("Session") {
+      Section {
         switch model.activity {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
@@ -180,8 +196,10 @@ struct MeasureTab: View {
               .foregroundStyle(Look.secondary)
           }
         }
+      } header: {
+        SectionTitle("Session")
       }
-      Section("Camera target") {
+      Section {
         Text(
           "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
         )
@@ -191,6 +209,8 @@ struct MeasureTab: View {
             if let url = openFile() { model.showCameraTarget(url) }
           }
         ])
+      } header: {
+        SectionTitle("Camera target")
       }
     }
     .formStyle(.grouped)

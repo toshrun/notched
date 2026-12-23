@@ -8,8 +8,10 @@ enum Look {
   static let window = D.surfaceContent
   /// Text on the window.
   static let text = D.textPrimary
-  /// A note under a control and a prompt.
+  /// A note under a control, and a form section's heading.
   static let secondary = D.textSecondary
+  /// A text field's prompt, as frame 01 draws it.
+  static let prompt = D.textTertiary
   /// The measured contour in an estimate.
   static let contour = D.textSecondary
   /// The rectangle macOS reports, dashed, behind the contour.
@@ -18,8 +20,17 @@ enum Look {
   static let outline = D.stageOutline
   /// A note: the library's caption.
   static let caption = RiggingNotched.Typography.caption
-  /// A heading inside the report: the library's section.
+  /// A heading inside the report and a form section's heading: the library's section.
   static let section = RiggingNotched.Typography.section
+  /// A text field's text and prompt: the library's secondary, the 12 pt frame 01 draws.
+  static let field = RiggingNotched.Typography.secondary
+  /// A text field's fill: the library's raised surface, the faint white fill frame 01 draws.
+  static let fieldFill = D.surfaceRaised
+  /// A text field's even one-point rim: the library's window line, the rim frame 01 draws round the window and the
+  /// field alike.
+  static let fieldRim = D.lineWindow
+  /// A text field's height in frame 01.
+  static let fieldHeight = 28.0
   /// Ink on the accent.
   static let ink = D.textOnAccent
   /// The primary button and selection.
@@ -85,6 +96,16 @@ struct ButtonRow: View {
   }
 }
 
+/// A form section's heading, as frame 01 draws it: the library's section type in its secondary text colour, never the
+/// system's bold.
+struct SectionTitle: View {
+  let title: String
+
+  init(_ title: String) { self.title = title }
+
+  var body: some View { Text(title).font(Look.section).foregroundStyle(Look.secondary) }
+}
+
 extension View {
   /// The dark window colour under the whole window, violet as the accent, and the look's buttons. The content is dark
   /// wherever it is drawn, and its window is dark with it: title bar, sheets and menus, whatever the system's
@@ -102,4 +123,18 @@ extension View {
 
   /// The primary action: violet.
   func primaryAction() -> some View { buttonStyle(LookButtonStyle(primary: true)) }
+
+  /// A text field drawn in the library's values, as frame 01 draws it, in place of the system's bezel: the library's
+  /// fill, an even one-point rim and the row radius, its text in the library's secondary type.
+  func lookField() -> some View {
+    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.row, style: .continuous)
+    return
+      self
+      .textFieldStyle(.plain)
+      .font(Look.field)
+      .padding(.horizontal, RiggingNotched.Space.s2)
+      .frame(height: Look.fieldHeight)
+      .background(shape.fill(Look.fieldFill))
+      .overlay(shape.strokeBorder(Look.fieldRim, lineWidth: 1))
+  }
 }

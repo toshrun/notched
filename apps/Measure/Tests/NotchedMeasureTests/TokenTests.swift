@@ -64,6 +64,39 @@ struct TokenTests {
     }
   }
 
+  /// No text field in macOS's own bezel and colours: each is drawn by `lookField()` in the library's fill, rim, radius
+  /// and type, as frame 01 draws it.
+  @Test func everyTextFieldIsDrawnInLibraryValues() throws {
+    let bezel = try Regex(#"\.textFieldStyle\(\s*\.(roundedBorder|squareBorder|automatic)\b"#)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(bezel), "\(place) draws a text field in macOS's bezel: \(line)")
+    }
+    var fields = 0
+    for (name, text) in try Self.sources() {
+      for field in text.matches(of: #/\bTextField\(/#) {
+        fields += 1
+        // the field's statement and its modifiers
+        let statement = text[field.range.lowerBound...].prefix(400)
+        #expect(statement.contains(".lookField()"), "\(name): a TextField not drawn by lookField()")
+      }
+    }
+    #expect(fields > 0, "the handle field is found")
+  }
+
+  /// No form section heading in the system's bold: a section titled by a string takes the system's heading type, so
+  /// every heading is a `SectionTitle`, the library's section type in its secondary text colour.
+  @Test func everySectionHeadingTakesTheLibrarysType() throws {
+    let system = try Regex(#"\bSection\(\s*""#)
+    let heading = try Regex(#"header:\s*\{(?!\s*SectionTitle\()"#)
+    var headings = 0
+    for (name, text) in try Self.sources() {
+      #expect(!text.contains(system), "\(name): a section titled by a string, in the system's heading type")
+      #expect(!text.contains(heading), "\(name): a section heading that is not a SectionTitle")
+      headings += text.matches(of: #/header:\s*\{\s*SectionTitle\(/#).count
+    }
+    #expect(headings == 5, "the Measure tab's five sections each have a SectionTitle: \(headings)")
+  }
+
   /// Every button in the tabs is in a `ButtonRow`, which sets the row at the right and its primary last, as frames 01
   /// and 08 draw them; a button written on its own sits wherever its container puts it. The alert's OK is macOS's.
   @Test func everyButtonIsInAButtonRow() throws {

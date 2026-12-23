@@ -129,6 +129,42 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// The handle field is drawn in library values, not in macOS's bezel: the library's fill inside, and one rim of the
+  /// library's window line, one point wide and alike on all four sides.
+  @Test @MainActor func theFieldHasTheLibrarysFillAndAnEvenRim() throws {
+    let window = try bytes(NSColor(Look.window))
+    /// `colour`, which may be translucent, over `base`.
+    func over(_ colour: Color, _ base: [Int]) throws -> [Int] {
+      let c = try #require(NSColor(colour).usingColorSpace(.sRGB))
+      let top = [c.redComponent, c.greenComponent, c.blueComponent].map { $0 * 255 }
+      return zip(top, base).map { Int(($0 * c.alphaComponent + Double($1) * (1 - c.alphaComponent)).rounded()) }
+    }
+    let fill = try over(Look.fieldFill, window)
+    // the rim is drawn over the fill
+    let rim = try over(Look.fieldRim, fill)
+    #expect(fill != rim && fill != window, "the fill and the rim each show against the window")
+    let size = CGSize(width: 200, height: 40)
+    let field = TextField("", text: .constant("")).labelsHidden().lookField().frame(width: 180)
+    let image = try #require(
+      try render(field.frame(width: size.width, height: size.height).measureLook(), size: size).cgImage)
+    // the field is 180 × 28 pt, centred: 10 pt in from each side and 6 pt from the top and bottom, drawn at 2x
+    let (left, right, top, bottom) = (20, 2 * 190 - 1, 12, 2 * 34 - 1)
+    let (midX, midY) = (2 * 100, 2 * 20)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    for (side, x, y) in [("left", left, midY), ("right", right, midY), ("top", midX, top), ("bottom", midX, bottom)] {
+      let edge = try pixel(image, x, y)
+      #expect(near(edge, rim), "the rim at the \(side) is \(edge), not the library's line \(rim)")
+      let inside = try pixel(
+        image, x + (side == "left" ? 2 : side == "right" ? -2 : 0), y + (side == "top" ? 2 : side == "bottom" ? -2 : 0))
+      #expect(near(inside, fill), "one point in from the \(side), \(inside) is not the library's fill \(fill)")
+    }
+    // where macOS's own field draws its near-black well
+    let centre = try pixel(image, midX, midY)
+    #expect(near(centre, fill), "the field's middle is \(centre), not the library's fill \(fill)")
+    let outside = try pixel(image, left - 1, midY)
+    #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
+  }
+
   /// Whether `window` draws its title bar, sheets and menus dark.
   @MainActor private func isDark(_ window: NSWindow) -> Bool {
     window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
