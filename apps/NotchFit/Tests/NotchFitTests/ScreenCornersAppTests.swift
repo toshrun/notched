@@ -153,11 +153,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   }
 
   @Test @MainActor func theLabelStatesTheMagnificationAndThePixelSize() throws {
-    let s = screenCornerSession(outline: roundedOutline)
-    let withLabel = try render.render(ScreenCornerPanel(title: "t", inset: s.hud.inset!, chips: s.hud.cornerChips))
-    let secondary = [0xfb, 0xfa, 0xf7]
-    #expect(ScreenCornerInsetView.magnification == 8)
-    #expect(try render.count(withLabel, near: secondary, tolerance: 120) > 0)
+    #expect(ScreenCornerPanel.caption == "8× magnified · 1 px a square")
+    // drawn, not only worded: the panel without it is another picture, by a line of small text
+    let ink = try #require(try captionInk().ink, "the panel draws no caption")
+    #expect(ink.width > 200 && ink.height > 10, "the caption's ink is \(ink.size) px")
   }
 
   /// The caption belongs to the crop: it starts at the crop's leading edge, 2 to 4 pt under it, as a subtext does.
