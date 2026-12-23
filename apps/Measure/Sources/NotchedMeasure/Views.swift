@@ -24,6 +24,12 @@ struct MeasureApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var observer: NSObjectProtocol?
 
+  /// Every window the app opens is dark, whatever the system's appearance: the main window with its title bar, the
+  /// stage, and the alerts and file panels, which belong to no window and follow the app.
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     observer = NotificationCenter.default.addObserver(
       forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main

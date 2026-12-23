@@ -54,7 +54,9 @@ struct LookButtonStyle: ButtonStyle {
 }
 
 extension View {
-  /// The dark window colour under the whole window, violet as the accent, and the look's buttons.
+  /// The dark window colour under the whole window, violet as the accent, and the look's buttons. The content is dark
+  /// wherever it is drawn, and its window is dark with it: title bar, sheets and menus, whatever the system's
+  /// appearance.
   func measureLook() -> some View {
     self
       .buttonStyle(LookButtonStyle())
@@ -63,6 +65,7 @@ extension View {
       .scrollContentBackground(.hidden)
       .background(Look.window)
       .environment(\.colorScheme, .dark)
+      .preferredColorScheme(.dark)
   }
 
   /// The primary action: violet.

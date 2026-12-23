@@ -16,7 +16,7 @@ One exception, outside the library by design:
 
 | # | Rule |
 |---|---|
-| R1 | Full black (`#000000`) is only a card attached to the notch (`hudFill`), the measurement stage, and a screen preview (`stageNotch`), where black is the thing shown. Everything else is the library's softer surfaces. A card attached to the notch has an even one-point ring (`hudEdge`) and no shadow. No lit edge, no hard drop edge, no one-sided bar. |
+| R1 | Full black (`#000000`) is only a card attached to the notch (`hudFill`), the measurement stage, and a screen preview (`stageNotch`), where black is the thing shown. Everything else is the library's softer surfaces: Notched Measure's window is the library's window colour, and dark with its title bar, sheets and menus whatever the system's appearance. A card attached to the notch has an even one-point ring (`hudEdge`) and no shadow. No lit edge, no hard drop edge, no one-sided bar. |
 | R2 | No card in a card. A card holds rows, chips, and keycaps; a surface inside it is a fill (`hudFillButton`, `hudTag`, `hudKey`), never a second card. A rim inside a card is even, one point on all four sides, and only where a fill alone would not show its edge: a preview's well, black on the black card (`hudEdge`), an unselected chip (`hudEdge`), and a keycap (`lineKeycap`). |
 | R3 | Chips are centred: label centred in its capsule, capsules centred as a row. |
 | R4 | Keycaps are uniform: one radius (`Radius.code`), one size (`Size.caption`), one fill (`hudKey`), one even one-point rim (`lineKeycap`), whatever the key. |
