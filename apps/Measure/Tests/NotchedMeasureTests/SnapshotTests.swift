@@ -133,12 +133,14 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
       ReportFixture.show(nil, in: model)
       #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
       let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
-      let width = Int(Self.tabSize.width)
-      // the buttons' row is the pane's first, 28 pt high; the list left of the pane is at most 280 pt wide
-      let lit = try columns(of: accent, in: image, rows: 0..<28).filter { $0 >= 300 }
+      let (width, inset) = (Int(Self.tabSize.width), Int(RiggingNotched.Space.s4))
+      // the buttons' row is the pane's first, 28 pt high under the pane's inset; the list left of the pane is at most
+      // 280 pt wide
+      let lit = try columns(of: accent, in: image, rows: 0..<(inset + 28)).filter { $0 >= 300 }
       #expect(lit.count > 2000, "Reduce selected is drawn in the accent: \(lit.count) pixels")
       #expect(lit.allSatisfy { $0 >= width / 2 }, "the accent button sits at the right: from \(lit.min() ?? 0) pt")
-      #expect(lit.contains { $0 >= width - 4 }, "the accent button ends at the right edge: at \(lit.max() ?? 0) pt")
+      #expect(
+        lit.contains { $0 >= width - inset - 4 }, "the accent button ends at the pane's right: at \(lit.max() ?? 0) pt")
     }
   }
 
@@ -155,7 +157,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
         let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
         let data = try pixels(image)
         var found: Set<Int> = []
-        for y in 0..<(2 * Int(Look.buttonHeight)) {
+        for y in 0..<(2 * Int(RiggingNotched.Space.s4 + Look.buttonHeight)) {
           for x in (2 * 281)..<image.width {
             let i = (y * image.width + x) * 4
             if !(0..<3).allSatisfy({ abs(Int(data[i + $0]) - window[$0]) <= 6 }) { found.insert(x / 2) }
@@ -170,6 +172,41 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
       #expect(
         spinner.allSatisfy { $0 >= buttons - 40 },
         "the spinner sits beside the buttons: from \(spinner.first ?? 0) pt, the buttons from \(buttons) pt")
+    }
+  }
+
+  /// The Report tab's pane is inset as frame 08 insets the report: its content starts the library's pane padding right
+  /// of the split's divider, and its buttons' row keeps the scale's 16 pt from the tab's top and right edges.
+  @Test @MainActor func theReportTabsPaneIsInsetFromTheDividerAndTheEdges() throws {
+    let window = try bytes(NSColor(Look.window))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let data = try pixels(image)
+      // in pixels, at 2x: whether (x, y) draws other than the window colour
+      func drawn(_ x: Int, _ y: Int) -> Bool {
+        let i = (y * image.width + x) * 4
+        return !(0..<3).allSatisfy { abs(Int(data[i + $0]) - window[$0]) <= 6 }
+      }
+      let rows = 0..<image.height
+      // the split's divider is the first column right of the list's 200 pt drawn from top to bottom; the pane starts
+      // right of it
+      let divider = try #require((400..<image.width).first { x in rows.allSatisfy { drawn(x, $0) } }, "a divider")
+      let pane = try #require((divider..<image.width).first { x in !rows.allSatisfy { drawn(x, $0) } })
+      let columns = (pane..<image.width).filter { x in rows.contains { drawn(x, $0) } }
+      let left = try #require(columns.first, "the pane draws its content")
+      let right = try #require(columns.last) + 1
+      let top = try #require(rows.first { y in (pane..<image.width).contains { drawn($0, y) } })
+      let (padding, inset) = (2 * Int(RiggingNotched.Space.gapPane), 2 * Int(RiggingNotched.Space.s4))
+      // the pane's first glyph, the S of Select, starts a little right of its line's leading edge
+      #expect(
+        (padding..<(padding + 4)).contains(left - pane),
+        "the content starts \(Double(left - pane) / 2) pt right of the divider, not \(padding / 2) pt")
+      #expect(abs(top - inset) <= 1, "the buttons' row starts \(Double(top) / 2) pt from the top, not \(inset / 2) pt")
+      #expect(
+        abs(image.width - right - inset) <= 1,
+        "the buttons' row ends \(Double(image.width - right) / 2) pt from the right, not \(inset / 2) pt")
     }
   }
 
