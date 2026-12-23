@@ -17,14 +17,18 @@ enum Palette {
   static let surface = D.hudFill
   /// Text on the HUD.
   static let paper = D.hudText
-  /// The card's ring.
+  /// The card's ring, and the rim of a preview's well and of an unselected chip.
   static let hairline = D.hudEdge
   static let secondary = D.hudTextSecondary
   /// A tag's text on its fill.
   static let tagText = D.hudTagAccentText
   static let noticeFill = D.hudTagAccent
-  /// A secondary control's fill: button, keycap, close dot.
+  /// A secondary control's fill: button, close dot.
   static let control = D.hudFillButton
+  /// A keycap's fill.
+  static let key = D.hudKey
+  /// A keycap's rim.
+  static let keyRim = D.lineKeycap
   /// An unselected chip and an upcoming stage dot.
   static let chip = D.hudTag
   /// The selected one of a row of chips that each carry a state word.
@@ -73,6 +77,11 @@ struct GlassBackground: ViewModifier {
 extension View {
   func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
   func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)) }
+
+  /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card.
+  func wellRim() -> some View {
+    overlay(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).strokeBorder(Palette.hairline, lineWidth: 1))
+  }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -118,12 +127,27 @@ struct StageStrip: View {
   }
 }
 
+/// A key: the library's key fill with an even one-point rim, drawn inside its edge.
 struct KeyCap: View {
   let keys: String
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous)
     Text(keys).font(.system(size: Size.caption, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
       .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-      .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous).fill(Palette.control))
+      .background(shape.fill(Palette.key))
+      .overlay(shape.strokeBorder(Palette.keyRim, lineWidth: 1))
+  }
+}
+
+/// A chip that names a choice: filled with the accent when selected, else the chip fill with an even one-point rim.
+struct ChoiceChip: View {
+  let chip: HUDChip
+  var body: some View {
+    Text(chip.title).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
+      .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
+      .padding(.horizontal, 8).padding(.vertical, 2)
+      .background(Capsule().fill(chip.selected ? Palette.accent : Palette.chip))
+      .overlay { if !chip.selected { Capsule().strokeBorder(Palette.hairline, lineWidth: 1) } }
   }
 }
 
@@ -254,6 +278,7 @@ struct ScreenCornerInsetView: View {
     .frame(width: Self.size.width, height: Self.size.height)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
     .clipShape(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row))
+    .wellRim()
   }
 }
 
@@ -278,6 +303,7 @@ struct ScreenMap: View {
     }
     .frame(width: Self.size.width, height: Self.size.height)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
+    .wellRim()
   }
 
   /// A rectangle with each corner's own radius, 0 for a square one.
@@ -405,12 +431,7 @@ struct HUDCard: View {
       }
       if hud.inset == nil {
         HStack(spacing: 6) {
-          ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
-            Text(chip.title).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
-              .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
-              .padding(.horizontal, 8).padding(.vertical, 2)
-              .background(Capsule().fill(chip.selected ? Palette.accent : Palette.chip))
-          }
+          ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in ChoiceChip(chip: chip) }
           Spacer()
           Text(hud.step).font(.system(size: Size.caption, weight: .medium)).foregroundStyle(Palette.paper)
             .monospacedDigit()
@@ -491,6 +512,7 @@ struct OutlinePreview: View {
     }
     .frame(width: size.width, height: size.height)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
+    .wellRim()
   }
 }
 
@@ -520,6 +542,7 @@ struct HolePreview: View {
     }
     .frame(width: size.width, height: size.height)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
+    .wellRim()
   }
 }
 

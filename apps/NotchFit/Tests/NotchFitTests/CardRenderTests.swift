@@ -143,6 +143,100 @@ struct Pixels {
     #expect(differing == 0, "the card's outline differs from a radius of \(radius) in \(differing) pixels")
   }
 
+  /// The first `depth` pixels in from each side of what `p` draws, `along` of the way down or across it: left, right,
+  /// top, bottom. Each side is where the drawing starts on that line, read from the pixels: a view of a fractional
+  /// size ends on a whole pixel that the picture's own size does not give.
+  private func edges(of p: Pixels, depth: Int, along: Double = 0.5) throws -> [[[UInt8]]] {
+    let x = margin + Int(Double(p.width - 2 * margin) * along)
+    let y = margin + Int(Double(p.height - 2 * margin) * along)
+    let left = try #require((0..<p.width).first { !p.isClear($0, y) })
+    let right = try #require((0..<p.width).last { !p.isClear($0, y) })
+    let top = try #require((0..<p.height).first { !p.isClear(x, $0) })
+    let bottom = try #require((0..<p.height).last { !p.isClear(x, $0) })
+    #expect(left == margin && top == margin, "the drawing starts \(left), \(top) px in")
+    #expect(p.width - margin - 1 - right <= 1 && p.height - margin - 1 - bottom <= 1, "and ends at the far margin")
+    return [
+      (0..<depth).map { p[left + $0, y] }, (0..<depth).map { p[right - $0, y] },
+      (0..<depth).map { p[x, top + $0] }, (0..<depth).map { p[x, bottom - $0] },
+    ]
+  }
+
+  /// The opaque sRGB bytes of `layers` drawn one over the other on black, the first lowest.
+  private func onBlack(_ layers: Color...) -> [UInt8] {
+    var under = [0.0, 0.0, 0.0]
+    for layer in layers {
+      let ns = NSColor(layer).usingColorSpace(.sRGB)!
+      let top = [ns.redComponent, ns.greenComponent, ns.blueComponent].map(Double.init)
+      let alpha = Double(ns.alphaComponent)
+      under = zip(top, under).map { $0 * alpha + $1 * (1 - alpha) }
+    }
+    return under.map { UInt8(($0 * 255).rounded()) } + [255]
+  }
+
+  /// Whether `pixel` is `colour` to within 2 in every channel: the renderer blends in its own precision.
+  private func near(_ pixel: [UInt8], _ colour: [UInt8]) -> Bool {
+    zip(pixel, colour).allSatisfy { abs(Int($0) - Int($1)) <= 2 }
+  }
+
+  /// A preview's well is black on a black card, so its edge is an even one-point rim of the card's ring colour on
+  /// all four sides, with the well's black inside it.
+  @Test @MainActor func everyPreviewWellHasAnEvenRim() throws {
+    let review = render.staged(.review)
+    let inset = try #require(render.staged(.screenCorners).hud.inset)
+    let wells: [(String, AnyView)] = [
+      ("the outline preview", AnyView(OutlinePreview(fit: review.fit))),
+      ("the hole preview", AnyView(HolePreview(hole: review.hole))),
+      ("the screen map", AnyView(ScreenMap(corner: .topRight))),
+      ("the corner's curve", AnyView(ScreenCornerInsetView(inset: inset))),
+    ]
+    for (name, view) in wells {
+      // a third of the way along each side: clear of the centre line, the corner marker and the rounded corners
+      let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: 1.0 / 3)
+      for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
+        #expect(Array(pixels.prefix(scale)) == Array(repeating: ring, count: scale), "\(name): the rim at the \(side)")
+        #expect(pixels[scale] == black, "\(name): the well's black inside the rim at the \(side)")
+      }
+    }
+  }
+
+  /// A keycap is the library's key fill with an even one-point rim of the library's keycap line on all four sides.
+  @Test @MainActor func aKeycapHasAnEvenRim() throws {
+    let rim = onBlack(RiggingNotched.Dark.hudKey, RiggingNotched.Dark.lineKeycap)
+    let fill = onBlack(RiggingNotched.Dark.hudKey)
+    #expect(!near(rim, fill), "the rim \(rim) differs from the fill \(fill)")
+    for keys in ["R", "esc"] {
+      let p = try Pixels(render.render(KeyCap(keys: keys).background(Palette.surface)))
+      for (side, pixels) in zip(["left", "right", "top", "bottom"], try edges(of: p, depth: scale + 1)) {
+        #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "\(keys): the rim at the \(side) is \(pixels)")
+        #expect(near(pixels[scale], fill), "\(keys): the fill inside the rim at the \(side) is \(pixels)")
+      }
+    }
+  }
+
+  /// A chip that is not selected is the chip fill with an even one-point rim of the card's ring colour; the selected
+  /// one is the accent to its edge, with no rim.
+  @Test @MainActor func anUnselectedChipHasAnEvenRimAndTheSelectedOneNone() throws {
+    let rim = onBlack(RiggingNotched.Dark.hudTag, RiggingNotched.Dark.hudEdge)
+    let fill = onBlack(RiggingNotched.Dark.hudTag)
+    #expect(!near(rim, fill), "the rim \(rim) differs from the fill \(fill)")
+    func chip(selected: Bool) throws -> Pixels {
+      try Pixels(
+        render.render(ChoiceChip(chip: HUDChip(title: "Depth 64 px", selected: selected)).background(Palette.surface)))
+    }
+    let unselected = try chip(selected: false)
+    for (side, pixels) in zip(["left", "right", "top", "bottom"], try edges(of: unselected, depth: scale + 1)) {
+      #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "the rim at the \(side) is \(pixels)")
+      #expect(near(pixels[scale], fill), "the fill inside the rim at the \(side) is \(pixels)")
+    }
+    let selected = try chip(selected: true)
+    // the selected title is heavier and so wider; the rim itself takes no room, so the two are one height
+    #expect(selected.height == unselected.height, "the rim takes no room")
+    let accent = onBlack(RiggingNotched.Dark.hudBtnAccent)
+    for (side, pixels) in zip(["top", "bottom"], try edges(of: selected, depth: scale + 1).suffix(2)) {
+      #expect(pixels.allSatisfy { near($0, accent) }, "the selected chip at the \(side) is \(pixels)")
+    }
+  }
+
   @Test @MainActor func theToastIsNotFullBlack() throws {
     let toast = try Pixels(render.render(ToastCard(toast: SavedToast(model: "Mac17,2", width: 368, depth: 64))))
     var fullBlack = 0
