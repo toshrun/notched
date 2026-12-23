@@ -147,6 +147,7 @@ private func session() -> FitSession {
     #expect(toast.note.contains("never as the display's seed"))
     let notch = SavedToast(model: "Mac17,2", width: 368, depth: 64)
     #expect(notch.title == "Seed saved" && notch.note == SavedToast.note && notch.tag == "Seed")
+    #expect(notch.note.contains(SavedSeedNote.text), "the saved message says what doctor prints")
     _ = try render(ToastCard(toast: toast))
   }
 }

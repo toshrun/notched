@@ -1,5 +1,6 @@
 // The cards that are not the fit: why it cannot run, and the toast after a save.
 import AppKit
+import NotchFitCore
 import SwiftUI
 
 /// Why the fit cannot run, with what to do.
@@ -106,7 +107,7 @@ struct SavedToast: Equatable {
   var detail: String { "\(model) · hand fit\(hole ? ", hole" : "") · \(width) × \(depth) px" }
   var note: String { hole ? Self.holeNote : Self.note }
   static let note =
-    "Below measured and not shown as the outline. A Notched Measure session started from it measures the edge and reports its error."
+    "Below measured and not shown as the outline. \(SavedSeedNote.text). A Notched Measure session started from it measures the edge and reports its error."
   static let holeNote =
     "Saved beside the seeds as its own file, never as the display's seed. Notched Measure does not read it."
 }
