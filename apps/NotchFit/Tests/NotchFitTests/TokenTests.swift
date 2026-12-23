@@ -30,6 +30,12 @@ struct TokenTests {
     return found
   }
 
+  /// Every library version vendored, with the SHA-256 of its `RiggingNotched.swift`. Append-only: a new version adds
+  /// a line and no line changes, so the copy cannot change while `vendor/Rigging/VERSION` stays.
+  private static let vendoredVersions: KeyValuePairs = [
+    "68": "ddb42a007b758b8b8cff9b4c30808eab60c9c70a507a275ed01b915aac53c4d7"
+  ]
+
   @Test func theVendoredFileIsTheLibrarysAndMatchesItsVersion() throws {
     let vendored = try Data(
       contentsOf: Self.root.appendingPathComponent("vendor/Rigging/Sources/Rigging/RiggingNotched.swift"))
@@ -43,6 +49,13 @@ struct TokenTests {
       "RiggingNotched.swift or VERSION changed: RiggingVendor.pin is the version and the file's SHA-256 as one pair")
     let libraryVersion = try Self.read("docs/design/rigging/VERSION").trimmingCharacters(in: .whitespacesAndNewlines)
     #expect(libraryVersion == version, "vendor/Rigging/VERSION differs from docs/design/rigging/VERSION")
+    // the hash this version was vendored with, whatever the pin and the docs' copy now say
+    #expect(Set(Self.vendoredVersions.map(\.key)).count == Self.vendoredVersions.count, "one line per version")
+    let recorded = Self.vendoredVersions.first { $0.key == version }?.value
+    #expect(
+      recorded == digest,
+      "version \(version) was vendored as \(recorded ?? "nothing"), not \(digest): a new copy is a new version, a new line"
+    )
   }
 
   /// The token file the library replaced, its generator, and the Swift it wrote for each app stay gone: a value the
