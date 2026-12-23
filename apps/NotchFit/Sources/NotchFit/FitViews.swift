@@ -128,29 +128,40 @@ struct CornerChips: View {
   }
 }
 
-/// The corner's name and place, the magnified crop of the panel round its curve, and a small map of the screen with
-/// that corner marked.
+/// The corner's name and place, the magnified crop of the panel at that corner with its caption right under it, and a
+/// small map of the screen with that corner marked. The caption and the map end at the crop's edges.
 struct ScreenCornerPanel: View {
   let title: String
   let inset: ScreenCornerInset
   let chips: [CornerChip]
+  /// What the crop is, said under it.
+  var caption = ScreenCornerPanel.caption
+  nonisolated static let caption = "\(ScreenCornerInsetView.magnification)× magnified · 1 px a square"
+  /// From the crop down to its caption, in points.
+  nonisolated static let captionGap = 3.0
+
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(title).font(.system(size: Token.Size.body, weight: .semibold))
-      ScreenCornerInsetView(inset: inset)
-      HStack(alignment: .center, spacing: 12) {
-        Text("\(ScreenCornerInsetView.magnification)× magnified · 1 px a square")
-          .font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
-        Spacer()
-        ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
+      VStack(alignment: .leading, spacing: Self.captionGap) {
+        ScreenCornerInsetView(inset: inset)
+        HStack(alignment: .top, spacing: 12) {
+          Text(caption).font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
+          Spacer()
+          // the map keeps the title's distance from the crop
+          ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
+            .padding(.top, 6 - Self.captionGap)
+        }
       }
+      .frame(width: ScreenCornerInsetView.size.width)
     }
   }
 }
 
-/// A fixed crop of the panel round the active corner's curve, 8 times its size on the screen: one square per panel px.
-/// Black is the bezel, grey the glass, the gold squares the curve's own px, and the two screen edges run as lines where
-/// the crop reaches them. So the dots, the last visible px next to them, and the bezel read together.
+/// A fixed crop of the panel at the active corner, 8 times its size on the screen: one square per panel px. A drawing
+/// of the line being fitted, not a view of the panel: the gold squares are the px the curve lights, grey is the side
+/// the curve takes as glass, black the side it takes as bezel, and the two screen edges run as lines where the crop
+/// reaches them. It looks right at every nudge, so the fit is read on the panel's own corner.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
   /// Points per panel px at the reference display: the real size on the screen.

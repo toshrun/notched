@@ -118,12 +118,67 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(size.height / Double(crop.height) / ScreenCornerInsetView.pointsPerPixel == 8)
   }
 
+  /// The picture's bytes, RGBA row by row from the top.
+  private func bytes(_ image: CGImage) throws -> [UInt8] {
+    var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let context = try #require(
+      CGContext(
+        data: &data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return data
+  }
+
+  /// The panel on the first corner of a display rounded all round, with the caption it draws and with none, and the
+  /// box of the image px that differ between the two: the caption's ink. Nil when the two pictures are the same.
+  @MainActor private func captionInk() throws -> (image: CGImage, ink: CGRect?) {
+    let s = screenCornerSession(outline: roundedOutline)
+    let inset = try #require(s.hud.inset)
+    let with = try render.render(ScreenCornerPanel(title: "t", inset: inset, chips: s.hud.cornerChips))
+    let without = try render.render(
+      ScreenCornerPanel(title: "t", inset: inset, chips: s.hud.cornerChips, caption: ""))
+    #expect(with.width == without.width && with.height == without.height, "the caption adds no room: the map is taller")
+    let a = try bytes(with)
+    let b = try bytes(without)
+    var ink: CGRect?
+    for y in 0..<min(with.height, without.height) {
+      for x in 0..<min(with.width, without.width) {
+        let i = (y * with.width + x) * 4
+        guard a[i..<i + 4] != b[i..<i + 4] else { continue }
+        let px = CGRect(x: x, y: y, width: 1, height: 1)
+        ink = ink?.union(px) ?? px
+      }
+    }
+    return (with, ink)
+  }
+
   @Test @MainActor func theLabelStatesTheMagnificationAndThePixelSize() throws {
     let s = screenCornerSession(outline: roundedOutline)
     let withLabel = try render.render(ScreenCornerPanel(title: "t", inset: s.hud.inset!, chips: s.hud.cornerChips))
     let secondary = [0xfb, 0xfa, 0xf7]
     #expect(ScreenCornerInsetView.magnification == 8)
     #expect(try render.count(withLabel, near: secondary, tolerance: 120) > 0)
+  }
+
+  /// The caption belongs to the crop: it starts at the crop's leading edge, 2 to 4 pt under it, as a subtext does.
+  @Test @MainActor func theCaptionSitsRightUnderTheCropAtItsLeadingEdge() throws {
+    let (image, found) = try captionInk()
+    let ink = try #require(found, "the panel draws no caption")
+    #expect((2.0...4.0).contains(ScreenCornerPanel.captionGap))
+    // the crop's last row is the lowest flat grey in the picture; the render pads the panel by 20 pt, 40 px
+    let data = try bytes(image)
+    var cropBottom = 0
+    for y in 0..<image.height {
+      let row = (0..<image.width).filter { x in
+        (0..<3).allSatisfy { abs(Int(data[(y * image.width + x) * 4 + $0]) - 0x80) <= 2 }
+      }
+      if row.count > 100 { cropBottom = y + 1 }
+    }
+    #expect(cropBottom > 0, "the crop's glass is drawn")
+    // from the crop to the first ink, in points: the gap, and the room a line of 11 pt text keeps above its digits
+    let gap = (Double(ink.minY) - Double(cropBottom)) / 2
+    #expect(gap >= ScreenCornerPanel.captionGap && gap <= ScreenCornerPanel.captionGap + 4, "\(gap) pt under the crop")
+    #expect(abs(Double(ink.minX) - 40) <= 4, "the ink starts \((Double(ink.minX) - 40) / 2) pt from the crop's edge")
   }
 
   @Test func theMapDrawsASquareCornerSquare() throws {
