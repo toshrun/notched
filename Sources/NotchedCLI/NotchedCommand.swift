@@ -120,22 +120,39 @@ func statusJSON(_ p: Profile) -> [String: JSONValue] { Operations.status(p) }
 /// `directory`; with no reference, this display's most trusted profile (macOS). Unless `json`, a profile the command
 /// chose or found by id is named on standard error: id, digest, status. `id` names a profile by id only, whatever
 /// files exist.
-func chosenProfile(_ reference: String?, id: String? = nil, directory: String?, json: Bool) throws -> Profile {
+func chosenProfile(
+  _ reference: String?, id: String? = nil, directory: String?, json: Bool, seeds: SeedOptions? = nil
+) throws -> Profile {
   let directories = directory.map { [$0] } ?? []
+  // a command that passes no options reads no seeds: the commands the seeds issue does not name keep their behaviour
+  let source = try seeds?.source() ?? .off
   let p: Profile
   if let id {
     guard reference == nil else { throw NotchedError(.usage, "give PROFILE or --id, not both") }
-    p = try Operations.profile(id: id, directories: directories)
+    p = try Operations.profile(id: id, directories: directories, seeds: source)
   } else if let reference {
-    p = try Operations.resolveProfile(reference, directories: directories)
+    p = try Operations.resolveProfile(reference, directories: directories, seeds: source)
     if FileManager.default.fileExists(atPath: reference) { return p }
   } else {
-    p = try Operations.builtInProfile(directories: directories)
+    p = try Operations.builtInProfile(directories: directories, seeds: source)
   }
   if !json {
     FileHandle.standardError.write(Data("profile: \(p.id)  \(p.digest)  status \(p.status.rawValue)\n".utf8))
   }
   return p
+}
+
+/// `--seeds DIR` and `--no-seeds`: where the seeds NotchFit and Notched Measure save are read from. Without either, the
+/// seeds folder is read (`SeedsFolder.answersByDefault`, the default `ScreenShape` and the MCP server share).
+struct SeedOptions: ParsableArguments {
+  @Option(
+    help:
+      "A directory of seeds to read instead of ~/Library/Application Support/Notched/seeds. A seed is labelled seed and never authoritative."
+  ) var seeds: String?
+  @Flag(name: .customLong("no-seeds"), help: "Leave seeds out.") var noSeeds = false
+
+  init() {}
+  func source() throws -> SeedSource { try SeedSource.choose(folder: seeds, disabled: noSeeds) }
 }
 
 struct Identify: ParsableCommand {
@@ -144,12 +161,13 @@ struct Identify: ParsableCommand {
 
   @Option(help: "A directory of profiles to match against the displays, besides the published ones.") var profiles:
     String?
+  @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
-      let known = Operations.profiles(in: profiles.map { [$0] } ?? [])
+      let known = Operations.profiles(in: profiles.map { [$0] } ?? [], seeds: try seeds.source())
       // the listing is printed whole; a display with a cut-out and no profile adds the failure's keys and its status
       let missing = Operations.noProfileFailure(displays, profiles: known)
       if json {
@@ -180,6 +198,7 @@ struct Doctor: ParsableCommand {
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted (macOS).") var record:
     String?
   @Option(help: "A directory of profiles to match against, besides the published ones.") var profiles: String?
+  @OptionGroup var seeds: SeedOptions
   @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
   @Flag(help: "Print JSON.") var json = false
 
@@ -189,7 +208,7 @@ struct Doctor: ParsableCommand {
     // a record file stands for another Mac: only this Mac's own display has an outline to read
     let outline = record == nil ? MainActor.assumeIsolated { Operations.builtInOutline() } : nil
     let report = Operations.doctor(
-      record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []),
+      record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? [], seeds: try seeds.source()),
       catalogue: try Operations.catalogue(atPath: catalogue), outline: outline)
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
@@ -202,10 +221,11 @@ struct Show: ParsableCommand {
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
   @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json, seeds: seeds)
     if json {
       printJSON(Operations.describe(p))
       return
@@ -366,10 +386,11 @@ struct Compare: ParsableCommand {
   @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, id: id, directory: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directory: profiles, json: json, seeds: seeds)
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     let comparison = try ReportedComparison(profile: p, record: r)
@@ -1238,8 +1259,9 @@ struct Mcp: ParsableCommand {
 
   @Option(help: "A directory of profiles to search besides the published ones. May be repeated.") var profiles:
     [String] = []
+  @OptionGroup var seeds: SeedOptions
 
-  func run() throws { serveMCP(profileDirectories: profiles) }
+  func run() throws { serveMCP(profileDirectories: profiles, seeds: try seeds.source()) }
 }
 
 extension Identify: JSONOutput {}

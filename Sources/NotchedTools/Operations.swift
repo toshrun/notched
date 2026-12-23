@@ -19,31 +19,41 @@ public enum Operations {
   /// A profile file, validated; a profile error lists its problems when it is not valid.
   public static func loadProfile(_ path: String) throws -> Profile { try NotchedCore.loadProfile(atPath: path) }
 
-  /// Every valid profile in `directories`, by file name order, then the `published` profiles not among them; invalid
-  /// files are skipped.
-  public static func profiles(in directories: [String], published: [Profile] = BundledProfiles.all) -> [Profile] {
+  /// Every valid profile in `directories`, by file name order, then the `published` profiles not among them, then the
+  /// `seeds` that none of those outranks; invalid files are skipped. The library's `seeds` default is `off`: the
+  /// command line and the MCP server pass `SeedSource.default`.
+  public static func profiles(
+    in directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+  ) -> [Profile] {
     let found = directories.flatMap(validProfiles(in:))
     let digests = Set(found.map(\.digest))
-    return found + published.filter { !digests.contains($0.digest) }
+    return addingSeeds(seeds.load(), to: found + published.filter { !digests.contains($0.digest) })
   }
 
   /// A profile by file path, or by id among the profiles in `directories` and the `published` ones.
   public static func resolveProfile(
-    _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all
+    _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
     if FileManager.default.fileExists(atPath: reference) { return try loadProfile(reference) }
-    return try profile(id: reference, directories: directories, published: published, orFile: true)
+    return try profileByID(reference, what: "file or id", directories: directories, published: published, seeds: seeds)
   }
 
   /// A profile by id only, among the profiles in `directories` and the `published` ones, whatever files exist.
   public static func profile(
-    id: String, directories: [String], published: [Profile] = BundledProfiles.all, orFile: Bool = false
+    id: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
-    let matches = profiles(in: directories, published: published).filter { $0.id == id }
+    try profileByID(id, what: "id", directories: directories, published: published, seeds: seeds)
+  }
+
+  private static func profileByID(
+    _ id: String, what: String, directories: [String], published: [Profile], seeds: SeedSource
+  ) throws -> Profile {
+    // an id finds every seed, even one a published profile outranks for its display
+    let matches = (profiles(in: directories, published: published) + seeds.load()).filter { $0.id == id }
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile \(orFile ? "file or " : "")id \(id) among the published profiles"
+        "no profile \(what) \(id) among the published profiles"
           + (directories.isEmpty ? "" : " or in \(directories.joined(separator: ", "))")
       )
     }
@@ -52,12 +62,12 @@ public enum Operations {
 
   /// The profile for the built-in display among `directories` and the `published` profiles: the most trusted, then
   /// the newest.
-  public static func builtInProfile(directories: [String], published: [Profile] = BundledProfiles.all) throws
-    -> Profile
-  {
+  public static func builtInProfile(
+    directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+  ) throws -> Profile {
     #if canImport(NotchedMac)
       let facts = MainActor.assumeIsolated { activeDisplayFacts() }
-      return try builtInProfile(facts, profiles: profiles(in: directories, published: published))
+      return try builtInProfile(facts, profiles: profiles(in: directories, published: published, seeds: seeds))
     #else
       throw NotchedError(.display, "displays are read through macOS; give a profile on this platform")
     #endif
@@ -190,12 +200,12 @@ public enum Operations {
 
   /// The active displays: model, panel, vendor, product, mode, the notch macOS reports, and the matching profiles
   /// among `profileDirectories` and the `published` ones.
-  public static func displays(profileDirectories: [String], published: [Profile] = BundledProfiles.all) throws
-    -> JSONValue
-  {
+  public static func displays(
+    profileDirectories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+  ) throws -> JSONValue {
     #if canImport(NotchedMac)
       let facts = MainActor.assumeIsolated { activeDisplayFacts() }
-      return try displays(facts, profiles: profiles(in: profileDirectories, published: published))
+      return try displays(facts, profiles: profiles(in: profileDirectories, published: published, seeds: seeds))
     #else
       throw NotchedError(.display, "displays are read through macOS; they are not available on this platform")
     #endif
