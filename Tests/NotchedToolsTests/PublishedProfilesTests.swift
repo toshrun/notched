@@ -87,8 +87,32 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       #expect(
         try Operations.builtInProfile(facts, profiles: [corroborated, seed, measured]).id == "synthetic-corroborated")
       #expect(try Operations.builtInProfile(facts, profiles: [seed]).id == "synthetic-seed")
-      #expect(throws: NotchedError.self) { try Operations.builtInProfile(facts, profiles: []) }
-      #expect(throws: NotchedError.self) { try Operations.builtInProfile(Array(facts.dropFirst()), profiles: [seed]) }
+      // no profile for the built-in display is its own code (exit 4); no built-in display at all is `display` (exit 1)
+      do {
+        _ = try Operations.builtInProfile(facts, profiles: [])
+        Issue.record("expected a failure")
+      } catch let e as NotchedError {
+        #expect(e.code == .noProfile && e.exitStatus == 4 && e.message.contains("Test1,1"), "\(e)")
+      }
+      do {
+        _ = try Operations.builtInProfile(Array(facts.dropFirst()), profiles: [seed])
+        Issue.record("expected a failure")
+      } catch let e as NotchedError {
+        #expect(e.code == .display && e.exitStatus == 1, "\(e)")
+      }
+    }
+
+    /// `identify` ends with the no-profile failure for the first display that has a cut-out and no profile.
+    @Test func identifyFailsWithNoProfileOnlyForADisplayWithACutout() throws {
+      let seed = try loadProfile(atPath: seedVector)
+      let missing = try #require(Operations.noProfileFailure(facts, profiles: []))
+      #expect(missing.code == .noProfile && missing.exitStatus == 4)
+      #expect(missing.message == "no profile published for Test1,1")
+      #expect(missing.json["error"] == .string("no-profile") && missing.json["ok"] == .bool(false))
+      // a profile for the display with the cut-out, or only a display with none, leaves nothing missing
+      #expect(Operations.noProfileFailure(facts, profiles: [seed]) == nil)
+      #expect(Operations.noProfileFailure(Array(facts.dropFirst()), profiles: []) == nil)
+      #expect(Operations.noProfileFailure([], profiles: []) == nil)
     }
 
     /// `identify` lists each display's profiles most trusted first, and a next step under a display without one.
