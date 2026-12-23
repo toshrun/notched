@@ -485,6 +485,42 @@ struct Pixels {
     let glass = toast[margin + scale * 8, toast.height / 2]
     #expect(glass[3] > 0 && glass.prefix(3).contains { $0 > 0 }, "the toast's fill is \(glass)")
   }
+
+  /// The toast's tag is the accent with the accent's ink on it, as frame 07 draws it; an edge card's tag keeps the
+  /// accent's tint, as frames 05 and 06 draw it. Each tag is in its card's left third, where no button is.
+  @Test @MainActor func theToastsTagIsTheAccentAndAnEdgeCardsTheTint() throws {
+    /// The pixels in the left third of `p` that are `colour`, to within `tolerance` in every channel.
+    func inTheLeftThird(_ p: Pixels, _ colour: [UInt8], tolerance: Int = 2) -> [(x: Int, y: Int)] {
+      var found: [(x: Int, y: Int)] = []
+      for y in 0..<p.height {
+        for x in 0..<(p.width / 3) where zip(p[x, y], colour).allSatisfy({ abs(Int($0) - Int($1)) <= tolerance }) {
+          found.append((x, y))
+        }
+      }
+      return found
+    }
+    let accent = onBlack(RiggingNotched.Dark.hudBtnAccent)
+    let ink = onBlack(RiggingNotched.Dark.hudBtnAccentInk)
+    for toast in [
+      SavedToast(model: "Mac17,2", width: 368, depth: 64),
+      SavedToast(model: "Mac17,2", width: 40, depth: 40, hole: true),
+    ] {
+      let p = try Pixels(render.render(ToastCard(toast: toast)))
+      let fill = inTheLeftThird(p, accent)
+      #expect(fill.count > 1000, "\(toast.tag): the tag is filled with the accent in \(fill.count) px")
+      // the tag's text, inside its fill
+      let columns = try #require(fill.map(\.x).min())...(try #require(fill.map(\.x).max()))
+      let rows = try #require(fill.map(\.y).min())...(try #require(fill.map(\.y).max()))
+      let text = inTheLeftThird(p, ink, tolerance: 8).filter { columns.contains($0.x) && rows.contains($0.y) }
+      #expect(text.count > 20, "\(toast.tag): the tag's text is the accent's ink in \(text.count) px")
+    }
+    let tint = onBlack(RiggingNotched.Dark.hudTagAccent)
+    for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
+      let p = try Pixels(render.render(EdgeCaseCard(edge: edge)))
+      #expect(inTheLeftThird(p, accent).isEmpty, "\(edge.tag): the tag is not filled with the accent")
+      #expect(inTheLeftThird(p, tint).count > 1000, "\(edge.tag): the tag is the accent's tint")
+    }
+  }
 }
 
 extension NSColor {

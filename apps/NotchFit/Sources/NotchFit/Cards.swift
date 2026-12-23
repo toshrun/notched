@@ -82,13 +82,16 @@ struct CardButtonStyle: ButtonStyle {
   }
 }
 
-/// A tag: the accent tint with its text.
+/// A tag: the accent tint with its text, as on an edge card (frames 05 and 06); `filled`, the accent itself with the
+/// accent's ink, as on the toast (frame 07).
 struct TagPill: View {
   let text: String
+  var filled = false
   var body: some View {
-    Text(text).font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.tagText)
+    Text(text).font(.system(size: Size.secondary, weight: .semibold))
+      .foregroundStyle(filled ? Palette.ink : Palette.tagText)
       .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(Palette.noticeFill))
+      .background(Capsule().fill(filled ? Palette.accent : Palette.noticeFill))
   }
 }
 
@@ -124,7 +127,7 @@ struct ToastCard: View {
       VStack(alignment: .leading, spacing: 6) {
         Text(toast.title).font(.system(size: Size.heading, weight: .semibold)).padding(.trailing, 24)
         HStack(spacing: 8) {
-          TagPill(text: toast.tag)
+          TagPill(text: toast.tag, filled: true)
           Text(toast.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
         }
       }
