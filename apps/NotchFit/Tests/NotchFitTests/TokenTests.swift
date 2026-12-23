@@ -208,7 +208,10 @@ struct TokenTests {
       #expect(library.contains("size: \(Int(size)), weight"), "Size.\(name) \(size) is not a library type size")
     }
     let rules = try Self.read("docs/design/rules.md")
-    for name in ["`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.screenGrey`"] {
+    for name in [
+      "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.screenGrey`",
+      "`NotchedColour.lineKeycapOnAccent`",
+    ] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
     #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")

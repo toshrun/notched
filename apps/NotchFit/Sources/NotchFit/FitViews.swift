@@ -31,9 +31,8 @@ enum Palette {
   static let keyRim = D.lineKeycap
   /// A keycap's fill on the accent, inside a primary button; its glyph is `ink`.
   static let keyOnAccent = D.hudKeyOnAccent
-  /// A keycap's rim on the accent. The library has no line for it, so this is its keycap line drawn in the accent's
-  /// ink (the light palette's `lineKeycap`: that ink at 35%), as the dark palette's is the HUD's text at 35%.
-  static let keyRimOnAccent = RiggingNotched.Light.lineKeycap
+  /// A keycap's rim on the accent: not in the library.
+  static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
   /// An unselected chip and an upcoming stage dot.
   static let chip = D.hudTag
   /// The selected one of a row of chips that each carry a state word.

@@ -39,6 +39,10 @@ public enum NotchedColour {
   /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
   /// bright enough that a one-pixel gap shows between the dots and the black housing.
   public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
+  /// Not in the library: the rim of a keycap on the accent, inside a primary button. The library gives no rim for a
+  /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
+  /// 35%), as the dark palette's `lineKeycap` is the HUD's text at 35%.
+  public static let lineKeycapOnAccent = RiggingNotched.Light.lineKeycap
 }
 
 /// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
