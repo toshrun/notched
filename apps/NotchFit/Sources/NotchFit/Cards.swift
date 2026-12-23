@@ -63,23 +63,18 @@ struct EdgeCaseCard: View {
       }
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .fitCard(width: Self.width)
   }
 }
 
-/// A card's button: 28 pt high, corners 10; violet with ink text when primary.
+/// A card's button: a capsule 28 pt high; violet with ink text when primary.
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
       .padding(.horizontal, 12).frame(height: 28)
-      .background(
-        RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(
-          primary ? Palette.accent : Palette.control)
-      )
+      .background(Capsule(style: .continuous).fill(primary ? Palette.accent : Palette.control))
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
@@ -140,9 +135,7 @@ struct ToastCard: View {
       }
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .glassCard()
+    .glassCard(width: Self.width)
     .overlay(alignment: .topTrailing) {
       Button(action: close) {
         Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)

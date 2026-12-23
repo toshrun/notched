@@ -27,6 +27,8 @@ enum Palette {
   static let control = D.hudFillButton
   /// An unselected chip and an upcoming stage dot.
   static let chip = D.hudTag
+  /// The selected one of a row of chips that each carry a state word.
+  static let selected = D.hudFillSelected
   /// A finished stage dot, beside its tick.
   static let passed = D.hudStatePassed
   static let centreLine = D.hudAccentText
@@ -39,23 +41,29 @@ enum Palette {
   static let glassEdge = D.glassEdge
 }
 
-/// A card attached to the notch: `#000000` with an even one-point ring and no shadow, rounded from the notch's radius
-/// plus its padding.
+/// A card attached to the notch, `width` points wide: `#000000` with an even one-point ring and no shadow. It pads its
+/// content by `NotchCard.padding` and rounds from the notch's radius plus that padding, so the two cannot differ.
 struct CardBackground: ViewModifier {
+  let width: Double
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: NotchCard.radius(), style: .continuous)
     content
+      .padding(NotchCard.padding)
+      .frame(width: width, alignment: .leading)
       .background(shape.fill(Palette.surface))
       .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
       .environment(\.colorScheme, .dark)
   }
 }
 
-/// A card away from the notch: glass, never black.
+/// A card away from the notch, `width` points wide: glass, never black.
 struct GlassBackground: ViewModifier {
+  let width: Double
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.window, style: .continuous)
     content
+      .padding(RiggingNotched.Space.s4)
+      .frame(width: width, alignment: .leading)
       .background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))
       .overlay(shape.strokeBorder(Palette.glassEdge, lineWidth: 1))
       .environment(\.colorScheme, .dark)
@@ -63,8 +71,8 @@ struct GlassBackground: ViewModifier {
 }
 
 extension View {
-  func fitCard() -> some View { modifier(CardBackground()) }
-  func glassCard() -> some View { modifier(GlassBackground()) }
+  func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
+  func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)) }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -128,8 +136,8 @@ private func cornerStateColour(_ state: ScreenCornerState) -> Color {
   }
 }
 
-/// The four screen corners in tracing order, each a name and its state word on a chip fill; the selected one carries a
-/// thin accent rule (R6).
+/// The four screen corners in tracing order, each a name and its state word on a chip fill; the selected one has the
+/// library's selected fill (R6).
 struct CornerChips: View {
   let chips: [CornerChip]
   var body: some View {
@@ -142,10 +150,9 @@ struct CornerChips: View {
             .foregroundStyle(cornerStateColour(chip.status))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(Palette.chip))
-        .overlay(alignment: .bottom) {
-          if chip.selected { Rectangle().fill(Palette.accent).frame(height: 2).padding(.horizontal, 8) }
-        }
+        .background(
+          RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous)
+            .fill(chip.selected ? Palette.selected : Palette.chip))
       }
     }
   }
@@ -362,9 +369,7 @@ struct QuitCard: View {
       ActionRow(actions: FitSession.quitActions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .fitCard(width: Self.width)
   }
 }
 
@@ -428,9 +433,7 @@ struct HUDCard: View {
       ActionRow(actions: hud.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .fitCard(width: Self.width)
   }
 }
 
@@ -635,9 +638,7 @@ struct ReviewCard: View {
       ActionRow(actions: FitSession.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .fitCard(width: Self.width)
   }
 }
 

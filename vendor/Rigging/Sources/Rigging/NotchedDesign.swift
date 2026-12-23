@@ -26,14 +26,18 @@ public enum Size {
   public static let title = 20.0
   /// Not in the library: a checkmark inside a stage dot is an icon, not text.
   public static let glyph = 7.0
+  /// Not in the library: an instruction on the measurement stage, read from about 50 cm in a dark room.
+  public static let stageText = 22.0
+  /// Not in the library: the question line near the stage's bottom edge.
+  public static let stageHint = 17.0
 }
 
 /// Corner rounding of a card attached to the notch (R99): the notch's own radius plus the card's padding.
 public enum NotchCard {
   /// The reference Mac's notch radius, until a display's profile gives its own.
   public static let referenceNotchRadius = 8.5
-  /// The padding inside the HUD, the Review card and the edge cards.
-  public static let padding = 16.0
+  /// The padding inside the HUD, the Review card and the edge cards: the library's `Space.s4`.
+  public static let padding = Double(RiggingNotched.Space.s4)
 
   public static func radius(notch: Double = referenceNotchRadius, padding: Double = padding) -> Double {
     notch + padding
