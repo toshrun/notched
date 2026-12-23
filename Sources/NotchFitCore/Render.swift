@@ -1,5 +1,5 @@
-// The picture NotchFit lays over the notch, as pixels: a black apron round the notch, mid grey inside the outline
-// where the housing does not hide the panel, and the dots. One pixel here is one panel pixel.
+// The picture NotchFit lays over the notch, as pixels: a black apron round the notch, dark slate grey inside the
+// outline where the housing does not hide the panel, and the violet dots. One pixel here is one panel pixel.
 import Foundation
 import NotchedCore
 

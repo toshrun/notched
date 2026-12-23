@@ -57,7 +57,7 @@ Eight issues cover it.
   - the Measure probe handles a top-edge hole;
   - `ScreenShape` masks and screenshots are tested for each.
 - **#87. Done when:**
-  - NotchFit and Measure use the Rigging library (`docs/design/rules.md`): a black card at the notch, violet, 28 pt buttons, keycaps beside actions, and no three-dot buttons;
+  - NotchFit and Measure use Mimeo's tokens and card style (Mimeo `docs/product/README.md#look`): HUD surface, paper, amber, 28 pt buttons, keycaps beside actions, and no three-dot buttons;
   - the PR shows before and after stills at 2x, and the owner checks them.
 - **#88. Done when:**
   - the README's opening describes cut-outs and corners, and the status line and coverage are current;

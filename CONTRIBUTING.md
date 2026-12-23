@@ -130,7 +130,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Check | How | Expected |
 | --- | --- | --- |
 | The app needs no permission | Open it with Screen Recording revoked | The outline opens over the notch with no prompt, after a handle is asked once |
-| Placement | Open it | A black apron round the notch, mid grey inside the outline, gold dots, a gold mark on each side, and a dark HUD 10 pt under the apron |
+| Placement | Open it | A black apron round the notch, dark slate grey inside the outline, violet dots, a violet mark on each side, and a black HUD with an even ring 10 pt under the apron |
 | The start is 1 px out | Read the HUD | Width 370 px, edges 1327 and 1697 on a 3024 px panel; the dots stand 1 px off the housing on both sides, with grey between |
 | Snug | Press ← once | Width 368 px; the dots touch the housing on both sides and no grey shows; one more ← hides them |
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
