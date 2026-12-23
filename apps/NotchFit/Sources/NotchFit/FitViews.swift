@@ -128,8 +128,8 @@ struct CornerChips: View {
   }
 }
 
-/// The corner's name and place, the magnified crop of the panel at that corner with its caption right under it, and a
-/// small map of the screen with that corner marked. The caption and the map end at the crop's edges.
+/// The corner's name and place with a small map of the screen, that corner marked, at the row's other end; then the
+/// magnified crop of the panel at that corner with its caption right under it. All of it is as wide as the crop.
 struct ScreenCornerPanel: View {
   let title: String
   let inset: ScreenCornerInset
@@ -142,19 +142,18 @@ struct ScreenCornerPanel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: Token.Size.body, weight: .semibold))
+      // the title and the map both stand on the row's bottom, the same distance from the crop
+      HStack(alignment: .bottom, spacing: 12) {
+        Text(title).font(.system(size: Token.Size.body, weight: .semibold))
+        Spacer(minLength: 0)
+        ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
+      }
       VStack(alignment: .leading, spacing: Self.captionGap) {
         ScreenCornerInsetView(inset: inset)
-        HStack(alignment: .top, spacing: 12) {
-          Text(caption).font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
-          Spacer()
-          // the map keeps the title's distance from the crop
-          ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
-            .padding(.top, 6 - Self.captionGap)
-        }
+        Text(caption).font(.system(size: Token.Size.label)).foregroundStyle(Palette.secondary)
       }
-      .frame(width: ScreenCornerInsetView.size.width)
     }
+    .frame(width: ScreenCornerInsetView.size.width, alignment: .leading)
   }
 }
 
@@ -218,24 +217,30 @@ struct ScreenCornerInsetView: View {
   }
 }
 
-/// The screen as a small rectangle with one corner marked; a corner macOS reports square is drawn square.
+/// The screen as a small rectangle with one corner marked; a corner macOS reports square is drawn square. Small enough
+/// to share the corner title's row, with the marker whole inside it.
 struct ScreenMap: View {
   let corner: ScreenCornerID
   /// The corners that are square.
   var squareCorners: Set<ScreenCornerID> = []
-  static let size = CGSize(width: 78, height: 50)
+  nonisolated static let size = CGSize(width: 34, height: 24)
+  /// The marker's radius, and the room the screen keeps from the map's edges so the marker stays inside them.
+  nonisolated static let markerRadius = 3.0
 
   var body: some View {
+    let marker = Self.markerRadius
     Canvas { context, size in
-      let screen = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
-      func radius(_ id: ScreenCornerID) -> Double { squareCorners.contains(id) ? 0 : Token.Radius.preview }
+      let screen = CGRect(origin: .zero, size: size).insetBy(dx: marker, dy: marker)
+      func radius(_ id: ScreenCornerID) -> Double { squareCorners.contains(id) ? 0 : Token.Radius.preview / 2 }
       context.stroke(
         Self.outline(
           screen, topLeft: radius(.topLeft), topRight: radius(.topRight), bottomRight: radius(.bottomRight),
           bottomLeft: radius(.bottomLeft)), with: .color(Palette.secondary), lineWidth: 1)
       let x = corner == .topLeft || corner == .bottomLeft ? screen.minX : screen.maxX
       let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
-      context.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(Palette.gold))
+      context.fill(
+        Path(ellipseIn: CGRect(x: x - marker, y: y - marker, width: 2 * marker, height: 2 * marker)),
+        with: .color(Palette.gold))
     }
     .frame(width: Self.size.width, height: Self.size.height)
     .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))

@@ -108,16 +108,6 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     return s.hud.inset!
   }
 
-  @Test(arguments: [20.0, 64, 120, 400], ScreenCornerID.allCases)
-  func theInsetIsEightTimesAtEveryRadius(_ radius: Double, _ corner: ScreenCornerID) {
-    let crop = inset(radius: radius, corner: corner).crop
-    // the picture is the crop at 4 pt a px, and a panel px is 0.5 pt on the screen: 8 times
-    let size = ScreenCornerInsetView.size
-    #expect(size == CGSize(width: 400, height: 136))
-    #expect(size.width / Double(crop.width) / ScreenCornerInsetView.pointsPerPixel == 8)
-    #expect(size.height / Double(crop.height) / ScreenCornerInsetView.pointsPerPixel == 8)
-  }
-
   /// The picture's bytes, RGBA row by row from the top.
   private func bytes(_ image: CGImage) throws -> [UInt8] {
     var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
@@ -129,6 +119,73 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     return data
   }
 
+  /// How many px of `image` inside `rect` are within `tolerance` of `colour`.
+  private func count(_ image: CGImage, near colour: [Int], tolerance: Int, in rect: CGRect) throws -> Int {
+    let data = try bytes(image)
+    var n = 0
+    for y in max(Int(rect.minY), 0)..<min(Int(rect.maxY), image.height) {
+      for x in max(Int(rect.minX), 0)..<min(Int(rect.maxX), image.width) {
+        let i = (y * image.width + x) * 4
+        if (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= tolerance }) { n += 1 }
+      }
+    }
+    return n
+  }
+
+  /// The box of the px that differ between two pictures of one size: what one draws and the other does not. Nil when
+  /// they are the same.
+  private func difference(_ one: CGImage, _ other: CGImage) throws -> CGRect? {
+    let a = try bytes(one)
+    let b = try bytes(other)
+    var box: CGRect?
+    for y in 0..<min(one.height, other.height) {
+      for x in 0..<min(one.width, other.width) {
+        let i = (y * one.width + x) * 4
+        guard a[i..<i + 4] != b[i..<i + 4] else { continue }
+        let px = CGRect(x: x, y: y, width: 1, height: 1)
+        box = box?.union(px) ?? px
+      }
+    }
+    return box
+  }
+
+  /// The image rows the crop's glass fills: every row with more than 100 px of flat grey. Nil when no row has.
+  private func cropRows(_ image: CGImage) throws -> Range<Int>? {
+    let data = try bytes(image)
+    let rows = (0..<image.height).filter { y in
+      (0..<image.width).filter { x in
+        (0..<3).allSatisfy { abs(Int(data[(y * image.width + x) * 4 + $0]) - 0x80) <= 2 }
+      }.count > 100
+    }
+    guard let first = rows.first, let last = rows.last else { return nil }
+    return first..<last + 1
+  }
+
+  /// A crop px in a render at 2 px a point: 8 by 8 image px.
+  private let cell = Int(ScreenCornerInsetView.scale * 2)
+
+  /// The crop's place in a picture of the HUD card: under the render's 20 pt and the card's 16 pt of padding, on the
+  /// rows its glass fills. The picture is at 2 px a point.
+  private func cropRect(inCard image: CGImage) throws -> CGRect {
+    let rows = try #require(try cropRows(image), "the crop's glass is drawn")
+    return CGRect(
+      x: (20 + 16) * 2, y: rows.lowerBound, width: ScreenCornerInset.cropWidth * cell, height: rows.count)
+  }
+
+  /// A crop px is one panel px, 1 image px of a 2× screen, drawn 8 image px wide and high: each gold dot is a square
+  /// of 64. An edge line takes up to an eighth of a dot on the screen's edge.
+  @Test(arguments: [20.0, 64, 120, 400], ScreenCornerID.allCases)
+  @MainActor func theInsetIsEightTimesAtEveryRadius(_ radius: Double, _ corner: ScreenCornerID) throws {
+    let inset = inset(radius: radius, corner: corner)
+    let image = try render.render(ScreenCornerInsetView(inset: inset))
+    // the render pads the view by 20 pt, which is 40 px
+    #expect(image.width == 100 * 8 + 80 && image.height == 34 * 8 + 80, "\(image.width) × \(image.height) px")
+    let gold = try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6)
+    let dots = inset.dots.count
+    #expect(dots > 0)
+    #expect(gold <= dots * 64 && gold * 10 >= dots * 64 * 8, "\(gold) gold px for \(dots) dots")
+  }
+
   /// The panel on the first corner of a display rounded all round, with the caption it draws and with none, and the
   /// box of the image px that differ between the two: the caption's ink. Nil when the two pictures are the same.
   @MainActor private func captionInk() throws -> (image: CGImage, ink: CGRect?) {
@@ -137,19 +194,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let with = try render.render(ScreenCornerPanel(title: "t", inset: inset, chips: s.hud.cornerChips))
     let without = try render.render(
       ScreenCornerPanel(title: "t", inset: inset, chips: s.hud.cornerChips, caption: ""))
-    #expect(with.width == without.width && with.height == without.height, "the caption adds no room: the map is taller")
-    let a = try bytes(with)
-    let b = try bytes(without)
-    var ink: CGRect?
-    for y in 0..<min(with.height, without.height) {
-      for x in 0..<min(with.width, without.width) {
-        let i = (y * with.width + x) * 4
-        guard a[i..<i + 4] != b[i..<i + 4] else { continue }
-        let px = CGRect(x: x, y: y, width: 1, height: 1)
-        ink = ink?.union(px) ?? px
-      }
-    }
-    return (with, ink)
+    #expect(with.width == without.width && with.height == without.height, "an empty caption keeps its line")
+    return (with, try difference(with, without))
   }
 
   @Test @MainActor func theLabelStatesTheMagnificationAndThePixelSize() throws {
@@ -165,19 +211,43 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let ink = try #require(found, "the panel draws no caption")
     #expect((2.0...4.0).contains(ScreenCornerPanel.captionGap))
     // the crop's last row is the lowest flat grey in the picture; the render pads the panel by 20 pt, 40 px
-    let data = try bytes(image)
-    var cropBottom = 0
-    for y in 0..<image.height {
-      let row = (0..<image.width).filter { x in
-        (0..<3).allSatisfy { abs(Int(data[(y * image.width + x) * 4 + $0]) - 0x80) <= 2 }
-      }
-      if row.count > 100 { cropBottom = y + 1 }
-    }
-    #expect(cropBottom > 0, "the crop's glass is drawn")
+    let cropBottom = try #require(try cropRows(image), "the crop's glass is drawn").upperBound
     // from the crop to the first ink, in points: the gap, and the room a line of 11 pt text keeps above its digits
     let gap = (Double(ink.minY) - Double(cropBottom)) / 2
     #expect(gap >= ScreenCornerPanel.captionGap && gap <= ScreenCornerPanel.captionGap + 4, "\(gap) pt under the crop")
     #expect(abs(Double(ink.minX) - 40) <= 4, "the ink starts \((Double(ink.minX) - 40) / 2) pt from the crop's edge")
+  }
+
+  /// Height follows content: the map stands in the title's row, which is no taller than the map and ends at the
+  /// crop's right edge, and under the crop is the caption's one line alone.
+  @Test @MainActor func theMapSharesTheTitlesRowAndTheCaptionAloneIsUnderTheCrop() throws {
+    let s = card(at: .bottomRight)
+    let inset = try #require(s.hud.inset)
+    let image = try render.render(ScreenCornerPanel(title: s.hud.cornerTitle, inset: inset, chips: s.hud.cornerChips))
+    let rows = try #require(try cropRows(image), "the crop's glass is drawn")
+    // the render pads the panel by 20 pt, 40 px; the row is 6 pt above the crop
+    #expect(rows.lowerBound == 40 + Int((ScreenMap.size.height + 6) * 2), "the crop starts at row \(rows.lowerBound)")
+    let under = Double(image.height - 40 - rows.upperBound) / 2
+    #expect(under <= ScreenCornerPanel.captionGap + 16, "\(under) pt under the crop")
+    // the marker is the only gold above the crop: a whole dot, on the map's bottom right corner
+    let data = try bytes(image)
+    var marker: CGRect?
+    for y in 0..<rows.lowerBound {
+      for x in 0..<image.width {
+        let i = (y * image.width + x) * 4
+        guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - [0xe8, 0x96, 0x2e][$0]) <= 6 }) else { continue }
+        let px = CGRect(x: x, y: y, width: 1, height: 1)
+        marker = marker?.union(px) ?? px
+      }
+    }
+    let dot = try #require(marker, "the map's marker is drawn above the crop")
+    let side = ScreenMap.markerRadius * 4
+    #expect(
+      dot.width >= side - 3 && dot.width <= side && abs(dot.width - dot.height) <= 1, "the marker is \(dot.size) px")
+    let cropRight = 40.0 + Double(ScreenCornerInset.cropWidth * cell)
+    #expect(
+      dot.maxX <= cropRight && dot.maxX >= cropRight - 4, "the marker ends at \(dot.maxX), the crop at \(cropRight)")
+    #expect(dot.maxY <= Double(rows.lowerBound) - 12 + 2 && dot.maxY >= Double(rows.lowerBound) - 12 - 4)
   }
 
   @Test func theMapDrawsASquareCornerSquare() throws {
@@ -269,12 +339,23 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   @MainActor func theHUDCardDrawsTheCropWithItsGoldGreyAndBlack(_ id: ScreenCornerID) throws {
     let s = card(at: id)
     let image = try render.render(HUDCard(hud: s.hud))
-    let gold = try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6)
+    // counted inside the crop, so the map's black and the Quit button's gold cannot stand in for it
+    let crop = try cropRect(inCard: image)
+    // 8 px a crop px; a screen edge's line can take the first or the last row
+    #expect(abs(Int(crop.height) - ScreenCornerInset.cropHeight * cell) <= 1, "the crop is \(crop.height) px high")
+    let inset = try #require(s.hud.inset)
+    let dots = Set(inset.dots.map { [Int($0.x) - inset.crop.x, Int($0.y) - inset.crop.y] })
+    let bezel = inset.glass.indices.filter {
+      !inset.glass[$0] && !dots.contains([$0 % inset.crop.width, $0 / inset.crop.width])
+    }.count
+    #expect(!dots.isEmpty && bezel > 0)
+    let gold = try count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6, in: crop)
     let grey = try render.count(image, near: [0x80, 0x80, 0x80], tolerance: 2)
-    let black = try render.count(image, near: [0, 0, 0], tolerance: 2)
+    let black = try count(image, near: [0, 0, 0], tolerance: 2, in: crop)
     #expect(grey > 50_000, "the glass is flat grey: \(grey) px")
-    #expect(black > 2_000, "the bezel is black: \(black) px")
-    #expect(gold > 3_000, "the dots are gold: \(gold) px")
+    // a square of 64 px each, less what the crop's rounded corners and the screen's edge lines take
+    #expect(black <= bezel * 64 && black * 10 >= bezel * 64 * 7, "the bezel is black: \(black) px of \(bezel * 64)")
+    #expect(gold <= dots.count * 64 && gold * 10 >= dots.count * 64 * 8, "the dots are gold: \(gold) px")
     var flat = s.hud
     let cells = flat.inset!.glass.count
     flat.inset?.glass = Array(repeating: false, count: cells)
@@ -319,13 +400,23 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(hud.cornerTitle == "Bottom right, 3 of 4")
     var untitled = hud
     untitled.cornerTitle = ""
-    let with = height(try render.render(HUDCard(hud: hud)))
-    let without = height(try render.render(HUDCard(hud: untitled)))
-    #expect(with > without, "an empty title takes no more room than the title line")
     // the title is drawn: paper-coloured text over the card
     #expect(
       try render.count(try render.render(HUDCard(hud: hud)), near: [0xfb, 0xfa, 0xf7])
         > render.count(try render.render(HUDCard(hud: untitled)), near: [0xfb, 0xfa, 0xf7]))
+    // where: the title's ink is what the panel without it lacks, above the crop and from its leading edge. The panel
+    // alone, since the card's shadow differs by a px here and there between two renders.
+    let inset = try #require(hud.inset)
+    let with = try render.render(ScreenCornerPanel(title: hud.cornerTitle, inset: inset, chips: hud.cornerChips))
+    let without = try render.render(ScreenCornerPanel(title: "", inset: inset, chips: hud.cornerChips))
+    #expect(with.width == without.width && with.height == without.height, "the map keeps the title's row")
+    let ink = try #require(try difference(with, without), "the panel draws no corner title")
+    let cropTop = Double(try #require(try cropRows(with), "the crop's glass is drawn").lowerBound)
+    #expect(ink.width > 150 && ink.height > 10, "the title's ink is \(ink.size) px")
+    #expect(
+      ink.maxY <= cropTop && cropTop - ink.maxY <= 24, "the ink ends \((cropTop - ink.maxY) / 2) pt above the crop")
+    // the render pads the panel by 20 pt, 40 px
+    #expect(abs(ink.minX - 40) <= 4, "the ink starts \((ink.minX - 40) / 2) pt from the crop's edge")
   }
 
   @Test(arguments: ScreenCornerID.allCases, [true, false])
@@ -337,8 +428,11 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     view.update(session: s)
     let line = view.lines[try #require(s.screenCornersDrawn.firstIndex(of: id))]
     #expect(line.path?.isEmpty == false, "the curve is on the screen")
+    // drawn in the crop itself: the card's gold button and chip cannot stand in for the dots
     let image = try render.render(HUDCard(hud: hud))
-    #expect(try render.count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6) > 3_000)
+    let dots = hud.inset?.dots.count ?? 0
+    let gold = try count(image, near: [0xe8, 0x96, 0x2e], tolerance: 6, in: try cropRect(inCard: image))
+    #expect(gold * 10 >= dots * 64 * 8, "\(gold) gold px in the crop for \(dots) dots")
   }
 
   /// One still of the HUD card per corner, on a display whose four corners are rounded.
@@ -441,7 +535,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let shaft = ScreenCornersView.shaftWidth
     #expect(path.contains(CGPoint(x: 21, y: 21)), "the tip end is filled")
     #expect(!path.contains(CGPoint(x: 19, y: 19)), "nothing goes past the tip")
-    #expect(path.contains(CGPoint(x: 100, y: 100)), "the tail end is filled")
+    #expect(path.contains(CGPoint(x: 99, y: 99)), "the tail end is filled")
+    #expect(!path.contains(CGPoint(x: 101, y: 101)), "nothing goes past the tail")
     // across the diagonal, 5 pt off: inside the head near the tip, outside the shaft near the tail
     let side = CGVector(dx: 0.5.squareRoot(), dy: -0.5.squareRoot())
     func off(_ p: CGPoint, _ d: Double) -> CGPoint { CGPoint(x: p.x + side.dx * d, y: p.y + side.dy * d) }
@@ -465,9 +560,11 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(gap(tip, corner) < gap(tail, corner), "the tip is the end nearer the corner")
     #expect(arrow.fillColor == Token.goldCG)
     let nearTip = CGPoint(x: tip.x + (tail.x - tip.x) * 0.02, y: tip.y + (tail.y - tip.y) * 0.02)
-    #expect(path.contains(tail) && path.contains(nearTip))
-    // 5 pt off the shaft's axis on either side: inside the head 12 pt from the tip, outside the shaft 12 pt from the tail
     let along = CGVector(dx: (tail.x - tip.x) / gap(tip, tail), dy: (tail.y - tip.y) / gap(tip, tail))
+    // 1 pt inside the tail end: the end itself lies on the path's edge
+    let nearTail = CGPoint(x: tail.x - along.dx, y: tail.y - along.dy)
+    #expect(path.contains(nearTail) && path.contains(nearTip))
+    // 5 pt off the shaft's axis on either side: inside the head 12 pt from the tip, outside the shaft 12 pt from the tail
     func beside(_ end: CGPoint, toward direction: Double, side: Double) -> CGPoint {
       CGPoint(
         x: end.x + along.dx * 12 * direction - along.dy * side, y: end.y + along.dy * 12 * direction + along.dx * side)
