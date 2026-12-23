@@ -26,11 +26,11 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
 }
 
 /// The synthetic seed, for the inspector with a profile open.
-private func syntheticProfile() throws -> Profile {
+private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
   let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
-  let bytes = try Data(contentsOf: root.appendingPathComponent("vectors/profile-synthetic-seed.json"))
+  let bytes = try Data(contentsOf: root.appendingPathComponent(path))
   return try #require(try validateProfile(bytes: [UInt8](bytes)).profile)
 }
 
@@ -137,6 +137,38 @@ private func syntheticProfile() throws -> Profile {
       stage.isReleasedWhenClosed = false
       #expect(isDark(stage), "a window made by hand, as the stage is")
     }
+  }
+
+  /// A notch's outline in the inspector is open: it ends on the screen's edge at both sides and no line runs along
+  /// that edge. A hole's outline is closed.
+  @Test func theInspectorsOutlineIsOpenAtTheScreensEdge() throws {
+    func elements(_ path: Path) -> (points: [CGPoint], closed: Bool) {
+      var points: [CGPoint] = []
+      var closed = false
+      // a Path is no sequence: its elements come one at a time
+      func take(_ element: Path.Element) {
+        switch element {
+        case .move(let to), .line(let to): points.append(to)
+        case .closeSubpath: closed = true
+        default: break
+        }
+      }
+      path.forEach(take)
+      return (points, closed)
+    }
+    let size = CGSize(width: 760, height: 260)
+    let notch = elements(try #require(ProfileShape.outline(of: try syntheticProfile(), in: size)))
+    #expect(!notch.closed, "no line joins the outline's ends along the screen's edge")
+    let top = try #require(notch.points.map(\.y).min())
+    #expect(notch.points.first?.y == top && notch.points.last?.y == top, "both ends are on the screen's edge")
+    #expect(notch.points.filter { $0.y == top }.count == 2, "only the two ends are on the screen's edge")
+    let left = try #require(notch.points.map(\.x).min())
+    let right = try #require(notch.points.map(\.x).max())
+    #expect(Set([notch.points.first?.x, notch.points.last?.x]) == Set([left, right]), "one end at each side")
+    #expect(notch.points.count > 1000, "the sides and the lower edge are all drawn")
+
+    let hole = try syntheticProfile("vectors/schema-0.4/profile-synthetic-hole.json")
+    #expect(elements(try #require(ProfileShape.outline(of: hole, in: size))).closed, "a hole's outline is closed")
   }
 }
 

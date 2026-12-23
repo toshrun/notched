@@ -370,12 +370,35 @@ struct ProfileShape: View {
   let profile: Profile
   var body: some View {
     Canvas { ctx, size in
-      guard let fit = Fit(profile.polygon, size: size) else { return }
-      var path = Path()
-      path.addLines(profile.polygon.map(fit.point))
-      path.closeSubpath()
+      guard let path = Self.outline(of: profile, in: size) else { return }
       ctx.stroke(path, with: .color(Look.outline), lineWidth: 2)
     }
+  }
+
+  /// The outline in a view of `size`. The contour of a cut-out on the top edge runs along that edge and back to its
+  /// start; the outline is the rest of it, open, from one end on the edge to the other, so no line is drawn along the
+  /// screen's edge. Any other contour is closed.
+  nonisolated static func outline(of profile: Profile, in size: CGSize) -> Path? {
+    let polygon = profile.polygon
+    guard let fit = Fit(polygon, size: size) else { return nil }
+    var path = Path()
+    let onEdge = polygon.map { $0.y <= 0 }
+    // the last point on the edge before the contour leaves it
+    let start = polygon.indices.first { onEdge[$0] && !onEdge[($0 + 1) % polygon.count] }
+    guard profile.resolvedCutout.attachment == .topEdge, let start else {
+      path.addLines(polygon.map(fit.point))
+      path.closeSubpath()
+      return path
+    }
+    var run = [polygon[start]]
+    for step in 1...polygon.count {
+      let i = (start + step) % polygon.count
+      run.append(polygon[i])
+      // back on the edge: the outline's other end
+      if onEdge[i] { break }
+    }
+    path.addLines(run.map(fit.point))
+    return path
   }
 }
 
