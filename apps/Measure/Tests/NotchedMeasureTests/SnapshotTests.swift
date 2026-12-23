@@ -165,6 +165,27 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
   }
 
+  /// A button built disabled is drawn disabled, the primary and the others alike, as Run probe is in a scaled mode and
+  /// Reduce selected with nothing selected: its row draws it as the same row under `.disabled(true)` does, and not as
+  /// it draws the button built enabled.
+  @Test @MainActor func aRowButtonBuiltDisabledIsDrawnDisabled() throws {
+    let size = CGSize(width: 320, height: 40)
+    func drawn<V: View>(_ row: V) throws -> [UInt8] {
+      try pixels(try #require(try render(row.measureLook(), size: size).cgImage))
+    }
+    let rows: [(name: String, row: @MainActor (Bool) -> ButtonRow)] = [
+      ("the primary", { ButtonRow(primary: RowButton("Run probe", enabled: $0) {}) }),
+      ("a plain button", { ButtonRow(buttons: [RowButton("Export logs…", enabled: $0) {}]) }),
+    ]
+    for (name, row) in rows {
+      let disabled = try drawn(row(false))
+      let asEnabled = try disabled == drawn(row(true))
+      #expect(!asEnabled, "the row draws \(name) built disabled as it draws it built enabled")
+      let asDisabled = try disabled == drawn(row(true).disabled(true))
+      #expect(asDisabled, "the row draws \(name) built disabled other than under .disabled(true)")
+    }
+  }
+
   /// Whether `window` draws its title bar, sheets and menus dark.
   @MainActor private func isDark(_ window: NSWindow) -> Bool {
     window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
