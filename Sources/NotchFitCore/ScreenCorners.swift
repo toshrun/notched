@@ -99,8 +99,9 @@ public struct ScreenCornerFit: Equatable, Sendable {
 
 /// The magnified view of the active corner: a fixed crop of the panel round the curve, for the app to draw 8 times.
 public struct ScreenCornerInset: Equatable, Sendable {
-  /// The crop's size in panel px: 400 x 136 pt at 8 times, with 1 panel px being 0.5 pt.
+  /// The crop's width in panel px: 400 pt at 8 times, with 1 panel px being 0.5 pt.
   public static let cropWidth = 100
+  /// The crop's height in panel px: 136 pt at 8 times.
   public static let cropHeight = 34
 
   public var id: ScreenCornerID
@@ -112,7 +113,9 @@ public struct ScreenCornerInset: Equatable, Sendable {
   public var glass: [Bool]
   /// The curve's px, as the top left of each, that fall in the crop.
   public var dots: [Point<PanelPixels>]
+  /// The panel's width in px: where the screen's right edge runs.
   public var panelWidth: Int
+  /// The panel's height in px: where the screen's bottom edge runs.
   public var panelHeight: Int
 }
 
