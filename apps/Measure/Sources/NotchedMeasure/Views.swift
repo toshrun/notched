@@ -274,7 +274,8 @@ struct ReportView: View {
     ScrollView {
       // the well a block apart from the buttons above it and the lines below it, as frame 08 sets it apart
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-        EstimateWell(plot: EstimatePlot(report, reported: nil))
+        let plot = EstimatePlot(report, reported: nil)
+        Well(aspect: plot.aspect) { plot }
         VStack(alignment: .leading, spacing: 6) {
           Text(
             "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
@@ -329,18 +330,22 @@ struct InspectorTab: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    VStack(alignment: .leading) {
+    // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       ButtonRow(buttons: [RowButton("Open a profile…") { model.inspect() }])
       if let p = model.inspected {
-        ProfileShape(profile: p).frame(height: 260)
-        Text("\(p.id)").bold()
-        Text(
-          "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
-        )
-        Text(
-          "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
-        )
-        Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+        let shape = ProfileShape(profile: p)
+        Well(aspect: shape.aspect) { shape }
+        VStack(alignment: .leading) {
+          Text("\(p.id)").bold()
+          Text(
+            "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
+          )
+          Text(
+            "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
+          )
+          Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+        }
       }
       Spacer()
     }
@@ -378,16 +383,18 @@ struct EstimateView: View {
   var body: some View { EstimatePlot(report, reported: reported) }
 }
 
-/// An estimate in its well, as frame 08 draws it in the report: the library's faint raised fill with an even one-point
-/// rim of its window line, rounded as a card, and the plot inside at its contour's aspect, so the well is as tall as
-/// the contour asks and leaves no empty band under it. With no point to plot there is no well.
-struct EstimateWell: View {
-  let plot: EstimatePlot
+/// A drawing in its well, as frame 08 draws the report's estimate and frame 09 the inspector's outline: the library's
+/// faint raised fill with an even one-point rim of its window line, rounded as a card, and `content` inside at
+/// `aspect`, width over height, so the well is as tall as the drawing asks, within `Look.wellHeight`, and leaves no
+/// empty band under it. With no aspect, nothing to draw, there is no well.
+struct Well<Content: View>: View {
+  let aspect: Double?
+  @ViewBuilder let content: Content
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.card, style: .continuous)
-    if let aspect = plot.aspect {
-      AspectFit(aspect: aspect, heights: Look.estimateHeight) { plot }
+    if let aspect {
+      AspectFit(aspect: aspect, heights: Look.wellHeight) { content }
         .padding(RiggingNotched.Space.s5)
         .background(shape.fill(Look.wellFill))
         .overlay(shape.strokeBorder(Look.wellRim, lineWidth: 1))
@@ -487,6 +494,10 @@ extension EstimatePlot.Mark {
 /// A profile's outline as a line, as the approved inspector frame draws it.
 struct ProfileShape: View {
   let profile: Profile
+
+  /// The view's width over its height at which the outline fills it, as `Fit` frames it.
+  var aspect: Double? { Fit.aspect(of: profile.polygon) }
+
   var body: some View {
     Canvas { ctx, size in
       guard let path = Self.outline(of: profile, in: size) else { return }

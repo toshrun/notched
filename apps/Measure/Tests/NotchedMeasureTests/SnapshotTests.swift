@@ -373,7 +373,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
 
   /// The report's estimate sits in a well, as frame 08 draws it: the library's raised fill inside one rim of its window
   /// line, one point wide and alike on all four sides, and the well as tall as the contour's aspect asks, within
-  /// `Look.estimateHeight`, so a wide contour leaves no empty band under it.
+  /// `Look.wellHeight`, so a wide contour leaves no empty band under it.
   @Test @MainActor func theReportsEstimateSitsInAWellSizedToItsContour() throws {
     let window = try bytes(NSColor(Look.window))
     let fill = try blend(Look.wellFill, over: window)
@@ -390,7 +390,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
         point: Point(x: width / 2, y: height - 1), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5,
         vernier: false)
       let estimate = EstimatePlot(contour: contour, marks: [mark], reported: nil)
-      let view = EstimateWell(plot: estimate).padding(10)
+      let view = Well(aspect: estimate.aspect) { estimate }.padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).measureLook()
       let image = try #require(try render(view, size: CGSize(width: 520, height: 300)).cgImage)
       let name = "a contour \(Int(width)) × \(Int(height)) px"
@@ -408,6 +408,55 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
         #expect(near(inside, fill), "\(name): one point in from the \(side), \(inside) is not the fill \(fill)")
         let outside = try pixel(image, x - dx, y - dy)
         #expect(near(outside, window), "\(name): outside the \(side) rim, \(outside) is not the window \(window)")
+      }
+    }
+  }
+
+  /// The inspector's outline sits in the same well as the report's estimate, as frame 09 draws it: the library's raised
+  /// fill inside one rim of its window line, alike on all four sides, a block's space under the buttons, and the well
+  /// as tall as the outline's aspect asks, within `Look.wellHeight`, so no empty band is left under the outline.
+  @Test @MainActor func theInspectorsOutlineSitsInAWellSizedToIt() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.wellFill, over: window)
+    let rim = try blend(Look.wellRim, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      let profile = try syntheticProfile()
+      model.inspected = profile
+      // the tab 10 pt in from every edge of the picture, so the well's rim has the window outside it
+      let view = InspectorTab(model: model).padding(10).measureLook()
+      let image = try #require(try render(view, size: Self.tabSize).cgImage)
+      let (inset, pad) = (10.0, Double(RiggingNotched.Space.s5))
+      let aspect = try #require(ProfileShape(profile: profile).aspect)
+      let plot = Self.tabSize.width - 2 * inset - 2 * pad
+      let expected = 2 * (min(max(plot / aspect, Look.wellHeight.lowerBound), Look.wellHeight.upperBound) + 2 * pad)
+      // at 2x, down a column 40 pt in from the well's right, clear of its rounded corners, under the buttons' row and
+      // right of the lines of text: the first and the last pixel other than the window are the well's top and bottom
+      // rims
+      let x = 2 * Int(Self.tabSize.width - inset - 40)
+      let buttons = 2 * Int(inset + Look.buttonHeight)
+      let column = try (buttons..<image.height).filter { !near(try pixel(image, x, $0), window) }
+      let top = try #require(column.first, "a well under the buttons")
+      let bottom = try #require(column.last)
+      #expect(
+        abs(top - buttons - 2 * Int(RiggingNotched.Space.s3)) <= 1,
+        "the well starts \(Double(top - buttons) / 2) pt under the buttons, not a block's \(RiggingNotched.Space.s3) pt"
+      )
+      #expect(
+        abs(Double(bottom - top + 1) - expected) <= 2,
+        "the well is \(Double(bottom - top + 1) / 2) pt tall, not the \(expected / 2) pt the outline's aspect asks")
+      let (left, right) = (2 * Int(inset), 2 * Int(Self.tabSize.width - inset) - 1)
+      let midY = (top + bottom) / 2
+      for (side, x, y, dx, dy) in [
+        ("left", left, midY, 1, 0), ("right", right, midY, -1, 0), ("top", x, top, 0, 1), ("bottom", x, bottom, 0, -1),
+      ] {
+        let edge = try pixel(image, x, y)
+        #expect(near(edge, rim), "the rim at the \(side) is \(edge), not \(rim)")
+        let inside = try pixel(image, x + 2 * dx, y + 2 * dy)
+        #expect(near(inside, fill), "one point in from the \(side), \(inside) is not the fill \(fill)")
+        let outside = try pixel(image, x - dx, y - dy)
+        #expect(near(outside, window), "outside the \(side) rim, \(outside) is not the window \(window)")
       }
     }
   }
