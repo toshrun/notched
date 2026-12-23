@@ -32,10 +32,11 @@ struct TokenTests {
     }
   }
 
-  /// A colour written in an app instead of taken from the library: a literal, or a system colour, which follows the
-  /// system's appearance and accent instead of the library's. `Color.clear` is no colour.
+  /// A colour written in an app instead of taken from the library: a literal, a system colour, which follows the
+  /// system's appearance and accent instead of the library's, or a `Divider`, which draws macOS's separator colour
+  /// under whatever is laid over it. `Color.clear` is no colour.
   static let colourLiteral =
-    #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
+    #"\bDivider\(|Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
 
   /// A corner radius written as a number, as SwiftUI and Core Graphics take one.
   static let radiusLiteral = #"(cornerRadius|cornerWidth|cornerHeight):\s*[0-9]"#

@@ -294,6 +294,36 @@ struct Pixels {
     }
   }
 
+  /// The rule under a card's stages is one point of the card's ring colour across its content, as the ring is: the
+  /// app's own line, not macOS's separator, which shows through a colour laid over it.
+  @Test @MainActor func theRuleUnderTheStagesIsOnePointOfTheRingColour() throws {
+    let cards = [
+      ("the HUD", try Pixels(render.render(HUDCard(hud: render.staged(.box).hud)))),
+      (
+        "the Review card",
+        try Pixels(
+          render.render(
+            ReviewCard(
+              session: render.staged(.review), context: ReviewContext(display: "", seedPath: "", previousName: ""))))
+      ),
+    ]
+    let inset = margin + scale * Int(NotchCard.padding)
+    for (name, p) in cards {
+      let content = inset..<(p.width - inset)
+      // a row that holds one colour other than black across the whole content
+      func rule(_ y: Int) -> [UInt8]? {
+        let first = p[content.lowerBound, y]
+        guard first != black, content.allSatisfy({ p.holds(first, $0, y) }) else { return nil }
+        return first
+      }
+      // the first such rows from the top: the stages above it hold black between their dots and names
+      let top = try #require((inset..<(p.height - inset)).first { rule($0) != nil }, "\(name): no rule is drawn")
+      let rows = (top..<(p.height - inset)).prefix { rule($0) != nil }
+      #expect(rows.count == scale, "\(name): the rule is \(rows.count) px high")
+      #expect(rows.allSatisfy { rule($0) == ring }, "\(name): the rule is \(rule(top) ?? []), the ring \(ring)")
+    }
+  }
+
   /// The crop of a screen corner fills its well with a drawing, grey for glass and black for bezel, so its rim is the
   /// same one point of the ring colour over whatever the drawing holds there, on all four sides.
   @Test @MainActor func theCropOfAScreenCornerHasAnEvenRimOverItsDrawing() throws {

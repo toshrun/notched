@@ -17,7 +17,7 @@ enum Palette {
   static let surface = D.hudFill
   /// Text on the HUD.
   static let paper = D.hudText
-  /// The card's ring, and the rim of a preview's well and of an unselected chip.
+  /// The card's ring, the rule between its rows, and the rim of a preview's well and of an unselected chip.
   static let hairline = D.hudEdge
   static let secondary = D.hudTextSecondary
   /// A tag's text on its fill.
@@ -128,6 +128,12 @@ extension View {
   func wellRim() -> some View {
     overlay(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).strokeBorder(Palette.hairline, lineWidth: 1))
   }
+}
+
+/// The rule between a card's rows: one point of the card's ring colour, drawn as a rectangle. A `Divider` would draw
+/// macOS's separator colour under it.
+struct CardRule: View {
+  var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -475,7 +481,7 @@ struct HUDCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       StageStrip(stages: hud.stages)
-      Divider().overlay(Palette.hairline)
+      CardRule()
       VStack(alignment: .leading, spacing: 3) {
         Text("TARGET").font(.system(size: Size.caption, weight: .semibold)).tracking(0.8).foregroundStyle(
           Palette.secondary)
@@ -654,7 +660,7 @@ struct ReviewCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       StageStrip(stages: session.hud.stages)
-      Divider().overlay(Palette.hairline)
+      CardRule()
       HStack {
         Text("Review outline").font(.system(size: Size.heading, weight: .semibold))
         Spacer()
