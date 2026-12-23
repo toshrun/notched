@@ -75,8 +75,8 @@ struct TokenTests {
   static let colourLiteral =
     #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
 
-  /// A corner radius written as a number.
-  static let radiusLiteral = #"cornerRadius:\s*[0-9]"#
+  /// A corner radius written as a number, as SwiftUI and Core Graphics take one.
+  static let radiusLiteral = #"(cornerRadius|cornerWidth|cornerHeight):\s*[0-9]"#
 
   /// A type size written as a number, or a system text style, whose size is the system's.
   static let typeLiteral = #"\b(size|ofSize|fontSize):\s*[0-9]|fontSize\s*=\s*[0-9]|\.font\(\.(?!system\()"#
@@ -116,8 +116,16 @@ struct TokenTests {
       "view.layer?.backgroundColor = space.grey(0.35)", "NSColorSpace(cgColorSpace: space.screen)",
     ] { #expect(!good.contains(colour), "\(good)") }
     let radius = try Regex(Self.radiusLiteral)
-    #expect("RoundedRectangle(cornerRadius: 10, style: .continuous)".contains(radius))
-    #expect(!"RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip)".contains(radius))
+    for bad in [
+      "RoundedRectangle(cornerRadius: 10, style: .continuous)",
+      "CGPath(roundedRect: r, cornerWidth: 2, cornerHeight: 2, transform: nil)",
+      "CGPath(roundedRect: r, cornerWidth: 2,",
+      "  cornerHeight: 2, transform: nil)",
+    ] { #expect(bad.contains(radius), "\(bad)") }
+    for good in [
+      "RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip)",
+      "CGPath(roundedRect: bar, cornerWidth: bar.width / 2, cornerHeight: bar.width / 2, transform: nil)",
+    ] { #expect(!good.contains(radius), "\(good)") }
     let type = try Regex(Self.typeLiteral)
     for bad in [
       "Text(a).font(.caption)", "Text(a).font(.headline)", ".font(.system(size: 12, weight: .bold))",

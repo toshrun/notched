@@ -37,8 +37,8 @@ struct TokenTests {
   static let colourLiteral =
     #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
 
-  /// A corner radius written as a number.
-  static let radiusLiteral = #"cornerRadius:\s*[0-9]"#
+  /// A corner radius written as a number, as SwiftUI and Core Graphics take one.
+  static let radiusLiteral = #"(cornerRadius|cornerWidth|cornerHeight):\s*[0-9]"#
 
   /// A type size written as a number, or a system text style, whose size is the system's.
   static let typeLiteral = #"\b(size|ofSize|fontSize):\s*[0-9]|fontSize\s*=\s*[0-9]|\.font\(\.(?!system\()"#
