@@ -40,7 +40,7 @@ public enum NotchedColour {
 
 /// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
 public enum NotchCard {
-  /// The reference Mac's notch radius, until a display's profile gives its own.
+  /// The reference Mac's notch radius, for a card when the notch's own radius is unknown (docs/design/rules.md R8).
   public static let referenceNotchRadius = 8.5
   /// The padding inside the HUD, the Review card and the edge cards: the library's `Space.s4`.
   public static let padding = Double(RiggingNotched.Space.s4)

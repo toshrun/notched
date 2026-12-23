@@ -1,6 +1,8 @@
 import AppKit
 import CoreGraphics
 import NotchFitCore
+import NotchedCore
+import NotchedDesign
 import Rigging
 import SwiftUI
 import Testing
@@ -141,6 +143,91 @@ struct Pixels {
       for x in 0..<card.width where card.isClear(x, y) != outline.isClear(x, y) { differing += 1 }
     }
     #expect(differing == 0, "the card's outline differs from a radius of \(radius) in \(differing) pixels")
+  }
+
+  /// A display outline whose two lower notch corners are circles of `left` and `right` px, every other piece square.
+  private func outline(left: Double, right: Double) -> ScreenOutline.Source {
+    let square = BezelPieceFit(curve: .square, radius: 0, deviation: 0)
+    return ScreenOutline.Source(
+      osBuild: "26C62", scale: 1, frame: (1512, 982), panelScale: 2,
+      fits: BezelPathFits(
+        topLeft: square, topRight: square, bottomLeft: square, bottomRight: square, leftShoulder: square,
+        rightShoulder: square, leftLowerNotchCorner: BezelPieceFit(curve: .circular, radius: left, deviation: 0),
+        rightLowerNotchCorner: BezelPieceFit(curve: .circular, radius: right, deviation: 0)))
+  }
+
+  /// A session on the Mac17,2 display's reported rectangle that starts from `start`, the reported box by default.
+  private func session(
+    start: HandFit? = nil, fromSeed: Bool = false, outline: ScreenOutline.Source? = nil
+  ) -> FitSession {
+    let reported = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    return FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start ?? reported, replacesSeed: false,
+      startedFromSeed: fromSeed, outlineSource: outline)
+  }
+
+  /// A card at the notch rounds from the notch the fit started from, in points by the screen's scale: the display
+  /// outline's lower corners, else the saved seed's, else the reference notch's, as while a hole is fitted (R8).
+  @Test func theCardRoundsFromTheNotchTheFitStartedFrom() throws {
+    let fromOutline = session(outline: outline(left: 40, right: 44))
+    #expect(fromOutline.cardNotchRadius(scale: 2) == 21, "the mean of the outline's two lower corners, in points")
+    var seed = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 185, depth: 64)
+    seed.setCircularCorner(30)
+    seed.split()
+    seed.setCircularCorner(20, side: .left)
+    let fromSeed = session(start: seed, fromSeed: true)
+    #expect(fromSeed.cardNotchRadius(scale: 2) == 12.5, "the mean of the seed's two lower corners, in points")
+    #expect(session(start: seed, fromSeed: true, outline: outline(left: 40, right: 44)).cardNotchRadius(scale: 2) == 21)
+    // the reported box says nothing of the notch's radius
+    #expect(session().cardNotchRadius(scale: 2) == NotchCard.referenceNotchRadius)
+    #expect(session(start: seed).cardNotchRadius(scale: 2) == NotchCard.referenceNotchRadius)
+    // tuning the corner leaves the card as it was
+    var tuned = fromSeed
+    for key in [FitKey.lock, .right, .right, .right] { _ = tuned.press(key) }
+    try #require(tuned.stage == .corners && tuned.fit.values(of: .right).cornerX == 33)
+    #expect(tuned.cardNotchRadius(scale: 2) == 12.5)
+    var hole = fromOutline
+    _ = hole.press(.mode)
+    try #require(hole.kind == .hole)
+    #expect(hole.cardNotchRadius(scale: 2) == NotchCard.referenceNotchRadius)
+  }
+
+  /// The pixels left clear in the top left corner of the card `p` draws, in a square of `side` px from the card's
+  /// edges: the rounder the corner, the more. A pixel at least half covered counts as drawn.
+  private func clearInTheCorner(of p: Pixels, side: Int) throws -> Int {
+    func drawn(_ x: Int, _ y: Int) -> Bool { p[x, y][3] >= 128 }
+    let top = try #require((0..<p.height).first { drawn(p.width / 2, $0) })
+    let left = try #require((0..<p.width).first { drawn($0, top + side) })
+    var clear = 0
+    for y in top..<(top + side) {
+      for x in left..<(left + side) where !drawn(x, y) { clear += 1 }
+    }
+    return clear
+  }
+
+  /// The window's card rounds from the notch radius of the session it shows, not the reference notch's.
+  @Test @MainActor func theWindowsCardRoundsFromTheSessionsNotch() throws {
+    let geometry = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+      pointHeight: 982)
+    let model = FitModel(
+      session: session(outline: outline(left: 40, right: 40)),
+      review: ReviewContext(display: "", seedPath: "", previousName: ""))
+    let window = try Pixels(render.render(FitRootView(model: model, layout: FitLayout(geometry: geometry))))
+    func card(notch: Double) throws -> Pixels {
+      try Pixels(
+        render.render(Color.clear.frame(height: 200).fitCard(width: HUDCard.width).environment(\.notchRadius, notch)))
+    }
+    // a card at a 20 pt notch rounds by 36 pt, 72 px, and its continuous corner lies within 1.6 radii, 116 px
+    let side = 116
+    let drawn = try clearInTheCorner(of: window, side: side)
+    let session = try clearInTheCorner(of: try card(notch: 20), side: side)
+    let reference = try clearInTheCorner(of: try card(notch: NotchCard.referenceNotchRadius), side: side)
+    #expect(session - reference > 500, "the two radii leave \(session) and \(reference) px clear")
+    #expect(
+      abs(drawn - session) <= 8,
+      "the card leaves \(drawn) px clear, a 20 pt notch \(session), the reference \(reference)")
   }
 
   /// The first `depth` pixels in from each side of what `p` draws, `along` of the way down or across it: left, right,

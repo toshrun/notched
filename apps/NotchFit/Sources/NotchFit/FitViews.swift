@@ -53,12 +53,49 @@ enum Palette {
   static let glassEdge = D.glassEdge
 }
 
+extension FitSession {
+  /// The notch's lower-corner radius the fit started from, panel px: the display outline macOS reports when the
+  /// session has it, else the saved seed's fit; nil when it started from neither. A card rounds its four corners alike,
+  /// so the two sides, and a seed's two radii of each corner, are averaged.
+  var startingNotchRadius: Double? {
+    if let fits = outlineSource?.fits {
+      return (fits.leftLowerNotchCorner.radius + fits.rightLowerNotchCorner.radius) / 2
+    }
+    guard startedFromSeed else { return nil }
+    let corners = [start.values(of: .left), start.values(of: .right)]
+    return corners.map { ($0.cornerX + $0.cornerY) / 2 }.reduce(0, +) / 2
+  }
+
+  /// The notch radius, in points, a card at the notch rounds from (R8): `startingNotchRadius` by the screen's backing
+  /// `scale`, or `NotchCard.referenceNotchRadius` while a hole is fitted or when the radius is unknown. It reads only
+  /// where the session started, so the card keeps its shape while the fit is tuned.
+  func cardNotchRadius(scale: Double) -> Double {
+    guard kind == .notch, let pixels = startingNotchRadius else { return NotchCard.referenceNotchRadius }
+    return pixels / scale
+  }
+}
+
+/// The notch radius, in points, a card at the notch rounds from: the reference notch's unless a fit says otherwise.
+private struct NotchRadiusKey: EnvironmentKey {
+  static let defaultValue = NotchCard.referenceNotchRadius
+}
+
+extension EnvironmentValues {
+  var notchRadius: Double {
+    get { self[NotchRadiusKey.self] }
+    set { self[NotchRadiusKey.self] = newValue }
+  }
+}
+
 /// A card attached to the notch, `width` points wide: `#000000` with an even one-point ring and no shadow. It pads its
-/// content by `NotchCard.padding` and rounds from the notch's radius plus that padding, so the two cannot differ.
+/// content by `NotchCard.padding` and rounds from the notch's radius (`notchRadius`) plus that padding, so the two
+/// cannot differ.
 struct CardBackground: ViewModifier {
   let width: Double
+  @Environment(\.notchRadius) private var notchRadius
+
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: NotchCard.radius(), style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: NotchCard.radius(notch: notchRadius), style: .continuous)
     content
       .padding(NotchCard.padding)
       .frame(width: width, alignment: .leading)
@@ -717,6 +754,7 @@ struct FitRootView: View {
       .padding(.top, top)
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
+    .environment(\.notchRadius, session.cardNotchRadius(scale: layout.scale))
     .coordinateSpace(name: "fit")
     .onPreferenceChange(ButtonFramesKey.self) { frames in
       MainActor.assumeIsolated { model.buttonFrames = frames }
