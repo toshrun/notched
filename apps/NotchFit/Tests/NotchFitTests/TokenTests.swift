@@ -137,9 +137,30 @@ struct TokenTests {
     ] { #expect(!good.contains(type), "\(good)") }
   }
 
+  /// Amber, a shadow, and a lit edge (R1, R7). The library's warm yellow is amber: `stateYou` and its family, plain or
+  /// with the HUD's prefix.
+  static let bannedLook =
+    #"(?i)\bamber\b|\bgold\b|\borange\b|stateYou|youFill|tintYou|badgeHostYou|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#
+
+  /// The scan finds every name the vendored library gives its warm yellow, and passes the colours the apps use.
+  @Test func theAmberScanFindsTheLibrarysWarmYellow() throws {
+    let banned = try Regex(Self.bannedLook)
+    let library = try Self.read("vendor/Rigging/Sources/Rigging/RiggingNotched.swift")
+    let names = Set(
+      library.matches(of: #/static let (\w+) =/#).map { String($0.output.1) }.filter {
+        $0.lowercased().contains("you")
+      })
+    #expect(names.count == 11, "the warm yellow's names: \(names.sorted())")
+    for name in names {
+      #expect("static let x = D.\(name)".contains(banned), "\(name)")
+    }
+    for good in ["static let accent = D.hudBtnAccent", ".fill(Palette.passed)", "Text(\"Your fit\")"] {
+      #expect(!good.contains(banned), "\(good)")
+    }
+  }
+
   @Test func noAmberNoShadowNoLitEdge() throws {
-    let banned = try Regex(
-      #"(?i)\bamber\b|\bgold\b|\borange\b|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#)
+    let banned = try Regex(Self.bannedLook)
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(banned), "\(place): \(line)")
     }

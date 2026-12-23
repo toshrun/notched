@@ -65,8 +65,10 @@ struct TokenTests {
   }
 
   @Test func noAmberNoShadowNoLitEdge() throws {
+    // amber, a shadow, a lit edge, and the library's warm yellow, which reads as amber: `stateYou` and its family
     let banned = try Regex(
-      #"(?i)\bamber\b|\bgold\b|\borange\b|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#)
+      #"(?i)\bamber\b|\bgold\b|\borange\b|stateYou|youFill|tintYou|badgeHostYou|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#
+    )
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(banned), "\(place): \(line)")
     }
