@@ -45,9 +45,14 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// missing.
   public var hasNothingToProfile: Bool { kind == .noCutout }
 
+  /// macOS reports no cut-out and nobody has stated one either way: no profile, no catalogue statement. Not the same as
+  /// a missing profile, which a Mac with a known cut-out lacks.
+  public var isUnknown: Bool { kind == .noCutout && trust == "systemReported" }
+
   public var json: JSONValue {
     .object([
       "kind": .string(kind.rawValue), "trust": .string(trust), "sources": .array(sources.map(JSONValue.string)),
+      "unknown": .bool(isUnknown),
     ])
   }
 }
@@ -95,9 +100,9 @@ public struct DoctorReport: Equatable, Sendable {
     if cutout.isKnownNone {
       return "No cut-out: the top edge is plain, the safe area under it is 0, and nothing needs measuring."
     }
-    if profile == nil && cutout.hasNothingToProfile {
+    if profile == nil && cutout.isUnknown {
       return
-        "No cut-out reported by macOS: the top edge is plain and the safe area under it is 0; the catalogue does not state it."
+        "Cut-out unknown: macOS reports none and no profile or catalogue row states it; the outline is the plain top edge macOS reports."
     }
     guard let profile else {
       return
@@ -121,7 +126,9 @@ public struct DoctorReport: Equatable, Sendable {
   /// The one next step.
   public var next: String {
     if cutout.isKnownNone { return "Nothing: place content from the top edge, with no special case." }
-    if profile == nil && cutout.hasNothingToProfile { return "No cut-out reported by macOS; nothing to profile." }
+    if profile == nil && cutout.isUnknown {
+      return "Cut-out unknown: macOS reports none and the catalogue does not state it; nothing to profile."
+    }
     guard let profile else { return "Make a profile: docs/check-a-mac.md" }
     switch profile.status {
     case .reported, .seed: return "Measure it properly: docs/measuring.md"
@@ -137,7 +144,7 @@ public struct DoctorReport: Equatable, Sendable {
       profile.map(Operations.profileLine)
       ?? (cutout.isKnownNone
         ? "none needed: no cut-out"
-        : cutout.hasNothingToProfile ? "none needed: no cut-out reported" : "none published for \(key.modelIdentifier)")
+        : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
         "Profile: \(profileLine)",
@@ -225,7 +232,7 @@ public struct DoctorReport: Equatable, Sendable {
   }
 
   /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
-  /// and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
+  /// where `cutout` is `{"kind", "trust", "sources", "unknown"}` (`unknown` apart from a missing profile), and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
       .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])

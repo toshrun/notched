@@ -193,7 +193,7 @@ private let fullArea = 1512.0 * 982
   }
 
   @Test func aPublishedModelHasAVisibleOutlineWithSquareCorners() throws {
-    let shape = try #require(ScreenShape.model("Mac17,2"))
+    let shape = try #require(ScreenShape.model(identifier: "Mac17,2").shape)
     let loop = try #require(shape.visibleOutline().first)
     #expect(loop.contains(CGPoint(x: 0, y: 0)) && area(loop) > 0 && area(loop) < fullArea)
   }

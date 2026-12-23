@@ -251,7 +251,10 @@ public enum Operations {
           key: k, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first,
           catalogue: BundledCatalogue.catalogue)
         if matches.isEmpty && cutout.hasNothingToProfile {
-          line += "\n  no cut-out (\(cutout.trust)); nothing to profile"
+          line +=
+            cutout.isUnknown
+            ? "\n  cut-out unknown (macOS reports none; no catalogue statement); nothing to profile"
+            : "\n  no cut-out (\(cutout.trust)); nothing to profile"
         } else if matches.isEmpty {
           line +=
             "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"

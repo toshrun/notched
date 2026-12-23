@@ -74,6 +74,46 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
 }
 
 @Suite struct ModelCoverageTests {
+  /// Each figure of the summary counts what its name says: a seed has a profile but is not authoritative, a model with
+  /// no expected kind is not counted as stated, and the JSON and the Markdown carry the same numbers.
+  @Test func summaryCountsEachFigure() throws {
+    let base = try seed()
+    let measured = try promoted(
+      try rekeyed(base, model: "Test2,1", width: 1000, height: 700, id: "test-two"), to: .measured, id: "test-two-m")
+    let c = coverage(testCatalogue(), profiles: [base, measured], records: [try record()])
+    let s = c.summary
+    #expect(s.models == 3 && s.withProfile == 2 && s.authoritative == 1)
+    #expect(s.withRecords == 1 && s.expectedCutoutStated == 1)
+    let json = try #require(c.json["summary"])
+    #expect(
+      json
+        == .object([
+          "models": .integer(3), "withProfile": .integer(2), "authoritative": .integer(1),
+          "withRecords": .integer(1), "expectedCutoutStated": .integer(1),
+        ]))
+    let lines = c.markdown.split(separator: "\n").suffix(5)
+    #expect(
+      Array(lines) == [
+        "- Models: 3", "- With a profile: 2", "- With an authoritative profile: 1", "- With records: 1",
+        "- With an expected cut-out stated: 1",
+      ])
+  }
+
+  /// A model with no profile and no expected kind is unknown; either one makes the cut-out known.
+  @Test func cutoutUnknownIsApartFromNoProfile() throws {
+    let c = coverage(testCatalogue(), profiles: [try seed()])
+    #expect(c.rows.map(\.cutoutUnknown) == [false, true, true])
+    #expect(c.rows[0].profile != nil && c.rows[1].profile == nil)
+    let rows = try #require(c.json["models"]?.arrayValue)
+    #expect(rows.map { $0["cutoutUnknown"] } == [.bool(false), .bool(true), .bool(true)])
+    #expect(c.markdown.contains("cut-out unknown"))
+    // no expected kind, but a profile gives the cut-out: known
+    let profiled = coverage(testCatalogue(), profiles: [try rekeyed(try seed(), model: "Test3,1", id: "test-three")])
+    #expect(profiled.rows[2].profile != nil && profiled.rows[2].cutoutUnknown == false)
+    let known = coverage(testCatalogue(expected: .noCutout), profiles: [])
+    #expect(known.rows[0].cutoutUnknown == false && known.rows[0].profile == nil)
+  }
+
   /// The seed has no `cutout` block, so it reads as a notch whatever the catalogue expects: the expected kind is shown
   /// beside it and never becomes the profile's kind.
   @Test func expectedNeverBecomesTheProfileKind() throws {
@@ -215,7 +255,10 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
       let panel = model["panel"].flatMap { $0.isNull ? nil : $0 }
       #expect(
         row[2] == (panel.map { "\($0["width"]?.intValue ?? 0) × \($0["height"]?.intValue ?? 0)" } ?? "not sourced"))
-      #expect(row[3] == (model["expectedCutout"]?["kind"]?.stringValue ?? "not sourced"))
+      #expect(
+        row[3]
+          == (model["expectedCutout"]?["kind"]?.stringValue
+            ?? (model["cutoutUnknown"] == .bool(true) ? "cut-out unknown" : "not sourced")))
       #expect(row[4] == String(model["records"]?["records"]?.intValue ?? -1))
       #expect(row[5] == String(model["records"]?["osBuilds"]?.intValue ?? -1))
       #expect(row[6] == String(model["records"]?["modes"]?.intValue ?? -1))
@@ -241,7 +284,7 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
     let row = try #require(c.json["models"]?.arrayValue?[2])
     #expect(row["panel"] == .null && row["expectedCutout"] == .null && row["profile"] == .null)
     #expect(
-      c.markdown.contains("| Three \\| pipe | `Test3,1` | not sourced | not sourced | 0 | 0 | 0 | none | - | - |"))
+      c.markdown.contains("| Three \\| pipe | `Test3,1` | not sourced | cut-out unknown | 0 | 0 | 0 | none | - | - |"))
     #expect(c.markdown.contains("## Not matching the catalogue\n\nNone.\n"))
   }
 

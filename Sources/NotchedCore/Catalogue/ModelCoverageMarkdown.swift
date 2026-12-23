@@ -51,7 +51,7 @@ extension ModelCoverage {
       if let p = m.panel { sources.append(refs("panel", p.sources)) }
       if let e = m.expectedCutout { sources.append(refs("kind", e.sources)) }
       let panel: String = m.panel.map { "\($0.width) × \($0.height)" } ?? "not sourced"
-      let kind: String = m.expectedCutout?.kind.rawValue ?? "not sourced"
+      let kind: String = m.expectedCutout?.kind.rawValue ?? (r.cutoutUnknown ? "cut-out unknown" : "not sourced")
       var cells: [String] = [m.name, "`\(m.modelIdentifier)`", panel, kind]
       cells += recordCells(r.records)
       cells += profileCells(r.profile)
@@ -62,7 +62,7 @@ extension ModelCoverage {
     out += [
       "",
       "Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no "
-        + "source gives them (`not sourced`), and decide nothing about geometry. Expected kind `none` is a source "
+        + "source gives them (`not sourced`; `cut-out unknown` when no profile gives the cut-out either), and decide nothing about geometry. Expected kind `none` is a source "
         + "stating that the display has no cut-out. In Sources, `(unverified)` marks a value that rests on one source "
         + "other than Apple Support.",
       "",
@@ -95,6 +95,15 @@ extension ModelCoverage {
       if let quote = s.quote { parts.append("Quote: \u{201C}\(quote)\u{201D}") }
       out.append("\(i + 1). " + oneLine(parts.joined(separator: ". ")) + ".")
     }
+    let figures = summary
+    out += [
+      "", "## Summary", "",
+      "- Models: \(figures.models)",
+      "- With a profile: \(figures.withProfile)",
+      "- With an authoritative profile: \(figures.authoritative)",
+      "- With records: \(figures.withRecords)",
+      "- With an expected cut-out stated: \(figures.expectedCutoutStated)",
+    ]
     return out.joined(separator: "\n") + "\n"
   }
 }

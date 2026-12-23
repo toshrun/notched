@@ -104,11 +104,11 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
             profile synthetic-older: measured
             profile synthetic-seed: seed (not authoritative)
           External (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964
-            no cut-out (systemReported); nothing to profile
+            cut-out unknown (macOS reports none; no catalogue statement); nothing to profile
           """)
       #expect(
         try Operations.identifyText(facts, profiles: [])
-          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)\n  no published profile for Test1,1; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964\n  no cut-out (systemReported); nothing to profile"
+          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)\n  no published profile for Test1,1; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964\n  cut-out unknown (macOS reports none; no catalogue statement); nothing to profile"
       )
       #expect(throws: NotchedError.self) { try Operations.identifyText([], profiles: [seed]) }
     }

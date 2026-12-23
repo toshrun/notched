@@ -58,18 +58,18 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 - Never returns `nil` for a real screen. The floor is the rectangle macOS reports, with `trust: .systemReported`.
 - `trust` comes with every value, so a seed can never be shown as a measurement.
 - Points out, pixels only for screenshot calls. No typed pixel spaces in the surface.
-- No `NotchedError` in signatures. The call cannot fail. `model(_:)` returns `nil` for an unknown identifier.
+- No `NotchedError` in signatures. The call cannot fail. `model(identifier:)` returns a `ModelAnswer` that tells an unknown identifier (`.unknownModel`) from a catalogued model with no profile (`.noProfile`, or `.cutoutUnknown` when nobody has recorded its cut-out). `model(_:)` returns the shape or `nil` and is deprecated.
 - Everything else (`Notch`, `DesignPath`, typed spaces, the fitting code) stays under the per-module products, with no stability promise (decision 8).
 
 ## Decisions
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | `model(_:)` by model identifier alone; the profile key also needs the display vendor and product | The most trusted published profile for the model gives the key. With none the result is nil: without a screen there is no reported rectangle, and the model catalogue stays out of geometry (a test holds that boundary) |
-| 2 | A Mac without a notch | `cutout: .none` with empty geometry, `hasCutout` false, and `safeAreaTop` 0, so placement needs no special case. `trust` is `measured` when a published `none` profile or the model catalogue's `expectedCutout: none` states the model has none, and `systemReported` when nothing does (an external display, an unlisted Mac). `model(_:)` answers a catalogued no-cut-out model from the catalogue's panel. A display that reports a cut-out is never overruled by the catalogue |
+| 1 | `model(identifier:)` by model identifier alone; the profile key also needs the display vendor and product | The most trusted published profile for the model gives the key. With none the answer carries no shape: without a screen there is no reported rectangle, and the model catalogue stays out of geometry (a test holds that boundary) |
+| 2 | A Mac without a notch | `cutout: .none` with empty geometry, `hasCutout` false, and `safeAreaTop` 0, so placement needs no special case. `trust` is `measured` when a published `none` profile or the model catalogue's `expectedCutout: none` states the model has none, and `systemReported` when nothing does (an external display, an unlisted Mac). `model(identifier:)` answers a catalogued no-cut-out model from the catalogue's panel. A display that reports a cut-out is never overruled by the catalogue |
 | 3 | Should `trust` carry the profile digest | Yes, as `profileDigest`, beside `profileID` |
-| 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(_:)` and the geometry are nonisolated |
-| 5 | Linux | `model(_:)`, `cutoutOutline`, `cutoutRingOutline`, `visibleOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `visiblePath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |
+| 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(identifier:)` and the geometry are nonisolated |
+| 5 | Linux | `model(identifier:)`, `cutoutOutline`, `cutoutRingOutline`, `visibleOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `visiblePath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |
 | 6 | Several built-in panels at different modes | `changes` emits on every screen change. The geometry is computed from the mode each time, not cached |
 | 7 | Corners | Done (#40, schema 0.5): `visibleOutline()` returns the visible area, the panel rectangle with its four corners rounded as the chosen profile's `panel.corners` state them, and a top-edge notch, or a hole on the top edge, cut out of its top edge. One clockwise loop; a hole inside the panel adds a counterclockwise one. Without a profile or without corners, and for the reported rectangle, the corners are square. A screen with no cut-out takes its corners from a published `none` profile for its key. Corner values are hand-fit, or read from the display outline macOS reports (method `macos-bezel-path`, schema 0.6, `reported`): `trust` does not cover them either way ([decision 0001](decisions/0001-path-derived-corner-trust.md)). macOS adds `visiblePath()` |
 | 8 | Narrowing the other public types | Not in 0.5.0: Mimeo builds on `NotchedCore` and `NotchedMac`. The per-module products stay, with no stability promise |
@@ -103,6 +103,6 @@ glow.layer?.mask = shape.cutoutLayer(outset: 6)
 **Mimeo** (dependency, public)
 
 ```swift
-let shape = ScreenShape.model("Mac17,2", mode: CGSize(width: 3024, height: 1964))!
+let shape = ScreenShape.model(identifier: "Mac17,2", mode: CGSize(width: 3024, height: 1964)).shape!
 let copy = shape.applied(to: capture)
 ```

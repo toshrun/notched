@@ -62,6 +62,40 @@ public struct ModelCoverage: Equatable, Sendable {
     public let model: ModelCatalogue.Model
     public let records: RecordCounts
     public let profile: ProfileSummary?
+
+    /// Nobody has recorded this model's cut-out: the catalogue states no expected kind and no profile gives one. Apart
+    /// from having no profile, which says nothing about whether the model has a cut-out.
+    public var cutoutUnknown: Bool { model.expectedCutout == nil && profile == nil }
+  }
+
+  /// The figures over the catalogue's rows: how much of it is covered. Counted from `rows`, so they cannot disagree
+  /// with the table.
+  public struct Summary: Equatable, Sendable {
+    /// Catalogue models.
+    public let models: Int
+    /// Models with a profile of any status.
+    public let withProfile: Int
+    /// Models whose best profile is authoritative (`measured` or above).
+    public let authoritative: Int
+    /// Models with at least one record.
+    public let withRecords: Int
+    /// Models whose catalogue row states an expected cut-out kind.
+    public let expectedCutoutStated: Int
+
+    init(_ rows: [Row]) {
+      models = rows.count
+      withProfile = rows.filter { $0.profile != nil }.count
+      authoritative = rows.filter { $0.profile?.status.isAuthoritative == true }.count
+      withRecords = rows.filter { $0.records.records > 0 }.count
+      expectedCutoutStated = rows.filter { $0.model.expectedCutout != nil }.count
+    }
+
+    var json: JSONValue {
+      .object([
+        "models": .integer(models), "withProfile": .integer(withProfile), "authoritative": .integer(authoritative),
+        "withRecords": .integer(withRecords), "expectedCutoutStated": .integer(expectedCutoutStated),
+      ])
+    }
   }
 
   /// Why a group of profiles and records matches no catalogue row.
@@ -94,6 +128,9 @@ public struct ModelCoverage: Equatable, Sendable {
   public let rows: [Row]
   /// Sorted by model identifier, then panel width, then panel height.
   public let uncatalogued: [Uncatalogued]
+
+  /// The figures over `rows`.
+  public var summary: Summary { Summary(rows) }
 
   public init(
     catalogue: ModelCatalogue, catalogueDigest: String, profiles: [Profile], records: [ReportedGeometry]
@@ -166,6 +203,7 @@ public struct ModelCoverage: Equatable, Sendable {
           .object(["kind": .string($0.kind.rawValue), "sources": ids($0.sources)])
         }
           ?? .null,
+        "cutoutUnknown": .bool(r.cutoutUnknown),
         "records": r.records.json, "profile": r.profile?.json ?? .null,
       ])
     }
@@ -183,6 +221,7 @@ public struct ModelCoverage: Equatable, Sendable {
         "sources": .array(catalogue.sources.map(\.json)),
       ]),
       "inputs": .object(["profiles": .integer(profileCount), "records": .integer(recordCount)]),
+      "summary": summary.json,
       "models": .array(rows.map(model)), "uncatalogued": .array(uncatalogued.map(other)),
       "note": .string(Self.note),
     ])

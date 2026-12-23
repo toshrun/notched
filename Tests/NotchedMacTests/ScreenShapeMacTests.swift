@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct ScreenShapeMacTests {
   @Test func pathsLayersAndShapesFollowTheOutline() throws {
-    let shape = try #require(ScreenShape.model("Mac17,2"))
+    let shape = try #require(ScreenShape.model(identifier: "Mac17,2").shape)
     let path = shape.notchPath()
     #expect(!path.isEmpty)
     #expect(path.boundingBoxOfPath.minY < 1, "the outline starts at the top edge, y down")
@@ -18,7 +18,7 @@ import Testing
   }
 
   @Test func appliedDrawsTheCutoutInBlack() throws {
-    let shape = try #require(ScreenShape.model("Mac17,2"))
+    let shape = try #require(ScreenShape.model(identifier: "Mac17,2").shape)
     let width = 3024
     let height = 1964
     let context = try #require(
