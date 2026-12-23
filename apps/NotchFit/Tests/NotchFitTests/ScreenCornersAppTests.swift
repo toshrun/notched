@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import QuartzCore
+import Rigging
 import SwiftUI
 import Testing
 
@@ -189,7 +190,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let layout = FitLayout(geometry: geometry)
     #expect(layout.hudTop(for: s.fit) + h <= FitLayout.height, "\(name) card is \(h) pt tall")
     // the curve's accent squares are drawn
-    #expect(try render.count(image, near: [0xb5, 0xa6, 0xf2]) > 500)
+    #expect(try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance) > 500)
     try snapshot(image, "screen-corners-\(name).png")
   }
 
@@ -208,12 +209,36 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     // an empty line keeps its height, so the state word shows as the accent of "fitting" and the paper of "next"
     let withStates = try render.render(HUDCard(hud: hud))
     let withoutStates = try render.render(HUDCard(hud: noStates))
-    let gold = [0xb5, 0xa6, 0xf2]
-    #expect(
-      try render.count(withStates, near: gold) - render.count(withoutStates, near: gold) > 100, "each chip's state")
+    func accent(_ image: CGImage) throws -> Int {
+      try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance)
+    }
+    #expect(try accent(withStates) - accent(withoutStates) > 100, "each chip's state")
     var noHelp = hud
     noHelp.help = nil
     #expect(full - height(try render.render(HUDCard(hud: noHelp))) > 15, "the help line")
+  }
+
+  /// R6: the selected chip carries the library's selected fill over all of it, and no accent bar along an edge.
+  @Test @MainActor func theSelectedChipHasTheSelectedFillAndNoAccentBar() throws {
+    var chips = screenCornerSession(outline: proLikeOutline).hud.cornerChips
+    #expect(chips.map(\.selected) == [true, false, false, false])
+    // without its state word, "fitting" in the accent, a chip holds no accent at all
+    for i in chips.indices { chips[i].state = "" }
+    let image = try render.render(CornerChips(chips: chips).frame(width: 416))
+    #expect(try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance) == 0)
+    func grey(_ fill: Color) -> Int {
+      let ns = NSColor(fill).usingColorSpace(.sRGB)!
+      return Int((ns.redComponent * ns.alphaComponent * 255).rounded())
+    }
+    let selected = grey(RiggingNotched.Dark.hudFillSelected)
+    let plain = grey(RiggingNotched.Dark.hudTag)
+    #expect(selected != plain)
+    // 10 pt into the first and the second chip, 2 pt under the top edge and 2 pt above the bottom one
+    let second = 2 * (20 + 10) + image.width / 4
+    for y in [2 * (20 + 2), image.height - 2 * (20 + 2) - 1] {
+      #expect(try render.pixel(image, 2 * (20 + 10), y) == [selected, selected, selected, selected], "row \(y)")
+      #expect(try render.pixel(image, second, y) == [plain, plain, plain, plain], "row \(y)")
+    }
   }
 
   @Test @MainActor func theReviewCardShowsTheGroupWithItsRows() throws {

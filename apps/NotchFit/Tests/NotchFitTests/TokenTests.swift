@@ -44,25 +44,79 @@ struct TokenTests {
     #expect(Int(libraryVersion) == RiggingVendor.version)
   }
 
-  @Test func noColourLiteralOutsideTheLibrary() throws {
-    let literal = try Regex(
-      #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|Color\.(white|black|red|orange|blue|green|yellow)\b|\.foregroundStyle\(\.(red|orange|blue)\)"#
-    )
-    for (name, text) in try Self.sources() {
-      let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
-        #expect(!line.contains(literal), "\(name):\(i + 1) holds a colour literal: \(line)")
+  /// The lines of both apps' sources that are code, each with its file and line number.
+  private static func codeLines() throws -> [(place: String, line: String)] {
+    try sources().flatMap { name, text in
+      text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { i, line in
+        line.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? nil : ("\(name):\(i + 1)", String(line))
       }
     }
   }
 
+  /// A colour written in an app instead of taken from the library: a literal, or a system colour, which follows the
+  /// system's appearance and accent instead of the library's. `Color.clear` is no colour.
+  static let colourLiteral =
+    #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
+
+  /// A corner radius written as a number.
+  static let radiusLiteral = #"cornerRadius:\s*[0-9]"#
+
+  /// A type size written as a number, or a system text style, whose size is the system's.
+  static let typeLiteral = #"\b(size|ofSize|fontSize):\s*[0-9]|fontSize\s*=\s*[0-9]|\.font\(\.(?!system\()"#
+
+  @Test func noColourLiteralOutsideTheLibrary() throws {
+    let literal = try Regex(Self.colourLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a colour literal or a system colour: \(line)")
+    }
+  }
+
+  @Test func noRadiusLiteralOutsideTheLibrary() throws {
+    let literal = try Regex(Self.radiusLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a radius literal: \(line)")
+    }
+  }
+
+  @Test func noTypeSizeOutsideTheLibrary() throws {
+    let literal = try Regex(Self.typeLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a type size or a system text style: \(line)")
+    }
+  }
+
+  /// The scans find what they are for, and pass what the apps write.
+  @Test func theScansFindALiteralAndPassALibraryValue() throws {
+    let colour = try Regex(Self.colourLiteral)
+    for bad in [
+      "Text(a).foregroundStyle(.secondary)", "ctx.stroke(p, with: .color(.primary), lineWidth: 1)",
+      "x ? Color.primary : Color.red", ".background(Color.black)", "layer.backgroundColor = NSColor.black.cgColor",
+      ".fill(.white)", "CGColor(gray: 0.5, alpha: 1)", "Color(.sRGB, red: 1, green: 0, blue: 0)",
+    ] { #expect(bad.contains(colour), "\(bad)") }
+    for good in [
+      "Text(a).foregroundStyle(Palette.secondary)", "static let secondary = D.textSecondary",
+      ".font(.system(size: Size.secondary))", "Color.clear.preference(key: K.self, value: [])",
+      "view.layer?.backgroundColor = space.grey(0.35)", "NSColorSpace(cgColorSpace: space.screen)",
+    ] { #expect(!good.contains(colour), "\(good)") }
+    let radius = try Regex(Self.radiusLiteral)
+    #expect("RoundedRectangle(cornerRadius: 10, style: .continuous)".contains(radius))
+    #expect(!"RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip)".contains(radius))
+    let type = try Regex(Self.typeLiteral)
+    for bad in [
+      "Text(a).font(.caption)", "Text(a).font(.headline)", ".font(.system(size: 12, weight: .bold))",
+      "NSFont.systemFont(ofSize: 22, weight: .medium)", "textLayer.fontSize = 22",
+    ] { #expect(bad.contains(type), "\(bad)") }
+    for good in [
+      ".font(.system(size: Size.body, weight: .semibold))", ".font(Look.caption)",
+      "NSFont.systemFont(ofSize: Size.stageText, weight: .medium)", "let size = CGSize(width: 2, height: 3)",
+    ] { #expect(!good.contains(type), "\(good)") }
+  }
+
   @Test func noAmberNoShadowNoLitEdge() throws {
-    let banned = try Regex(#"(?i)\bamber\b|\bgold\b|\.shadow\(|edgeHi|hudEdgeHi"#)
-    for (name, text) in try Self.sources() {
-      let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
-        #expect(!line.contains(banned), "\(name):\(i + 1): \(line)")
-      }
+    let banned = try Regex(
+      #"(?i)\bamber\b|\bgold\b|\borange\b|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(banned), "\(place): \(line)")
     }
   }
 
@@ -75,13 +129,17 @@ struct TokenTests {
       #expect(library.contains("size: \(Int(size)), weight"), "Size.\(name) \(size) is not a library type size")
     }
     let rules = try Self.read("docs/design/rules.md")
-    #expect(rules.contains("`Size.glyph`"), "the sizes the library lacks are named in docs/design/rules.md")
+    for name in ["`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`"] {
+      #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
+    }
+    #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17)
   }
 
   @Test func aCardAtTheNotchRoundsFromTheNotchAndItsPadding() {
     #expect(NotchCard.radius(notch: 8.5, padding: 16) == 24.5)
     #expect(NotchCard.radius(notch: 10, padding: 12) == 22)
-    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + NotchCard.padding)
+    #expect(NotchCard.padding == Double(RiggingNotched.Space.s4), "the cards' padding is the library's")
+    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4))
   }
 
   /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours.

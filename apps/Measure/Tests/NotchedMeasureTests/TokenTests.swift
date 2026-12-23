@@ -3,13 +3,14 @@ import Testing
 
 @testable import NotchedMeasure
 
-/// Notched Measure's sources hold no colour literal, amber, or shadow (NotchFit's tests check the vendored library): see docs/design/rules.md.
+/// Notched Measure's sources hold no colour, radius, or type size of their own, no amber, and no shadow (NotchFit's
+/// tests check the vendored library and the patterns): see docs/design/rules.md.
 struct TokenTests {
   private static let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-  /// Every Swift file under the sources of both apps, as name and text.
+  /// Every Swift file under the app's sources, as name and text.
   private static func sources() throws -> [(name: String, text: String)] {
     var found: [(String, String)] = []
     for app in ["apps/Measure/Sources"] {
@@ -22,25 +23,52 @@ struct TokenTests {
     return found
   }
 
-  @Test func noColourLiteralOutsideTheLibrary() throws {
-    let literal = try Regex(
-      #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|Color\.(white|black|red|orange|blue|green|yellow)\b|\.foregroundStyle\(\.(red|orange|blue)\)"#
-    )
-    for (name, text) in try Self.sources() {
-      let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
-        #expect(!line.contains(literal), "\(name):\(i + 1) holds a colour literal: \(line)")
+  /// The lines of the app's sources that are code, each with its file and line number.
+  private static func codeLines() throws -> [(place: String, line: String)] {
+    try sources().flatMap { name, text in
+      text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { i, line in
+        line.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? nil : ("\(name):\(i + 1)", String(line))
       }
     }
   }
 
+  /// A colour written in an app instead of taken from the library: a literal, or a system colour, which follows the
+  /// system's appearance and accent instead of the library's. `Color.clear` is no colour.
+  static let colourLiteral =
+    #"Color\(\s*\.sRGB|srgbRed|NSColor\((calibrated|deviceRed|white|red)|CGColor\((red|gray|srgbRed|genericGray)|0x[0-9a-fA-F]{6}|#colorLiteral|\.white\b|\.black\b|\.gray\b|Color\.(white|black|gray|red|orange|blue|green|yellow|pink|purple|primary|secondary|accentColor)\b|NSColor\.[a-z]|[(\s,:?]\.(primary|secondary|tertiary|quaternary|red|orange|blue|green|yellow)\b"#
+
+  /// A corner radius written as a number.
+  static let radiusLiteral = #"cornerRadius:\s*[0-9]"#
+
+  /// A type size written as a number, or a system text style, whose size is the system's.
+  static let typeLiteral = #"\b(size|ofSize|fontSize):\s*[0-9]|fontSize\s*=\s*[0-9]|\.font\(\.(?!system\()"#
+
+  @Test func noColourLiteralOutsideTheLibrary() throws {
+    let literal = try Regex(Self.colourLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a colour literal or a system colour: \(line)")
+    }
+  }
+
+  @Test func noRadiusLiteralOutsideTheLibrary() throws {
+    let literal = try Regex(Self.radiusLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a radius literal: \(line)")
+    }
+  }
+
+  @Test func noTypeSizeOutsideTheLibrary() throws {
+    let literal = try Regex(Self.typeLiteral)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(literal), "\(place) holds a type size or a system text style: \(line)")
+    }
+  }
+
   @Test func noAmberNoShadowNoLitEdge() throws {
-    let banned = try Regex(#"(?i)\bamber\b|\bgold\b|\.shadow\(|edgeHi|hudEdgeHi"#)
-    for (name, text) in try Self.sources() {
-      let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
-        #expect(!line.contains(banned), "\(name):\(i + 1): \(line)")
-      }
+    let banned = try Regex(
+      #"(?i)\bamber\b|\bgold\b|\borange\b|\.shadow\(|shadow(Radius|Opacity|Offset)|edgeHi|hudEdgeHi"#)
+    for (place, line) in try Self.codeLines() {
+      #expect(!line.contains(banned), "\(place): \(line)")
     }
   }
 }

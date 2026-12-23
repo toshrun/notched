@@ -135,6 +135,19 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     return n
   }
 
+  /// The library's violet, as the pictures hold it.
+  static let accent = [0xb5, 0xa6, 0xf2]
+  /// How close a pixel is to the accent to count as it. Secondary text (#c9c3e3) fading into black comes within 24 of
+  /// the accent, and 8 keeps it out, so a count of accent pixels counts fills and accent text only.
+  static let accentTolerance = 8
+
+  /// How many pixels of `image` in `columns` are the accent.
+  func accent(in image: CGImage, columns: Range<Int>) throws -> Int {
+    let part = try #require(
+      image.cropping(to: CGRect(x: columns.lowerBound, y: 0, width: columns.count, height: image.height)))
+    return try count(part, near: Self.accent, tolerance: Self.accentTolerance)
+  }
+
   /// Steps a session to `stage` with a few edits, as a person would.
   func staged(_ stage: Stage, unread: Bool = false) -> FitSession {
     var s = session(replaces: true, unread: unread)
@@ -171,9 +184,21 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
-    // the value, in the accent, and the selected chip, in the dots' colour, both drawn
-    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 100)
-    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 100)
+    // the value is drawn in the accent, in the card's right half and nowhere in its left
+    let left = 0..<(image.width / 2)
+    let right = (image.width / 2)..<image.width
+    var noValue = s.hud
+    // a space keeps the line's height, so nothing else moves
+    noValue.value = " "
+    let valueless = try render(HUDCard(hud: noValue))
+    #expect(try accent(in: image, columns: right) - accent(in: valueless, columns: right) > 100, "the value")
+    #expect(try accent(in: image, columns: left) == accent(in: valueless, columns: left))
+    // the selected chip is filled with the accent, in the card's left half and nowhere in its right
+    var noSelection = s.hud
+    for i in noSelection.chips.indices { noSelection.chips[i].selected = false }
+    let unselected = try render(HUDCard(hud: noSelection))
+    #expect(try accent(in: image, columns: left) - accent(in: unselected, columns: left) > 100, "the selected chip")
+    #expect(try accent(in: image, columns: right) == accent(in: unselected, columns: right))
     try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
   }
 
@@ -185,7 +210,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(height > 100, "the card is \(height) pt tall: its question or its note is not drawn")
     #expect(height < 160, "the card is \(height) pt tall")
     // the primary button, Keep fitting, is drawn in violet
-    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 500)
+    #expect(try count(image, near: Self.accent, tolerance: Self.accentTolerance) > 500)
     try snapshot(image, "notchfit-quit-card.png")
   }
 
@@ -233,7 +258,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let image = try render(EdgeCaseCard(edge: edge))
     #expect(image.width == Int((EdgeCaseCard.width + 40) * 2))
     #expect(Double(image.height) / 2 < 400)
-    #expect(try count(image, near: [0xb5, 0xa6, 0xf2]) > 50, "a primary button is drawn")
+    #expect(try count(image, near: Self.accent, tolerance: Self.accentTolerance) > 50, "a primary button is drawn")
     try snapshot(image, "notchfit-card-\(edge.tag.replacingOccurrences(of: " ", with: "-")).png")
   }
 

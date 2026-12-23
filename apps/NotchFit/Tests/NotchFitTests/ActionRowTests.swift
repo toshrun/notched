@@ -218,8 +218,10 @@ enum TallCard: String, CaseIterable, Sendable {
 @Suite struct ActionRowTests {
   private let render = RenderTests()
 
-  /// The accent as the pictures hold it.
-  private let accent = (Palette.accentCG.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) }
+  /// How many pixels of `image` are the accent: a button's fill, never the secondary text beside it.
+  private func accent(in image: CGImage) throws -> Int {
+    try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance)
+  }
 
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
@@ -235,12 +237,12 @@ enum TallCard: String, CaseIterable, Sendable {
   /// edge: the primary button is the rightmost.
   private func expectTheButtonsRow(in image: CGImage, _ card: String) throws {
     let inner = (2 * (20 + 16))..<(image.width - 2 * (20 + 16))
-    #expect(try render.count(buttonRows(of: image, columns: inner), near: accent) > 2000, "\(card): no accent button")
+    #expect(try accent(in: buttonRows(of: image, columns: inner)) > 2000, "\(card): no accent button")
     let left = inner.lowerBound..<(image.width / 2)
-    #expect(try render.count(buttonRows(of: image, columns: left), near: accent) == 0, "\(card): accent at the left")
+    #expect(try accent(in: buttonRows(of: image, columns: left)) == 0, "\(card): accent at the left")
     let edge = (inner.upperBound - 16)..<inner.upperBound
     #expect(
-      try render.count(buttonRows(of: image, columns: edge), near: accent) > 400,
+      try accent(in: buttonRows(of: image, columns: edge)) > 400,
       "\(card): the accent button does not end at the right edge")
   }
 
@@ -256,9 +258,7 @@ enum TallCard: String, CaseIterable, Sendable {
       let without = try render.render(HUDCard(hud: bare))
       #expect(height(full) - height(without) > 20, "\(name): the row has its own height in the card")
       let inner = (2 * (20 + 16))..<(without.width - 2 * (20 + 16))
-      #expect(
-        try render.count(buttonRows(of: without, columns: inner), near: accent) < 2000,
-        "\(name): with no action, no button")
+      #expect(try accent(in: buttonRows(of: without, columns: inner)) == 0, "\(name): with no action, no button")
     }
   }
 

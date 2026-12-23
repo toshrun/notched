@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import NotchedCore
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -29,8 +30,15 @@ struct SnapshotTests {
   @Test @MainActor func savesTheTabs() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // the inspector with a profile open: the synthetic seed
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    let seed = try Data(contentsOf: root.appendingPathComponent("vectors/profile-synthetic-seed.json"))
+    let profile = try #require(try validateProfile(bytes: [UInt8](seed)).profile)
     try withTemporaryStorageRoot {
       let model = AppModel()
+      model.inspected = profile
       let tabs: [(String, AnyView)] = [
         ("measure", AnyView(MeasureTab(model: model).measureLook())),
         ("report", AnyView(ReportTab(model: model).measureLook())),
