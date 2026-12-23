@@ -33,6 +33,17 @@ import Testing
     #expect(!lines.contains { $0.hasPrefix("cut-out rectangle") })
   }
 
+  /// The envelope labels the record: what macOS reports, never a measured outline. The label sits beside the record,
+  /// not in it, so the record still validates against its schema.
+  @Test func theEnvelopeStatesItsTrustBesideTheRecord() throws {
+    let record = try loadReportedGeometry(
+      atPath: packageRoot.appendingPathComponent("vectors/reported-geometry-1/record-synthetic-native.json").path)
+    let doc = Operations.reportedGeometryJSON(record)
+    #expect(doc["trust"] == .string("systemReported"))
+    #expect(doc["record"]?["trust"] == nil)
+    #expect(validateReportedGeometry(try #require(doc["record"])).ok)
+  }
+
   /// A record's mode keys are the names `identify --json` gives a display's mode.
   @Test func theModeKeysAreIdentifysFramebufferNames() throws {
     let record = try loadReportedGeometry(

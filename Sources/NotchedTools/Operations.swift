@@ -89,13 +89,13 @@ public enum Operations {
     #endif
   }
 
-  /// `{"ok": true, "record": ...}`: the built-in display's record, as `notched report --json` and the
-  /// `get_reported_geometry` tool give it.
+  /// `{"ok": true, "trust": "systemReported", "record": ...}`: the built-in display's record, as `notched report --json`
+  /// and the `get_reported_geometry` tool give it.
   @MainActor
   public static func reportedGeometry() throws -> JSONValue { reportedGeometryJSON(try reportedGeometryRecord()) }
 
   public static func reportedGeometryJSON(_ record: ReportedGeometry) -> JSONValue {
-    .object(["ok": .bool(true), "record": record.json])
+    .object(["ok": .bool(true), "trust": .string("systemReported"), "record": record.json])
   }
 
   /// A record file, validated; a `file` error lists its problems when it is not valid.
@@ -436,7 +436,8 @@ public enum Operations {
     case global = "global-pt"
   }
 
-  /// Points moved from one space to another by a display's geometry, through panel pixels.
+  /// Points moved from one space to another by a display's geometry, through panel pixels. The result's `trust` is
+  /// `computed`: arithmetic on the geometry given, with no outline and no measurement behind it.
   public static func transform(_ points: [[Double]], from: Space, to: Space, geometry g: DisplayGeometry) throws
     -> JSONValue
   {
@@ -471,7 +472,8 @@ public enum Operations {
     }
     let moved = try points.map { fromPanel(try toPanel($0[0], $0[1])) }
     return .object([
-      "ok": .bool(true), "from": .string(from.rawValue), "to": .string(to.rawValue), "geometry": geometryJSON(g),
+      "ok": .bool(true), "trust": .string("computed"), "from": .string(from.rawValue), "to": .string(to.rawValue),
+      "geometry": geometryJSON(g),
       "points": .array(moved.map { .array($0.map(JSONValue.number)) }),
     ])
   }
