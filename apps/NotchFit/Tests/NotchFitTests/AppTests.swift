@@ -252,7 +252,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let image = try render(OutlinePreview(fit: s.fit))
     #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
     #expect(try count(image, near: [0xb5, 0xa6, 0xf2], tolerance: 4) > 200)
-    #expect(try count(image, near: [0x2a, 0x33, 0x3d], tolerance: 4) > 5000)
+    #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
   }
 
   @Test(arguments: [EdgeCase.noNotch, .noBuiltInDisplay, .scaled])
@@ -283,7 +283,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     // the dot beside the side's top: panel column 1327, row 10
     let dot = try pixel(image, 1327 - band.x, 10)
     #expect(dot == [0xb5, 0xa6, 0xf2, 255])
-    #expect(try pixel(image, 1512 - band.x, 30) == [0x2a, 0x33, 0x3d, 255])
+    #expect(try pixel(image, 1512 - band.x, 30) == [0x55, 0x55, 0x5c, 255])
     #expect(try pixel(image, 1327 - band.x, 11) == [0xb5, 0xa6, 0xf2, 255], "every pixel along the side")
   }
 }
