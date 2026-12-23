@@ -152,13 +152,13 @@ struct ScreenCornerPanel: View {
 /// screen's corner.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
-  static let size = CGSize(width: 240, height: 120)
+  nonisolated static let size = CGSize(width: 240, height: 120)
   /// The space kept clear round the curve, in points.
-  static let margin = 8.0
+  nonisolated static let margin = 8.0
   /// The most points per panel px: 4, which is 8 times a panel px's 0.5 pt.
-  static let maximumScale = 4.0
+  nonisolated static let maximumScale = 4.0
   /// Points per panel px at a magnification of 1.
-  static let pointsPerPixel = 0.5
+  nonisolated static let pointsPerPixel = 0.5
 
   /// How the curve is drawn in a picture of `size`.
   struct Layout: Equatable {
@@ -185,7 +185,7 @@ struct ScreenCornerInsetView: View {
   }
 
   /// The layout that shows all of `inset`'s curve in `size`: 8 times at most, less when the curve is larger.
-  static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
+  nonisolated static func layout(of inset: ScreenCornerInset, in size: CGSize) -> Layout {
     let xs = inset.points.map(\.x)
     let ys = inset.points.map(\.y)
     guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
@@ -251,7 +251,9 @@ struct ScreenMap: View {
   }
 
   /// A rectangle with each corner's own radius, 0 for a square one.
-  static func outline(_ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double) -> Path {
+  nonisolated static func outline(
+    _ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double
+  ) -> Path {
     var path = Path()
     path.move(to: CGPoint(x: r.minX + topLeft, y: r.minY))
     path.addLine(to: CGPoint(x: r.maxX - topRight, y: r.minY))

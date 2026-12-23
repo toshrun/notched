@@ -81,7 +81,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 
 | Today | With ScreenShape |
 |---|---|
-| `Notch.builtIn(allowSeed: true)` → `Notch?` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
+| `Notch.builtIn()` → `Notch?` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
 | `notch.status`, `notch.source` | `shape.trust`, `shape.profileID` |
 | `try notch.ring(6, 14)` (pixels) | `shape.notchRing(inner: 3, outer: 7)` (points) |
 | `notch.screenRect(padding: 64)` | `shape.cutoutRect.insetBy(dx: -32, dy: 0)` |
