@@ -287,3 +287,32 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(try pixel(image, 1327 - band.x, 11) == [0xb5, 0xa6, 0xf2, 255], "every pixel along the side")
   }
 }
+
+/// Where an edge card's window puts the card on the display: the window made and placed by the app's own code, never
+/// shown, and the card found in what it draws.
+@Suite struct EdgeCardWindowTests {
+  /// Mac17,2's built-in display at its default size, and its frame below a 38 pt menu bar.
+  private let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+  private let visible = CGRect(x: 0, y: 0, width: 1512, height: 982 - 38)
+
+  /// The card hangs centred on the display, its drawn top 12 pt under the menu bar, as frames 05 and 06 hang it: the
+  /// card's top at y 36 under a menu bar 24 pt high, centred on the frame.
+  @Test(arguments: [EdgeCase.noNotch, .noBuiltInDisplay, .scaled])
+  @MainActor func theCardHangsTwelvePointsUnderTheMenuBar(_ edge: EdgeCase) throws {
+    let window = CardWindow.edge(EdgeCaseCard(edge: edge), screen: screen, visible: visible)
+    let view = try #require(window.contentView)
+    view.layoutSubtreeIfNeeded()
+    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: rep)
+    let scale = Double(rep.pixelsHigh) / Double(view.bounds.height)
+    // whether the pixel at (x, y) from the top left is opaque: the card's black, its ring or its content
+    func opaque(_ x: Int, _ y: Int) -> Bool { (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.99 }
+    let top = try #require((0..<rep.pixelsHigh).first { opaque(rep.pixelsWide / 2, $0) }, "the card is drawn")
+    let left = try #require((0..<rep.pixelsWide).first { opaque($0, rep.pixelsHigh / 2) })
+    let right = try #require((0..<rep.pixelsWide).last { opaque($0, rep.pixelsHigh / 2) })
+    let gap = visible.maxY - (window.frame.maxY - Double(top) / scale)
+    #expect(abs(gap - 12) <= 0.5, "the card's top is \(gap) pt under the menu bar, not 12")
+    let middle = window.frame.minX + Double(left + right + 1) / 2 / scale
+    #expect(abs(middle - screen.midX) <= 0.5, "the card is centred at \(middle) pt, not the display's \(screen.midX)")
+  }
+}
