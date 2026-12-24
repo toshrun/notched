@@ -32,9 +32,9 @@ import Testing
 
   deinit { try? FileManager.default.removeItem(at: folder) }
 
-  var notchRow: String? {
+  var notchRow: StepRow? {
     guard case .home(let state) = router.screen, case .steps(_, let rows) = state.content else { return nil }
-    return rows.first?.state
+    return rows.first
   }
 }
 
@@ -42,7 +42,7 @@ import Testing
   @Test @MainActor func homeThenAStepThenHomeReadAgain() throws {
     let h = try Harness()
     h.router.launch()
-    #expect(h.shown.count == 1 && h.notchRow == "not done yet")
+    #expect(h.shown.count == 1 && h.notchRow == StepRow(step: .notchOutline, state: "not done yet"))
     h.router.run(.notchOutline)
     #expect(h.router.screen == .step(.notchOutline))
     #expect(h.hidden == 1)
@@ -50,7 +50,7 @@ import Testing
     // the step saves a seed, then leaves: home shows it
     _ = try saveSeed(try seed("2026-12-20"), in: h.folder)
     h.router.leave()
-    #expect(h.shown.count == 2 && h.notchRow == "done 2026-12-20")
+    #expect(h.shown.count == 2 && h.notchRow == StepRow(step: .notchOutline, state: "done", date: "2026-12-20"))
     h.router.run(.screenCorners)
     #expect(h.started.map(\.1) == [.box, .screenCorners])
   }
@@ -75,7 +75,7 @@ import Testing
     h.router.launch()
     h.verdict = .ready(display())
     h.router.displaysChanged()
-    #expect(h.shown.count == 2 && h.notchRow == "not done yet")
+    #expect(h.shown.count == 2 && h.notchRow == StepRow(step: .notchOutline, state: "not done yet"))
     h.router.run(.notchOutline)
     h.router.displaysChanged()
     #expect(h.shown.count == 2, "a step running is left alone")
@@ -161,12 +161,20 @@ import Testing
     #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == nil)
   }
 
-  @Test func escQuitsAndReturnQuitsOnlyABlockedHome() {
-    #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: steps) == .quit)
+  /// Esc always quits; Return presses Quit only where Quit is the filled button: no notch, which nothing on this Mac
+  /// changes. With the lid closed the next step is opening it, and a scaled display's is Displays settings.
+  @Test func escQuitsAndReturnQuitsOnlyWhereQuitIsTheNextStep() {
+    let noNotch = HomeState.Content.blocked(.noNotch)
+    let scaled = HomeState.Content.blocked(.scaled)
+    for content in [steps, blocked, noNotch, scaled] {
+      #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: content) == .quit, "\(content)")
+    }
     #expect(homeKeyAction(keyCode: 36, characters: "\r", content: steps) == nil)
-    #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: blocked) == .quit)
-    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: blocked) == .quit)
-    #expect(homeKeyAction(keyCode: 76, characters: "\r", content: blocked) == .quit)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: blocked) == nil)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: scaled) == nil)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: noNotch) == .quit)
+    #expect(homeKeyAction(keyCode: 76, characters: "\r", content: noNotch) == .quit)
+    #expect([steps, blocked, noNotch, scaled].map(\.quitIsTheNextStep) == [false, false, true, false])
   }
 
   @Test func aBlockedHomeRunsNothing() {

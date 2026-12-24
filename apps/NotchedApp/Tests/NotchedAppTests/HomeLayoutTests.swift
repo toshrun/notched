@@ -91,6 +91,20 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   }
 }
 
+/// A published profile's id is one word on one line: one too long for the card loses its middle, and the card is as
+/// tall as with a short one.
+@Suite struct ProfileIDLineTests {
+  @Test @MainActor func aProfileIDTooLongForTheCardKeepsToOneLine() throws {
+    var long = try publishedProfile()
+    long.id = "Mac17,2-3024x1964-" + String(repeating: "measured-", count: 12) + "2026-11-07"
+    let short = home(.ready(display()), published: [try publishedProfile()])
+    let longHome = home(.ready(display()), published: [long])
+    try #require(longHome.profileID == long.id)
+    let height = { (state: HomeState) in NSHostingView(rootView: HomeCard(state: state)).fittingSize.height }
+    #expect(height(longHome) == height(short))
+  }
+}
+
 /// The stills for the pull request, written only when `NOTCHED_PR_SHOTS` names a folder.
 private let shotsFolder: URL? = ProcessInfo.processInfo.environment["NOTCHED_PR_SHOTS"].map {
   URL(fileURLWithPath: $0, isDirectory: true)

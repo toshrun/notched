@@ -261,6 +261,44 @@ struct CapsuleRim: Shape {
   }
 }
 
+/// A caption above a group of rows, such as the HUD's "TARGET" and the Review's "SCREEN CORNERS".
+public struct GroupHeading: View {
+  let text: String
+  public init(_ text: String) { self.text = text }
+  public var body: some View {
+    Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
+      .foregroundStyle(Palette.secondary)
+  }
+}
+
+/// A state word on a chip fill (R2, R5), as the Review's screen corners show theirs. Among chips of which one is
+/// current, such as a ladder, the current one has the selected fill (R6) and the others read fainter.
+public struct StateChip: View {
+  /// How the chip stands among the chips beside it.
+  public enum Standing: Sendable {
+    /// A state word of its own.
+    case alone
+    /// The current one of a set.
+    case selected
+    /// One of a set, not the current one.
+    case unselected
+  }
+
+  let text: String
+  let standing: Standing
+  public init(_ text: String, standing: Standing = .alone) {
+    self.text = text
+    self.standing = standing
+  }
+
+  public var body: some View {
+    Text(text).font(.system(size: Size.caption, weight: standing == .unselected ? .regular : .semibold))
+      .foregroundStyle(standing == .unselected ? Palette.secondary : Palette.paper)
+      .fixedSize().padding(.horizontal, 8).padding(.vertical, 2)
+      .background(Capsule().fill(standing == .selected ? Palette.selected : Palette.chip))
+  }
+}
+
 /// A chip that names a choice: filled with the accent when selected, else the chip fill with an even one-point rim.
 struct ChoiceChip: View {
   let chip: HUDChip
@@ -527,8 +565,7 @@ struct HUDCard: View {
       StageStrip(stages: hud.stages)
       CardRule()
       VStack(alignment: .leading, spacing: 3) {
-        Text("TARGET").font(.system(size: Size.caption, weight: .semibold)).tracking(0.8).foregroundStyle(
-          Palette.secondary)
+        GroupHeading("Target")
         HStack(alignment: .firstTextBaseline) {
           Text(hud.target).font(.system(size: Size.heading, weight: .semibold))
           Spacer()
@@ -671,18 +708,14 @@ struct ScreenCornerRows: View {
     if let group = rows.first?.group {
       let corners = rows.filter { $0.corner != nil }
       VStack(alignment: .leading, spacing: 5) {
-        Text(group.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
-          .foregroundStyle(Palette.secondary)
+        GroupHeading(group)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
           ForEach(corners, id: \.label) { row in
             GridRow {
               Text(row.corner?.name ?? row.label).font(.system(size: Size.secondary))
                 .foregroundStyle(Palette.secondary)
               Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit()
-              Text(row.cornerState == .square ? "square" : row.detail)
-                .font(.system(size: Size.caption, weight: .semibold)).foregroundStyle(Palette.paper)
-                .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
-                  Capsule().fill(Palette.chip))
+              StateChip(row.cornerState == .square ? "square" : row.detail)
             }
           }
         }

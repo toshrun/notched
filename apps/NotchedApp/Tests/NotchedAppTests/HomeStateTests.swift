@@ -24,15 +24,17 @@ import Testing
     let state = home(.ready(d), published: [profile], seed: try seed("2026-12-20"))
     #expect(state.name == "MacBook Pro 14-inch M5 (mini-LED)")
     #expect(state.detail == "Mac17,2 · Built-in Retina Display · macOS 26.2")
-    #expect(state.source == .published("Mac17,2-3024x1964-hand-fit-2026-11-07"))
-    #expect(state.sourceLine == "Profile published with Notched: Mac17,2-3024x1964-hand-fit-2026-11-07")
+    #expect(state.source == .published("Mac17,2-3024x1964-measured-2026-11-07"))
+    #expect(state.sourceLine == "Profile published with Notched")
+    #expect(state.profileID == "Mac17,2-3024x1964-measured-2026-11-07")
     #expect(state.trust == .measured)
     #expect(lit(state) == [.measured])
     #expect(state.ladder.map(\.status) == [.reported, .seed, .measured, .corroborated, .validated])
     #expect(state.content == .steps(d, rows(state) ?? []))
     #expect(
       rows(state) == [
-        StepRow(step: .notchOutline, state: "done 2026-12-20"), StepRow(step: .screenCorners, state: "not saved yet"),
+        StepRow(step: .notchOutline, state: "done", date: "2026-12-20"),
+        StepRow(step: .screenCorners, state: "not saved yet"),
       ])
   }
 
@@ -40,16 +42,17 @@ import Testing
     let state = home(.ready(display()), seed: try seed("2026-12-20"))
     #expect(state.source == .seed)
     #expect(state.trust == .seed && lit(state) == [.seed])
-    #expect(rows(state)?.first == StepRow(step: .notchOutline, state: "done 2026-12-20"))
+    #expect(state.profileID == nil)
+    #expect(rows(state)?.first == StepRow(step: .notchOutline, state: "done", date: "2026-12-20"))
   }
 
   @Test func theNewestOfTheSeedAndTheHoleFitDatesTheFit() throws {
     let newerHole = home(.ready(display()), seed: try seed("2026-12-20"), holeSeed: try holeSeed("2026-12-22"))
-    #expect(rows(newerHole)?.first?.state == "done 2026-12-22")
+    #expect(rows(newerHole)?.first?.date == "2026-12-22")
     let newerSeed = home(.ready(display()), seed: try seed("2026-12-23"), holeSeed: try holeSeed("2026-12-22"))
-    #expect(rows(newerSeed)?.first?.state == "done 2026-12-23")
+    #expect(rows(newerSeed)?.first?.date == "2026-12-23")
     let holeAlone = home(.ready(display()), holeSeed: try holeSeed("2026-12-22"))
-    #expect(rows(holeAlone)?.first?.state == "done 2026-12-22")
+    #expect(rows(holeAlone)?.first == StepRow(step: .notchOutline, state: "done", date: "2026-12-22"))
     // a hole fit dates the step, and never stands for the display's outline
     #expect(holeAlone.source == .neither && holeAlone.trust == .reported)
   }
@@ -74,6 +77,7 @@ import Testing
     let state = home(.ready(display()))
     #expect(state.source == .neither)
     #expect(state.sourceLine == "No profile or seed yet: only the rectangle macOS reports.")
+    #expect(state.profileID == nil)
     #expect(state.trust == .reported && lit(state) == [.reported])
     #expect(
       rows(state) == [
@@ -116,6 +120,6 @@ import Testing
     _ = try saveHoleSeed(try holeSeed("2026-12-21"), in: folder)
     let state = read()
     #expect(state.source == .seed)
-    #expect(rows(state)?.first?.state == "done 2026-12-21")
+    #expect(rows(state)?.first?.date == "2026-12-21")
   }
 }

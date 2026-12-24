@@ -32,10 +32,12 @@ let macKey = ProfileKey(
 func publishedProfile() throws -> Profile { try #require(BundledProfiles.profile(for: macKey)) }
 
 /// The published profile at `measured`, a rung above the `seed` it ships at, so a home screen with it tells the
-/// profile's trust from a seed's. A copy: the bundled profile is left as it is.
+/// profile's trust from a seed's. A copy, its id naming it measured rather than hand fit: the bundled profile is left
+/// as it is.
 func measuredProfile() throws -> Profile {
   var profile = try publishedProfile()
   profile.status = .measured
+  profile.id = profile.id.replacingOccurrences(of: "-hand-fit-", with: "-measured-")
   return profile
 }
 

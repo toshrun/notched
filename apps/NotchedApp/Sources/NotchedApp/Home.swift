@@ -49,10 +49,12 @@ struct TrustRung: Equatable, Sendable {
   let lit: Bool
 }
 
-/// A step's row: the step and its state in words.
+/// A step's row: the step, its state in words, and the day it was last done here, when it was.
 struct StepRow: Equatable, Sendable {
   let step: HomeStep
   let state: String
+  /// YYYY-MM-DD, shown as the row's meta; nil when no file says.
+  var date: String? = nil
 }
 
 struct HomeState: Equatable, Sendable {
@@ -71,6 +73,13 @@ struct HomeState: Equatable, Sendable {
     case steps(DisplayFacts, [StepRow])
     /// It cannot: why, and what to do, in place of the steps.
     case blocked(EdgeCase)
+
+    /// Quitting is the one next step: the steps cannot run, and neither Displays settings nor opening the lid would
+    /// bring them back. Quit is then the filled button, and Return presses it.
+    var quitIsTheNextStep: Bool {
+      guard case .blocked(let edge) = self else { return false }
+      return !edge.opensDisplaySettings && edge != .noBuiltInDisplay
+    }
   }
 
   /// This Mac's name: the catalogue's, or "This Mac" for a model it does not list.
@@ -88,14 +97,20 @@ struct HomeState: Equatable, Sendable {
     trust.map { trust in ProfileStatus.allCases.map { TrustRung(status: $0, lit: $0 == trust) } } ?? []
   }
 
-  /// The source in words, under the Mac's line.
+  /// The source in words, under the Mac's line; a published profile's id is on its own line under it.
   var sourceLine: String {
     switch source {
-    case .published(let id): "Profile published with Notched: \(id)"
+    case .published: "Profile published with Notched"
     case .seed: "A seed saved on this Mac. No profile is published for this display."
     case .neither: "No profile or seed yet: only the rectangle macOS reports."
     case nil: "No built-in display, so no outline to name."
     }
+  }
+
+  /// The published profile's id, when a published profile is the outline.
+  var profileID: String? {
+    if case .published(let id) = source { return id }
+    return nil
   }
 
   /// - Parameters:
@@ -136,7 +151,8 @@ struct HomeState: Equatable, Sendable {
       content = .steps(
         display,
         [
-          StepRow(step: .notchOutline, state: done.map { "done \($0)" } ?? "not done yet"),
+          done.map { StepRow(step: .notchOutline, state: "done", date: $0) }
+            ?? StepRow(step: .notchOutline, state: "not done yet"),
           // no file holds screen corners yet, so there is no date to show for them
           StepRow(step: .screenCorners, state: "not saved yet"),
         ])

@@ -5,36 +5,14 @@ import NotchedCore
 import Rigging
 import SwiftUI
 
-/// A caption above a group of rows, as the HUD's "TARGET".
-private struct Heading: View {
-  let text: String
-  var body: some View {
-    Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
-      .foregroundStyle(Palette.secondary)
-  }
-}
-
-/// A state word on a chip fill (R2, R5): the current one has the selected fill (R6).
-private struct StateChip: View {
-  let text: String
-  var selected = false
-  var body: some View {
-    Text(text).font(.system(size: Size.caption, weight: selected ? .semibold : .regular))
-      .foregroundStyle(selected ? Palette.paper : Palette.secondary)
-      .lineLimit(1).fixedSize()
-      .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(selected ? Palette.selected : Palette.chip))
-  }
-}
-
 /// The trust ladder, reported to validated, the outline's rung selected.
 private struct TrustLadder: View {
   let rungs: [TrustRung]
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      Heading(text: "Trust")
+      GroupHeading("Trust")
       HStack(spacing: 6) {
-        ForEach(rungs, id: \.status) { StateChip(text: $0.status.rawValue, selected: $0.lit) }
+        ForEach(rungs, id: \.status) { StateChip($0.status.rawValue, standing: $0.lit ? .selected : .unselected) }
       }
     }
   }
@@ -58,7 +36,8 @@ private struct KeyedButton: View {
   }
 }
 
-/// A step's row: its title and state chip, what it fits under them, and its Run at the right.
+/// A step's row: its title and state chip, the day it was last done as meta at the top right, what it fits under
+/// them, and its Run at the right.
 private struct StepRowView: View {
   let row: StepRow
   let run: (HomeStep) -> Void
@@ -67,7 +46,12 @@ private struct StepRowView: View {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 8) {
           Text(row.step.title).font(.system(size: Size.body, weight: .semibold)).lineLimit(1).fixedSize()
-          StateChip(text: row.state)
+          StateChip(row.state)
+          Spacer(minLength: 0)
+          if let date = row.date {
+            Text(date).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary).monospacedDigit()
+              .lineLimit(1).fixedSize()
+          }
         }
         Text(row.step.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -89,20 +73,24 @@ struct HomeCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       VStack(alignment: .leading, spacing: 3) {
-        Heading(text: "This Mac")
+        GroupHeading("This Mac")
         Text(state.name).font(.system(size: Size.heading, weight: .semibold))
           .fixedSize(horizontal: false, vertical: true)
         Text(state.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
           .fixedSize(horizontal: false, vertical: true)
         Text(state.sourceLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
           .fixedSize(horizontal: false, vertical: true)
+        if let id = state.profileID {
+          // one line, as the id is one word: too long, it loses its middle, never its model or its date
+          Text(id).font(.system(size: Size.secondary, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        }
       }
       if !state.ladder.isEmpty { TrustLadder(rungs: state.ladder) }
       CardRule()
       switch state.content {
       case .steps(_, let rows):
         VStack(alignment: .leading, spacing: 5) {
-          Heading(text: "Steps")
+          GroupHeading("Steps")
           VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
             ForEach(rows, id: \.step) { StepRowView(row: $0, run: run) }
           }
@@ -120,7 +108,7 @@ struct HomeCard: View {
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
-        KeyedButton(title: "Quit", key: "esc", primary: blockedWithoutSettings, action: quit)
+        KeyedButton(title: "Quit", key: "esc", primary: state.content.quitIsTheNextStep, action: quit)
         if case .blocked(let edge) = state.content, edge.opensDisplaySettings {
           Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
             .fixedSize()
@@ -131,12 +119,6 @@ struct HomeCard: View {
     .foregroundStyle(Palette.paper)
     .fitCard(width: Self.width)
   }
-
-  /// Quit is the one next step when the steps cannot run and Displays settings would not help.
-  private var blockedWithoutSettings: Bool {
-    if case .blocked(let edge) = state.content { return !edge.opensDisplaySettings }
-    return false
-  }
 }
 
 /// What a key does on the home screen.
@@ -146,13 +128,12 @@ enum HomeKeyAction: Equatable {
 }
 
 /// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
-/// key runs it while the steps show; Esc quits, and Return too while the steps are blocked, as an edge card closes.
+/// key runs it while the steps show; Esc quits, and Return too where Quit is the filled button.
 func homeKeyAction(keyCode: UInt16, characters: String?, content: HomeState.Content) -> HomeKeyAction? {
   switch keyCode {
   case 53: return .quit
   case 36, 76:
-    if case .blocked = content { return .quit }
-    return nil
+    return content.quitIsTheNextStep ? .quit : nil
   default:
     guard case .steps = content, let step = HomeStep.allCases.first(where: { $0.key == characters }) else {
       return nil
