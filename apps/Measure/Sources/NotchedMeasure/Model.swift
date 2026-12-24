@@ -393,6 +393,11 @@ final class AppModel {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = "\(profile.id).json"
     guard panel.runModal() == .OK, let url = panel.url else { return }
+    export(profile: profile, to: url)
+  }
+
+  /// Writes `profile` to `url` and records the path in `exportedPath`; on a failed write clears it and says why.
+  func export(profile: Profile, to url: URL) {
     do {
       try Data(try profile.fileBytes()).write(to: url, options: .atomic)
       exportedPath = url.path
