@@ -393,8 +393,8 @@ private struct HoleHousing {
     #expect(pixel(1512, 100) == [0, 0, 0, 0])
     let off = f.raster(window: window, apronDistance: 20, dotsVisible: false)
     #expect(Array(off[((40 * window.width) + 99) * 4..<((40 * window.width) + 99) * 4 + 4]) == FitColour.apron)
-    let gold = (0..<rgba.count / 4).filter { Array(rgba[$0 * 4..<$0 * 4 + 4]) == FitColour.dot }
-    #expect(gold.count == f.dots.count)
+    let dots = (0..<rgba.count / 4).filter { Array(rgba[$0 * 4..<$0 * 4 + 4]) == FitColour.dot }
+    #expect(dots.count == f.dots.count)
   }
 }
 

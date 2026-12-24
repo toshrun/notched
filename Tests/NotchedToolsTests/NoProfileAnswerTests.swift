@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedTestSupport
 import NotchedTools
 import Testing
 
@@ -28,9 +29,10 @@ import Testing
   /// with its failure's status. `doctor` is driven end to end with `--record` in DoctorCommandTests.
   @Suite struct NoProfileAnswerTests {
     @Test func theBuiltInProfileWithNoneIsExitFourAndTheSharedJSONShape() throws {
-      let error = try #require(throws: NotchedError.self) {
-        try Operations.builtInProfile([facts()], profiles: [])
-      }
+      let error = try #require(
+        thrownError {
+          _ = try Operations.builtInProfile([facts()], profiles: [])
+        })
       #expect(error.code == .noProfile && error.exitStatus == 4)
       let doc = error.json
       #expect(doc["ok"] == .bool(false) && doc["error"] == .string("no-profile"))
@@ -39,9 +41,10 @@ import Testing
     }
 
     @Test func noBuiltInDisplayIsADisplayFailureNotNoProfile() throws {
-      let error = try #require(throws: NotchedError.self) {
-        try Operations.builtInProfile([facts(builtIn: false)], profiles: [])
-      }
+      let error = try #require(
+        thrownError {
+          _ = try Operations.builtInProfile([facts(builtIn: false)], profiles: [])
+        })
       #expect(error.code == .display && error.exitStatus == 1)
     }
 

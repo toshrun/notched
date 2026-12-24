@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import Rigging
 import SwiftUI
 import Testing
 
@@ -85,7 +86,7 @@ private func session() -> FitSession {
       let i = (r * band.width + (c - band.x)) * 4
       return Array(rgba[i..<i + 4])
     }
-    // the hole's middle is slack grey; the dot left of its middle row is gold
+    // the hole's middle is slack grey; the dot left of its middle row is the accent
     #expect(pixel(1512, 32) == FitColour.slack)
     #expect(pixel(Int(s.hole.left) - 1, 32) == FitColour.dot)
     #expect(s.marks.count == 1)
@@ -115,6 +116,17 @@ private func session() -> FitSession {
     #expect(height > 150 && height < 420, "\(s.stage) card is \(height) pt tall")
     #expect(FitLayout(geometry: geometry).hudTop(bottom: s.shapeBottom) + height <= FitLayout.height)
     try snapshot(image, "notchfit-hud-hole-\(s.stage).png")
+  }
+
+  /// Place's hint for the four arrows keeps its action to three lines at most, as before its keys were drawn one keycap
+  /// each: the hint alone in the HUD's key grid, at the card's inner width, is shorter than three and a half lines of
+  /// its text. Its keycaps drawn in one row of four leave the action half the room, and it wraps to five.
+  @Test @MainActor func placesMoveHintWrapsToThreeLinesAtMost() throws {
+    let hint = try #require(atStage(0).hud.keys.first { $0.keys == "← → ↑ ↓" })
+    func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
+    let line = height(try render(Text(hint.action).font(.system(size: Size.secondary)).fixedSize()))
+    let cell = height(try render(FlowKeys(keys: [hint]).frame(width: HUDCard.width - 2 * NotchCard.padding)))
+    #expect(cell > line && cell < 3.5 * line, "the hint is \(cell) pt tall, a line of its text \(line) pt")
   }
 
   @Test @MainActor func theHoleReviewCardFitsTheWindow() throws {

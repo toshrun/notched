@@ -1,6 +1,7 @@
 // The cards that are not the fit: why it cannot run, and the toast after a save.
 import AppKit
 import NotchFitCore
+import Rigging
 import SwiftUI
 
 /// Why the fit cannot run, with what to do.
@@ -41,55 +42,61 @@ struct EdgeCaseCard: View {
   var close: () -> Void = {}
   static let width = 448.0
 
+  /// The space between the note and the buttons, as frames 05 and 06 leave it.
+  static let buttonsGap = RiggingNotched.Space.s5
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      TagPill(text: edge.tag)
-      Text(edge.title).font(.system(size: Token.Size.title, weight: .semibold))
-      Text(edge.body).font(.system(size: Token.Size.control)).fixedSize(
-        horizontal: false, vertical: true)
-      Text(edge.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
-        horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: Self.buttonsGap) {
+      VStack(alignment: .leading, spacing: 10) {
+        TagPill(text: edge.tag)
+        Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
+        Text(edge.body).font(.system(size: Size.body)).fixedSize(
+          horizontal: false, vertical: true)
+        Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
+          horizontal: false, vertical: true)
+      }
+      // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
-        if edge.opensDisplaySettings {
-          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
-        }
+        Spacer(minLength: 0)
         Button(action: close) {
           HStack(spacing: 5) {
             Text("Close")
             KeyCap(keys: "esc")
           }
         }.buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings))
+        if edge.opensDisplaySettings {
+          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
+        }
       }
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .fitCard(width: Self.width)
   }
 }
 
-/// A card's button: 28 pt high, corners 10; amber with ink text when primary.
+/// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent.
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: Token.Size.control, weight: .semibold))
+    configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
+      .environment(\.onAccent, primary)
       .padding(.horizontal, 12).frame(height: 28)
-      .background(
-        RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(
-          primary ? Palette.gold : Token.controlFill)
-      )
+      .background(Capsule(style: .continuous).fill(primary ? Palette.accent : Palette.control))
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 
-/// A tag: amber at 25% with text #f7c78a.
+/// A tag: the accent tint with its text, as on an edge card (frames 05 and 06); `filled`, the accent itself with the
+/// accent's ink, as on the toast (frame 07).
 struct TagPill: View {
   let text: String
+  var filled = false
   var body: some View {
-    Text(text).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.tagText)
+    Text(text).font(.system(size: Size.secondary, weight: .semibold))
+      .foregroundStyle(filled ? Palette.ink : Palette.tagText)
       .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(Token.noticeFill))
+      .background(Capsule().fill(filled ? Palette.accent : Palette.noticeFill))
   }
 }
 
@@ -112,7 +119,7 @@ struct SavedToast: Equatable {
     "Saved beside the seeds as its own file, never as the display's seed. Notched Measure does not read it."
 }
 
-/// A toast: a card at the bottom right of the display, a tag, the detail, a note, and two actions.
+/// A toast: a card at the bottom right of the display, a tag, the detail, a note, and its actions at the right.
 struct ToastCard: View {
   let toast: SavedToast
   var openMeasure: () -> Void = {}
@@ -123,29 +130,29 @@ struct ToastCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(toast.title).font(.system(size: Token.Size.title, weight: .semibold)).padding(.trailing, 24)
+        Text(toast.title).font(.system(size: Size.heading, weight: .semibold)).padding(.trailing, 24)
         HStack(spacing: 8) {
-          TagPill(text: toast.tag)
-          Text(toast.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
+          TagPill(text: toast.tag, filled: true)
+          Text(toast.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
         }
       }
-      Text(toast.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
+      Text(toast.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
+      // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
+        Spacer(minLength: 0)
+        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
         if !toast.hole {
           Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
         }
-        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
       }
     }
     .foregroundStyle(Palette.paper)
-    .padding(16)
-    .frame(width: Self.width, alignment: .leading)
-    .fitCard()
+    .glassCard(width: Self.width)
     .overlay(alignment: .topTrailing) {
       Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: Token.Size.tag, weight: .bold)).foregroundStyle(Palette.secondary)
-          .frame(width: 20, height: 20).background(Circle().fill(Token.controlFill))
+        Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)
+          .frame(width: 20, height: 20).background(Circle().fill(Palette.control))
       }
       .buttonStyle(.plain).padding(10).accessibilityLabel("Close")
     }

@@ -1,4 +1,4 @@
-// The picture over the notch: the apron, the slack, and the dots, one image pixel per panel pixel, and the gold marks.
+// The picture over the notch: the apron, the slack, and the dots, one image pixel per panel pixel, and the accent marks.
 import AppKit
 import NotchFitCore
 import NotchedCore
@@ -58,10 +58,10 @@ final class CanvasView: NSView {
         let centre = CGPoint(
           x: layout.windowPoint(fromPanel: m.point).x + CGFloat(m.outward.dx * (gap + 2)),
           y: layout.windowPoint(fromPanel: m.point).y + CGFloat(m.outward.dy * (gap + 2)))
-        // a bar 4 × 12 pt along the outline, centred `gap` pt from it
-        l.path = CGPath(
-          roundedRect: CGRect(x: -2, y: -6, width: 4, height: 12), cornerWidth: 2, cornerHeight: 2, transform: nil)
-        l.fillColor = Token.goldCG
+        // a bar 4 × 12 pt along the outline, centred `gap` pt from it: a capsule, round by half its width (R8)
+        let bar = CGRect(x: -2, y: -6, width: 4, height: 12)
+        l.path = CGPath(roundedRect: bar, cornerWidth: bar.width / 2, cornerHeight: bar.width / 2, transform: nil)
+        l.fillColor = Palette.accentCG
         l.position = centre
         // the bar's long side is the tangent, so it turns by the outward direction's angle
         l.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(atan2(m.outward.dy, m.outward.dx))))

@@ -5,6 +5,7 @@ import AppKit
 import NotchedCore
 import NotchedMac
 import QuartzCore
+import Rigging
 
 /// Keys the runners read.
 enum RunnerKey {
@@ -86,7 +87,7 @@ final class PanelWindow {
     window.setFrame(screen.frame, display: false)
     window.level = .screenSaver
     window.isOpaque = true
-    window.backgroundColor = NSColor(Token.stage)
+    window.backgroundColor = NSColor(Look.stage)
     window.colorSpace = NSColorSpace(cgColorSpace: space.screen)
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
@@ -108,13 +109,13 @@ final class PanelWindow {
     textLayer.contentsScale = scale
     textLayer.isWrapped = true
     textLayer.alignmentMode = .center
-    textLayer.font = NSFont.systemFont(ofSize: 22, weight: .medium)
-    textLayer.fontSize = 22
+    textLayer.font = NSFont.systemFont(ofSize: Size.stageText, weight: .medium)
+    textLayer.fontSize = Size.stageText
     hintLayer.contentsScale = scale
     hintLayer.isWrapped = true
     hintLayer.alignmentMode = .center
-    hintLayer.font = NSFont.systemFont(ofSize: 17, weight: .medium)
-    hintLayer.fontSize = 17
+    hintLayer.font = NSFont.systemFont(ofSize: Size.stageHint, weight: .medium)
+    hintLayer.fontSize = Size.stageHint
   }
 
   func show() {
