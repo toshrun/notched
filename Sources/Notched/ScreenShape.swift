@@ -108,7 +108,8 @@ public struct ScreenShape: Sendable, Equatable {
       stated != nil || (reportedNotch == nil && catalogue?.noCutoutSources(for: key.modelIdentifier) != nil)
     profileID = stated?.id
     profileDigest = stated?.digest
-    trust = knownNone ? .measured(errorPixels: 0) : .systemReported
+    // a seed that states the absence keeps seed trust: only a non-seed statement or the catalogue is `measured`
+    trust = stated?.status == .seed ? .seed : knownNone ? .measured(errorPixels: 0) : .systemReported
     // a display with no cut-out takes its corners from a profile that states it has none, when one is published
     corners =
       reportedNotch == nil
@@ -126,33 +127,91 @@ public struct ScreenShape: Sendable, Equatable {
     }
   }
 
+  /// What the published data says about a model with no screen: a shape, or why there is none.
+  public enum ModelAnswer: Sendable, Equatable {
+    /// The model's shape, from a published profile, or `none` for a model stated to have no cut-out.
+    case shape(ScreenShape)
+    /// A model whose cut-out is stated or profiled, with no shape to give: a cut-out nobody has measured (no usable
+    /// profile), or a stated absence of one for a model with no catalogued panel to size the shape by.
+    case noProfile
+    /// A catalogued model whose cut-out nobody has recorded: no profile of any kind and no expected kind in the
+    /// catalogue. Not the same as a missing profile.
+    case cutoutUnknown
+    /// A model with no published profile and no catalogue row.
+    case unknownModel
+
+    /// The shape, nil for the other answers.
+    public var shape: ScreenShape? {
+      if case .shape(let shape) = self { return shape }
+      return nil
+    }
+  }
+
   /// The shape of a model's built-in display from the published profiles, with no screen: for CI, tests, and Linux.
   /// `mode` is the framebuffer size in pixels (default: the panel's own), at 2 pixels per point.
   ///
-  /// Nil when no published profile outlines the model's cut-out: without a screen there is no reported rectangle to
-  /// fall back to. The model catalogue is not read: it lists models and panels, never geometry.
+  /// Without a shape the answer says why: `noProfile` for a model whose cut-out is stated or profiled but has no usable
+  /// profile, `cutoutUnknown` for a catalogued one whose cut-out nobody has recorded, `unknownModel` for one neither
+  /// profiled nor catalogued. Without a screen there is no reported rectangle to fall back to. The catalogue lists
+  /// models, panels, and documentary expected kinds, never geometry; it supplies only a model's stated absence of a
+  /// cut-out.
+  public static func model(
+    identifier id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault
+  ) -> ModelAnswer {
+    answer(
+      identifier: id, mode: mode, allowSeed: allowSeed, published: BundledProfiles.all,
+      catalogue: BundledCatalogue.catalogue)
+  }
+
+  /// `model(identifier:mode:allowSeed:)` over the given `published` profiles and `catalogue`.
+  package static func answer(
+    identifier id: String, mode: CGSize?, allowSeed: Bool, published: [Profile], catalogue: ModelCatalogue?
+  ) -> ModelAnswer {
+    let ofModel = published.filter { $0.key.modelIdentifier == id }
+    let usable = ofModel.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
+    let outlined = usable.filter { [.notch, .hole].contains($0.resolvedCutout.kind) }
+    if let best = mostTrusted(outlined) {
+      let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
+      return .shape(
+        ScreenShape(
+          key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: outlined,
+          allowSeed: allowSeed))
+    }
+    // a model stated to have no cut-out has the answer without an outline: `none`, `measured`. The stating profile is
+    // a usable `none` profile, else the catalogue.
+    if let stated = mostTrusted(usable.filter { $0.resolvedCutout.kind == .noCutout }) {
+      return .shape(
+        ScreenShape(
+          key: stated.key,
+          geometry: modelGeometry(panelWidth: stated.key.panelWidth, panelHeight: stated.key.panelHeight, mode: mode),
+          reportedNotch: nil, profiles: [stated], allowSeed: allowSeed, catalogue: catalogue))
+    }
+    if let catalogue, catalogue.noCutoutSources(for: id) != nil, let panel = catalogue.model(id)?.panel {
+      let key = ProfileKey(
+        modelIdentifier: id, panelWidth: panel.width, panelHeight: panel.height, displayVendor: 0, displayProduct: 0)
+      return .shape(
+        ScreenShape(
+          key: key, geometry: modelGeometry(panelWidth: panel.width, panelHeight: panel.height, mode: mode),
+          reportedNotch: nil, profiles: [], allowSeed: allowSeed, catalogue: catalogue))
+    }
+    // a profile of any kind that is not usable (a seed with seeds off) still records the cut-out
+    if !ofModel.isEmpty || catalogue?.statesCutout(for: id) == true { return .noProfile }
+    return catalogue?.model(id) == nil ? .unknownModel : .cutoutUnknown
+  }
+
+  /// The shape of a model's built-in display, nil when there is none.
+  @available(*, deprecated, message: "Use model(identifier:mode:allowSeed:), which says why there is no shape.")
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault)
     -> ScreenShape?
   {
-    let profiles = BundledProfiles.all.filter {
-      $0.key.modelIdentifier == id && [.notch, .hole].contains($0.resolvedCutout.kind)
-    }
-    let usable = profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
-    guard let best = mostTrusted(usable) else {
-      // a catalogued model with no cut-out has the answer without a profile: `none`, `measured`
-      guard let catalogue = BundledCatalogue.catalogue, catalogue.noCutoutSources(for: id) != nil,
-        let panel = catalogue.model(id)?.panel
-      else { return nil }
-      let key = ProfileKey(
-        modelIdentifier: id, panelWidth: panel.width, panelHeight: panel.height, displayVendor: 0, displayProduct: 0)
-      return ScreenShape(
-        key: key, geometry: modelGeometry(panelWidth: panel.width, panelHeight: panel.height, mode: mode),
-        reportedNotch: nil, profiles: [], allowSeed: allowSeed, catalogue: catalogue)
-    }
-    let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
-    return ScreenShape(
-      key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: usable,
-      allowSeed: allowSeed)
+    legacyShape(of: model(identifier: id, mode: mode, allowSeed: allowSeed))
+  }
+
+  /// The shape the deprecated `model(_:mode:allowSeed:)` gives for `answer`: nil for a model whose only usable profile
+  /// states no cut-out, as before profiles could state that. A model the catalogue states has none keeps its shape.
+  package static func legacyShape(of answer: ModelAnswer) -> ScreenShape? {
+    guard let shape = answer.shape else { return nil }
+    return shape.cutout == .none && shape.profileID != nil ? nil : shape
   }
 
   private static func modelGeometry(panelWidth: Int, panelHeight: Int, mode: CGSize?) -> DisplayGeometry {
