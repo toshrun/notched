@@ -315,7 +315,11 @@ struct Report: ParsableCommand {
       file; standard output still gets the text or the JSON.
       """)
 
-  @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
+  @Flag(
+    help:
+      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file) and \"form\" (the form's address)."
+  )
+  var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
   @Flag(help: "Write the record to ID.json (or --out), say what it holds, and open the contribution form, pre-filled.")
   var contribute = false
