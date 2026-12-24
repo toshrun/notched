@@ -21,7 +21,8 @@ var targets: [Target] = [
   .target(name: "NotchedDesign", dependencies: ["NotchedCore"]),
   // the published profiles and the model catalogue, shipped as resources
   .target(name: "NotchedProfiles", dependencies: ["NotchedCore"], resources: [.copy("Profiles"), .copy("Catalogue")]),
-  // the logic behind apps/NotchFit: parameters, pointer zones, dots, contour, and the hand-fit profile
+  // the logic behind apps/NotchedApp's NotchFit module: parameters, pointer zones, dots, contour, and the hand-fit
+  // profile
   .target(name: "NotchFitCore", dependencies: ["NotchedCore", "NotchedDesign"]),
   .testTarget(
     name: "NotchedCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore", "NotchedTestSupport"],

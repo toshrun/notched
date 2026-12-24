@@ -3,7 +3,7 @@
 import AppKit
 
 @MainActor
-func makeMainMenu() -> NSMenu {
+public func makeMainMenu() -> NSMenu {
   let main = NSMenu()
   let appItem = NSMenuItem()
   main.addItem(appItem)

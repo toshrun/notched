@@ -54,7 +54,7 @@ final class ToastWindow: NSWindow {
 }
 
 @MainActor
-final class AppController {
+public final class AppController {
   private let seeds: URL
   private let handleOverride: String?
   private var fit: FitWindowController?
@@ -64,7 +64,7 @@ final class AppController {
 
   /// - Parameter arguments: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in
   ///   DIR instead of the default seeds folder.
-  init(arguments: [String]) {
+  public init(arguments: [String]) {
     func value(_ flag: String) -> String? {
       arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
     }
@@ -78,7 +78,7 @@ final class AppController {
     }
   }
 
-  func start() {
+  public func start() {
     switch DisplayVerdict(displays: activeDisplayFacts()) {
     case .noBuiltInDisplay: show(.noBuiltInDisplay)
     case .noNotch: show(.noNotch)
