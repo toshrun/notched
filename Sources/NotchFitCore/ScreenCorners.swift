@@ -97,11 +97,26 @@ public struct ScreenCornerFit: Equatable, Sendable {
   var isRounded: Bool { start != .square }
 }
 
-/// The magnified view of the active corner: its own curve, for the app to draw as large as the picture allows.
+/// The magnified view of the active corner: a fixed crop of the panel round the curve, for the app to draw 8 times.
 public struct ScreenCornerInset: Equatable, Sendable {
+  /// The crop's width in panel px: 400 pt at 8 times, with 1 panel px being 0.5 pt.
+  public static let cropWidth = 100
+  /// The crop's height in panel px: 136 pt at 8 times.
+  public static let cropHeight = 34
+
   public var id: ScreenCornerID
-  /// The corner's curve in panel px, 1 px apart.
+  /// The corner's whole curve in panel px, 1 px apart.
   public var points: [Point<PanelPixels>]
+  /// The part of the panel the picture shows, `cropWidth` x `cropHeight` px, inside the panel.
+  public var crop: PixelRect
+  /// Per px of the crop, row by row from its top left: whether the px lies on the glass.
+  public var glass: [Bool]
+  /// The curve's px, as the top left of each, that fall in the crop.
+  public var dots: [Point<PanelPixels>]
+  /// The panel's width in px: where the screen's right edge runs.
+  public var panelWidth: Int
+  /// The panel's height in px: where the screen's bottom edge runs.
+  public var panelHeight: Int
 }
 
 /// One chip of the Screen corners strip.
@@ -235,8 +250,70 @@ extension FitSession {
 
   /// The magnified view of the active corner.
   var screenCornerInset: ScreenCornerInset {
-    ScreenCornerInset(
-      id: activeScreenCorner, points: screenCornerPoints(activeScreenCorner))
+    let id = activeScreenCorner
+    let crop = screenCornerCrop(id)
+    let glass = (0..<crop.height).flatMap { row in
+      (0..<crop.width).map { column in screenCornerGlassContains(id, x: crop.x + column, y: crop.y + row) }
+    }
+    return ScreenCornerInset(
+      id: id, points: screenCornerPoints(id), crop: crop, glass: glass, dots: screenCornerDots(id, in: crop),
+      panelWidth: fit.panelWidth, panelHeight: fit.panelHeight)
+  }
+
+  /// The px that hold the corner's curve and lie in `crop`, as the top left of each. A curve point on the right or
+  /// bottom edge belongs to the last px, which ends at the edge.
+  private func screenCornerDots(_ id: ScreenCornerID, in crop: PixelRect) -> [Point<PanelPixels>] {
+    var seen = Set<[Int]>()
+    var out: [Point<PanelPixels>] = []
+    for p in screenCornerPoints(id) {
+      let x = min(Int(p.x.rounded(.down)), fit.panelWidth - 1)
+      let y = min(Int(p.y.rounded(.down)), fit.panelHeight - 1)
+      guard x >= crop.x, x < crop.x + crop.width, y >= crop.y, y < crop.y + crop.height else { continue }
+      if seen.insert([x, y]).inserted { out.append(Point(x: Double(x), y: Double(y))) }
+    }
+    return out
+  }
+
+  /// Where the corner's curve crosses the panel's diagonal from that corner: its distance from both screen edges, or
+  /// nil for a square corner.
+  func screenCornerDiagonalOffset(_ id: ScreenCornerID) -> Double? {
+    guard let shape = screenCornerShape(id) else { return nil }
+    return shape.radius * (1 - pow(2, -1 / shape.exponent))
+  }
+
+  /// The curve's diagonal point in panel px, or nil for a square corner.
+  func screenCornerDiagonalPoint(_ id: ScreenCornerID) -> Point<PanelPixels>? {
+    guard let d = screenCornerDiagonalOffset(id) else { return nil }
+    return Point(x: id.isRight ? Double(fit.panelWidth) - d : d, y: id.isBottom ? Double(fit.panelHeight) - d : d)
+  }
+
+  /// The part of the panel the magnified picture shows: 100 x 34 px centred on the corner's diagonal point, moved
+  /// back inside the panel when it would cross an edge. A square corner is centred on its panel corner.
+  public func screenCornerCrop(_ id: ScreenCornerID) -> PixelRect {
+    let width = ScreenCornerInset.cropWidth
+    let height = ScreenCornerInset.cropHeight
+    let centre =
+      screenCornerDiagonalPoint(id)
+      ?? Point(x: id.isRight ? Double(fit.panelWidth) : 0, y: id.isBottom ? Double(fit.panelHeight) : 0)
+    let x = Int((centre.x - Double(width) / 2).rounded())
+    let y = Int((centre.y - Double(height) / 2).rounded())
+    return PixelRect(
+      x: min(max(x, 0), max(fit.panelWidth - width, 0)), y: min(max(y, 0), max(fit.panelHeight - height, 0)),
+      width: width, height: height)
+  }
+
+  /// Whether the panel px at column `x`, row `y` lies on the glass: inside the corner's curve, or clear of the corner.
+  /// The px is judged at its centre. A square corner is all glass.
+  public func screenCornerGlassContains(_ id: ScreenCornerID, x: Int, y: Int) -> Bool {
+    guard let shape = screenCornerShape(id) else { return true }
+    let cx = Double(x) + 0.5
+    let cy = Double(y) + 0.5
+    let u = id.isRight ? Double(fit.panelWidth) - cx : cx
+    let v = id.isBottom ? Double(fit.panelHeight) - cy : cy
+    let r = shape.radius
+    if u >= r || v >= r { return true }
+    let n = shape.exponent
+    return pow((r - u) / r, n) + pow((r - v) / r, n) <= 1
   }
 
   /// "R 71 · n 4" for a rounded corner's effective shape, "square" for a square one.
