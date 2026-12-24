@@ -17,7 +17,7 @@ import Notched
 }
 ```
 
-Geometry is in points from the screen's top-left, y down. Pixels appear only in the screenshot calls, ``ScreenShape/coverage(for:)`` and ``ScreenShape/applied(to:)``. ``ScreenShape/model(_:mode:allowSeed:)`` needs no screen, so it works in CI, in tests, and on Linux.
+Geometry is in points from the screen's top-left, y down. Pixels appear only in the screenshot calls, ``ScreenShape/coverage(for:)`` and ``ScreenShape/applied(to:)``. ``ScreenShape/model(identifier:mode:allowSeed:)`` needs no screen, so it works in CI, in tests, and on Linux.
 
 ## Topics
 
@@ -27,7 +27,7 @@ Geometry is in points from the screen's top-left, y down. Pixels appear only in 
 - ``ScreenShape/init(for:allowSeed:)``
 - ``ScreenShape/builtIn``
 - ``ScreenShape/changes``
-- ``ScreenShape/model(_:mode:allowSeed:)``
+- ``ScreenShape/model(identifier:mode:allowSeed:)``
 
 ### How far to trust it
 

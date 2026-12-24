@@ -40,12 +40,12 @@ import Notched
 ## Screenshots
 
 ```swift
-let shape = ScreenShape.model("Mac17,2", mode: CGSize(width: 3024, height: 1964))!
+let shape = ScreenShape.model(identifier: "Mac17,2", mode: CGSize(width: 3024, height: 1964)).shape!
 let copy = shape.applied(to: capture)  // the notch drawn in black at the capture's pixel size
 let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.height))  // 255 = hidden
 ```
 
-`model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `cutoutOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for a model that no published profile outlines yet.
+`model(identifier:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `cutoutOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It returns a `ModelAnswer`: `.shape(shape)`, or why there is none: `.noProfile` (catalogued, cut-out stated, not profiled), `.cutoutUnknown` (catalogued, cut-out nobody has recorded), `.unknownModel`. `.shape` on the answer is the shape or nil. `model(_:mode:)`, which returns the shape or nil, is deprecated.
 
 ## Products
 
