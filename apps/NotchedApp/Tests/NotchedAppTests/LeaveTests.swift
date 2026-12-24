@@ -88,16 +88,11 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(try files(in: step.folder).isEmpty)
   }
 
-  @Test(arguments: [Stage.box, .screenCorners])
-  @MainActor func returnThroughReviewSavesTheSeedThenLeavesOnce(_ stage: Stage) throws {
+  @Test @MainActor func returnThroughReviewSavesTheSeedThenLeavesOnce() throws {
     let step = try Step()
-    step.controller.start(display: display(), at: stage)
+    step.controller.start(display: display(), at: .box)
     let fit = try step.fit
-    for _ in 0..<20 where step.controller.fit != nil {
-      // a nudged screen corner needs no question on Return
-      if fit.model.session.stage == .screenCorners { fit.apply(.right, shift: false) }
-      fit.apply(.lock, shift: false)
-    }
+    try returnThroughReview(fit, step)
     #expect(step.leaves == 1)
     #expect(try files(in: step.folder) == [seedFileName(macKey)])
     #expect(existingSeed(macKey, in: step.folder) != nil)
@@ -105,5 +100,26 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(step.controller.toast != nil)
     step.controller.closeToast()
     #expect(step.controller.toast == nil && step.leaves == 1)
+  }
+
+  /// Screen corners run alone fitted no notch, and no file holds screen corners: Return through its Review leaves once
+  /// and writes nothing, so no seed is made from a box nobody fitted.
+  @Test @MainActor func returnThroughTheScreenCornersReviewLeavesOnceAndWritesNothing() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .screenCorners)
+    let fit = try step.fit
+    try returnThroughReview(fit, step)
+    #expect(step.leaves == 1)
+    #expect(step.controller.fit == nil)
+    #expect(step.controller.toast == nil)
+    #expect(try files(in: step.folder).isEmpty)
+  }
+
+  /// Return until the fit closes, nudging each screen corner so Return asks nothing.
+  @MainActor private func returnThroughReview(_ fit: FitWindowController, _ step: Step) throws {
+    for _ in 0..<20 where step.controller.fit != nil {
+      if fit.model.session.stage == .screenCorners { fit.apply(.right, shift: false) }
+      fit.apply(.lock, shift: false)
+    }
   }
 }

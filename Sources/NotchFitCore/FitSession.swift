@@ -7,11 +7,11 @@ import NotchedDesign
 /// A key NotchFit reacts to.
 public enum FitKey: Equatable, Sendable {
   case left, right, up, down
-  /// Return: lock the stage; in Review, save.
+  /// Return: lock the stage; in Review, save, or close for Screen corners run alone.
   case lock
   /// Backspace: back one stage; in Box, reset the box.
   case back
-  /// Esc: opens the quit card; on the card, quits.
+  /// Esc: opens the card that asks before leaving; on the card, leaves with nothing saved.
   case escape
   /// R: discard the fit in memory and begin again at the first stage.
   case startOver
@@ -79,7 +79,7 @@ public struct FitSession: Equatable, Sendable {
   public let outlineSource: ScreenOutline.Source?
   /// Whether the start is the display outline macOS reports.
   public var startedFromOutline: Bool { outlineSource != nil }
-  /// The quit card is open: Esc quits, R starts over, Return keeps fitting, and every other key waits.
+  /// The quit card is open: Esc leaves, R starts over, Return keeps fitting, and every other key waits.
   public private(set) var confirmingCancel = false
   /// Return was pressed once in Review with a seed to replace: the next Return saves.
   public private(set) var confirmingReplace = false
@@ -97,6 +97,9 @@ public struct FitSession: Equatable, Sendable {
   /// U, or Return on a typical corner never adjusted, asked whether to leave the screen corner unmeasured: U or Return
   /// leaves it, any other key cancels the question.
   public internal(set) var confirmingNotMeasured = false
+  /// The session started at Screen corners, for that step run alone: its Review saves nothing, as no file holds screen
+  /// corners yet, and Return there closes the fit. Starting over begins the whole notch fit again and clears it.
+  public private(set) var screenCornersAlone = false
 
   /// - Parameters:
   ///   - reported: the rectangle macOS reports, in panel px.
@@ -196,7 +199,7 @@ public struct FitSession: Equatable, Sendable {
     case .nextSide:
       if kind == .notch, fit.sides == .apart, [.box, .corners, .shoulders].contains(stage) { side = side.other }
     case .refine:
-      if kind == .notch, stage == .review, !startedFromOutline {
+      if kind == .notch, stage == .review, !startedFromOutline, !screenCornersAlone {
         stage = .detail
         target = .squareness
       }
@@ -228,7 +231,7 @@ public struct FitSession: Equatable, Sendable {
   /// Starts a notch fit at `stage`, for a step run alone: `.screenCorners` puts the keys on the first rounded screen
   /// corner, as Return from Shoulders does, and `.box` is where every session starts. Backspace and R go back as they
   /// do from there. Any other stage, a hole fit, or Screen corners with no rounded corner leaves the session where it
-  /// is.
+  /// is. Started at Screen corners, the session is `screenCornersAlone`: its Review saves nothing.
   /// - Returns: whether the session is now at `stage`.
   @discardableResult
   public mutating func start(at stage: Stage) -> Bool {
@@ -242,6 +245,7 @@ public struct FitSession: Equatable, Sendable {
       self.stage = .screenCorners
       activeScreenCorner = first
       confirmingNotMeasured = false
+      screenCornersAlone = true
     default:
       return false
     }
@@ -266,6 +270,7 @@ public struct FitSession: Equatable, Sendable {
     screenCorners = screenCorners.map { ScreenCornerFit(id: $0.id, start: $0.start) }
     activeScreenCorner = .topLeft
     confirmingNotMeasured = false
+    screenCornersAlone = false
   }
 
   private mutating func lock() -> FitEvent {
@@ -287,6 +292,8 @@ public struct FitSession: Equatable, Sendable {
     case .screenCorners:
       if returnAsksBeforeFitting { confirmingNotMeasured = true } else { confirmScreenCorner() }
     case .review:
+      // the screen corners run alone are not saved: Return closes the fit with nothing written
+      if screenCornersAlone { return .close }
       if replacesSeed && !confirmingReplace {
         confirmingReplace = true
       } else {

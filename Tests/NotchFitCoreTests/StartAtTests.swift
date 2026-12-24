@@ -37,16 +37,38 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(over.stage == .box)
   }
 
-  @Test func returnThroughTheCornersReachesReviewAndSaves() {
+  /// No file holds screen corners yet, so the step run alone saves nothing: Return in its Review closes the fit, and
+  /// the Review says so.
+  @Test func returnThroughTheCornersRunAloneClosesWithNothingSaved() {
     var s = session()
     s.start(at: .screenCorners)
+    #expect(s.screenCornersAlone)
     for _ in 0..<8 where s.stage == .screenCorners {
       _ = s.press(.right)
       _ = s.press(.lock)
     }
     #expect(s.stage == .review)
+    #expect(s.reviewStatusLine == FitSession.screenCornersAloneStatus)
+    #expect(s.hud.keys.first == KeyHint(keys: "⏎", action: "home"))
+    #expect(s.hud.caption.isEmpty, "the trust caption is a saved seed's")
+    _ = s.press(.refine)
+    #expect(s.stage == .review, "Detail refines a notch this step does not fit")
     let event = s.press(.lock)
-    #expect(event == .save)
+    #expect(event == .close)
+  }
+
+  /// Starting over begins the whole notch fit again from Box, and that fit saves at its Review as any does.
+  @Test func startingOverFromTheCornersRunAloneIsAWholeFit() {
+    var s = session()
+    s.start(at: .screenCorners)
+    _ = s.press(.startOver)
+    #expect(!s.screenCornersAlone)
+    for _ in 0..<12 where s.stage != .review {
+      if s.stage == .screenCorners { _ = s.press(.right) }
+      _ = s.press(.lock)
+    }
+    #expect(s.stage == .review)
+    #expect(s.press(.lock) == .save)
   }
 
   @Test func boxIsWhereASessionStarts() {
@@ -54,6 +76,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     let started = s.start(at: .box)
     #expect(started)
     #expect(s.stage == .box && s.target == .width)
+    #expect(!s.screenCornersAlone)
   }
 
   @Test func aStageAStepCannotStartAtLeavesTheSessionWhereItIs() {

@@ -1,5 +1,6 @@
 // The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Quit, Esc
-// twice, a declined handle, a card's close, a save) calls `onLeave`; nothing but Return in Review writes a file.
+// twice, a declined handle, a card's close, a save) calls `onLeave`; nothing but Return in Review writes a file, and
+// not that for Screen corners run alone (`FitSession.screenCornersAlone`).
 import AppKit
 import Foundation
 import NotchFitCore

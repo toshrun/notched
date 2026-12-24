@@ -102,7 +102,7 @@ extension FitSession {
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
-      goal: "", misfits: [], caption: stage == .review ? trustCaption : "", notice: nil)
+      goal: "", misfits: [], caption: stage == .review && !screenCornersAlone ? trustCaption : "", notice: nil)
     if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
@@ -208,6 +208,10 @@ extension FitSession {
       content.chips = [HUDChip(title: shoulderKind.prefix(1).uppercased() + shoulderKind.dropFirst(), selected: true)]
     case .screenCorners:
       screenCornersHUD(&content)
+    case .review where screenCornersAlone:
+      content.target = "Review"
+      content.goal = Self.screenCornersAloneGoal
+      content.keys = [KeyHint(keys: "⏎", action: "home"), KeyHint(keys: "⌫", action: "back")]
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
@@ -515,9 +519,17 @@ extension FitSession {
   public static let holeReviewStatus =
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
+  /// The Review's goal for the screen corners run alone, which saves nothing.
+  public static let screenCornersAloneGoal = "Goal: the screen corners follow the bezel you saw."
+
+  /// The line under the rows of the screen corners run alone: they are not saved, and Return goes home.
+  public static let screenCornersAloneStatus =
+    "The screen corners are not saved yet: no file holds them. ⏎ goes home with nothing written."
+
   /// The line under the rows of what is being fitted.
   public var reviewStatusLine: String {
     if kind == .hole { return Self.holeReviewStatus }
+    if screenCornersAlone { return Self.screenCornersAloneStatus }
     return startedFromOutline ? Self.outlineReviewStatus : Self.reviewStatus
   }
 
