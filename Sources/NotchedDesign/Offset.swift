@@ -47,12 +47,28 @@ public struct FieldShape: Sendable {
   public var path: DesignPath<PanelPixels> { DesignPath(loops: loops) }
 }
 
-/// Throws `usage` for a distance that is not finite or whose inner offset would leave the region's `extensionHeight`
-/// extension above the panel.
-func requireOffsets(_ distances: [Double], within extensionHeight: Double) throws {
-  for d in distances where !(d.isFinite && d > -(extensionHeight - 1)) {
+/// The largest distance, px, an offset, a clearance, or a blend may reach either way: twice the panel's width and
+/// height together, well past any offset that still shows on the panel.
+func maximumReach(of panel: Rect<PanelPixels>) -> Double { 2 * (panel.width + panel.height) }
+
+/// Throws `usage` naming the limit for a `value` that is not finite or lies beyond `maximumReach(of: panel)` either way.
+func requireWithinReach(_ value: Double, named name: String, panel: Rect<PanelPixels>) throws {
+  let limit = maximumReach(of: panel)
+  guard value.isFinite, abs(value) <= limit else {
     throw NotchedError(
-      .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
+      .usage, "\(name) \(value) px: the panel can hold at most \(limit) px either way; use a value within it")
+  }
+}
+
+/// Throws `usage` for a distance that is not finite or beyond the panel's reach, or whose inner offset would leave the
+/// region's `extensionHeight` extension above the panel.
+func requireOffsets(_ distances: [Double], within extensionHeight: Double, panel: Rect<PanelPixels>) throws {
+  for d in distances {
+    try requireWithinReach(d, named: "offset", panel: panel)
+    guard d > -(extensionHeight - 1) else {
+      throw NotchedError(
+        .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
+    }
   }
 }
 
@@ -61,7 +77,8 @@ func requireOffsets(_ distances: [Double], within extensionHeight: Double) throw
 func polygonOffsetLoops(
   region: Loop<PanelPixels>, panel: Rect<PanelPixels>, distance: Double, tolerance: Double
 ) throws -> [Loop<PanelPixels>] {
-  try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
+  try requireWithinReach(distance, named: "offset", panel: panel)
+  return try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
     !$0.isEmpty
   }
 }
@@ -134,8 +151,10 @@ extension NotchContour {
     _ distances: [Double], method: OffsetMethod = .polygon, tolerance: Double = 0.001, spacing: Double = 0.25
   ) throws -> [OffsetShape] {
     guard tolerance > 0, spacing > 0 else { throw NotchedError(.usage, "tolerance and spacing must be positive") }
+    // the reach first, so that a distance no panel can hold is named as such whatever the contour
+    for d in distances { try requireWithinReach(d, named: "offset", panel: panel) }
     try requireInteriorOffsets(distances)
-    try requireOffsets(distances, within: extensionHeight)
+    try requireOffsets(distances, within: extensionHeight, panel: panel)
     switch method {
     case .polygon:
       return try distances.map { d in
@@ -169,6 +188,7 @@ extension NotchContour {
   public func ring(
     inner: Double, outer: Double, method: OffsetMethod = .polygon, tolerance: Double = 0.001, spacing: Double = 0.25
   ) throws -> RingShape {
+    for d in [inner, outer] { try requireWithinReach(d, named: "offset", panel: panel) }
     guard inner < outer else { throw NotchedError(.usage, "a ring needs inner < outer") }
     let shapes = try offsets([outer, inner], method: method, tolerance: tolerance, spacing: spacing)
     return RingShape(
@@ -187,6 +207,10 @@ extension NotchContour {
   public func smoothUnion(
     with shape: any ShapeField, radius: Double, offset: Double = 0, spacing: Double = 0.25
   ) throws -> FieldShape {
+    try requireWithinReach(radius, named: "blend radius", panel: panel)
+    try requireWithinReach(offset, named: "offset", panel: panel)
+    let b = shape.bounds
+    for edge in [b.minX, b.maxX, b.minY, b.maxY] { try requireWithinReach(edge, named: "shape edge", panel: panel) }
     let iso = try panelContour(Grown(SmoothUnion(field, shape, radius: radius), by: offset), spacing: spacing)
     return FieldShape(
       loops: iso.loops, maxDeviation: iso.maxDeviation, status: status,

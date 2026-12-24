@@ -61,6 +61,62 @@ import Testing
       "export_path", #"{"profile":"\#(seedVector)","format":"points","offset":"4"}"#, "offset must be a number")
   }
 
+  /// Numbers no panel can hold, or that are not numbers: JSON reads 1e999 as infinity.
+  static let awkward = ["1e6", "-1e6", "1e10", "1e19", "-1e19", "1e308", "-1e308", "1e999", "-1e999"]
+
+  /// A table of every numeric argument of every tool against the awkward values: none ends the process, and each
+  /// answer is a result or an error, never a trap.
+  @Test(arguments: awkward) func noNumericArgumentEndsTheServer(_ value: String) throws {
+    let shape = #""svg_or_path":"M0 0 H1 V1 Z""#
+    let profile = #""profile":"\#(seedVector)""#
+    // a display id that is a whole number asks CoreGraphics on the main actor, which a test is not; the ones that are
+    // not whole integers are refused before that
+    let isInteger = abs(Double(value) ?? .infinity) < 9e15
+    var calls: [(String, String)] = [
+      ("export_path", #"{\#(profile),"format":"svg","offset":\#(value)}"#),
+      ("validate_shape", #"{\#(profile),\#(shape),"tolerance":\#(value)}"#),
+      ("validate_shape", #"{\#(profile),"image":"a.png","ink":"000000","ink_tolerance":\#(value)}"#),
+      ("validate_shape", #"{\#(profile),"image":"a.png","ink":"000000","region":[\#(value),0,1,1]}"#),
+      ("validate_shape", #"{\#(profile),"image":"a.png","ink":"000000","region":[0,0,\#(value),1]}"#),
+      (
+        "transform", #"{"points":[[\#(value),1]],"from":"panel-px","to":"display-pt","geometry":\#(Self.geometryJSON)}"#
+      ),
+      (
+        "transform",
+        #"{"points":[[1,2]],"from":"panel-px","to":"display-pt","geometry":{"panelWidth":\#(value),"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":1512,"pointHeight":982}}"#
+      ),
+      (
+        "transform",
+        #"{"points":[[1,2]],"from":"panel-px","to":"display-pt","geometry":{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":\#(value),"pointHeight":982}}"#
+      ),
+      (
+        "transform",
+        #"{"points":[[1,2]],"from":"panel-px","to":"display-pt","geometry":{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":1512,"pointHeight":982,"originX":\#(value)}}"#
+      ),
+    ]
+    if !isInteger {
+      calls.append(("validate_shape", #"{\#(profile),\#(shape),"space":"display-pt","display":\#(value)}"#))
+      calls.append(("transform", #"{"points":[[1,2]],"from":"panel-px","to":"display-pt","display":\#(value)}"#))
+    }
+    for (name, arguments) in calls {
+      var s = started()
+      let response = try tool(&s, name, arguments)
+      #expect(response["result"] != nil || response["error"] != nil, "\(name) \(arguments)")
+    }
+  }
+
+  /// An offset the panel cannot hold is a usage error naming the largest one, and the server answers the next call.
+  @Test(arguments: ["1e6", "-1e6", "1e10", "1e19", "-1e19", "1e308", "-1e308"])
+  func exportPathRefusesAnOffsetBeyondThePanelAndAnswersTheNextCall(_ value: String) throws {
+    var s = started()
+    let r = try tool(&s, "export_path", #"{"profile":"\#(seedVector)","format":"svg","offset":\#(value)}"#)["result"]
+    #expect(r?["isError"] == .bool(true))
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+    #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("at most 9976.0 px") == true)
+    let next = try tool(&s, "export_path", #"{"profile":"\#(seedVector)","format":"svg","offset":5}"#)["result"]
+    #expect(next?["isError"] == .bool(false))
+  }
+
   @Test func transformRefusesAStringForPoints() throws {
     try expectUsage(
       "transform", #"{"points":"x","from":"panel-px","to":"display-pt","geometry":\#(Self.geometryJSON)}"#,

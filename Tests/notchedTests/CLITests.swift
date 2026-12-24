@@ -630,6 +630,33 @@ private func scratch() throws -> URL {
 
 private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path
 
+/// A number no panel can hold is a usage error naming the limit, never a crash.
+@Suite struct OffsetLimitCLITests {
+  static let values = ["1e6", "-1e6", "1e10", "-1e10", "1e19", "-1e19", "1e308", "-1e308", "inf", "-inf", "nan"]
+
+  private func refused(_ arguments: [String]) throws {
+    let r = try runCLI(arguments)
+    #expect(r.status == 2, "\(arguments): \(r.status) \(r.stderr)")
+    #expect(r.stderr.contains("at most 9976.0 px"), "\(arguments): \(r.stderr)")
+  }
+
+  @Test(arguments: values) func exportRefusesAnOffset(_ v: String) throws {
+    for format in ["svg", "svg-path", "points"] {
+      try refused(["export", seedVector, "--format", format, "--offset=\(v)"])
+    }
+  }
+
+  @Test(arguments: values) func designRefusesOffsetsRingClearanceAndADisc(_ v: String) throws {
+    try refused(["design", seedVector, "--offsets=0,\(v)"])
+    try refused(["design", seedVector, "--ring=0,\(v)"])
+    try refused(["design", seedVector, "--ring=\(v),1"])
+    try refused(["design", seedVector, "--clearance=\(v.replacingOccurrences(of: "-", with: ""))"])
+    try refused(["design", seedVector, "--disc=1,1,\(v)"])
+    try refused(["design", seedVector, "--disc=\(v),1,5"])
+    try refused(["design", seedVector, "--disc=1,1,5", "--blend=\(v)"])
+  }
+}
+
 @Suite struct HoleDesignCLITests {
   @Test func designRingsAHoleWithFourFreeRectangles() throws {
     let r = try runCLI(["design", holeVector, "--json", "--clearance", "4"])
