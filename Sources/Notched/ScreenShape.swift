@@ -108,7 +108,8 @@ public struct ScreenShape: Sendable, Equatable {
       stated != nil || (reportedNotch == nil && catalogue?.noCutoutSources(for: key.modelIdentifier) != nil)
     profileID = stated?.id
     profileDigest = stated?.digest
-    trust = knownNone ? .measured(errorPixels: 0) : .systemReported
+    // a seed that states the absence keeps seed trust: only a non-seed statement or the catalogue is `measured`
+    trust = stated?.status == .seed ? .seed : knownNone ? .measured(errorPixels: 0) : .systemReported
     // a display with no cut-out takes its corners from a profile that states it has none, when one is published
     corners =
       reportedNotch == nil
@@ -203,7 +204,14 @@ public struct ScreenShape: Sendable, Equatable {
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault)
     -> ScreenShape?
   {
-    model(identifier: id, mode: mode, allowSeed: allowSeed).shape
+    legacyShape(of: model(identifier: id, mode: mode, allowSeed: allowSeed))
+  }
+
+  /// The shape the deprecated `model(_:mode:allowSeed:)` gives for `answer`: nil for a model whose only usable profile
+  /// states no cut-out, as before profiles could state that. A model the catalogue states has none keeps its shape.
+  package static func legacyShape(of answer: ModelAnswer) -> ScreenShape? {
+    guard let shape = answer.shape else { return nil }
+    return shape.cutout == .none && shape.profileID != nil ? nil : shape
   }
 
   private static func modelGeometry(panelWidth: Int, panelHeight: Int, mode: CGSize?) -> DisplayGeometry {

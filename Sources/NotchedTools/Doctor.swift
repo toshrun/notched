@@ -50,9 +50,13 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// A model stated to have no cut-out: nothing to profile, so no profile is missing.
   public var isKnownNone: Bool { kind == .noCutout && trust == "measured" }
 
-  /// A display with no cut-out, stated or only reported by macOS: there is no cut-out to profile, so no profile is
-  /// missing.
-  public var hasNothingToProfile: Bool { kind == .noCutout }
+  /// A display with no cut-out, stated or unstated: there is no cut-out to profile, so no profile is missing. Not a
+  /// display that reports none while a profile or the catalogue states a notch or hole for the model: that one
+  /// needs a profile, and macOS gives no rectangle to fall back to.
+  public var hasNothingToProfile: Bool { kind == .noCutout && (trust == "measured" || !isStated) }
+
+  /// A display that reports no cut-out while the catalogue states one for the model, with no profile to give it.
+  public var reportsNoneButStatesOne: Bool { kind == .noCutout && trust == "systemReported" && isStated }
 
   /// The Mac's own display reports no cut-out and nobody has stated one either way: no profile, no catalogue statement.
   /// Not the same as a missing profile, which a Mac with a known cut-out lacks, and never true of an external display.
@@ -114,6 +118,10 @@ public struct DoctorReport: Equatable, Sendable {
         "Cut-out unknown: macOS reports none and no profile or catalogue row states it; the outline is the plain top edge macOS reports."
     }
     guard let profile else {
+      if cutout.reportsNoneButStatesOne {
+        return
+          "No cut-out reported: macOS reports none, but the catalogue states one for this model; no outline is known and nothing here is measured."
+      }
       return
         "The outline falls back to the rectangle macOS reports, which has square corners and is not the real shape; nothing here is measured."
     }

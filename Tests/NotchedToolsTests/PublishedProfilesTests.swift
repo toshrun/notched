@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedProfiles
 import NotchedTools
 import Testing
 
@@ -132,6 +133,29 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
         let json = try Operations.displays([display(builtIn: builtIn)], profiles: [])
         #expect(json["displays"]?[0]?["cutout"]?["unknown"] == .bool(builtIn))
       }
+    }
+
+    /// `identify` answers a display that reports no cut-out, for a model the catalogue states a notch for, as `doctor`
+    /// does: no cut-out reported, needs a profile, no reported rectangle named. `identify` has no exit status of its own.
+    @Test func identifyAsksForAProfileWhereMacOSReportsNoCutoutButTheCatalogueStatesOne() throws {
+      let source = ModelCatalogue.Source(
+        id: "s1", publisher: "P", title: "T", dated: nil, read: "2026-12-01", supports: "x", url: "https://example.com")
+      let catalogue = ModelCatalogue(
+        sources: [source],
+        models: [
+          ModelCatalogue.Model(
+            modelIdentifier: "Test1,1", name: "One", identifierSources: ["s1"],
+            expectedCutout: .init(kind: .notch, sources: ["s1"]))
+        ])
+      let display = DisplayFacts(
+        displayID: 3, isMain: false, isBuiltIn: true, name: "Other", key: facts[0].key,
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), geometry: facts[0].geometry)
+      let text = try Operations.identifyText([display], profiles: [], catalogue: catalogue)
+      #expect(
+        text.hasSuffix(
+          "\n  no cut-out reported by macOS, but the catalogue states one for Test1,1; needs a profile. Make one: docs/check-a-mac.md"
+        ))
+      #expect(!text.contains("nothing to profile") && !text.contains("falls back"))
     }
 
     /// `identify --json` and `list_displays` give the same order, with each profile's status.

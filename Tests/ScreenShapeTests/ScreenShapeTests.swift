@@ -232,6 +232,33 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(answer(id, [none], catalogued(nil), seeds: false) == .noProfile)
   }
 
+  /// A seed that states the absence answers, but never as a measurement: seed trust stays seed.
+  @Test func aSeedNoneProfileKeepsSeedTrust() throws {
+    var none = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-none.json").path)
+    none.status = .seed
+    let id = none.key.modelIdentifier
+    let shape = try #require(answer(id, [none], nil, seeds: true).shape)
+    #expect(shape.cutout == ScreenShape.Cutout.none && shape.trust == .seed)
+    let direct = ScreenShape(
+      key: none.key, geometry: geometry, reportedNotch: nil, profiles: [none], allowSeed: true, catalogue: nil)
+    #expect(direct.trust == .seed)
+  }
+
+  /// The deprecated call returns nil, as before, for a model whose only usable profile states no cut-out; a model the
+  /// catalogue states has none keeps its shape.
+  @Test func theDeprecatedCallIsNilForAModelOnlyANoneProfileStates() throws {
+    let none = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-none.json").path)
+    let measured = try promoted(none, to: .measured, error: 0.4)
+    let id = measured.key.modelIdentifier
+    let stated = answer(id, [measured], nil)
+    #expect(stated.shape?.cutout == ScreenShape.Cutout.none)
+    #expect(ScreenShape.legacyShape(of: stated) == nil)
+    #expect(ScreenShape.legacyShape(of: answer("Test1,1", [], catalogued(.noCutout))) != nil)
+    #expect(ScreenShape.legacyShape(of: .noProfile) == nil)
+  }
+
   @Test func aStatedAbsenceWithNoPanelIsNotAnUnmeasuredCutout() {
     let withPanel = answer("Test1,1", [], catalogued(.noCutout))
     #expect(withPanel.shape?.cutout == ScreenShape.Cutout.none)

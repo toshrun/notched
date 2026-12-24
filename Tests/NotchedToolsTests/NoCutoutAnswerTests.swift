@@ -59,6 +59,30 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     }
   }
 
+  /// A model the catalogue states a notch or hole for, on a display macOS reports no cut-out for, with no profile: no
+  /// rectangle is reported to fall back to, so the answer says no cut-out was reported, asks for a profile, and exits
+  /// with the missing-profile status.
+  @Test func aStatedCutoutMacOSDoesNotReportNeedsAProfile() throws {
+    for expected in [CutoutKind.notch, .hole] {
+      let report = Operations.doctor(
+        record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
+      #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
+      #expect(report.next == "Make a profile: docs/check-a-mac.md")
+      #expect(report.goodFor.hasPrefix("No cut-out reported"))
+      #expect(!report.goodFor.contains("rectangle") && !report.text.contains("falls back"))
+      #expect(!report.cutout.hasNothingToProfile && !report.cutout.isUnknown)
+    }
+  }
+
+  @Test func aStatedNoCutoutOrAProfileKeepsNothingToProfile() throws {
+    #expect(
+      CutoutAnswer(key: key, reportsCutout: false, profile: nil, catalogue: catalogue(expected: .noCutout))
+        .hasNothingToProfile)
+    #expect(
+      CutoutAnswer(key: key, reportsCutout: false, profile: nil, catalogue: catalogue(expected: nil))
+        .hasNothingToProfile)
+  }
+
   /// An external display has no catalogue row to state its cut-out, so its cut-out is never unknown.
   @Test func anExternalDisplayIsNeverUnknown() {
     for builtIn in [true, false] {
