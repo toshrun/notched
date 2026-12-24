@@ -164,7 +164,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Check | How | Expected |
 | --- | --- | --- |
 | The MCP server needs no permission | Revoke Screen Recording for the terminal and the MCP client, then call `list_displays` | The built-in display with its reported notch, and no prompt |
-| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The client lists the seven tools, calls `get_profile` and `export_path`, and reports the status with each result |
+| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The client lists the nine tools, calls `get_profile` and `export_path`, and reports the status with each result |
 | Codex | Add the server to `~/.codex/config.toml` as `docs/agents.md` shows, then ask the same | As for Claude Code |
 
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.
