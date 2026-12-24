@@ -32,6 +32,14 @@ extension Operations {
     return formAddress(template: "submit-record.yml", [("record", text), ("version", version)])
   }
 
+  /// `report --contribute --json`: the record's envelope with the file it was written to and the form's address.
+  public static func reportContributionJSON(record: ReportedGeometry, file: String, form: String) -> JSONValue {
+    var o = reportedGeometryJSON(record).objectValue ?? [:]
+    o["file"] = .string(file)
+    o["form"] = .string(form)
+    return .object(o)
+  }
+
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
   /// prints for it, and `identify` (the output of `notched identify`, when there is one) filled in. The profile itself
   /// is not in the address, which would pass GitHub's limit: the person attaches the file. `fileName` names it in the

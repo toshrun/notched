@@ -325,9 +325,9 @@ struct Report: ParsableCommand {
     if noOpen && !contribute { throw NotchedError(.usage, "--no-open goes with --contribute") }
     let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     if contribute {
-      let (_, form) = try contributeRecord(record)
+      let (file, form) = try contributeRecord(record)
       if json {
-        printJSON(Operations.reportedGeometryJSON(record))
+        printJSON(Operations.reportContributionJSON(record: record, file: file, form: form))
       } else {
         print(Operations.reportText(record))
       }

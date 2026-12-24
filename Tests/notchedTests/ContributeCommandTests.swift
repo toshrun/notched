@@ -92,4 +92,19 @@ private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "ce
     let message = try #require(doc["message"]?.stringValue)
     for p in problems { #expect(message.contains(p), "missing: \(p)") }
   }
+
+  /// `report --contribute --json` gives the record's envelope with the file it wrote and the form's address.
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
+  func reportContributeJSONNamesTheFileAndTheForm() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("record.json").path
+    let r = try run(["report", "--contribute", "--no-open", "--json", "--out", file])
+    #expect(r.status == 0, "\(r.stderr)")
+    #expect(r.stdout.split(separator: "\n").count == 1)
+    let doc = try JSONValue.parse(Array(r.stdout.utf8))
+    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "trust", "record", "file", "form"])
+    #expect(doc["file"] == .string(file) && FileManager.default.fileExists(atPath: file))
+    #expect(doc["form"]?.stringValue?.hasPrefix(formPrefix + "submit-record.yml&record=") == true)
+  }
 }
