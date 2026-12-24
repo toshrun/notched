@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        A maintainer opens the pull request. Evidence (trial logs, photos) is never attached here and never committed; a reviewer asks for it, to reduce it again. The guide is `docs/contributing-profiles.md`, and the reviewer's checks are in `docs/reviewing-profiles.md`.
+        A maintainer opens the pull request. Evidence (trial logs, photos) is never attached here and never committed; a reviewer asks for it, to reduce it again. The guide is `docs/contributing-profiles.md`, and the reviewer's checks are in `docs/reviewing-profiles.md`. What is submitted here is given under CC0-1.0, the data licence in `LICENSE-DATA`.
   - type: dropdown
     id: rung
     attributes:
