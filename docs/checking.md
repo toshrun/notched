@@ -47,7 +47,7 @@ open apps/NotchedApp/build/Notched.app
 notched fit
 ```
 
-`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened. With no such app, it names the build command and exits 3.
+`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened, and brings it to the front: the notch fit starts from the home screen unless a step is already running. With no such app, it names the build command and exits 3.
 
 ### Build Notched Measure
 
@@ -105,7 +105,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchedApp/build/Notched.app --args --seeds "$SEEDS"
 ```
 
-The fit starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Quit (Esc). Esc, or Quit, opens a card, "Quit without saving?", with Start over (R), Keep fitting (Return), and Quit (Esc): a second Esc leaves the fit for the home screen with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
+The fit starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Home (Esc). Esc, or Home, opens a card, "Leave without saving?", with Start over (R), Keep fitting (Return), and Home (Esc): a second Esc leaves the fit for the home screen with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit Notched in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by leaving, quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -184,4 +184,4 @@ A hand fit has no measured error, and its status stays `seed`. [Measuring](measu
 
 ## On a Mac with no notch
 
-`notched identify` lists the display without a reported rectangle, and `notched report` prints `reported rectangle: none reported`. NotchFit opens a card titled "No notch on this display" that says macOS reports no safe area at the top of the built-in display, so there is no edge to fit, and closes on Return or Esc. With the lid closed, it shows "No built-in display" instead. NotchHalo prints `NotchHalo: no built-in display with a notch is active` and exits with status 1.
+`notched identify` lists the display without a reported rectangle, and `notched report` prints `reported rectangle: none reported`. Notched shows a card titled "No notch on this display" that says macOS reports no safe area at the top of the built-in display, so there is no edge to fit; on the home screen Return or Esc quits, and from a step they go home. With the lid closed, it shows "No built-in display" instead. NotchHalo prints `NotchHalo: no built-in display with a notch is active` and exits with status 1.

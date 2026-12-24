@@ -500,7 +500,7 @@ struct ActionRow: View {
   }
 }
 
-/// What Esc opens: the question, and Start over, Quit, and Keep fitting.
+/// What Esc opens: the question, and Start over, Home, and Keep fitting.
 struct QuitCard: View {
   var perform: (FitKey) -> Void = { _ in }
   static let width = HUDCard.width

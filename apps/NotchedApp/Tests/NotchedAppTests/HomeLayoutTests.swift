@@ -96,7 +96,7 @@ private let shotsFolder: URL? = ProcessInfo.processInfo.environment["NOTCHED_PR_
   URL(fileURLWithPath: $0, isDirectory: true)
 }
 
-@Suite(.enabled(if: shotsFolder != nil, "set NOTCHED_PR_SHOTS to write the home screen's stills"))
+@Suite(.enabled(if: shotsFolder != nil, "set NOTCHED_PR_SHOTS to write the home screen's stills"), .serialized)
 struct HomeStillTests {
   @Test @MainActor func theHomeScreenInEachState() throws {
     let folder = try #require(shotsFolder)
@@ -104,10 +104,32 @@ struct HomeStillTests {
     let wanted = ["profile", "seed", "neither", "no-built-in-display"]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
-      let url = folder.appendingPathComponent("home-\(name).png")
-      let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-      CGImageDestinationAddImage(out, image, nil)
-      #expect(CGImageDestinationFinalize(out))
+      try write(image, to: folder.appendingPathComponent("home-\(name).png"))
     }
+  }
+
+  /// The Review of Screen corners run alone from home, reached with Return as a person reaches it.
+  @Test @MainActor func theScreenCornersReviewRunAlone() throws {
+    let folder = try #require(shotsFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    _ = NSApplication.shared
+    let seeds = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: seeds) }
+    let controller = AppController(seeds: seeds, handle: { "tester" }, showsWindows: false)
+    controller.start(display: display(), at: .screenCorners)
+    let fit = try #require(controller.fit)
+    for _ in 0..<8 where fit.model.session.stage == .screenCorners {
+      fit.apply(.right, shift: false)
+      fit.apply(.lock, shift: false)
+    }
+    try #require(fit.model.session.stage == .review)
+    let image = try render(ReviewCard(session: fit.model.session, context: fit.model.review))
+    try write(image, to: folder.appendingPathComponent("screen-corners-alone-review.png"))
+  }
+
+  private func write(_ image: CGImage, to url: URL) throws {
+    let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(out, image, nil)
+    #expect(CGImageDestinationFinalize(out))
   }
 }

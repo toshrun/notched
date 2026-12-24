@@ -1,4 +1,4 @@
-// The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Quit, Esc
+// The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Home, Esc
 // twice, a declined handle, a card's close, a save) calls `onLeave`; nothing but Return in Review writes a file, and
 // not that for Screen corners run alone (`FitSession.screenCornersAlone`).
 import AppKit
@@ -73,7 +73,7 @@ public final class AppController {
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
-  /// Called once on every way out of the fit: Quit, Esc twice, a declined handle, an edge card's close, and a save
+  /// Called once on every way out of the fit: Home, Esc twice, a declined handle, an edge card's close, and a save
   /// (once the seed is written and its toast is up). Nothing unsaved is written on the way out.
   public var onLeave: @MainActor () -> Void = {}
 

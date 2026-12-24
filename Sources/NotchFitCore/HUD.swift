@@ -80,14 +80,15 @@ private func px(_ v: Double) -> String { "\(Int(v)) px" }
 private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
 
 extension FitSession {
-  /// The controls every stage and the check carry: Start over (R) and Quit (Esc, which asks first).
-  public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit")]
+  /// The controls every stage and the check carry: Start over (R) and Home (Esc, which asks first). Home leaves the
+  /// step for the home screen; ⌘Q and the app menu quit the app.
+  public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home")]
 
-  /// The quit card Esc opens: its question, and its buttons with their keys, the primary rightmost.
-  public static let quitQuestion = "Quit without saving?"
+  /// The card Esc opens before leaving: its question, and its buttons with their keys, the primary rightmost.
+  public static let quitQuestion = "Leave without saving?"
   public static let quitNote = "Nothing is saved. A seed or hole file already saved stays as it is."
   public static let quitActions = [
-    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit"),
+    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home"),
     KeyHint(keys: "⏎", action: "Keep fitting"),
   ]
 

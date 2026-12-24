@@ -53,16 +53,16 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
   }
 
   @Test(arguments: [Stage.box, .screenCorners])
-  @MainActor func theQuitButtonLeavesOnceAndWritesNothing(_ stage: Stage) throws {
+  @MainActor func theHomeButtonLeavesOnceAndWritesNothing(_ stage: Stage) throws {
     let step = try Step()
     step.controller.start(display: display(), at: stage)
     let fit = try step.fit
-    // what the HUD's Quit button and then the quit card's Quit button call
+    // what the HUD's Home button and then the card's Home button call
     let quit = try #require(fit.model.session.hud.actions.last)
-    #expect(quit.action == "Quit")
+    #expect(quit.action == "Home")
     fit.model.perform(fitKey(for: quit))
     #expect(fit.model.session.confirmingCancel && step.leaves == 0)
-    let confirm = try #require(FitSession.quitActions.first { $0.action == "Quit" })
+    let confirm = try #require(FitSession.quitActions.first { $0.action == "Home" })
     fit.model.perform(fitKey(for: confirm))
     #expect(step.leaves == 1)
     #expect(try files(in: step.folder).isEmpty)

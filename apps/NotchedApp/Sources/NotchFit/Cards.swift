@@ -16,7 +16,7 @@ public struct EdgeCase: Equatable, Sendable {
   public static let noNotch = EdgeCase(
     title: "No notch on this display", tag: "None reported",
     body:
-      "macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Notched draws nothing over the menu bar and closes on ⏎ or esc.",
+      "macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Notched draws nothing over the menu bar.",
     note:
       "Nothing is fitted against a guess: with no reported rectangle there is no start box and no key to save under.",
     opensDisplaySettings: false)

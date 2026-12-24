@@ -15,6 +15,7 @@ import Testing
   var shown: [HomeState] = []
   var hidden = 0
   var started: [(DisplayFacts, Stage)] = []
+  var broughtToFront = 0
   private(set) var router: AppRouter!
 
   init(_ verdict: DisplayVerdict = .ready(display())) throws {
@@ -25,7 +26,8 @@ import Testing
         HomeState.read(verdict: self.verdict, seeds: folder, macOS: "macOS 26.2", published: [])
       },
       showHome: { [unowned self] in shown.append($0) }, hideHome: { [unowned self] in hidden += 1 },
-      startStep: { [unowned self] in started.append(($0, $1)) })
+      startStep: { [unowned self] in started.append(($0, $1)) },
+      bringToFront: { [unowned self] in broughtToFront += 1 })
   }
 
   deinit { try? FileManager.default.removeItem(at: folder) }
@@ -85,9 +87,19 @@ import Testing
     h.router.launch()
     h.router.open(fit)
     #expect(h.router.screen == .step(.notchOutline) && h.started.map(\.1) == [.box])
-    // mid-step it is ignored
+    #expect(h.broughtToFront == 1)
+    // mid-step the step runs on, and the app still comes to the front
     h.router.open(fit)
     #expect(h.started.count == 1)
+    #expect(h.broughtToFront == 2)
+  }
+
+  /// A link to a home that cannot run the fit still brings the app, and its card saying why, to the front.
+  @Test @MainActor func theFitLinkToABlockedHomeBringsTheAppToTheFront() throws {
+    let h = try Harness(.noBuiltInDisplay)
+    h.router.launch()
+    h.router.open(try #require(URL(string: "notched://fit")))
+    #expect(h.started.isEmpty && h.broughtToFront == 1)
   }
 
   @Test @MainActor func theFitLinkBeforeHomeWaitsForIt() throws {
@@ -104,7 +116,7 @@ import Testing
     for link in ["notched://check", "notched://", "https://fit", "fit://notched"] {
       h.router.open(try #require(URL(string: link)))
     }
-    #expect(h.started.isEmpty)
+    #expect(h.started.isEmpty && h.broughtToFront == 0)
   }
 
   @Test func theLinkIsNotchedFit() throws {
@@ -124,7 +136,7 @@ import Testing
     let router = assemble(
       controller: controller,
       readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
-      showHome: { _ in shown += 1 }, hideHome: {})
+      showHome: { _ in shown += 1 }, hideHome: {}, bringToFront: {})
     router.launch()
     router.run(.screenCorners)
     let fit = try #require(controller.fit, "running a step starts the fit")

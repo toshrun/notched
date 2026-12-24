@@ -46,6 +46,7 @@ final class AppRouter {
   private let showHome: @MainActor (HomeState) -> Void
   private let hideHome: @MainActor () -> Void
   private let startStep: @MainActor (DisplayFacts, Stage) -> Void
+  private let bringToFront: @MainActor () -> Void
   /// `notched://fit` came before the home screen showed.
   private var fitRequested = false
 
@@ -54,14 +55,17 @@ final class AppRouter {
   ///   - showHome: draws it.
   ///   - hideHome: takes it away while a step runs.
   ///   - startStep: starts the fit on a display at a stage.
+  ///   - bringToFront: puts the app in front of other apps, as a link asks.
   init(
     readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState) -> Void,
-    hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void
+    hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void,
+    bringToFront: @escaping @MainActor () -> Void
   ) {
     self.readHome = readHome
     self.showHome = showHome
     self.hideHome = hideHome
     self.startStep = startStep
+    self.bringToFront = bringToFront
   }
 
   /// Shows the home screen, then the notch fit if a link asked for it on the way.
@@ -94,10 +98,11 @@ final class AppRouter {
     refreshHome()
   }
 
-  /// Answers `url`: `notched://fit` runs the notch fit from home, waits for home while launching, and is ignored while a
-  /// step runs.
+  /// Answers `url`: `notched://fit` brings the app to the front, then runs the notch fit from home, waits for home while
+  /// launching, and leaves a step that runs as it is.
   func open(_ url: URL) {
     guard AppLink(url) == .fit else { return }
+    bringToFront()
     switch screen {
     case .launching: fitRequested = true
     // `run` starts nothing unless home shows the steps
@@ -116,11 +121,12 @@ final class AppRouter {
 @MainActor
 func assemble(
   controller: AppController, readHome: @escaping @MainActor () -> HomeState,
-  showHome: @escaping @MainActor (HomeState) -> Void, hideHome: @escaping @MainActor () -> Void
+  showHome: @escaping @MainActor (HomeState) -> Void, hideHome: @escaping @MainActor () -> Void,
+  bringToFront: @escaping @MainActor () -> Void
 ) -> AppRouter {
   let router = AppRouter(
     readHome: readHome, showHome: showHome, hideHome: hideHome,
-    startStep: { [weak controller] in controller?.start(display: $0, at: $1) })
+    startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront)
   controller.onLeave = { [weak router] in router?.leave() }
   return router
 }
@@ -193,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter = presenter
     let router = assemble(
       controller: controller, readHome: { HomeState.read(seeds: seeds) }, showHome: { presenter.show($0) },
-      hideHome: { presenter.hide() })
+      hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
     presenter.run = { [weak router] in router?.run($0) }
     self.controller = controller
     self.router = router

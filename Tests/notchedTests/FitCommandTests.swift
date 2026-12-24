@@ -54,7 +54,9 @@ private struct Refused: Error, LocalizedError {
     #expect(opened.calls.first?.link.absoluteString == "notched://fit")
     #expect(opened.calls.first?.app == installed)
     #expect(launch.exitStatus == 0)
-    #expect(launch.text.stdout == "opened /Applications/Notched.app at the notch fit\n")
+    #expect(
+      launch.text.stdout
+        == "opened /Applications/Notched.app: the notch fit starts from home unless a step is already running\n")
     #expect(launch.text.stderr.isEmpty)
     #expect(
       launch.json
