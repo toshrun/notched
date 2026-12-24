@@ -46,7 +46,7 @@ private func record(notch: Bool) throws -> ReportedGeometry {
   }
 
   @Test func anUnstatedNoCutoutDisplayIsSystemReportedExitsZeroAndAsksForNoProfile() throws {
-    for expected in [nil, CutoutKind.notch] {
+    for expected in [nil] as [CutoutKind?] {
       let report = Operations.doctor(
         record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
       #expect(report.cutout.kind == .noCutout && report.cutout.trust == "systemReported")
@@ -67,6 +67,24 @@ private func record(notch: Bool) throws -> ReportedGeometry {
       #expect(answer.isUnknown == builtIn && answer.json["unknown"] == .bool(builtIn))
       #expect(answer.kind == .noCutout && answer.trust == "systemReported")
     }
+  }
+
+  /// A built-in display that reports no cut-out is not unknown when the catalogue states one (a hole, a notch) or a
+  /// profile matches: the answer is the display's "no profile", never "cut-out unknown".
+  @Test func aStatedCutoutOrAProfileIsNeverUnknown() throws {
+    for expected in [CutoutKind.hole, .notch, .noCutout] {
+      let answer = CutoutAnswer(
+        key: key, reportsCutout: false, profile: nil, catalogue: catalogue(expected: expected))
+      #expect(!answer.isUnknown && answer.json["unknown"] == .bool(false))
+      let report = Operations.doctor(
+        record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
+      #expect(report.json["cutout"]?["unknown"] == .bool(false))
+      #expect(!report.text.contains("Cut-out unknown") && !report.goodFor.contains("Cut-out unknown"))
+    }
+    let matched = try loadProfile(atPath: seedVector)
+    let withProfile = CutoutAnswer(
+      key: matched.key, reportsCutout: false, profile: matched, catalogue: catalogue(expected: nil))
+    #expect(!withProfile.isUnknown && withProfile.json["unknown"] == .bool(false))
   }
 
   /// A stated absence and a missing profile are both answered, but only the unrecorded cut-out is `unknown`.

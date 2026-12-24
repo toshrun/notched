@@ -74,6 +74,44 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
 }
 
 @Suite struct ModelCoverageTests {
+  /// Every figure has its own value, so swapping two of them in the JSON or the Markdown fails: 6 models, 5 stating an
+  /// expected kind, 4 with a profile, 3 of them authoritative, 2 with a record.
+  @Test func summaryFiguresAreEachDistinct() throws {
+    let base = try seed()
+    func model(_ n: Int, stated: Bool) -> ModelCatalogue.Model {
+      ModelCatalogue.Model(
+        modelIdentifier: "Sum\(n),1", name: "M\(n)", identifierSources: ["s1"],
+        expectedCutout: stated ? .init(kind: .hole, sources: ["s1"]) : nil)
+    }
+    let catalogue = ModelCatalogue(
+      sources: [source("s1")], models: (1...6).map { model($0, stated: $0 != 6) })
+    var profiles = [Profile]()
+    for n in 1...4 {
+      let p = try rekeyed(base, model: "Sum\(n),1", id: "sum-\(n)")
+      profiles.append(n <= 3 ? try promoted(p, to: .measured, id: "sum-\(n)-m") : p)
+    }
+    func recorded(_ n: Int) throws -> ReportedGeometry {
+      var inputs = try record().inputs
+      inputs.key.modelIdentifier = "Sum\(n),1"
+      return try ReportedGeometry(inputs)
+    }
+    let c = coverage(catalogue, profiles: profiles, records: [try recorded(5), try recorded(6)])
+    let s = c.summary
+    #expect(s.models == 6 && s.expectedCutoutStated == 5 && s.withProfile == 4 && s.authoritative == 3)
+    #expect(s.withRecords == 2)
+    #expect(
+      try #require(c.json["summary"])
+        == .object([
+          "models": .integer(6), "withProfile": .integer(4), "authoritative": .integer(3),
+          "withRecords": .integer(2), "expectedCutoutStated": .integer(5),
+        ]))
+    #expect(
+      Array(c.markdown.split(separator: "\n").suffix(5)) == [
+        "- Models: 6", "- With a profile: 4", "- With an authoritative profile: 3", "- With records: 2",
+        "- With an expected cut-out stated: 5",
+      ])
+  }
+
   /// Each figure of the summary counts what its name says: a seed has a profile but is not authoritative, a model with
   /// no expected kind is not counted as stated, and the JSON and the Markdown carry the same numbers.
   @Test func summaryCountsEachFigure() throws {

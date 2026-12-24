@@ -113,6 +113,27 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       #expect(throws: NotchedError.self) { try Operations.identifyText([], profiles: [seed]) }
     }
 
+    /// A built-in display macOS reports no cut-out for, with no profile and no catalogue row, is "cut-out unknown" in the
+    /// text and `cutout.unknown` in the JSON; an external display with the same facts is not.
+    @Test func aBuiltInDisplayWithNoCutoutStatementIsUnknown() throws {
+      let geometry = facts[0].geometry
+      func display(builtIn: Bool) -> DisplayFacts {
+        DisplayFacts(
+          displayID: 3, isMain: false, isBuiltIn: builtIn, name: "Other",
+          key: ProfileKey(
+            modelIdentifier: "Unlisted1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1, displayProduct: 2),
+          fingerprint: Fingerprint(reportedNotch: nil, scale: 2), geometry: geometry)
+      }
+      let text = try Operations.identifyText([display(builtIn: true)], profiles: [])
+      #expect(text.hasSuffix("\n  cut-out unknown (macOS reports none; no catalogue statement); nothing to profile"))
+      let external = try Operations.identifyText([display(builtIn: false)], profiles: [])
+      #expect(external.hasSuffix("\n  no cut-out (systemReported); nothing to profile"))
+      for builtIn in [true, false] {
+        let json = try Operations.displays([display(builtIn: builtIn)], profiles: [])
+        #expect(json["displays"]?[0]?["cutout"]?["unknown"] == .bool(builtIn))
+      }
+    }
+
     /// `identify --json` and `list_displays` give the same order, with each profile's status.
     @Test func theDisplayListGivesTheMostTrustedFirst() throws {
       let seed = try loadProfile(atPath: seedVector)
