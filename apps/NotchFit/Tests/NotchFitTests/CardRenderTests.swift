@@ -96,10 +96,12 @@ struct Pixels {
   private func expectABlackCardWithAnEvenRing(_ p: Pixels, _ name: String) {
     let padding = scale * Int(NotchCard.padding)
     for (side, pixels) in zip(["left", "right", "top", "bottom"], sides(of: p, depth: padding)) {
-      #expect(Array(pixels.prefix(scale)) == Array(repeating: ring, count: scale), "\(name): the ring at the \(side)")
-      #expect(
-        Array(pixels.dropFirst(scale)) == Array(repeating: black, count: padding - scale),
-        "\(name): #000000 inside the ring at the \(side)")
+      let rim: [[UInt8]] = Array(pixels.prefix(scale))
+      let ringRun: [[UInt8]] = Array(repeating: ring, count: scale)
+      #expect(rim == ringRun, "\(name): the ring at the \(side)")
+      let inside: [[UInt8]] = Array(pixels.dropFirst(scale))
+      let blackRun: [[UInt8]] = Array(repeating: black, count: padding - scale)
+      #expect(inside == blackRun, "\(name): #000000 inside the ring at the \(side)")
     }
     var outside = 0
     for y in 0..<p.height {
@@ -278,9 +280,13 @@ struct Pixels {
       let ns = NSColor(layer).usingColorSpace(.sRGB)!
       let top = [ns.redComponent, ns.greenComponent, ns.blueComponent].map(Double.init)
       let alpha = Double(ns.alphaComponent)
-      under = zip(top, under).map { $0 * alpha + $1 * (1 - alpha) }
+      under = zip(top, under).map { (over: Double, base: Double) -> Double in
+        let blended: Double = over * alpha + base * (1 - alpha)
+        return blended
+      }
     }
-    return under.map { UInt8(($0 * 255).rounded()) } + [255]
+    let channels: [UInt8] = under.map { (channel: Double) -> UInt8 in UInt8((channel * 255).rounded()) }
+    return channels + [255]
   }
 
   /// The card's ring colour drawn over an opaque `pixel`.
@@ -288,8 +294,12 @@ struct Pixels {
     let ns = NSColor(RiggingNotched.Dark.hudEdge).usingColorSpace(.sRGB)!
     let top = [ns.redComponent, ns.greenComponent, ns.blueComponent].map(Double.init)
     let alpha = Double(ns.alphaComponent)
-    return zip(top, pixel.prefix(3)).map { UInt8((($0 * alpha + Double($1) / 255 * (1 - alpha)) * 255).rounded()) }
-      + [255]
+    let channels: [UInt8] = zip(top, pixel.prefix(3)).map { (over: Double, under: UInt8) -> UInt8 in
+      let base: Double = Double(under) / 255
+      let blended: Double = over * alpha + base * (1 - alpha)
+      return UInt8((blended * 255).rounded())
+    }
+    return channels + [255]
   }
 
   /// Whether `pixel` is `colour` to within 2 in every channel: the renderer blends in its own precision.
@@ -311,7 +321,9 @@ struct Pixels {
     for (name, along, view) in wells {
       let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: along)
       for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
-        #expect(Array(pixels.prefix(scale)) == Array(repeating: ring, count: scale), "\(name): the rim at the \(side)")
+        let rim: [[UInt8]] = Array(pixels.prefix(scale))
+        let ringRun: [[UInt8]] = Array(repeating: ring, count: scale)
+        #expect(rim == ringRun, "\(name): the rim at the \(side)")
         #expect(pixels[scale] == black, "\(name): the well's black inside the rim at the \(side)")
       }
     }

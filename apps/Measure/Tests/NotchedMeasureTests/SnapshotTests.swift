@@ -236,8 +236,14 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
   /// `colour`, which may be translucent, over the opaque sRGB bytes `base`.
   private func blend(_ colour: Color, over base: [Int]) throws -> [Int] {
     let c = try #require(NSColor(colour).usingColorSpace(.sRGB))
-    let top = [c.redComponent, c.greenComponent, c.blueComponent].map { $0 * 255 }
-    return zip(top, base).map { Int(($0 * c.alphaComponent + Double($1) * (1 - c.alphaComponent)).rounded()) }
+    let top: [Double] = [c.redComponent, c.greenComponent, c.blueComponent].map { (channel: CGFloat) -> Double in
+      Double(channel) * 255
+    }
+    let alpha = Double(c.alphaComponent)
+    return zip(top, base).map { (over: Double, under: Int) -> Int in
+      let blended: Double = over * alpha + Double(under) * (1 - alpha)
+      return Int(blended.rounded())
+    }
   }
 
   /// The report's capped lines and checks read as they always have, the state word and the rest one string, and take
