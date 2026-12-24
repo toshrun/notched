@@ -16,15 +16,22 @@ func seedVectorProfile() throws -> Profile {
 
 /// After Export profile… the report says where the file went and gives the command that sends it, ready to paste.
 struct ExportNoteTests {
-  @Test func theNoteNamesThePathAndTheCommand() {
-    #expect(savedLine(path: "/Users/a/profile.json") == "Saved to /Users/a/profile.json.")
+  @Test func theNoteNamesTheFolderAndTheCommand() {
+    #expect(exportFolder(path: "/Users/a/profile.json") == "/Users/a")
     #expect(contributeCommand(path: "/Users/a/profile.json") == "notched contribute '/Users/a/profile.json'")
   }
 
-  /// A path with a space and a comma, as a profile's id has, stays one shell word.
+  /// A path with a space and a comma, as a profile's id has, stays one shell word, and its folder is the path up to
+  /// the file's name.
   @Test func aPathWithASpaceAndACommaIsQuoted() {
     let path = "/Users/a/My Profiles/Mac17,2-3024x1964.json"
     #expect(contributeCommand(path: path) == "notched contribute '/Users/a/My Profiles/Mac17,2-3024x1964.json'")
+    #expect(exportFolder(path: path) == "/Users/a/My Profiles")
+  }
+
+  /// A file at the root of the disk is in the root folder, never in a folder with no name.
+  @Test func aFileAtTheRootIsInTheRoot() {
+    #expect(exportFolder(path: "/profile.json") == "/")
   }
 
   /// A single quote in the path closes the quotes, is escaped, and opens them again.

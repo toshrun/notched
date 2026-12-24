@@ -49,7 +49,8 @@ struct SnapshotTests {
     }
   }
 
-  /// The report's buttons with the export profile shown, before a save and after one.
+  /// The report's buttons with the export profile shown, before a save and after one, the command under the pointer
+  /// so its Copy chip shows.
   @Test @MainActor func savesTheReportActions() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -60,7 +61,7 @@ struct SnapshotTests {
         as [(String, String?, Double)]
       {
         model.exportedPath = path
-        let view = ReportActions(model: model, profile: profile).padding(12)
+        let view = ReportActions(model: model, profile: profile, commandHovered: true).padding(12)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook()
         try save(
           try render(view, size: CGSize(width: 760, height: height)), as: "measure-export-\(name)", in: folder)

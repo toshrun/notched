@@ -278,11 +278,12 @@ struct ReportView: View {
   }
 }
 
-/// The report's buttons, and once the profile is saved, where it went and, on its own line, the command that sends it
-/// for review, with Copy beside it.
+/// The report's buttons, and once the profile is saved, the command that sends it for review on its own line with the
+/// folder it went to faint under it. `commandHovered` draws the command as under the pointer, for a snapshot.
 struct ReportActions: View {
   let model: AppModel
   let profile: Profile?
+  var commandHovered = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -292,32 +293,49 @@ struct ReportActions: View {
       }
       if let path = model.exportedPath {
         VStack(alignment: .leading, spacing: 4) {
-          Text(savedLine(path: path)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-          CommandBlock(command: contributeCommand(path: path))
+          CommandBlock(command: contributeCommand(path: path), hovered: commandHovered)
+          Text("in \(Text(exportFolder(path: path)).italic())").font(.caption).foregroundStyle(.secondary)
+            .textSelection(.enabled)
         }
       }
     }
   }
 }
 
-/// A command on one line in a monospaced font on a soft fill, selectable, with Copy beside it.
+/// A command on one line in a monospaced font on a soft fill, selectable, middle-truncated before a Copy chip at its
+/// trailing edge that shows while the pointer is over it. The chip's space is kept when it is hidden, so the text never
+/// runs under it. `hovered` starts it as under the pointer, for a snapshot.
 struct CommandBlock: View {
   let command: String
+  @State private var hovered: Bool
+
+  init(command: String, hovered: Bool = false) {
+    self.command = command
+    _hovered = State(initialValue: hovered)
+  }
 
   var body: some View {
     HStack(spacing: 8) {
       Text(command).font(.system(size: Token.Size.body, design: .monospaced))
         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-        .padding(.horizontal, 8).frame(height: Look.buttonHeight)
-        .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.inkFill))
-      Button("Copy") { copyText(command, to: .general) }
+      Button {
+        copyText(command, to: .general)
+      } label: {
+        Text("Copy").font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Look.ink)
+          .padding(.horizontal, 8).frame(height: 20)
+          .background(Capsule(style: .continuous).fill(Token.border))
+      }
+      .buttonStyle(.plain).fixedSize().opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
     }
+    .padding(.leading, 8).padding(.trailing, 4).frame(height: Look.buttonHeight)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.inkFill))
+    .onHover { hovered = $0 }
   }
 }
 
-/// The caption under the report's buttons once its profile is saved at `path`.
-func savedLine(path: String) -> String {
-  "Saved to \(path)."
+/// The folder the profile saved at `path` went to, for the faint line under its command.
+func exportFolder(path: String) -> String {
+  (path as NSString).deletingLastPathComponent
 }
 
 /// The `notched contribute` command for the profile saved at `path`, the path single-quoted so the command pastes into
