@@ -3,6 +3,10 @@ import NotchedCore
 import NotchedTools
 import Testing
 
+#if canImport(NotchedMac)
+  import NotchedMac
+#endif
+
 /// `notched contribute` prepares the "Submit a profile" form: the digest, the validation line, and the display filled
 /// in, the profile itself left to attach, and nothing about where the file lies.
 @Suite struct ProfileContributionTests {
@@ -66,6 +70,38 @@ import Testing
         == "display: left out, as this Mac is not the profile's (Test1,1, panel 3024×1964); fill in the form's Display field with `notched identify` run on that Mac"
     )
   }
+
+  #if canImport(NotchedMac)
+    /// A display with `key`, as macOS reports it.
+    private func display(_ id: UInt32, _ key: ProfileKey) -> DisplayFacts {
+      DisplayFacts(
+        displayID: id, isMain: id == 1, isBuiltIn: id == 1, name: "Display \(id)", key: key,
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+        geometry: DisplayGeometry(
+          panelWidth: key.panelWidth, panelHeight: key.panelHeight, framebufferWidth: key.panelWidth,
+          framebufferHeight: key.panelHeight, pointWidth: Double(key.panelWidth) / 2,
+          pointHeight: Double(key.panelHeight) / 2))
+    }
+
+    /// `contribute` reads this Mac's displays into the keys it matches the profile against and the `identify` text it
+    /// fills in, so the display reaches the form when one of them is the profile's.
+    @Test func thisMacsDisplaysReachTheForm() throws {
+      let k = try keys()
+      let displays = [display(1, k.other), display(2, k.seed)]
+      let mac = try #require(Operations.contributingMac(displays, profiles: []))
+      #expect(mac.displayKeys == [k.other, k.seed])
+      #expect(mac.identify == (try Operations.identifyText(displays, profiles: [])))
+      let c = try Operations.profileContribution(
+        bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
+      #expect(try fields(c.form)["identify"] == mac.identify, "\(c.form)")
+      #expect(!c.displayLeftOut)
+    }
+
+    /// With no display read there is no Mac to fill the field from.
+    @Test func noDisplayIsNoMac() {
+      #expect(Operations.contributingMac([], profiles: []) == nil)
+    }
+  #endif
 
   /// An invalid profile builds no address, and the error names every problem the validator finds, not the first few.
   @Test func anInvalidProfileNamesEveryProblem() throws {

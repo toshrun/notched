@@ -415,8 +415,7 @@ struct Contribute: ParsableCommand {
   private func thisMac() -> ContributingMac? {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
-      guard let text = try? Operations.identifyText(displays, profiles: Operations.profiles(in: [])) else { return nil }
-      return ContributingMac(displayKeys: displays.map(\.key), identify: text)
+      return Operations.contributingMac(displays, profiles: Operations.profiles(in: []))
     #else
       return nil
     #endif

@@ -3,6 +3,10 @@
 import Foundation
 import NotchedCore
 
+#if canImport(NotchedMac)
+  import NotchedMac
+#endif
+
 /// The repository's address for a new issue from one of its forms.
 private let newIssue = "https://github.com/toshrun/notched/issues/new?template="
 
@@ -61,6 +65,15 @@ extension Operations {
   public static func formDisplay(for profile: Profile, on mac: ContributingMac) -> String? {
     mac.displayKeys.contains { !matchingProfiles(for: $0, in: [profile]).isEmpty } ? mac.identify : nil
   }
+
+  #if canImport(NotchedMac)
+    /// The Mac whose active displays are `displays`: each display's key, and what `notched identify` prints for them
+    /// against `profiles`; nil when there is no display.
+    public static func contributingMac(_ displays: [DisplayFacts], profiles: [Profile]) -> ContributingMac? {
+      guard let text = try? identifyText(displays, profiles: profiles) else { return nil }
+      return ContributingMac(displayKeys: displays.map(\.key), identify: text)
+    }
+  #endif
 
   /// The line that says the Display field was left out because this Mac is not `profile`'s.
   public static func displayLeftOutNote(_ profile: Profile) -> String {
