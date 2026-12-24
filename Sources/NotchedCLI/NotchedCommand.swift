@@ -391,7 +391,10 @@ struct Contribute: ParsableCommand {
 
   @Argument(help: "The profile file.") var profile: String
   @Flag(help: "Print the form's address instead of opening it.") var noOpen = false
-  @Flag(help: "Print JSON: {\"ok\": true, \"file\": ..., \"form\": ...}.") var json = false
+  @Flag(
+    help:
+      "Print JSON: {\"ok\": true, \"file\": ..., \"form\": ...}. The form's address has an identify field only when this Mac is the profile's; without it, fill in the Display field with `notched identify` run on the profile's Mac."
+  ) var json = false
 
   func run() throws {
     let name = URL(fileURLWithPath: profile).lastPathComponent
