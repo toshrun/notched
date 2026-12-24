@@ -278,28 +278,58 @@ struct ReportView: View {
   }
 }
 
-/// The report's buttons, and once the profile is saved, where it went and the command that sends it for review.
+/// The report's buttons, and once the profile is saved, where it went and, on its own line, the command that sends it
+/// for review, with Copy beside it.
 struct ReportActions: View {
   let model: AppModel
   let profile: Profile?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 8) {
       HStack {
         Button("Panel description…") { model.choosePanel() }
         if let profile { Button("Export profile…") { model.export(profile: profile) } }
       }
       if let path = model.exportedPath {
-        Text(exportedNote(path: path)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(savedLine(path: path)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+          CommandBlock(command: contributeCommand(path: path))
+        }
       }
     }
   }
 }
 
-/// The line under the report's buttons once its profile is saved at `path`: where it went, and the `notched contribute`
-/// command for it, the path single-quoted so the command pastes into a shell whatever the path holds.
-func exportedNote(path: String) -> String {
-  "Saved to \(path). To send it for review: notched contribute \(shellQuoted(path))"
+/// A command on one line in a monospaced font on a soft fill, selectable, with Copy beside it.
+struct CommandBlock: View {
+  let command: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Text(command).font(.system(size: Token.Size.body, design: .monospaced))
+        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        .padding(.horizontal, 8).frame(height: Look.buttonHeight)
+        .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.inkFill))
+      Button("Copy") { copyText(command, to: .general) }
+    }
+  }
+}
+
+/// The caption under the report's buttons once its profile is saved at `path`.
+func savedLine(path: String) -> String {
+  "Saved to \(path)."
+}
+
+/// The `notched contribute` command for the profile saved at `path`, the path single-quoted so the command pastes into
+/// a shell whatever the path holds.
+func contributeCommand(path: String) -> String {
+  "notched contribute \(shellQuoted(path))"
+}
+
+/// Puts `text` on `pasteboard` as plain text in place of what it held; false when the pasteboard refuses it.
+@discardableResult func copyText(_ text: String, to pasteboard: NSPasteboard) -> Bool {
+  pasteboard.clearContents()
+  return pasteboard.setString(text, forType: .string)
 }
 
 /// `text` as one shell word: in single quotes, each `'` written as `'\''`.

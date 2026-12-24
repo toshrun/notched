@@ -56,13 +56,14 @@ struct SnapshotTests {
     try withTemporaryStorageRoot {
       let model = AppModel()
       let profile = try seedVectorProfile()
-      for (name, path) in [("before", nil), ("after", "/Users/observer/Documents/\(profile.id).json")]
-        as [(String, String?)]
+      for (name, path, height) in [("before", nil, 72), ("after", "/Users/observer/Documents/\(profile.id).json", 112)]
+        as [(String, String?, Double)]
       {
         model.exportedPath = path
         let view = ReportActions(model: model, profile: profile).padding(12)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook()
-        try save(try render(view, size: CGSize(width: 760, height: 72)), as: "measure-export-\(name)", in: folder)
+        try save(
+          try render(view, size: CGSize(width: 760, height: height)), as: "measure-export-\(name)", in: folder)
       }
     }
   }

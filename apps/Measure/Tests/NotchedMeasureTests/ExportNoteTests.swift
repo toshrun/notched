@@ -17,21 +17,34 @@ func seedVectorProfile() throws -> Profile {
 /// After Export profile… the report says where the file went and gives the command that sends it, ready to paste.
 struct ExportNoteTests {
   @Test func theNoteNamesThePathAndTheCommand() {
-    #expect(
-      exportedNote(path: "/Users/a/profile.json")
-        == "Saved to /Users/a/profile.json. To send it for review: notched contribute '/Users/a/profile.json'")
+    #expect(savedLine(path: "/Users/a/profile.json") == "Saved to /Users/a/profile.json.")
+    #expect(contributeCommand(path: "/Users/a/profile.json") == "notched contribute '/Users/a/profile.json'")
   }
 
   /// A path with a space and a comma, as a profile's id has, stays one shell word.
   @Test func aPathWithASpaceAndACommaIsQuoted() {
     let path = "/Users/a/My Profiles/Mac17,2-3024x1964.json"
-    #expect(exportedNote(path: path).hasSuffix("notched contribute '/Users/a/My Profiles/Mac17,2-3024x1964.json'"))
+    #expect(contributeCommand(path: path) == "notched contribute '/Users/a/My Profiles/Mac17,2-3024x1964.json'")
   }
 
   /// A single quote in the path closes the quotes, is escaped, and opens them again.
   @Test func aSingleQuoteIsEscapedTheShellsWay() {
     #expect(shellQuoted("/Users/a/it's.json") == #"'/Users/a/it'\''s.json'"#)
-    #expect(exportedNote(path: "/x/o'k.json").hasSuffix(#"notched contribute '/x/o'\''k.json'"#))
+    #expect(contributeCommand(path: "/x/o'k.json") == #"notched contribute '/x/o'\''k.json'"#)
+  }
+
+  /// Copy leaves the command alone on the pasteboard, as plain text, in place of everything it held: a rich-text copy
+  /// left beside it would be what a rich editor pastes.
+  @Test func copyPutsTheCommandAloneOnThePasteboard() throws {
+    let pasteboard = NSPasteboard(name: NSPasteboard.Name("notched-measure-test-\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    pasteboard.clearContents()
+    pasteboard.setString("held before", forType: .string)
+    pasteboard.setData(Data(#"{\rtf1 held before}"#.utf8), forType: .rtf)
+    let command = contributeCommand(path: "/Users/a/My Profiles/p.json")
+    #expect(copyText(command, to: pasteboard))
+    #expect(pasteboard.string(forType: .string) == command)
+    #expect(pasteboard.data(forType: .rtf) == nil, "\(pasteboard.types ?? [])")
   }
 
   /// The note appears under the buttons only once a save has happened.
@@ -43,7 +56,7 @@ struct ExportNoteTests {
         let image = try render(
           ReportActions(model: model, profile: profile).frame(
             maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
-          ).measureLook(), size: CGSize(width: 600, height: 80))
+          ).measureLook(), size: CGSize(width: 600, height: 120))
         return try #require(image.dataProvider?.data as Data?)
       }
       let before = try pixels()
