@@ -34,10 +34,14 @@ private func sessions() -> [(name: String, stage: Stage, session: FitSession)] {
     ("box", Stage.box), ("corners", .corners), ("shoulders", .shoulders), ("screen corners", .screenCorners),
   ] {
     out.append((name, stage, s))
+    // a screen corner is nudged once, so Return fits it and does not ask to leave it unmeasured
+    if stage == .screenCorners { _ = s.press(.right) }
     _ = s.press(.lock)
   }
-  // Screen corners locks one corner a press: the Review comes after the last
-  for _ in 0..<4 where s.stage == .screenCorners { _ = s.press(.lock) }
+  for _ in 0..<3 where s.stage == .screenCorners {
+    _ = s.press(.right)
+    _ = s.press(.lock)
+  }
   out.append(("review", .review, s))
   _ = s.press(.refine)
   out.append(("detail", .detail, s))

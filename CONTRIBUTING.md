@@ -11,12 +11,14 @@ Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on
 ```sh
 swift test -c release
 swift test --package-path Examples -c release
-(cd apps/Measure && swift build && swift test)
+sh scripts/measure-check.sh
 (cd apps/NotchFit && swift build && swift test)
 swift run -c release notched release-assets --out release-assets
 swift run -c release notched release-assets --check release-assets
 (cd release-assets && shasum -a 256 -c SHA256SUMS)
 ```
+
+Notched Measure needs Xcode, not only the Command Line Tools: its SwiftUI macros plugin ships in Xcode. `sh scripts/measure-check.sh` builds and tests it when the active developer directory has the plugin and otherwise prints one `measure: skipped` line and exits 0; it prints `measure: built and tested` when it runs.
 
 To run the `linux` job's steps, run the same `swift test -c release` and the three release-assets lines (with `sha256sum -c`) in the `swift:6.0.3` container, for example:
 
@@ -134,14 +136,15 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
 | Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
 | Shoulders | Without an outline start: Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
-| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting and shows its whole curve, magnified as far as fits (8 times at most; the label states the real factor), beside a map of the screen; the four chips read fitting, next, and waiting, or square for a corner macOS reports square; → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner not measured; the Review lists the four corners under Screen corners. Nothing is drawn on the panel's corners yet and nothing is saved from this stage |
+| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting ("Top left, 1 of 4"), with a small map of the screen at the right end of that row marking the corner, and shows a 100 × 34 px crop of the panel at that corner at 8 times its size, a drawing of the line being fitted (gold the pixels it lights, grey the side it takes as glass, black the side it takes as bezel), with the caption "8× magnified · 1 px a square" alone right under it; the goal line reads "Goal: round each screen corner to the bezel. → until the orange line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."; the four chips read fitting and not set yet, then `set · R 71` once set, or square for a corner macOS reports square; with no outline, Return on a corner never nudged asks "Leave this corner unmeasured?" (U or Return leaves it, another key keeps fitting); → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner unmeasured and its chip reads left unmeasured; the Review lists the four corners under Screen corners, reads "not measured" for an unmeasured one, and says Backspace goes back to set it. The active corner's curve is drawn on the panel's own corner on a flat grey patch with a large arrow pointing at it, where the fit is judged (the crop looks right at every nudge), and nothing is saved from this stage |
 | Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and while the sides are mirrored both follow; hovering changes nothing |
 | Sides apart | S in Box, Tab, then the arrows and a drag on each side; save and open it again | Only the focused side moves and the HUD names it; the reopened fit shows both sides as saved, and Backspace in Box returns each edge to where the fit started |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |
-| Detail | Without an outline start: in the review, D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review |
-| Outline start (macOS 26.5 and later, no seed) | Open it with no seed; Return through the stages | Shoulders start about 14 px, not 0; there is no Detail stage, so D in the review does nothing; Return saves |
+| Detail | Without an outline start: in the review, "Squarer corners (optional)", D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review; Return in the review saves and never opens Detail |
+| Outline start (macOS 26.5 and later, no seed) | Open it with no seed; Return through the stages | Shoulders start about 14 px, not 0; there is no Detail stage, so no "Squarer corners (optional)" control in the review and D does nothing; Return saves |
 | The saved file, outline start | `notched validate "<seed file>"` | `valid, status seed`, schema 0.6; measurements `hand-fit` and `macos-bezel-path`, every vertex sigma null |
 | Review and save | Return to Review, then Return | The values, the file, and "seed" are listed; Return saves, and the toast shows at the bottom right |
+| Nothing cut off | Look at the HUD and the Review in every stage, with a question showing (esc, or a second save) | The last row of keys is whole; where the card is taller than the window, it scrolls |
 | A second save keeps the first | Run it again and save | The first Return in Review asks for a second; afterwards `<model>-<width>x<height>.previous.json` holds the earlier seed |
 | The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
 | A session starts from it | Open Notched Measure | Its Seed section names the hand fit, and a session can start |

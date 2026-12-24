@@ -26,9 +26,9 @@ Each surface names an operation in its own idiom, and the table is the mapping: 
 | `Operations.describe(_:)` | `show --json` | `get_profile` | `{"ok", "id", "digest", "scope", ...}`: key, status, error figures, shape, methods, `cutout`, `panel` | All three |
 | `Operations.coverage(_:mode:)` | `export --format coverage [--mode WxH]` | `get_coverage` | `{"ok", "bounds", "values", "resolution", "native"}` with the derivation and status; indented on the command line, compact on the tool, same values | All three |
 | `Operations.path(_:format:offset:)` | `export --format svg\|svg-path\|points [--offset=PX] --json` | `export_path` | `{"ok", "format", "offset", "data", "maxDeviation"}` with the derivation and status | All three |
-| `Operations.transform(_:from:to:geometry:)` | `transform --json` | `transform` | `{"ok", "from", "to", "geometry", "points"}` | All three |
+| `Operations.transform(_:from:to:geometry:)` | `transform --json` | `transform` | `{"ok", "trust", "from", "to", "geometry", "points"}` | All three |
 | `Operations.validateShape(_:shape:tolerance:space:geometry:)`, and the `image:` and `imageFile:` forms | `validate-shape --json` | `validate_shape` | `{"ok", "within", "maxDeviation", "segments", "tolerance", ...}` with the profile's status; a picture adds `traced` | All three; `--image` and `image` need macOS |
-| `Operations.reportedGeometry()` | `report --json` | `get_reported_geometry` | `{"ok", "record"}` | All three; macOS only |
+| `Operations.reportedGeometry()` | `report --json` | `get_reported_geometry` | `{"ok", "trust", "record"}` | All three; macOS only |
 | `Operations.svgDocument(_:)` | `export PROFILE --format svg` (no `--json`, no `--offset`) | none | An SVG document with the derivation record in its metadata | Swift and command line: a file for a disk or a pipe, not a JSON document for a client to read; `export_path` gives the outline as JSON |
 | `Operations.coveragePNG(_:mode:)` | `export --format coverage-png` | none | Greyscale PNG bytes; `--json` gives `{"ok", "derivation", "bytes", "sha256", ...}` | Swift and command line: a binary file for a pipe or a disk, not a document for a client to read |
 | `Operations.rows(_:)` | `export --format rows` | none | `{"ok", "rows", ...}`, one span per panel row, with the derivation and status | Swift and command line: the row list is for checking a measurement by hand |
@@ -81,7 +81,7 @@ A published profile is a file too, in `Sources/NotchedProfiles/Profiles/`, so `n
 
 ### Result shapes
 
-`report --json` and `get_reported_geometry` return `{"ok": true, "record": {...}}`. The record is under `record`, not at the root, and validates against [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json); the envelope does not. The file `report --out` writes is the record alone.
+`report --json` and `get_reported_geometry` return `{"ok": true, "trust": "systemReported", "record": {...}}`. `trust` says the record is what macOS reports, never a measured outline; `transform` returns `"trust": "computed"`, arithmetic on the geometry it was given, with no outline behind it. The record is under `record`, not at the root, and validates against [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json); the envelope does not. The file `report --out` writes is the record alone.
 
 `compare --json` returns:
 
