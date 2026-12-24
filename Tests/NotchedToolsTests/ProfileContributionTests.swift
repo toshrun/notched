@@ -14,11 +14,21 @@ import Testing
     return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
   }
 
+  /// The seed's key, and another Mac's: the same panel on another model.
+  private func keys() throws -> (seed: ProfileKey, other: ProfileKey) {
+    let key = try #require(try validateProfile(bytes: [UInt8](try Data(contentsOf: seed))).profile).key
+    var other = key
+    other.modelIdentifier = "Mac15,13"
+    return (key, other)
+  }
+
   @Test func theFormCarriesTheDigestTheValidationAndTheDisplay() throws {
     let bytes = [UInt8](try Data(contentsOf: seed))
     let identify = "Built-in Retina Display (1, main): Test1,1, panel 3024×1964\n  profile synthetic-seed"
-    let c = try Operations.profileContribution(
-      bytes: bytes, fileName: "profile-synthetic-seed.json", identify: identify)
+    let k = try keys()
+    let mac = ContributingMac(displayKeys: [k.other, k.seed], identify: identify)
+    let c = try Operations.profileContribution(bytes: bytes, fileName: "profile-synthetic-seed.json", mac: mac)
+    #expect(!c.displayLeftOut)
     #expect(c.form.hasPrefix("https://github.com/toshrun/notched/issues/new?template=submit-profile.yml&"), "\(c.form)")
     let f = try fields(c.form)
     #expect(Set(f.keys) == ["template", "digest", "validate", "identify"], "\(f.keys)")
@@ -31,12 +41,30 @@ import Testing
     #expect(!query.contains(" ") && !query.contains("\n") && query.split(separator: "&").count == 4)
   }
 
-  /// Off macOS, or with no display read, the display field is left out rather than filled with nothing.
+  /// Off macOS, or with no display read, the display field is left out rather than filled with nothing, and there is
+  /// no other Mac to name.
   @Test func withNoDisplayTheFieldIsLeftOut() throws {
     let c = try Operations.profileContribution(
-      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", identify: nil)
+      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: nil)
     let f = try fields(c.form)
     #expect(f["identify"] == nil && f["validate"] == "seed.json: valid, status seed")
+    #expect(!c.displayLeftOut)
+  }
+
+  /// A Mac none of whose displays has the profile's key says nothing about the profile's display: the field is left
+  /// for the person, and the note names the profile's model and panel.
+  @Test func anotherMacsDisplayIsLeftOut() throws {
+    let k = try keys()
+    let mac = ContributingMac(displayKeys: [k.other], identify: "Built-in Retina Display (1, main): Mac15,13")
+    let c = try Operations.profileContribution(
+      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
+    #expect(try fields(c.form)["identify"] == nil, "\(c.form)")
+    #expect(c.displayLeftOut)
+    #expect(Operations.formDisplay(for: c.profile, on: mac) == nil)
+    #expect(
+      Operations.displayLeftOutNote(c.profile)
+        == "display: left out, as this Mac is not the profile's (Test1,1, panel 3024×1964); fill in the form's Display field with `notched identify` run on that Mac"
+    )
   }
 
   /// An invalid profile builds no address, and the error names every problem the validator finds, not the first few.
@@ -45,7 +73,7 @@ import Testing
     let problems = try validateProfile(bytes: bytes).problems
     #expect(problems.count >= 6, "the fixture must have more problems than a short list shows: \(problems)")
     do {
-      _ = try Operations.profileContribution(bytes: bytes, fileName: "bad.json", identify: nil)
+      _ = try Operations.profileContribution(bytes: bytes, fileName: "bad.json", mac: nil)
       Issue.record("an invalid profile made a form")
     } catch let e as NotchedError {
       #expect(e.code == .profile)

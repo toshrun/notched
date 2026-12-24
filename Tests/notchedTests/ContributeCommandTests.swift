@@ -72,6 +72,24 @@ private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "ce
     #expect(!decoded.contains(packageRoot.path) && !decoded.contains("vectors/"), "\(decoded)")
   }
 
+  /// No Mac's display is the synthetic seed's (Test1,1), so the form's Display field is left out and one line says so:
+  /// on standard output in text, on standard error alone with --json, whose output stays the three keys.
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active display"))
+  func anotherMacsDisplayIsLeftOutOfTheForm() throws {
+    let note = "display: left out, as this Mac is not the profile's (Test1,1, panel 3024×1964)"
+    let text = try run(["contribute", "vectors/profile-synthetic-seed.json", "--no-open"])
+    #expect(text.status == 0, "\(text.stderr)")
+    #expect(!text.stdout.contains("&identify="), "\(text.stdout)")
+    #expect(text.stdout.split(separator: "\n").filter { $0.hasPrefix(note) }.count == 1, "\(text.stdout)")
+
+    let json = try run(["contribute", "vectors/profile-synthetic-seed.json", "--no-open", "--json"])
+    #expect(json.status == 0, "\(json.stderr)")
+    let doc = try JSONValue.parse(Array(json.stdout.utf8))
+    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "file", "form"])
+    #expect(doc["form"]?.stringValue?.contains("&identify=") == false)
+    #expect(!json.stdout.contains(note) && json.stderr.contains(note + ";"), "\(json.stderr)")
+  }
+
   @Test func anInvalidProfileGivesNoAddressAndNamesEveryProblem() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

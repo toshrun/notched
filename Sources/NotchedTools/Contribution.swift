@@ -20,8 +20,24 @@ private func formAddress(template: String, _ fields: [(id: String, value: String
 /// A profile ready to contribute: the profile, validated, and the address of its pre-filled form.
 public struct ProfileContribution: Sendable {
   public let profile: Profile
-  /// The "Submit a profile" form with the digest, the validation, and the display filled in.
+  /// The "Submit a profile" form with the digest and the validation filled in, and the display when this Mac is the
+  /// profile's.
   public let form: String
+  /// True when this Mac's displays were read and none is the profile's, so the form's Display field is left for the
+  /// person to fill in.
+  public let displayLeftOut: Bool
+}
+
+/// The displays of the Mac a contribution is prepared on: each active display's key, and what `notched identify`
+/// prints for them.
+public struct ContributingMac: Sendable {
+  public let displayKeys: [ProfileKey]
+  public let identify: String
+
+  public init(displayKeys: [ProfileKey], identify: String) {
+    self.displayKeys = displayKeys
+    self.identify = identify
+  }
 }
 
 extension Operations {
@@ -40,12 +56,26 @@ extension Operations {
     return .object(o)
   }
 
+  /// The form's Display field for `profile` from `mac`: its `identify` text when one of its displays has the profile's
+  /// key, else nil, since another Mac's displays say nothing about the profile's.
+  public static func formDisplay(for profile: Profile, on mac: ContributingMac) -> String? {
+    mac.displayKeys.contains { !matchingProfiles(for: $0, in: [profile]).isEmpty } ? mac.identify : nil
+  }
+
+  /// The line that says the Display field was left out because this Mac is not `profile`'s.
+  public static func displayLeftOutNote(_ profile: Profile) -> String {
+    let k = profile.key
+    return
+      "display: left out, as this Mac is not the profile's (\(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight)); fill in the form's Display field with `notched identify` run on that Mac"
+  }
+
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
-  /// prints for it, and `identify` (the output of `notched identify`, when there is one) filled in. The profile itself
-  /// is not in the address, which would pass GitHub's limit: the person attaches the file. `fileName` names it in the
-  /// validation line; give the file's name alone, since the form is public and a folder can name the person.
+  /// prints for it, and the display filled in: `mac`'s `identify` text when one of its displays is the profile's
+  /// (``formDisplay(for:on:)``), else nothing. The profile itself is not in the address, which would pass GitHub's
+  /// limit: the person attaches the file. `fileName` names it in the validation line; give the file's name alone,
+  /// since the form is public and a folder can name the person. `mac` is nil when no display was read.
   /// - Throws: `profile`, naming every problem, when `bytes` is not a valid profile.
-  public static func profileContribution(bytes: [UInt8], fileName: String, identify: String?) throws
+  public static func profileContribution(bytes: [UInt8], fileName: String, mac: ContributingMac?) throws
     -> ProfileContribution
   {
     let report = try validateProfile(bytes: bytes)
@@ -57,8 +87,11 @@ extension Operations {
     var fields: [(id: String, value: String)] = [
       ("digest", p.digest), ("validate", "\(fileName): valid, status \(p.status.rawValue)"),
     ]
-    if let identify { fields.append(("identify", identify)) }
-    return ProfileContribution(profile: p, form: formAddress(template: "submit-profile.yml", fields))
+    let display = mac.flatMap { formDisplay(for: p, on: $0) }
+    if let display { fields.append(("identify", display)) }
+    return ProfileContribution(
+      profile: p, form: formAddress(template: "submit-profile.yml", fields),
+      displayLeftOut: mac != nil && display == nil)
   }
 
   /// What a contributed record holds, in one paragraph, so the person knows before it is sent.

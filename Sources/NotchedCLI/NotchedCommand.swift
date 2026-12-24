@@ -376,11 +376,12 @@ func openForm(_ address: String) {
 struct Contribute: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Validate a profile file, then open the \"Submit a profile\" form with its digest, validation, and display filled in.",
+      "Validate a profile file, then open the \"Submit a profile\" form with its digest and validation filled in, and the display on the profile's own Mac.",
     discussion: """
       Posts nothing: the form opens in the browser, and nothing is sent until it is submitted there. A profile is too \
       large for the form's address, so attach the file to the form (renamed to end in .txt, or zipped); the form gets \
-      the file's name, never its folder. The display is the output of `notched identify` (macOS). An invalid profile \
+      the file's name, never its folder. The display is the output of `notched identify` (macOS), filled in only when \
+      a display of this Mac is the profile's; otherwise it is left for the person to fill in. An invalid profile \
       opens nothing, and every problem is named. Outside macOS the address is printed, as with --no-open.
       """)
 
@@ -390,25 +391,28 @@ struct Contribute: ParsableCommand {
 
   func run() throws {
     let name = URL(fileURLWithPath: profile).lastPathComponent
-    let c = try Operations.profileContribution(bytes: try readFile(profile), fileName: name, identify: identify())
+    let c = try Operations.profileContribution(bytes: try readFile(profile), fileName: name, mac: thisMac())
+    let leftOut = c.displayLeftOut ? [Operations.displayLeftOutNote(c.profile)] : []
     if json {
       printJSON(.object(["ok": .bool(true), "file": .string(profile), "form": .string(c.form)]))
+      for line in leftOut { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     } else {
-      print(
-        """
-        \(profile): valid, status \(c.profile.status.rawValue)
-        form: \(c.form)
-        next: attach \(profile) to the form (renamed to end in .txt, or zipped), choose the rung, and submit it; nothing is sent before then
-        """)
+      let lines =
+        ["\(profile): valid, status \(c.profile.status.rawValue)", "form: \(c.form)"] + leftOut + [
+          "next: attach \(profile) to the form (renamed to end in .txt, or zipped), choose the rung, and submit it; nothing is sent before then"
+        ]
+      print(lines.joined(separator: "\n"))
     }
     if !noOpen { openForm(c.form) }
   }
 
-  /// What `notched identify` prints, for the form's display field; nil outside macOS or when no display is read.
-  private func identify() -> String? {
+  /// This Mac's display keys and what `notched identify` prints, for the form's display field; nil outside macOS or
+  /// when no display is read.
+  private func thisMac() -> ContributingMac? {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
-      return try? Operations.identifyText(displays, profiles: Operations.profiles(in: []))
+      guard let text = try? Operations.identifyText(displays, profiles: Operations.profiles(in: [])) else { return nil }
+      return ContributingMac(displayKeys: displays.map(\.key), identify: text)
     #else
       return nil
     #endif
