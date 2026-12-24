@@ -15,6 +15,10 @@ import NotchedTools
   import NotchedMac
 #endif
 
+#if canImport(AppKit)
+  import AppKit
+#endif
+
 @main
 struct NotchedCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
@@ -27,7 +31,7 @@ struct NotchedCommand: ParsableCommand {
         name: "Everyday",
         subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
       CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
-      CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
+      CommandGroup(name: "Measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
     ])
 
@@ -384,6 +388,58 @@ struct Compare: ParsableCommand {
     }
   }
 }
+
+struct Fit: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Open Notched.app at the notch fit, or say how to build it when it is missing (macOS).",
+    discussion: """
+      Finds the app by its bundle id, \(FitLaunch.bundleIdentifier), which macOS knows once the app is in \
+      /Applications or has been opened, and opens it with \(FitLaunch.fitLink.absoluteString), whether it is running \
+      or not. Exits \(FitLaunch.appMissingExitStatus) when no app is found, naming the command that builds it, and 1 \
+      when the app does not open. Off macOS it exits 2.
+      """)
+
+  @Flag(help: "Print JSON: {\"app\", \"build\", \"ok\", \"opened\"}.") var json = false
+
+  func run() throws {
+    #if canImport(AppKit)
+      let launch = FitLaunch.run(
+        locate: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }, open: openWithWorkspace)
+      if json {
+        printJSON(launch.json)
+      } else {
+        let text = launch.text
+        FileHandle.standardOutput.write(Data(text.stdout.utf8))
+        FileHandle.standardError.write(Data(text.stderr.utf8))
+      }
+      if launch.exitStatus != 0 { terminate(launch.exitStatus) }
+    #else
+      throw NotchedError(.usage, "fit opens Notched.app, which needs macOS")
+    #endif
+  }
+}
+
+#if canImport(AppKit)
+  /// What `NSWorkspace` hands back from another queue: the error of an open, once it is done.
+  private final class OpenResult: @unchecked Sendable {
+    var error: Error?
+  }
+
+  /// Opens `link` with the app at `app` and waits up to 30 s for macOS to say it did; throws its error.
+  private func openWithWorkspace(_ link: URL, _ app: URL) throws {
+    let done = DispatchSemaphore(value: 0)
+    let result = OpenResult()
+    // the handler runs on a queue of its own, so waiting here on the main thread does not block it
+    NSWorkspace.shared.open([link], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, e in
+      result.error = e
+      done.signal()
+    }
+    guard done.wait(timeout: .now() + 30) == .success else {
+      throw NotchedError(.file, "macOS did not open it within 30 s")
+    }
+    if let error = result.error { throw error }
+  }
+#endif
 
 struct Target: ParsableCommand {
   static let configuration = CommandConfiguration(
