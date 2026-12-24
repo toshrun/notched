@@ -219,7 +219,7 @@ An entry of `models`:
 | `cutoutUnknown` | `true` when the row has no `expectedCutout` and no profile: nobody has recorded its cut-out. Apart from `profile: null`, which a model with a known cut-out can have too |
 | `profile` | The best profile, or `null` when the row has none |
 
-`doctor --json` and `identify --json` (and the MCP `list_displays`) carry the same fact per display as `cutout.unknown`: `true` for a built-in display that reports no cut-out while no profile matches and the catalogue has no `expectedCutout` for the model, `false` otherwise, always `false` for an external display. A model whose catalogue row states a notch or hole, on a display that reports none, is not unknown: it needs a profile (`doctor` exits 4), and neither command names a reported rectangle, because macOS reported none.
+`doctor --json` and `identify --json` (and the MCP `list_displays`) carry the same fact per display as `cutout.unknown`: `true` for a built-in display that reports no cut-out while no profile matches and the catalogue has no `expectedCutout` for the model, `false` otherwise, always `false` for an external display. A model whose catalogue row states a notch or hole, on a display that reports none, is not unknown: it needs a profile (`doctor` exits 4), and neither command names a reported rectangle, because macOS reported none. No JSON key separates that case (`cutout.kind` `none`, trust `systemReported`, `unknown` `false`) from an external display's `none` with the same values; only `doctor`'s exit status 4 and its text differ.
 
 `null` appears only in this output. The catalogue file has no key for an absent value; `identifierSources` is the one list every entry has.
 
