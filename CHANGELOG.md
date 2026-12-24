@@ -58,6 +58,10 @@ Each change below alters what an existing caller sees.
 - **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
 - **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
 
+### Fixed
+
+- **An offset too large to draw is a usage error (#165).** `export --offset`, `design --offsets`, `--ring`, `--clearance`, and `--disc`, and the `export_path` tool, refuse a distance past twice the panel's width plus height, either way, and name that limit, where they used to stop with a trap or never finish. `ScreenShape.cutoutOutline(outset:)` gives the empty path for it. Offsets that worked are unchanged.
+
 ## 0.4.0
 
 ### Added
