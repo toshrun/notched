@@ -105,12 +105,13 @@ import Testing
       let displays = [display(1, k.other, name: "Kitchen TV via AirPlay"), display(2, k.seed)]
       let mac = try #require(Operations.contributingMac(displays, profiles: []))
       #expect(mac.displays.map(\.key) == [k.other, k.seed])
-      #expect(
-        mac.displays.map(\.identify).joined(separator: "\n") == (try Operations.identifyText(displays, profiles: [])))
+      let allLines = try Operations.identifyText(displays, profiles: [])
+      #expect(mac.displays.map(\.identify).joined(separator: "\n") == allLines)
       let c = try Operations.profileContribution(
         bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
       let filled = try #require(try fields(c.form)["identify"], "\(c.form)")
-      #expect(filled == (try Operations.identifyText([displays[1]], profiles: [])))
+      let ownLines = try Operations.identifyText([displays[1]], profiles: [])
+      #expect(filled == ownLines)
       #expect(!filled.contains("Kitchen TV"), "\(filled)")
       #expect(!c.displayLeftOut)
     }
