@@ -1,0 +1,181 @@
+// What the home screen shows: this Mac, the outline it has and how far it is trusted, and the steps it runs, each with
+// when it was last done here. A value made from what was read; reading is `HomeState.read`, at the edge.
+import Foundation
+import NotchFit
+import NotchFitCore
+import NotchedCore
+import NotchedMac
+import NotchedProfiles
+
+/// A step the home screen runs alone, and comes back to.
+enum HomeStep: CaseIterable, Equatable, Sendable {
+  case notchOutline, screenCorners
+
+  var title: String {
+    switch self {
+    case .notchOutline: "Notch outline"
+    case .screenCorners: "Screen corners"
+    }
+  }
+
+  /// What the step fits, under its title.
+  var detail: String {
+    switch self {
+    case .notchOutline: "Box, corners and shoulders, then the screen corners. Saves a seed."
+    case .screenCorners: "The four corners of the screen alone, then Review."
+    }
+  }
+
+  /// The key that runs it from the home screen.
+  var key: String {
+    switch self {
+    case .notchOutline: "1"
+    case .screenCorners: "2"
+    }
+  }
+
+  /// Where the fit starts for it.
+  var stage: Stage {
+    switch self {
+    case .notchOutline: .box
+    case .screenCorners: .screenCorners
+    }
+  }
+}
+
+/// A rung of the trust ladder, lit when the outline stands on it.
+struct TrustRung: Equatable, Sendable {
+  let status: ProfileStatus
+  let lit: Bool
+}
+
+/// A step's row: the step and its state in words.
+struct StepRow: Equatable, Sendable {
+  let step: HomeStep
+  let state: String
+}
+
+struct HomeState: Equatable, Sendable {
+  /// Where this Mac's outline comes from.
+  enum Source: Equatable, Sendable {
+    /// A profile published with Notched, by its id. It wins over a seed, as `Notch.builtIn` has it.
+    case published(String)
+    /// A seed saved on this Mac, with no published profile.
+    case seed
+    /// Neither: only the rectangle macOS reports.
+    case neither
+  }
+
+  enum Content: Equatable, Sendable {
+    /// The built-in display can be fitted: its steps.
+    case steps(DisplayFacts, [StepRow])
+    /// It cannot: why, and what to do, in place of the steps.
+    case blocked(EdgeCase)
+  }
+
+  /// This Mac's name: the catalogue's, or "This Mac" for a model it does not list.
+  var name: String
+  /// The model, the built-in display's name when there is one, and macOS.
+  var detail: String
+  /// Nil with no built-in display: there is no display to name an outline for.
+  var source: Source?
+  /// The rung of the trust ladder the outline stands on; nil with no built-in display.
+  var trust: ProfileStatus?
+  var content: Content
+
+  /// The trust ladder, reported to validated, the outline's rung lit; empty with no built-in display.
+  var ladder: [TrustRung] {
+    trust.map { trust in ProfileStatus.allCases.map { TrustRung(status: $0, lit: $0 == trust) } } ?? []
+  }
+
+  /// The source in words, under the Mac's line.
+  var sourceLine: String {
+    switch source {
+    case .published(let id): "Profile published with Notched: \(id)"
+    case .seed: "A seed saved on this Mac. No profile is published for this display."
+    case .neither: "No profile or seed yet: only the rectangle macOS reports."
+    case nil: "No built-in display, so no outline to name."
+    }
+  }
+
+  /// - Parameters:
+  ///   - verdict: whether the built-in display can be fitted.
+  ///   - model: the Mac's model identifier, used when there is no built-in display to read it from.
+  ///   - catalogue: the models Notched knows, for the Mac's name.
+  ///   - macOS: the macOS version, in words.
+  ///   - published: the profiles published with Notched.
+  ///   - seed: the seed saved for the built-in display, if any.
+  ///   - holeSeed: the hole fit saved for it, if any.
+  init(
+    verdict: DisplayVerdict, model: String, catalogue: ModelCatalogue?, macOS: String, published: [Profile],
+    seed: Profile?, holeSeed: Profile?
+  ) {
+    let display = verdict.display
+    let model = display?.key.modelIdentifier ?? model
+    name = catalogue?.model(model)?.name ?? "This Mac"
+    detail = ([model] + (display.map { [$0.name] } ?? []) + [macOS]).joined(separator: " · ")
+    if let display {
+      let profile = mostTrusted(published, for: display.key)
+      if let profile, seed.map({ profile.status >= $0.status }) ?? true {
+        source = .published(profile.id)
+        trust = profile.status
+      } else if let seed {
+        source = .seed
+        trust = seed.status
+      } else {
+        source = .neither
+        trust = .reported
+      }
+    } else {
+      source = nil
+      trust = nil
+    }
+    switch verdict {
+    case .ready(let display):
+      let done = [seed, holeSeed].compactMap { $0?.measurements.map(\.date).max() }.max()
+      content = .steps(
+        display,
+        [
+          StepRow(step: .notchOutline, state: done.map { "done \($0)" } ?? "not done yet"),
+          // no file holds screen corners yet, so there is no date to show for them
+          StepRow(step: .screenCorners, state: "not saved yet"),
+        ])
+    case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
+    case .noNotch: content = .blocked(.noNotch)
+    case .scaled: content = .blocked(.scaled)
+    }
+  }
+
+  /// The home screen for this Mac now: its displays, the published profiles, and the seeds in `seeds`.
+  @MainActor
+  static func read(seeds: URL) -> HomeState {
+    read(verdict: DisplayVerdict(displays: activeDisplayFacts()), seeds: seeds)
+  }
+
+  /// The home screen for `verdict`, with the seed and hole fit read from `seeds`.
+  static func read(
+    verdict: DisplayVerdict, seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
+    published: [Profile] = BundledProfiles.all
+  ) -> HomeState {
+    let key = verdict.display?.key
+    return HomeState(
+      verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: macOS, published: published,
+      seed: key.flatMap { existingSeed($0, in: seeds) }, holeSeed: key.flatMap { existingHoleSeed($0, in: seeds) })
+  }
+}
+
+extension DisplayVerdict {
+  /// The built-in display, when one is active.
+  var display: DisplayFacts? {
+    switch self {
+    case .ready(let d), .noNotch(let d), .scaled(let d): d
+    case .noBuiltInDisplay: nil
+    }
+  }
+}
+
+/// This Mac's macOS version, such as "macOS 26.2".
+func macOSVersion() -> String {
+  let v = ProcessInfo.processInfo.operatingSystemVersion
+  return "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion == 0 ? "" : ".\(v.patchVersion)")
+}

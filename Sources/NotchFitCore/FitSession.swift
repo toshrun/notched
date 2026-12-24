@@ -225,6 +225,29 @@ public struct FitSession: Equatable, Sendable {
     return .none
   }
 
+  /// Starts a notch fit at `stage`, for a step run alone: `.screenCorners` puts the keys on the first rounded screen
+  /// corner, as Return from Shoulders does, and `.box` is where every session starts. Backspace and R go back as they
+  /// do from there. Any other stage, a hole fit, or Screen corners with no rounded corner leaves the session where it
+  /// is.
+  /// - Returns: whether the session is now at `stage`.
+  @discardableResult
+  public mutating func start(at stage: Stage) -> Bool {
+    guard kind == .notch else { return false }
+    switch stage {
+    case .box:
+      self.stage = .box
+      target = .width
+    case .screenCorners:
+      guard let first = roundedScreenCorner(after: nil) else { return false }
+      self.stage = .screenCorners
+      activeScreenCorner = first
+      confirmingNotMeasured = false
+    default:
+      return false
+    }
+    return true
+  }
+
   /// Discards every value set since the start, each screen corner's nudge and decision included, and returns to the
   /// first stage of a notch fit. What the session was made from (the reported box, the starts, the screen outline,
   /// and the seed facts) is kept, so nothing is asked again.

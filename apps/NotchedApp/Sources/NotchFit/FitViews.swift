@@ -6,50 +6,50 @@ import Rigging
 import SwiftUI
 
 /// The HUD's names for the Rigging library's colours (RiggingNotched.Dark).
-enum Palette {
+public enum Palette {
   private typealias D = RiggingNotched.Dark
   /// The primary button, selection, and measurement lines.
-  static let accent = D.hudBtnAccent
-  static let accentCG = RiggingCG.cg(D.stageOutline)
+  public static let accent = D.hudBtnAccent
+  public static let accentCG = RiggingCG.cg(D.stageOutline)
   /// Ink on the accent.
-  static let ink = D.hudBtnAccentInk
+  public static let ink = D.hudBtnAccentInk
   /// A card at the notch: pure black.
-  static let surface = D.hudFill
+  public static let surface = D.hudFill
   /// Text on the HUD.
-  static let paper = D.hudText
+  public static let paper = D.hudText
   /// The card's ring, the rule between its rows, and the rim of a preview's well and of an unselected chip.
-  static let hairline = D.hudEdge
-  static let secondary = D.hudTextSecondary
+  public static let hairline = D.hudEdge
+  public static let secondary = D.hudTextSecondary
   /// A tag's text on its fill.
-  static let tagText = D.hudTagAccentText
-  static let noticeFill = D.hudTagAccent
+  public static let tagText = D.hudTagAccentText
+  public static let noticeFill = D.hudTagAccent
   /// A secondary control's fill: button, close dot.
-  static let control = D.hudFillButton
+  public static let control = D.hudFillButton
   /// A keycap's fill.
-  static let key = D.hudKey
+  public static let key = D.hudKey
   /// A keycap's rim.
-  static let keyRim = D.lineKeycap
+  public static let keyRim = D.lineKeycap
   /// A keycap's fill on the accent, inside a primary button; its glyph is `ink`.
-  static let keyOnAccent = D.hudKeyOnAccent
+  public static let keyOnAccent = D.hudKeyOnAccent
   /// A keycap's rim on the accent: not in the library.
-  static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
+  public static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
   /// An unselected chip and an upcoming stage dot.
-  static let chip = D.hudTag
+  public static let chip = D.hudTag
   /// The selected one of a row of chips that each carry a state word.
-  static let selected = D.hudFillSelected
+  public static let selected = D.hudFillSelected
   /// A finished stage dot, beside its tick.
-  static let passed = D.hudStatePassed
-  static let centreLine = D.hudAccentText
+  public static let passed = D.hudStatePassed
+  public static let centreLine = D.hudAccentText
   /// A screen preview: a screen is black.
-  static let stage = D.stageNotch
+  public static let stage = D.stageNotch
   /// The glass side of a screen corner's crop, and the patch under the corner on the panel: not in the library.
-  static let screenGrey = NotchedColour.screenGrey
-  static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
+  public static let screenGrey = NotchedColour.screenGrey
+  public static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
   /// The housing's silhouette in a preview: the fit's slack grey, which the library lacks.
-  static let slack = NotchedColour.slack
+  public static let slack = NotchedColour.slack
   /// A toast's glass.
-  static let glass = D.glassPanel
-  static let glassEdge = D.glassEdge
+  public static let glass = D.glassPanel
+  public static let glassEdge = D.glassEdge
 }
 
 extension FitSession {
@@ -121,7 +121,8 @@ struct GlassBackground: ViewModifier {
 }
 
 extension View {
-  func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
+  /// A card attached to the notch, `width` points wide (`CardBackground`).
+  public func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
   func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)) }
 
   /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. Over a
@@ -133,8 +134,9 @@ extension View {
 
 /// The rule between a card's rows: one point of the card's ring colour, drawn as a rectangle. A `Divider` would draw
 /// macOS's separator colour under it.
-struct CardRule: View {
-  var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
+public struct CardRule: View {
+  public init() {}
+  public var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -198,7 +200,7 @@ extension EnvironmentValues {
 /// the keycap's height, two to a row, `NotchedSpace.keycapGap` apart across and down, and read as the one label. The
 /// four arrows are a block of two by two, so their action keeps the width of its column. A key of one glyph ("⇧", "B")
 /// is that same square, so every key of one glyph in a grid of hints is one size; only a word ("esc") is wider.
-struct KeyCap: View {
+public struct KeyCap: View {
   let keys: String
   /// A keycap's height, and the side of a key of one glyph and of each keycap of a label of several keys.
   static let side = 18.0
@@ -213,7 +215,9 @@ struct KeyCap: View {
     return stride(from: 0, to: keys.count, by: 2).map { Array(keys[$0..<min($0 + 2, keys.count)]) }
   }
 
-  var body: some View {
+  public init(keys: String) { self.keys = keys }
+
+  public var body: some View {
     if Self.caps(keys).count > 1 {
       VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
         ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in

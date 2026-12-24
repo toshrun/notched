@@ -1,4 +1,5 @@
-// The app's course: check the display, ask for the handle, run the fit, save the seed, show the toast.
+// The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Quit, Esc
+// twice, a declined handle, a card's close, a save) calls `onLeave`; nothing but Return in Review writes a file.
 import AppKit
 import Foundation
 import NotchFitCore
@@ -17,6 +18,14 @@ func today() -> String {
   return f.string(from: Date())
 }
 
+/// Where an edge card's window of `size` goes on a display whose frame is `screen` and whose frame below the menu bar is
+/// `visible`: centred on the display, its top `CardWindow.menuBarGap` under the menu bar, where the outline would have
+/// been.
+@MainActor
+public func edgeCardOrigin(size: CGSize, screen: CGRect, visible: CGRect) -> CGPoint {
+  CGPoint(x: screen.midX - size.width / 2, y: visible.maxY - CardWindow.menuBarGap - size.height)
+}
+
 /// A borderless card window that closes on Return or Esc.
 final class CardWindow: NSWindow {
   var onClose: () -> Void = {}
@@ -32,7 +41,7 @@ final class CardWindow: NSWindow {
   /// and placed, not shown: a clear window with no shadow, the card's own size, as no clear space round the card is
   /// needed: it casts no shadow and its ring lies inside its edge. It hangs centred on the display, its top `menuBarGap`
   /// under the menu bar.
-  static func edge(_ card: EdgeCaseCard, screen: CGRect, visible: CGRect) -> CardWindow {
+  static func edge(_ card: some View, screen: CGRect, visible: CGRect) -> CardWindow {
     let hosting = NSHostingView(rootView: card)
     let size = hosting.fittingSize
     let window = CardWindow(
@@ -43,7 +52,7 @@ final class CardWindow: NSWindow {
     window.level = .floating
     window.isReleasedWhenClosed = false
     window.contentView = hosting
-    window.setFrameOrigin(CGPoint(x: screen.midX - size.width / 2, y: visible.maxY - menuBarGap - size.height))
+    window.setFrameOrigin(edgeCardOrigin(size: size, screen: screen, visible: visible))
     return window
   }
 }
@@ -56,43 +65,41 @@ final class ToastWindow: NSWindow {
 @MainActor
 public final class AppController {
   private let seeds: URL
-  private let handleOverride: String?
-  private var fit: FitWindowController?
-  private var card: CardWindow?
-  private var toast: ToastWindow?
+  private let handle: @MainActor () -> String?
+  /// Whether the windows are ordered in: false only in tests, which make them and drive them unseen.
+  private let showsWindows: Bool
+  private(set) var fit: FitWindowController?
+  private(set) var card: CardWindow?
+  private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
+  /// Called once on every way out of the fit: Quit, Esc twice, a declined handle, an edge card's close, and a save
+  /// (once the seed is written and its toast is up). Nothing unsaved is written on the way out.
+  public var onLeave: @MainActor () -> Void = {}
 
-  /// - Parameter arguments: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in
-  ///   DIR instead of the default seeds folder.
-  public init(arguments: [String]) {
-    func value(_ flag: String) -> String? {
-      arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
-    }
-    handleOverride = value("--handle")
-    if let dir = value("--seeds") {
-      seeds = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
-    } else {
-      let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      _ = try? SeedsFolder.migrate(applicationSupport: support)
-      seeds = seedsDirectory(applicationSupport: support)
-    }
+  /// - Parameters:
+  ///   - seeds: the folder seeds and hole files are read from and saved in.
+  ///   - handle: the contributor's handle for a save, asked when a fit starts; nil when the person declines.
+  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?) {
+    self.init(seeds: seeds, handle: handle, showsWindows: true)
   }
 
-  public func start() {
-    switch DisplayVerdict(displays: activeDisplayFacts()) {
-    case .noBuiltInDisplay: show(.noBuiltInDisplay)
-    case .noNotch: show(.noNotch)
-    case .scaled: show(.scaled)
-    case .ready(let display): begin(display)
-    }
+  init(seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool) {
+    self.seeds = seeds
+    self.handle = handle
+    self.showsWindows = showsWindows
+  }
+
+  /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
+  /// notch fit, `.screenCorners` for its screen corners alone (`FitSession.start(at:)`).
+  public func start(display: DisplayFacts, at stage: Stage = .box) {
+    begin(display, at: stage)
   }
 
   // MARK: the fit
 
-  private func begin(_ display: DisplayFacts) {
-    if let h = handleOverride, isValidHandle(h) { HandleStore.remember(h) }
-    guard let handle = HandleStore.resolve() else {
-      NSApp.terminate(nil)
+  private func begin(_ display: DisplayFacts, at stage: Stage) {
+    guard let handle = handle() else {
+      onLeave()
       return
     }
     guard let notchPoints = display.fingerprint.reportedNotch, let toPanel = display.geometry.panelToPoints.inverse
@@ -128,7 +135,7 @@ public final class AppController {
           of: $0, frame: (display.geometry.pointWidth, display.geometry.pointHeight),
           panelScale: display.geometry.panelScale)
       }
-    let session = FitSession(
+    var session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
       seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
       outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
@@ -138,6 +145,7 @@ public final class AppController {
           within: region),
       replacesHoleFile: holeSeedFileExists(display.key, in: seeds),
       screenOutline: outline.map { ScreenCornerOrigin.corners(of: $0) })
+    session.start(at: stage)
     let url = seedURL(display.key, in: seeds)
     let holeURL = holeSeedURL(display.key, in: seeds)
     let g = display.geometry
@@ -150,9 +158,16 @@ public final class AppController {
       holePreviousName: previousURL(of: holeURL).lastPathComponent)
     let controller = FitWindowController(display: display, model: FitModel(session: session, review: context))
     controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
-    controller.onClose = { NSApp.terminate(nil) }
+    controller.onClose = { [weak self] in self?.leaveFit() }
     fit = controller
-    controller.show()
+    if showsWindows { controller.show() }
+  }
+
+  /// Closes the fit with nothing saved and leaves.
+  private func leaveFit() {
+    fit?.close()
+    fit = nil
+    onLeave()
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
@@ -176,13 +191,14 @@ public final class AppController {
           hole: true)
         : SavedToast(model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth))
       showToast(toast, file: url, display: display)
+      onLeave()
     } catch {
       fit?.close()
       fit = nil
       show(
         EdgeCase(
           title: "Could not save the seed", tag: "Not saved", body: "\(error)",
-          note: "Nothing was written. NotchFit closes on ⏎ or esc.", opensDisplaySettings: false))
+          note: "Nothing was written. The card closes on ⏎ or esc.", opensDisplaySettings: false))
     }
   }
 
@@ -191,20 +207,28 @@ public final class AppController {
   private func show(_ edge: EdgeCase) {
     let view = EdgeCaseCard(
       edge: edge,
-      openSettings: {
+      openSettings: { [weak self] in
         if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
           NSWorkspace.shared.open(url)
         }
-        NSApp.terminate(nil)
+        self?.closeCard()
       },
-      close: { NSApp.terminate(nil) })
+      close: { [weak self] in self?.closeCard() })
     let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
     // under the notch, below the menu bar, where the outline would have been
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
-    window.onClose = { NSApp.terminate(nil) }
+    window.onClose = { [weak self] in self?.closeCard() }
     card = window
+    guard showsWindows else { return }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+  }
+
+  /// Closes the edge card and leaves.
+  func closeCard() {
+    card?.orderOut(nil)
+    card = nil
+    onLeave()
   }
 
   private func builtIn(_ screen: NSScreen) -> Bool {
@@ -217,17 +241,17 @@ public final class AppController {
   private func showToast(_ content: SavedToast, file: URL, display: DisplayFacts) {
     let view = ToastCard(
       toast: content,
-      openMeasure: {
+      openMeasure: { [weak self] in
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
           NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
         }
-        NSApp.terminate(nil)
+        self?.closeToast()
       },
-      showInFinder: {
+      showInFinder: { [weak self] in
         NSWorkspace.shared.activateFileViewerSelecting([file])
-        NSApp.terminate(nil)
+        self?.closeToast()
       },
-      close: { NSApp.terminate(nil) })
+      close: { [weak self] in self?.closeToast() })
     let hosting = NSHostingView(rootView: view.padding(20))
     let size = hosting.fittingSize
     let window = ToastWindow(
@@ -245,9 +269,18 @@ public final class AppController {
     window.setFrameOrigin(
       CGPoint(x: screen.visibleFrame.maxX - size.width + 8, y: screen.visibleFrame.minY - 8))
     toast = window
+    guard showsWindows else { return }
     window.orderFrontRegardless()
-    let work = DispatchWorkItem { NSApp.terminate(nil) }
+    let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeToast() } }
     dismiss = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+  }
+
+  /// Closes the toast alone: the fit was left when the seed was saved.
+  func closeToast() {
+    dismiss?.cancel()
+    dismiss = nil
+    toast?.orderOut(nil)
+    toast = nil
   }
 }

@@ -5,29 +5,29 @@ import Rigging
 import SwiftUI
 
 /// Why the fit cannot run, with what to do.
-struct EdgeCase: Equatable {
-  var title: String
-  var tag: String
-  var body: String
-  var note: String
+public struct EdgeCase: Equatable, Sendable {
+  public var title: String
+  public var tag: String
+  public var body: String
+  public var note: String
   /// Whether the card offers Displays settings.
-  var opensDisplaySettings: Bool
+  public var opensDisplaySettings: Bool
 
-  static let noNotch = EdgeCase(
+  public static let noNotch = EdgeCase(
     title: "No notch on this display", tag: "None reported",
     body:
-      "macOS reports no safe area at the top of the built-in display, so there is no edge to fit. NotchFit draws nothing over the menu bar and closes on ⏎ or esc.",
+      "macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Notched draws nothing over the menu bar and closes on ⏎ or esc.",
     note:
       "Nothing is fitted against a guess: with no reported rectangle there is no start box and no key to save under.",
     opensDisplaySettings: false)
 
-  static let noBuiltInDisplay = EdgeCase(
+  public static let noBuiltInDisplay = EdgeCase(
     title: "No built-in display", tag: "Lid closed",
     body:
-      "The built-in display is not active, so there is no notch to fit. Open the lid and run NotchFit again. An external display is never fitted.",
-    note: "A closed lid counts as no built-in display. NotchFit closes on ⏎ or esc.", opensDisplaySettings: false)
+      "The built-in display is not active, so there is no notch to fit. Open the lid and open Notched again. An external display is never fitted.",
+    note: "A closed lid counts as no built-in display. Notched closes on ⏎ or esc.", opensDisplaySettings: false)
 
-  static let scaled = EdgeCase(
+  public static let scaled = EdgeCase(
     title: "Switch to the default size", tag: "Scaled display mode",
     body:
       "The built-in display runs at a scaled size, so a 1 px dot would land across two panel pixels at part brightness and no edge can be judged to the pixel.",
@@ -75,9 +75,10 @@ struct EdgeCaseCard: View {
 }
 
 /// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent.
-struct CardButtonStyle: ButtonStyle {
+public struct CardButtonStyle: ButtonStyle {
   var primary = false
-  func makeBody(configuration: Configuration) -> some View {
+  public init(primary: Bool = false) { self.primary = primary }
+  public func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
       .environment(\.onAccent, primary)
@@ -89,10 +90,14 @@ struct CardButtonStyle: ButtonStyle {
 
 /// A tag: the accent tint with its text, as on an edge card (frames 05 and 06); `filled`, the accent itself with the
 /// accent's ink, as on the toast (frame 07).
-struct TagPill: View {
+public struct TagPill: View {
   let text: String
   var filled = false
-  var body: some View {
+  public init(text: String, filled: Bool = false) {
+    self.text = text
+    self.filled = filled
+  }
+  public var body: some View {
     Text(text).font(.system(size: Size.secondary, weight: .semibold))
       .foregroundStyle(filled ? Palette.ink : Palette.tagText)
       .padding(.horizontal, 8).padding(.vertical, 2)

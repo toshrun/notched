@@ -1,0 +1,199 @@
+import AppKit
+import Foundation
+import NotchFitCore
+import NotchedCore
+import NotchedMac
+import Testing
+
+@testable import NotchFit
+@testable import NotchedApp
+
+/// A router over a home screen read from a folder of its own, recording what it shows and starts.
+@MainActor private final class Harness {
+  let folder: URL
+  var verdict: DisplayVerdict
+  var shown: [HomeState] = []
+  var hidden = 0
+  var started: [(DisplayFacts, Stage)] = []
+  private(set) var router: AppRouter!
+
+  init(_ verdict: DisplayVerdict = .ready(display())) throws {
+    folder = try temporaryFolder()
+    self.verdict = verdict
+    router = AppRouter(
+      readHome: { [unowned self] in
+        HomeState.read(verdict: self.verdict, seeds: folder, macOS: "macOS 26.2", published: [])
+      },
+      showHome: { [unowned self] in shown.append($0) }, hideHome: { [unowned self] in hidden += 1 },
+      startStep: { [unowned self] in started.append(($0, $1)) })
+  }
+
+  deinit { try? FileManager.default.removeItem(at: folder) }
+
+  var notchRow: String? {
+    guard case .home(let state) = router.screen, case .steps(_, let rows) = state.content else { return nil }
+    return rows.first?.state
+  }
+}
+
+@Suite struct RouterTests {
+  @Test @MainActor func homeThenAStepThenHomeReadAgain() throws {
+    let h = try Harness()
+    h.router.launch()
+    #expect(h.shown.count == 1 && h.notchRow == "not done yet")
+    h.router.run(.notchOutline)
+    #expect(h.router.screen == .step(.notchOutline))
+    #expect(h.hidden == 1)
+    #expect(h.started.map(\.1) == [.box] && h.started.first?.0 == display())
+    // the step saves a seed, then leaves: home shows it
+    _ = try saveSeed(try seed("2026-12-20"), in: h.folder)
+    h.router.leave()
+    #expect(h.shown.count == 2 && h.notchRow == "done 2026-12-20")
+    h.router.run(.screenCorners)
+    #expect(h.started.map(\.1) == [.box, .screenCorners])
+  }
+
+  @Test @MainActor func leavingWhenNoStepRunsDoesNothing() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.leave()
+    #expect(h.shown.count == 1)
+  }
+
+  @Test @MainActor func aBlockedHomeRunsNoStep() throws {
+    let h = try Harness(.noBuiltInDisplay)
+    h.router.launch()
+    h.router.run(.notchOutline)
+    h.router.open(try #require(URL(string: "notched://fit")))
+    #expect(h.started.isEmpty && h.hidden == 0)
+  }
+
+  @Test @MainActor func theDisplaysChangingReadsAShowingHomeAgain() throws {
+    let h = try Harness(.noBuiltInDisplay)
+    h.router.launch()
+    h.verdict = .ready(display())
+    h.router.displaysChanged()
+    #expect(h.shown.count == 2 && h.notchRow == "not done yet")
+    h.router.run(.notchOutline)
+    h.router.displaysChanged()
+    #expect(h.shown.count == 2, "a step running is left alone")
+  }
+
+  @Test @MainActor func theFitLinkRunsTheFitFromHome() throws {
+    let fit = try #require(URL(string: "notched://fit"))
+    let h = try Harness()
+    h.router.launch()
+    h.router.open(fit)
+    #expect(h.router.screen == .step(.notchOutline) && h.started.map(\.1) == [.box])
+    // mid-step it is ignored
+    h.router.open(fit)
+    #expect(h.started.count == 1)
+  }
+
+  @Test @MainActor func theFitLinkBeforeHomeWaitsForIt() throws {
+    let h = try Harness()
+    h.router.open(try #require(URL(string: "notched://fit")))
+    #expect(h.started.isEmpty && h.shown.isEmpty)
+    h.router.launch()
+    #expect(h.shown.count == 1 && h.started.map(\.1) == [.box])
+  }
+
+  @Test @MainActor func otherLinksAreIgnored() throws {
+    let h = try Harness()
+    h.router.launch()
+    for link in ["notched://check", "notched://", "https://fit", "fit://notched"] {
+      h.router.open(try #require(URL(string: link)))
+    }
+    #expect(h.started.isEmpty)
+  }
+
+  @Test func theLinkIsNotchedFit() throws {
+    #expect(AppLink(try #require(URL(string: "notched://fit"))) == .fit)
+    #expect(AppLink(try #require(URL(string: "NOTCHED://FIT"))) == .fit)
+    #expect(AppLink(try #require(URL(string: "notched://corners"))) == nil)
+    #expect(AppLink(try #require(URL(string: "other://fit"))) == nil)
+  }
+
+  /// The app's own wiring: a step run from home starts the fit, and leaving it comes back home.
+  @Test @MainActor func theAssembledAppComesHomeFromTheFit() throws {
+    _ = NSApplication.shared
+    let folder = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let controller = AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
+    var shown = 0
+    let router = assemble(
+      controller: controller,
+      readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
+      showHome: { _ in shown += 1 }, hideHome: {})
+    router.launch()
+    router.run(.screenCorners)
+    let fit = try #require(controller.fit, "running a step starts the fit")
+    #expect(fit.model.session.stage == .screenCorners)
+    fit.apply(.escape, shift: false)
+    fit.apply(.escape, shift: false)
+    #expect(shown == 2)
+    guard case .home = router.screen else {
+      Issue.record("the router is at \(router.screen), not home")
+      return
+    }
+  }
+}
+
+@Suite struct HomeKeyTests {
+  private let steps = HomeState.Content.steps(display(), [])
+  private let blocked = HomeState.Content.blocked(.noBuiltInDisplay)
+
+  @Test func aStepsKeyRunsIt() {
+    #expect(homeKeyAction(keyCode: 18, characters: "1", content: steps) == .run(.notchOutline))
+    #expect(homeKeyAction(keyCode: 19, characters: "2", content: steps) == .run(.screenCorners))
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == nil)
+  }
+
+  @Test func escQuitsAndReturnQuitsOnlyABlockedHome() {
+    #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: steps) == .quit)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: blocked) == .quit)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: blocked) == .quit)
+    #expect(homeKeyAction(keyCode: 76, characters: "\r", content: blocked) == .quit)
+  }
+
+  @Test func aBlockedHomeRunsNothing() {
+    #expect(homeKeyAction(keyCode: 18, characters: "1", content: blocked) == nil)
+  }
+
+  @Test func eachStepHasItsOwnKey() {
+    #expect(HomeStep.allCases.map(\.key) == ["1", "2"])
+    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners])
+  }
+}
+
+@Suite struct LaunchTests {
+  @Test func theOptionsAreTheHandleAndTheSeedsFolder() {
+    let o = LaunchOptions(arguments: ["--handle", "ana", "--seeds", "/tmp/seeds"])
+    #expect(o.handle == "ana" && o.seeds?.path == "/tmp/seeds")
+    let none = LaunchOptions(arguments: ["-NSDocumentRevisionsDebugMode", "YES", "--seeds"])
+    #expect(none.handle == nil && none.seeds == nil)
+  }
+
+  @Test @MainActor func commandQIsQuitNotched() throws {
+    let item = try #require(makeAppMenu().items.first?.submenu?.items.first)
+    #expect(item.title == "Quit Notched")
+    #expect(item.keyEquivalent == "q" && item.keyEquivalentModifierMask.contains(.command))
+    #expect(item.action == #selector(NSApplication.terminate(_:)))
+  }
+
+  /// The bundle's Info.plist: one app, Notched, in the Dock, answering `notched://`.
+  @Test func theBundleIsNotchedInTheDockAndAnswersItsScheme() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().appendingPathComponent("Resources/Info.plist")
+    let plist = try #require(
+      try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+    #expect(plist["CFBundleIdentifier"] as? String == "com.iamramtin.notched")
+    #expect(plist["CFBundleExecutable"] as? String == "Notched")
+    #expect(plist["CFBundleName"] as? String == "Notched")
+    // no LSUIElement: the app shows in the Dock and has its menu
+    #expect(plist["LSUIElement"] == nil)
+    let types = try #require(plist["CFBundleURLTypes"] as? [[String: Any]])
+    #expect(types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] } == ["notched"])
+  }
+}
