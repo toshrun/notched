@@ -400,7 +400,7 @@ struct Contribute: ParsableCommand {
   func run() throws {
     let name = URL(fileURLWithPath: profile).lastPathComponent
     let c = try Operations.profileContribution(bytes: try readFile(profile), fileName: name, mac: thisMac())
-    let leftOut = c.displayLeftOut ? [Operations.displayLeftOutNote(c.profile)] : []
+    let leftOut = c.displayLeftOut.map { [Operations.displayLeftOutNote(c.profile, $0)] } ?? []
     if json {
       printJSON(.object(["ok": .bool(true), "file": .string(profile), "form": .string(c.form)]))
       for line in leftOut { FileHandle.standardError.write(Data((line + "\n").utf8)) }

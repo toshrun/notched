@@ -90,6 +90,24 @@ private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "ce
     #expect(!json.stdout.contains(note) && json.stderr.contains(note + ";"), "\(json.stderr)")
   }
 
+  /// No Mac's display is the synthetic seed's, so wherever it runs, with a display read or none, the form has no
+  /// Display field and one `display: left out, ...` line says so and how to fill it in: on standard output in text, on
+  /// standard error alone with --json.
+  @Test func aLeftOutDisplayIsAlwaysSaid() throws {
+    let note = "display: left out, as "
+    let next = "fill in the form's Display field with `notched identify` run on "
+    let text = try run(["contribute", "vectors/profile-synthetic-seed.json", "--no-open"])
+    #expect(text.status == 0, "\(text.stderr)")
+    let lines = text.stdout.split(separator: "\n").filter { $0.hasPrefix(note) }
+    #expect(lines.count == 1 && lines.allSatisfy { $0.contains(next) }, "\(text.stdout)")
+
+    let json = try run(["contribute", "vectors/profile-synthetic-seed.json", "--no-open", "--json"])
+    #expect(json.status == 0, "\(json.stderr)")
+    #expect(!json.stdout.contains(note), "\(json.stdout)")
+    let errLines = json.stderr.split(separator: "\n").filter { $0.hasPrefix(note) }
+    #expect(errLines.count == 1 && errLines.allSatisfy { $0.contains(next) }, "\(json.stderr)")
+  }
+
   @Test func anInvalidProfileGivesNoAddressAndNamesEveryProblem() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

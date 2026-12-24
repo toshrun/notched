@@ -27,9 +27,16 @@ public struct ProfileContribution: Sendable {
   /// The "Submit a profile" form with the digest and the validation filled in, and the display when this Mac is the
   /// profile's.
   public let form: String
-  /// True when this Mac's displays were read and none is the profile's, so the form's Display field is left for the
-  /// person to fill in.
-  public let displayLeftOut: Bool
+  /// Why the form has no Display field, left for the person to fill in; nil when it is filled in.
+  public let displayLeftOut: DisplayLeftOut?
+}
+
+/// Why a profile's form has no Display field.
+public enum DisplayLeftOut: Sendable, Equatable {
+  /// This Mac's displays were read, and none has the profile's key.
+  case notThisMac
+  /// No display could be read here: outside macOS, or with no active display.
+  case noDisplayRead
 }
 
 /// The displays of the Mac a contribution is prepared on: each active display's key, and what `notched identify`
@@ -88,11 +95,18 @@ extension Operations {
     }
   #endif
 
-  /// The line that says the Display field was left out because this Mac is not `profile`'s.
-  public static func displayLeftOutNote(_ profile: Profile) -> String {
+  /// The line that says the Display field was left out of `profile`'s form, why, and how to fill it in.
+  public static func displayLeftOutNote(_ profile: Profile, _ reason: DisplayLeftOut) -> String {
     let k = profile.key
-    return
-      "display: left out, as this Mac is not the profile's (\(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight)); fill in the form's Display field with `notched identify` run on that Mac"
+    let mac = "\(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight)"
+    switch reason {
+    case .notThisMac:
+      return
+        "display: left out, as this Mac is not the profile's (\(mac)); fill in the form's Display field with `notched identify` run on that Mac"
+    case .noDisplayRead:
+      return
+        "display: left out, as no display could be read here; fill in the form's Display field with `notched identify` run on the profile's Mac (\(mac))"
+    }
   }
 
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
@@ -115,9 +129,9 @@ extension Operations {
     ]
     let display = mac.flatMap { formDisplay(for: p, on: $0) }
     if let display { fields.append(("identify", display)) }
+    let leftOut: DisplayLeftOut? = display != nil ? nil : mac == nil ? .noDisplayRead : .notThisMac
     return ProfileContribution(
-      profile: p, form: formAddress(template: "submit-profile.yml", fields),
-      displayLeftOut: mac != nil && display == nil)
+      profile: p, form: formAddress(template: "submit-profile.yml", fields), displayLeftOut: leftOut)
   }
 
   /// What a contributed record holds, in one paragraph, so the person knows before it is sent.

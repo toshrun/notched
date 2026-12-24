@@ -32,7 +32,7 @@ import Testing
     let k = try keys()
     let mac = ContributingMac(displays: [.init(key: k.seed, identify: identify)])
     let c = try Operations.profileContribution(bytes: bytes, fileName: "profile-synthetic-seed.json", mac: mac)
-    #expect(!c.displayLeftOut)
+    #expect(c.displayLeftOut == nil)
     #expect(c.form.hasPrefix("https://github.com/toshrun/notched/issues/new?template=submit-profile.yml&"), "\(c.form)")
     let f = try fields(c.form)
     #expect(Set(f.keys) == ["template", "digest", "validate", "identify"], "\(f.keys)")
@@ -60,14 +60,18 @@ import Testing
     #expect(!c.form.contains("Kitchen"), "\(c.form)")
   }
 
-  /// Off macOS, or with no display read, the display field is left out rather than filled with nothing, and there is
-  /// no other Mac to name.
+  /// Off macOS, or with no display read, the display field is left out rather than filled with nothing, and the note
+  /// says no display could be read here, naming the profile's model and panel.
   @Test func withNoDisplayTheFieldIsLeftOut() throws {
     let c = try Operations.profileContribution(
       bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: nil)
     let f = try fields(c.form)
     #expect(f["identify"] == nil && f["validate"] == "seed.json: valid, status seed")
-    #expect(!c.displayLeftOut)
+    #expect(c.displayLeftOut == .noDisplayRead)
+    #expect(
+      Operations.displayLeftOutNote(c.profile, .noDisplayRead)
+        == "display: left out, as no display could be read here; fill in the form's Display field with `notched identify` run on the profile's Mac (Test1,1, panel 3024×1964)"
+    )
   }
 
   /// A Mac none of whose displays has the profile's key says nothing about the profile's display: the field is left
@@ -78,10 +82,10 @@ import Testing
     let c = try Operations.profileContribution(
       bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
     #expect(try fields(c.form)["identify"] == nil, "\(c.form)")
-    #expect(c.displayLeftOut)
+    #expect(c.displayLeftOut == .notThisMac)
     #expect(Operations.formDisplay(for: c.profile, on: mac) == nil)
     #expect(
-      Operations.displayLeftOutNote(c.profile)
+      Operations.displayLeftOutNote(c.profile, .notThisMac)
         == "display: left out, as this Mac is not the profile's (Test1,1, panel 3024×1964); fill in the form's Display field with `notched identify` run on that Mac"
     )
   }
@@ -113,7 +117,7 @@ import Testing
       let ownLines = try Operations.identifyText([displays[1]], profiles: [])
       #expect(filled == ownLines)
       #expect(!filled.contains("Kitchen TV"), "\(filled)")
-      #expect(!c.displayLeftOut)
+      #expect(c.displayLeftOut == nil)
     }
 
     /// With no display read there is no Mac to fill the field from.
