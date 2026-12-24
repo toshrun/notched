@@ -1,5 +1,6 @@
-// The app's one menu: ⌘Q and Quit end the app in every stage. Nothing is saved on the way out: a seed or hole file is
-// written only by Return in Review, so quitting never loses or replaces a saved one.
+// The fit module's menu, which its tests use; the Notched app builds its own (AppMenu.swift). ⌘Q and Quit end
+// the app in every stage. Nothing is saved on the way out: a seed or hole file is written only by Return in Review,
+// so quitting never loses or replaces a saved one.
 import AppKit
 
 @MainActor

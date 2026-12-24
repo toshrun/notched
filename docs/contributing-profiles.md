@@ -11,7 +11,7 @@ Each rung needs more equipment and time than the one before, and gives a stronge
 | Rung | Tool | Gives | Status reached | Time | Needs | Goes to |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 Report | `notched report` | a record, `reported-geometry/1` | none: a record has no status | a minute | a Mac with a built-in display | `records/` |
-| 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of NotchFit | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
+| 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of Notched | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
 | 3 Session | Notched Measure | an observer profile | `measured` with a photo-verified panel description; `seed` without, the cap named | about 90 minutes | a dark room, a seed, a panel description and a macro photo | `Sources/NotchedProfiles/Profiles/` |
 | 4 Second session | Notched Measure, on another date | an observer profile reduced from both logs | `corroborated` when the checks pass | about 90 minutes | rung 3 done | `Sources/NotchedProfiles/Profiles/` |
 | 5 Camera | `notched target` and Notched Measure | a camera profile, edge integration or photometry | `measured` | hours | a tripod, a camera that writes RAW, 16-bit TIFF or PFM | `Sources/NotchedProfiles/Profiles/` |
@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Build NotchFit](checking.md#build-notchfit)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). Every NotchFit card carries Start over (R) and Quit (Esc), and ⌘Q quits with nothing saved. NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign Notched, which runs it ([Build Notched](checking.md#build-notched)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). Every NotchFit card carries Start over (R) and Quit (Esc), and ⌘Q quits with nothing saved. NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json

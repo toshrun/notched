@@ -24,7 +24,7 @@ public struct EdgeCase: Equatable, Sendable {
   public static let noBuiltInDisplay = EdgeCase(
     title: "No built-in display", tag: "Lid closed",
     body:
-      "The built-in display is not active, so there is no notch to fit. Open the lid and open Notched again. An external display is never fitted.",
+      "The built-in display is not active, so there is no notch to fit. Open the lid and Notched shows its steps. An external display is never fitted.",
     note: "A closed lid counts as no built-in display. Notched closes on ⏎ or esc.", opensDisplaySettings: false)
 
   public static let scaled = EdgeCase(

@@ -108,6 +108,20 @@ private struct Refused: Error, LocalizedError {
     #expect(FitLaunch.buildCommand.hasSuffix(" sh scripts/build-app.sh)"))
   }
 
+  /// The guide the message names is a heading of that page, by the anchor GitHub gives it.
+  @Test func theBuildGuideIsASectionOfItsPage() throws {
+    let parts = FitLaunch.buildGuide.split(separator: "#").map(String.init)
+    try #require(parts.count == 2)
+    let page = try String(contentsOf: packageRoot.appendingPathComponent(parts[0]), encoding: .utf8)
+    let anchors = page.split(separator: "\n").filter { $0.hasPrefix("#") }.map { line in
+      String(
+        line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces).lowercased()
+          .filter { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" }
+          .map { $0 == " " ? "-" : $0 })
+    }
+    #expect(anchors.contains(parts[1]), "\(parts[0]) has no heading for #\(parts[1])")
+  }
+
   @Test func notchedListsFitWithItsJSONFlag() throws {
     let text = try help("fit")
     #expect(text.contains("Open Notched.app at the notch fit"), "\(text)")

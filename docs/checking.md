@@ -6,7 +6,7 @@ The commands assume `notched` is installed ([Install](install.md)) and are run f
 
 ## One-time setup
 
-NotchFit is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
+Notched is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
 Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
@@ -28,19 +28,26 @@ security delete-identity -c "Notched Development"
 
 Apps already built stay signed, and the next build needs a certificate again.
 
-### Build NotchFit
+### Build Notched
 
-Build NotchFit with the certificate's name:
+Build Notched with the certificate's name:
 
 ```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
 ```
 
 ```
-built build/NotchFit.app
+built build/Notched.app
 ```
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen that runs NotchFit's notch fit and screen corners. Open it at the home screen, or at the fit:
+
+```sh
+open apps/NotchedApp/build/Notched.app
+notched fit
+```
+
+`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened. With no such app, it names the build command and exits 3.
 
 ### Build Notched Measure
 
@@ -91,14 +98,14 @@ A difference is expected and is not a fault. The command compares two different 
 
 Both checks draw on the screen, and neither changes a profile. NotchFit draws a one-pixel dotted outline just outside a fitted edge, so a dot that is hidden is behind the housing. NotchHalo draws a ring 6 to 14 px outside an outline, so the gap between the ring and the housing is 6 px where the outline matches the housing.
 
-Open the NotchFit built above, with seeds going to a temporary folder:
+Open Notched, built above, with seeds going to a temporary folder, then press 1 on its home screen to run Notch outline:
 
 ```sh
 SEEDS=$(mktemp -d)
-open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
+open apps/NotchedApp/build/Notched.app --args --seeds "$SEEDS"
 ```
 
-It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Quit (Esc). Esc, or Quit, opens a card, "Quit without saving?", with Start over (R), Keep fitting (Return), and Quit (Esc): a second Esc quits with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
+The fit starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Quit (Esc). Esc, or Quit, opens a card, "Quit without saving?", with Start over (R), Keep fitting (Return), and Quit (Esc): a second Esc leaves the fit for the home screen with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -133,13 +140,13 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
-NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
+NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open Notched at the fit, without `--seeds`:
 
 ```sh
-open apps/NotchFit/build/NotchFit.app
+notched fit
 ```
 
-NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
+Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. `--args --handle NAME`, with `open`, sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Goal: every violet mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
 2. **Corners.** Goal: every violet mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.
