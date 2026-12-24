@@ -28,16 +28,16 @@
 <text x="92.0" y="137.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-18-a.jsonl</text>
 <text x="92.0" y="169.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-18-b.jsonl</text>
 <text x="92.0" y="201.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="#F7F5FF" text-anchor="start">observer-2026-12-19-a.jsonl</text>
-<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="#B5A6F2"/>
-<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="url(#gl-frost)"/>
-<rect x="481.98" y="111" width="134" height="32" rx="16.0" fill="url(#gl-sheen)"/>
-<rect x="482.48" y="111.5" width="133" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="1"/>
-<text x="549.0" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#1A1238" text-anchor="middle">Reduce selected</text>
-<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
-<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="url(#gl-frost)"/>
-<rect x="366.90000000000003" y="111" width="103" height="32" rx="16.0" fill="url(#gl-sheen)"/>
-<rect x="367.40000000000003" y="111.5" width="102" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
-<text x="418.4" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Export logs</text>
+<rect x="750.44" y="111" width="134" height="32" rx="16.0" fill="#B5A6F2"/>
+<rect x="750.44" y="111" width="134" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="750.44" y="111" width="134" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="750.94" y="111.5" width="133" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="1"/>
+<text x="817.46" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#1A1238" text-anchor="middle">Reduce selected</text>
+<rect x="635.36" y="111" width="103" height="32" rx="16.0" fill="rgba(255,255,255,0.075)"/>
+<rect x="635.36" y="111" width="103" height="32" rx="16.0" fill="url(#gl-frost)"/>
+<rect x="635.36" y="111" width="103" height="32" rx="16.0" fill="url(#gl-sheen)"/>
+<rect x="635.86" y="111.5" width="102" height="31" rx="15.5" fill="none" stroke="rgba(255,255,255,0.17)" stroke-width="1"/>
+<text x="686.86" y="131.7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="middle">Export logs</text>
 <rect x="316" y="158" width="568" height="170" rx="12.0" fill="rgba(255,255,255,0.035)"/>
 <rect x="316" y="158" width="568" height="170" rx="12.0" fill="url(#gl-frost)"/>
 <rect x="316" y="158" width="568" height="170" rx="12.0" fill="url(#gl-sheen)"/>
@@ -72,8 +72,7 @@
 <text x="330.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">95% intervals along the normal</text>
 <text x="316.0" y="356.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="500" fill="#F7F5FF" text-anchor="start">Status: candidate (the evidence supports candidate)</text>
 <circle cx="320" cy="375.92" r="4" fill="#E98BDA"/>
-<text x="330.0" y="380.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="500" fill="#E98BDA" text-anchor="start">Capped</text>
-<text x="376.1" y="380.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">at candidate: noPanelDescription. One observer, no photo of the panel.</text>
+<text x="330.0" y="380.0" xml:space="preserve" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" text-anchor="start"><tspan font-size="12" font-weight="500" fill="#E98BDA">Capped</tspan><tspan font-size="11" font-weight="400" fill="rgba(247,245,255,0.72)"> at candidate: noPanelDescription. One observer, no photo of the panel.</tspan></text>
 <text x="316.0" y="404.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Panel: no layout stated; choose a panel description to lift the cap</text>
 <text x="316.0" y="428.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="400" fill="rgba(247,245,255,0.72)" text-anchor="start">Instrument verification: none (observer method)</text>
 <text x="316.0" y="452.0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="13" font-weight="400" fill="#F7F5FF" text-anchor="start">Width 370.4 px, 95% 369.8 to 371.0</text>

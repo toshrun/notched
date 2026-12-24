@@ -2,6 +2,7 @@
 // view edits a result by hand.
 import AppKit
 import NotchedCore
+import Rigging
 import SwiftUI
 
 @main
@@ -22,6 +23,12 @@ struct MeasureApp: App {
 /// apps' windows; it returns to the normal level as soon as the app is active.
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var observer: NSObjectProtocol?
+
+  /// Every window the app opens is dark, whatever the system's appearance: the main window with its title bar, the
+  /// stage, and the alerts and file panels, which belong to no window and follow the app.
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     observer = NotificationCenter.default.addObserver(
@@ -82,7 +89,7 @@ struct MeasureTab: View {
 
   var body: some View {
     Form {
-      Section("Display") {
+      Section {
         if let f = model.facts {
           LabeledContent("Model", value: f.key.modelIdentifier)
           LabeledContent("Panel", value: "\(f.key.panelWidth)×\(f.key.panelHeight) px")
@@ -92,12 +99,24 @@ struct MeasureTab: View {
           }
           LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
         }
-        if let p = model.problem { Text(p).foregroundStyle(.red) }
-        Button("Check again") { model.refresh() }
+        if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
+        ButtonRow(buttons: [RowButton("Check again") { model.refresh() }])
+      } header: {
+        SectionTitle("Display")
       }
-      Section("Observer") {
-        TextField("Handle", text: $model.handle, prompt: Text("Type a name: letters, digits, - or _"))
-          .textFieldStyle(.roundedBorder)
+      Section {
+        LabeledContent {
+          TextField(
+            "Handle", text: $model.handle,
+            prompt: Text("Type a name: letters, digits, - or _").foregroundStyle(Look.prompt)
+          )
+          .labelsHidden()
+          .multilineTextAlignment(.leading)
+          .lookField()
+        } label: {
+          // as tall as the field, so the label sits on the field's line
+          Text("Handle").frame(height: Look.fieldHeight)
+        }
         Picker("Display glass", selection: $model.glass) {
           Text("Not chosen").tag(Optional<CoverGlass>.none)
           Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))
@@ -107,10 +126,12 @@ struct MeasureTab: View {
           Text(
             "Nano-texture glass shows no reflection, so sessions use a fixed head position and every interval is widened by the parallax it could carry."
           )
-          .font(.caption)
+          .font(Look.caption)
         }
+      } header: {
+        SectionTitle("Observer")
       }
-      Section("Seed") {
+      Section {
         if model.availableSeedKinds.contains(.hole) {
           Picker("Seed", selection: $model.seedKind) {
             Text("Notch").tag(CutoutKind.notch)
@@ -121,7 +142,7 @@ struct MeasureTab: View {
           Text(
             "Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole."
           )
-          .font(.caption)
+          .font(Look.caption)
         }
         if let s = model.seed {
           Text(
@@ -132,27 +153,29 @@ struct MeasureTab: View {
             "No seed yet. The probe makes one: a few hundred quick yes-or-no questions about a blinking dot at the notch's edge. It explains itself on screen, with a practice dot first. NotchFit makes a quicker one by hand."
           )
         }
-        HStack {
-          Button("Run probe") { model.startProbe() }.primaryAction().disabled(!model.ready || model.seedKind == .hole)
-          Button("Probe from a row-mask file…") {
-            if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
-          }.disabled(!model.ready || model.seedKind == .hole)
-          Button("Import a row-mask file as seed…") {
-            if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
-          }.disabled(model.facts == nil || model.seedKind == .hole)
-        }
+        ButtonRow(
+          buttons: [
+            RowButton("Import a row-mask file as seed…", enabled: model.facts != nil && model.seedKind != .hole) {
+              if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
+            },
+            RowButton("Probe from a row-mask file…", enabled: model.ready && model.seedKind != .hole) {
+              if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
+            },
+          ],
+          primary: RowButton("Run probe", enabled: model.ready && model.seedKind != .hole) { model.startProbe() })
+      } header: {
+        SectionTitle("Seed")
       }
-      Section("Session") {
+      Section {
         switch model.activity {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
           if let e = model.estimate {
-            EstimateView(report: e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil)
-              .frame(height: 220)
+            EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
-          Button("Continue with block \(next)") { model.continueSession() }.primaryAction()
+          ButtonRow(primary: RowButton("Continue with block \(next)") { model.continueSession() })
         case .measuring:
           Text("A session is running on the built-in display.")
         case .probing:
@@ -165,24 +188,28 @@ struct MeasureTab: View {
               ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
               : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
-          Button("Start a session") { model.startSession() }
-            .primaryAction()
-            .disabled(!model.sessionNeeds.isEmpty)
+          ButtonRow(
+            primary: RowButton("Start a session", enabled: model.sessionNeeds.isEmpty) { model.startSession() })
           if !model.sessionNeeds.isEmpty {
-            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(.caption)
-              .foregroundStyle(.secondary)
+            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
+              .foregroundStyle(Look.secondary)
           }
         }
+      } header: {
+        SectionTitle("Session")
       }
-      Section("Camera target") {
+      Section {
         Text(
           "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
         )
-        .font(.caption)
-        Button("Show camera target…") {
-          if let url = openFile() { model.showCameraTarget(url) }
-        }
-        .disabled(!model.ready || model.activity != .idle)
+        .font(Look.caption)
+        ButtonRow(buttons: [
+          RowButton("Show camera target…", enabled: model.ready && model.activity == .idle) {
+            if let url = openFile() { model.showCameraTarget(url) }
+          }
+        ])
+      } header: {
+        SectionTitle("Camera target")
       }
     }
     .formStyle(.grouped)
@@ -202,20 +229,24 @@ struct ReportTab: View {
     HSplitView {
       List(model.logs, id: \.self, selection: $model.selected) { url in Text(url.lastPathComponent) }
         .frame(minWidth: 200)
-      VStack(alignment: .leading, spacing: 8) {
-        HStack {
-          Button("Reduce selected") { model.reduceSelected() }.primaryAction().disabled(
-            model.selected.isEmpty || model.reducing)
-          Button("Export logs…") { model.exportLogs() }.disabled(model.selected.isEmpty)
-          if model.reducing { ProgressView().controlSize(.small) }
-        }
+      // a block's space between the buttons and the report, as above and below the report's estimate well
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+        ButtonRow(
+          buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
+          primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
+            model.reduceSelected()
+          }, busy: model.reducing)
         if let r = model.report {
           ReportView(model: model, report: r)
         } else {
-          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(.secondary)
+          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(Look.secondary)
         }
         Spacer()
       }
+      // inset as frame 08 insets the report: the library's pane padding (20) from the split's divider, inside the pane's
+      // width, so the divider stays where it was. The window's padding round the tabs insets the other edges, as it
+      // insets the other tabs, so the buttons stay put when the tab changes
+      .padding(.leading, RiggingNotched.Space.gapPane)
       .frame(minWidth: 480)
     }
   }
@@ -240,38 +271,41 @@ struct ReportView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 6) {
-        EstimateView(report: report, reported: nil).frame(height: 220)
-        Text(
-          "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
-        ).bold()
-        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
-          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(.orange)
-        }
-        Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
-        Text("Instrument verification: none (observer method)")
-        if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
-        if let c = report.summary.centre {
-          Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
-        }
-        Text("Bounds per segment (95%)").font(.headline)
-        ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
-          Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
-        }
-        Text("Calibration").font(.headline)
-        ForEach(report.summary.vernier, id: \.configuration) { v in
+      // the well a block apart from the buttons above it and the lines below it, as frame 08 sets it apart
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+        let plot = EstimatePlot(report, reported: nil)
+        Well(aspect: plot.aspect) { plot }
+        // the lines 8 pt apart, the panel, instrument, bounds and M0 lines in the secondary text colour, as frame 08
+        // sets them
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
           Text(
-            "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
-          )
+            "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
+          ).bold()
+          ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
+          Text(panelLine(model.reportPanel, problem: model.reportPanelProblem)).foregroundStyle(Look.secondary)
+          Text("Instrument verification: none (observer method)").foregroundStyle(Look.secondary)
+          if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
+          if let c = report.summary.centre {
+            Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
+          }
+          Text("Bounds per segment (95%)").font(Look.section)
+          ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
+            Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
+              .foregroundStyle(Look.secondary)
+          }
+          Text("Calibration").font(Look.section)
+          ForEach(report.summary.vernier, id: \.configuration) { v in
+            Text(
+              "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
+            )
+          }
+          let m = report.summary.matching
+          Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
+            .foregroundStyle(Look.secondary)
+          Text("Checks").font(Look.section)
+          ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
+          ReportActions(model: model, profile: report.profile)
         }
-        let m = report.summary.matching
-        Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
-        Text("Checks").font(.headline)
-        ForEach(report.checks, id: \.name) { c in
-          Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
-            c.passed ? Color.primary : Color.red)
-        }
-        ReportActions(model: model, profile: report.profile)
       }
       .textSelection(.enabled)
     }
@@ -286,51 +320,21 @@ struct ReportActions: View {
   var commandHovered = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Button("Panel description…") { model.choosePanel() }
-        if let profile { Button("Export profile…") { model.export(profile: profile) } }
-      }
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+      ButtonRow(
+        buttons: [
+          RowButton("Panel description…") { model.choosePanel() },
+          profile.map { p in RowButton("Export profile…") { model.export(profile: p) } },
+        ].compactMap { $0 })
       if let path = model.exportedPath {
-        VStack(alignment: .leading, spacing: 4) {
+        // the folder a subtext under its command, 4 pt below it
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
           CommandBlock(command: contributeCommand(path: path), hovered: commandHovered)
-          Text("in \(Text(exportFolder(path: path)).italic())").font(.caption).foregroundStyle(.secondary)
+          Text("in \(Text(exportFolder(path: path)).italic())").font(Look.caption).foregroundStyle(Look.secondary)
             .textSelection(.enabled)
         }
       }
     }
-  }
-}
-
-/// A command on one line in a monospaced font on a soft fill, sized to the text so it reads as a line of code rather
-/// than a button: selectable, middle-truncated before a Copy chip at its trailing edge that shows while the pointer is
-/// over it. The chip's space is kept when it is hidden, so the text never runs under it. `hovered` starts it as under
-/// the pointer, for a snapshot.
-struct CommandBlock: View {
-  let command: String
-  @State private var hovered: Bool
-
-  init(command: String, hovered: Bool = false) {
-    self.command = command
-    _hovered = State(initialValue: hovered)
-  }
-
-  var body: some View {
-    HStack(spacing: 8) {
-      Text(command).font(.system(size: Token.Size.body, design: .monospaced))
-        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).padding(.vertical, 4)
-      Button {
-        copyText(command, to: .general)
-      } label: {
-        Text("Copy").font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Look.ink)
-          .padding(.horizontal, 8).frame(height: 18)
-          .background(Capsule(style: .continuous).fill(Token.inkChipFill))
-      }
-      .buttonStyle(.plain).fixedSize().opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
-    }
-    .padding(.leading, 8).padding(.trailing, 3)
-    .background(RoundedRectangle(cornerRadius: Token.Radius.keycap, style: .continuous).fill(Token.inkFill))
-    .onHover { hovered = $0 }
   }
 }
 
@@ -345,33 +349,46 @@ func contributeCommand(path: String) -> String {
   "notched contribute \(shellQuoted(path))"
 }
 
-/// Puts `text` on `pasteboard` as plain text in place of what it held; false when the pasteboard refuses it.
-@discardableResult func copyText(_ text: String, to pasteboard: NSPasteboard) -> Bool {
-  pasteboard.clearContents()
-  return pasteboard.setString(text, forType: .string)
-}
-
 /// `text` as one shell word: in single quotes, each `'` written as `'\''`.
 func shellQuoted(_ text: String) -> String {
   "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+}
+
+/// The report's line for a status cap: "Capped" in the capped colour, then the status it holds the profile at, its
+/// reason and its detail.
+func cappedLine(_ cap: StatusCap) -> StateLine {
+  StateLine(
+    word: "Capped", rest: " at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)", colour: Look.capped)
+}
+
+/// The report's line for a check: Pass in the passed colour or Fail in the failed one, then the check's name and
+/// detail.
+func checkLine(passed: Bool, name: String, detail: String) -> StateLine {
+  StateLine(word: passed ? "Pass" : "Fail", rest: " \(name): \(detail)", colour: passed ? Look.passed : Look.failed)
 }
 
 struct InspectorTab: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    VStack(alignment: .leading) {
-      Button("Open a profile…") { model.inspect() }
+    // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+      ButtonRow(buttons: [RowButton("Open a profile…") { model.inspect() }])
       if let p = model.inspected {
-        ProfileShape(profile: p).frame(height: 260)
-        Text("\(p.id)").bold()
-        Text(
-          "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
-        )
-        Text(
-          "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
-        )
-        Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+        let shape = ProfileShape(profile: p)
+        Well(aspect: shape.aspect) { shape }
+        // the lines 8 pt apart, the three under the id in the secondary text colour, as frame 09 sets them
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+          Text("\(p.id)").bold()
+          Text(
+            "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
+          ).foregroundStyle(Look.secondary)
+          Text(
+            "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
+          ).foregroundStyle(Look.secondary)
+          Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+            .foregroundStyle(Look.secondary)
+        }
       }
       Spacer()
     }
@@ -401,62 +418,192 @@ func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
   return drawsNotchFacts(kind: kind) ? centre + "; centred on the panel: p \(fmt(centredP))" : centre
 }
 
-/// The measured points with their 95% intervals along the normal, the contour, and the reported rectangle.
+/// An estimate between blocks, sized as the report's: `plot` as tall as its contour's aspect asks, within
+/// `Look.wellHeight`, so it leaves no empty band under a wide contour. It has no well: it sits in a form's section, and
+/// a well there would be a card in a card. With no aspect, nothing to draw, nothing is drawn.
 struct EstimateView: View {
-  let report: ObserverReport
+  let plot: EstimatePlot
+
+  var body: some View {
+    if let aspect = plot.aspect { AspectFit(aspect: aspect, heights: Look.wellHeight) { plot } }
+  }
+}
+
+/// A drawing in its well, as frame 08 draws the report's estimate and frame 09 the inspector's outline: the library's
+/// faint raised fill with an even one-point rim of its window line, rounded as a card, and `content` inside at
+/// `aspect`, width over height, so the well is as tall as the drawing asks, within `Look.wellHeight`, and leaves no
+/// empty band under it. With no aspect, nothing to draw, there is no well.
+struct Well<Content: View>: View {
+  let aspect: Double?
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.card, style: .continuous)
+    if let aspect {
+      AspectFit(aspect: aspect, heights: Look.wellHeight) { content }
+        .padding(RiggingNotched.Space.s5)
+        .background(shape.fill(Look.wellFill))
+        .overlay(shape.strokeBorder(Look.wellRim, lineWidth: 1))
+    }
+  }
+}
+
+/// A view at `aspect`, width over height: as wide as offered and as tall as the aspect asks within `heights`, and
+/// centred at the aspect where a bound holds it.
+struct AspectFit: Layout {
+  let aspect: Double
+  let heights: ClosedRange<Double>
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width.flatMap { $0.isFinite ? Double($0) : nil } ?? heights.upperBound * aspect
+    return CGSize(width: width, height: min(max(width / aspect, heights.lowerBound), heights.upperBound))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let width = min(Double(bounds.width), Double(bounds.height) * aspect)
+    for subview in subviews {
+      subview.place(
+        at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+        proposal: ProposedViewSize(width: width, height: width / aspect))
+    }
+  }
+}
+
+/// An estimate drawn as frame 08 draws it: the contour, a line 1.5 pt wide; each measured point's 95% interval as a
+/// bar along its normal, with a dot at its estimate (`Look.estimateDot`) in the bar's colour, so a point shows where its
+/// interval is shorter than the dot; and the reported rectangle, dashed. The view fits the contour and the points.
+struct EstimatePlot: View {
+  /// One measured point: where it was asked and along which normal, its estimate and 95% interval there, px along the
+  /// normal, and whether it is a vernier point, drawn in `Look.vernier`; any other is drawn in `Look.outline`.
+  struct Mark {
+    let point: Point<PanelPixels>
+    let normal: Vector<PanelPixels>
+    let offset: Double
+    let lower: Double
+    let upper: Double
+    let vernier: Bool
+  }
+
+  let contour: [Point<PanelPixels>]
+  let marks: [Mark]
   let reported: Rect<PanelPixels>?
+
+  /// The plot's width over its height at which the contour and the points fill it, as `Fit` frames them.
+  var aspect: Double? { Fit.aspect(of: contour + marks.map(\.point)) }
 
   var body: some View {
     Canvas { ctx, size in
-      let contour = report.profile?.polygon ?? []
-      let points = report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }
-      let all = contour + points.map(\.point.point)
-      guard let fit = Fit(all, size: size) else { return }
+      guard let fit = Fit(contour + marks.map(\.point), size: size) else { return }
       if let r = reported {
-        ctx.stroke(Path(fit.rect(r)), with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        ctx.stroke(Path(fit.rect(r)), with: .color(Look.reported), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
       }
       if !contour.isEmpty {
         var path = Path()
         path.addLines(contour.map(fit.point))
         path.closeSubpath()
-        ctx.stroke(path, with: .color(.primary), lineWidth: 1)
+        ctx.stroke(path, with: .color(Look.contour), lineWidth: 1.5)
       }
-      for e in points {
-        let a = e.point.point + e.point.normal * e.lower
-        let b = e.point.point + e.point.normal * e.upper
+      let radius = Look.estimateDot / 2
+      for m in marks {
+        let colour = m.vernier ? Look.vernier : Look.outline
         var bar = Path()
-        bar.move(to: fit.point(a))
-        bar.addLine(to: fit.point(b))
-        ctx.stroke(bar, with: .color(e.point.task == .vernier ? .blue : .orange), lineWidth: 2)
+        bar.move(to: fit.point(m.point + m.normal * m.lower))
+        bar.addLine(to: fit.point(m.point + m.normal * m.upper))
+        ctx.stroke(bar, with: .color(colour), lineWidth: 2)
+        let centre = fit.point(m.point + m.normal * m.offset)
+        let dot = CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius)
+        ctx.fill(Path(ellipseIn: dot), with: .color(colour))
       }
     }
   }
 }
 
+extension EstimatePlot {
+  /// `report`'s estimate: its contour, and its in-range points of every task but calibration.
+  init(_ report: ObserverReport, reported: Rect<PanelPixels>?) {
+    self.init(
+      contour: report.profile?.polygon ?? [],
+      marks: report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }.map(Mark.init),
+      reported: reported)
+  }
+}
+
+extension EstimatePlot.Mark {
+  /// A measured point's mark: its estimate and interval along its normal.
+  init(_ e: PointEstimate) {
+    self.init(
+      point: e.point.point, normal: e.point.normal, offset: e.offset, lower: e.lower, upper: e.upper,
+      vernier: e.point.task == .vernier)
+  }
+}
+
+/// A profile's outline as a line, as the approved inspector frame draws it.
 struct ProfileShape: View {
   let profile: Profile
+
+  /// The view's width over its height at which the outline fills it, as `Fit` frames it.
+  var aspect: Double? { Fit.aspect(of: profile.polygon) }
+
   var body: some View {
     Canvas { ctx, size in
-      guard let fit = Fit(profile.polygon, size: size) else { return }
-      var path = Path()
-      path.addLines(profile.polygon.map(fit.point))
-      path.closeSubpath()
-      ctx.fill(path, with: .color(.primary.opacity(0.8)))
+      guard let path = Self.outline(of: profile, in: size) else { return }
+      ctx.stroke(path, with: .color(Look.outline), lineWidth: 2)
     }
+  }
+
+  /// The outline in a view of `size`. The contour of a cut-out on the top edge runs along that edge and back to its
+  /// start; the outline is the rest of it, open, from one end on the edge to the other, so no line is drawn along the
+  /// screen's edge. Any other contour is closed.
+  nonisolated static func outline(of profile: Profile, in size: CGSize) -> Path? {
+    let polygon = profile.polygon
+    guard let fit = Fit(polygon, size: size) else { return nil }
+    var path = Path()
+    let onEdge = polygon.map { $0.y <= 0 }
+    // the last point on the edge before the contour leaves it
+    let start = polygon.indices.first { onEdge[$0] && !onEdge[($0 + 1) % polygon.count] }
+    guard profile.resolvedCutout.attachment == .topEdge, let start else {
+      path.addLines(polygon.map(fit.point))
+      path.closeSubpath()
+      return path
+    }
+    var run = [polygon[start]]
+    for step in 1...polygon.count {
+      let i = (start + step) % polygon.count
+      run.append(polygon[i])
+      // back on the edge: the outline's other end
+      if onEdge[i] { break }
+    }
+    path.addLines(run.map(fit.point))
+    return path
   }
 }
 
 /// Panel pixels to a view, keeping the aspect ratio, with a margin.
 struct Fit {
   let x0: Double, y0: Double, k: Double
+  /// The margin round the points, in panel pixels.
+  static let margin = 6.0
+
   init?(_ pts: [Point<PanelPixels>], size: CGSize) {
+    guard let b = Self.bounds(pts) else { return nil }
+    let m = Self.margin
+    x0 = b.minX - m
+    y0 = b.minY - m
+    k = min(Double(size.width) / (b.maxX - b.minX + 2 * m), Double(size.height) / (b.maxY - b.minY + 2 * m))
+  }
+
+  /// The width over the height of a view `pts` and their margin fill; nil with no points.
+  static func aspect(of pts: [Point<PanelPixels>]) -> Double? {
+    guard let b = bounds(pts) else { return nil }
+    return (b.maxX - b.minX + 2 * margin) / (b.maxY - b.minY + 2 * margin)
+  }
+
+  /// The least and greatest x and y of `pts`; nil with no points.
+  private static func bounds(_ pts: [Point<PanelPixels>]) -> (minX: Double, maxX: Double, minY: Double, maxY: Double)? {
     guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(), let minY = pts.map(\.y).min(),
       let maxY = pts.map(\.y).max()
     else { return nil }
-    let m = 6.0
-    x0 = minX - m
-    y0 = minY - m
-    k = min(Double(size.width) / (maxX - minX + 2 * m), Double(size.height) / (maxY - minY + 2 * m))
+    return (minX, maxX, minY, maxY)
   }
   func point(_ p: Point<PanelPixels>) -> CGPoint { CGPoint(x: (p.x - x0) * k, y: (p.y - y0) * k) }
   func rect(_ r: Rect<PanelPixels>) -> CGRect {

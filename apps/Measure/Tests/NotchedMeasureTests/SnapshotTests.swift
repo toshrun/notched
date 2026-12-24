@@ -1,5 +1,7 @@
 import AppKit
 import ImageIO
+import NotchedCore
+import Rigging
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -11,40 +13,699 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   URL(fileURLWithPath: $0, isDirectory: true)
 }
 
-/// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
-@MainActor func render<V: View>(_ view: V, size: CGSize) throws -> CGImage {
+/// `view` hosted, laid out at `size` as on a 2x screen, in a window that is never shown. The display scale is fixed
+/// because a 1x window's would round the layout to whole points.
+@MainActor private func host<V: View>(_ view: V, size: CGSize) -> (window: NSWindow, view: NSView) {
   _ = NSApplication.shared
-  let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+  let host = NSHostingView(
+    rootView: view.frame(width: size.width, height: size.height).environment(\.displayScale, 2))
   host.frame = CGRect(origin: .zero, size: size)
   let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
   window.contentView = host
   host.layoutSubtreeIfNeeded()
-  let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-  host.cacheDisplay(in: host.bounds, to: rep)
-  return try #require(rep.cgImage)
+  return (window, host)
+}
+
+/// What `view` draws now, by AppKit at 2x into an sRGB bitmap. The scale is fixed here because the screen's is not:
+/// `bitmapImageRepForCachingDisplay` follows the screen's backing scale, 1x on some Macs, and every test reads pixels
+/// as drawn at 2x.
+@MainActor private func draw(_ view: NSView) throws -> NSBitmapImageRep {
+  view.layoutSubtreeIfNeeded()
+  let size = view.bounds.size
+  try #require(
+    size.width == size.width.rounded() && size.height == size.height.rounded(), "the view is \(size) pt, not whole")
+  let rep = try #require(
+    NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 2 * Int(size.width), pixelsHigh: 2 * Int(size.height), bitsPerSample: 8,
+      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+      bitsPerPixel: 0
+    )?.retagging(with: .sRGB))
+  rep.size = size
+  try #require(
+    rep.pixelsWide == 2 * Int(size.width) && rep.pixelsHigh == 2 * Int(size.height),
+    "the bitmap is \(rep.pixelsWide) × \(rep.pixelsHigh) px for a view of \(size) pt, not 2x")
+  try #require(rep.size == size, "the bitmap is \(rep.size) pt for a view of \(size) pt")
+  view.cacheDisplay(in: view.bounds, to: rep)
+  return rep
+}
+
+/// `view` drawn by AppKit at 2x, whatever the screen's scale, into a bitmap, in a window that is never shown.
+@MainActor func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
+  try draw(host(view, size: size).view)
+}
+
+/// The synthetic seed, for the inspector with a profile open.
+private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
+  let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+  let bytes = try Data(contentsOf: root.appendingPathComponent(path))
+  return try #require(try validateProfile(bytes: [UInt8](bytes)).profile)
+}
+
+/// The three tabs with the look, the inspector with `profile` open.
+@MainActor private func tabs(_ model: AppModel, inspecting profile: Profile) -> [(String, AnyView)] {
+  model.inspected = profile
+  return [
+    ("measure", AnyView(MeasureTab(model: model).measureLook())),
+    ("report", AnyView(ReportTab(model: model).measureLook())),
+    ("inspector", AnyView(InspectorTab(model: model).measureLook())),
+  ]
+}
+
+/// The look as pixels and as windows: docs/design/rules.md R1.
+@Suite(.serialized) struct LookRenderTests {
+  private static let tabSize = CGSize(width: 760, height: 620)
+
+  /// A colour's sRGB bytes.
+  private func bytes(_ colour: NSColor) throws -> [Int] {
+    let c = try #require(colour.usingColorSpace(.sRGB))
+    return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+  }
+
+  /// The pixel of `image` at (x, y) from the top left, as sRGB bytes.
+  private func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
+    var data = [UInt8](repeating: 0, count: 4)
+    let context = try #require(
+      CGContext(
+        data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    // the context's origin is its bottom left: place the image so that (x, y) falls on its one pixel
+    context.draw(
+      image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+    return data.prefix(3).map(Int.init)
+  }
+
+  /// Every tab's background is the library's window colour, which is not full black: read at the corners, clear of
+  /// the tab's content.
+  @Test @MainActor func aTabsBackgroundIsTheLibrarysWindowColourAndNotFullBlack() throws {
+    let window = try bytes(NSColor(Look.window))
+    #expect(window != [0, 0, 0], "the library's window colour is not full black")
+    try withTemporaryStorageRoot {
+      for (name, view) in tabs(AppModel(), inspecting: try syntheticProfile()) {
+        let image = try #require(try render(view, size: Self.tabSize).cgImage)
+        for (x, y) in [(image.width - 3, 2), (2, image.height - 3), (image.width - 3, image.height - 3)] {
+          let pixel = try self.pixel(image, x, y)
+          #expect(pixel != [0, 0, 0], "the \(name) tab is full black at \(x), \(y)")
+          #expect(
+            zip(pixel, window).allSatisfy { abs($0 - $1) <= 1 },
+            "the \(name) tab is \(pixel) at \(x), \(y), not the window colour \(window)")
+        }
+      }
+    }
+  }
+
+  /// Every pixel of `image` as sRGB bytes, row by row from the top left, four to a pixel.
+  private func pixels(_ image: CGImage) throws -> [UInt8] {
+    var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let context = try #require(
+      CGContext(
+        data: &data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return data
+  }
+
+  /// The pictures are rasterised sharp at 2x, not rasterised at the window's scale and enlarged: a half-point white
+  /// bar half a point from the left edge is one white pixel column between two black ones. The GitHub Mac most likely
+  /// has a 1x screen, so a picture rasterised at 1x and scaled up fails here first.
+  @Test @MainActor func drawsHalfAPointAsOnePixel() throws {
+    let bar = Color.black.overlay { Path(CGRect(x: 0.5, y: 0, width: 0.5, height: 4)).fill(Color.white) }
+    let image = try #require(try render(bar, size: CGSize(width: 4, height: 4)).cgImage)
+    try #require(image.width == 8 && image.height == 8, "the picture is \(image.width) × \(image.height) px")
+    let data = try pixels(image)
+    let (black, white): ([UInt8], [UInt8]) = ([0, 0, 0], [255, 255, 255])
+    for y in 0..<image.height {
+      let columns = (0..<3).map { x in Array(data[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 3]) }
+      #expect(columns == [black, white, black], "row \(y)'s first three pixels are \(columns)")
+    }
+  }
+
+  /// The columns, in points, of the pixels of `image`, drawn at 2x, in `rows` (points) that are `colour` within 6 a
+  /// channel.
+  private func columns(of colour: [Int], in image: CGImage, rows: Range<Int>) throws -> [Int] {
+    let data = try pixels(image)
+    var found: [Int] = []
+    for y in (2 * rows.lowerBound)..<min(image.height, 2 * rows.upperBound) {
+      for x in 0..<image.width {
+        let i = (y * image.width + x) * 4
+        if (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= 6 }) { found.append(x / 2) }
+      }
+    }
+    return found
+  }
+
+  /// The Report tab's buttons, as frame 08 draws them: on their row at the right, Reduce selected, the primary, the
+  /// rightmost, Export logs to its left.
+  @Test @MainActor func theReportTabsButtonsSitAtTheRightWithThePrimaryLast() throws {
+    let accent = try bytes(NSColor(Look.accent))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
+      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let width = Int(Self.tabSize.width)
+      // the buttons' row is the pane's first, 28 pt high; the list left of the pane is at most 280 pt wide
+      let lit = try columns(of: accent, in: image, rows: 0..<28).filter { $0 >= 300 }
+      #expect(lit.count > 2000, "Reduce selected is drawn in the accent: \(lit.count) pixels")
+      #expect(lit.allSatisfy { $0 >= width / 2 }, "the accent button sits at the right: from \(lit.min() ?? 0) pt")
+      #expect(lit.contains { $0 >= width - 4 }, "the accent button ends at the right edge: at \(lit.max() ?? 0) pt")
+    }
+  }
+
+  /// While a reduction runs, its spinner sits in the Report tab's button row just left of the buttons, as frame 08 sets
+  /// the row, and not across the pane from them.
+  @Test @MainActor func theReducingSpinnerSitsJustLeftOfTheButtons() throws {
+    let window = try bytes(NSColor(Look.window))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      /// The columns, in points, where the buttons' row draws other than the window colour, from the pane's left: the
+      /// split's divider is at 279 pt.
+      @MainActor func drawn() throws -> [Int] {
+        let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+        let data = try pixels(image)
+        var found: Set<Int> = []
+        for y in 0..<(2 * Int(Look.buttonHeight)) {
+          for x in (2 * 281)..<image.width {
+            let i = (y * image.width + x) * 4
+            if !(0..<3).allSatisfy({ abs(Int(data[i + $0]) - window[$0]) <= 6 }) { found.insert(x / 2) }
+          }
+        }
+        return found.sorted()
+      }
+      let buttons = try #require(try drawn().first, "the buttons are drawn")
+      model.reducing = true
+      let spinner = try drawn().filter { $0 < buttons }
+      #expect(!spinner.isEmpty, "a spinner is drawn left of the buttons, which start at \(buttons) pt")
+      #expect(
+        spinner.allSatisfy { $0 >= buttons - 40 },
+        "the spinner sits beside the buttons: from \(spinner.first ?? 0) pt, the buttons from \(buttons) pt")
+    }
+  }
+
+  /// The Report tab's pane is inset as frame 08 insets the report: its content starts the library's pane padding right
+  /// of the split's divider. The window's padding round the tabs insets the other edges, as it does the other tabs'.
+  @Test @MainActor func theReportTabsPaneIsInsetFromTheDivider() throws {
+    let window = try bytes(NSColor(Look.window))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let data = try pixels(image)
+      // in pixels, at 2x: whether (x, y) draws other than the window colour
+      func drawn(_ x: Int, _ y: Int) -> Bool {
+        let i = (y * image.width + x) * 4
+        return !(0..<3).allSatisfy { abs(Int(data[i + $0]) - window[$0]) <= 6 }
+      }
+      let rows = 0..<image.height
+      // the split's divider is the first column right of the list's 200 pt drawn from top to bottom; the pane starts
+      // right of it
+      let divider = try #require((400..<image.width).first { x in rows.allSatisfy { drawn(x, $0) } }, "a divider")
+      let pane = try #require((divider..<image.width).first { x in !rows.allSatisfy { drawn(x, $0) } })
+      let left = try #require((pane..<image.width).first { x in rows.contains { drawn(x, $0) } }, "the pane's content")
+      let padding = 2 * Int(RiggingNotched.Space.gapPane)
+      // the pane's first glyph, the S of Select, starts a little right of its line's leading edge
+      #expect(
+        (padding..<(padding + 4)).contains(left - pane),
+        "the content starts \(Double(left - pane) / 2) pt right of the divider, not \(padding / 2) pt")
+    }
+  }
+
+  /// `colour`, which may be translucent, over the opaque sRGB bytes `base`.
+  private func blend(_ colour: Color, over base: [Int]) throws -> [Int] {
+    let c = try #require(NSColor(colour).usingColorSpace(.sRGB))
+    let top: [Double] = [c.redComponent, c.greenComponent, c.blueComponent].map { (channel: CGFloat) -> Double in
+      Double(channel) * 255
+    }
+    let alpha = Double(c.alphaComponent)
+    return zip(top, base).map { (over: Double, under: Int) -> Int in
+      let blended: Double = over * alpha + Double(under) * (1 - alpha)
+      return Int(blended.rounded())
+    }
+  }
+
+  /// The report's capped lines and checks read as they always have, the state word and the rest one string, and take
+  /// the state's colour: capped, passed (the library's, as frame 08 draws Pass), failed.
+  @Test @MainActor func aStateLineReadsAsOneStringInItsStatesColour() throws {
+    let cap = cappedLine(
+      StatusCap(
+        reason: .subpixelLayoutUnverified, status: .seed, detail: "No photo verified the panel's subpixel layout."))
+    #expect(cap.text == "Capped at seed: subpixel-layout-unverified. No photo verified the panel's subpixel layout.")
+    #expect(cap.word == "Capped" && cap.colour == Look.capped)
+    let pass = checkLine(passed: true, name: "blocks", detail: "eight blocks, each with its practice dot")
+    #expect(pass.text == "Pass blocks: eight blocks, each with its practice dot")
+    #expect(pass.word == "Pass" && pass.colour == Look.passed)
+    #expect(try bytes(NSColor(Look.passed)) == bytes(NSColor(RiggingNotched.Dark.statePassed)))
+    let fail = checkLine(passed: false, name: "lapses", detail: "6% of catch trials missed, over 5%")
+    #expect(fail.text == "Fail lapses: 6% of catch trials missed, over 5%")
+    #expect(fail.word == "Fail" && fail.colour == Look.failed)
+  }
+
+  /// A state line colours only a dot and its word, as frame 08 draws a capped line and a check: the rest is the
+  /// secondary text colour, and nothing from where the rest begins is the state's colour.
+  @Test @MainActor func aStateLineColoursItsDotAndWordAndNotTheRest() throws {
+    let state = try bytes(NSColor(Look.failed))
+    let secondary = try blend(Look.secondary, over: try bytes(NSColor(Look.window)))
+    let line = checkLine(passed: false, name: "lapses", detail: "6% of catch trials missed, over 5%")
+    let size = CGSize(width: 600, height: 40)
+    let image = try #require(
+      try render(line.frame(maxWidth: .infinity, alignment: .leading).measureLook(), size: size).cgImage)
+    let stateColumns = try columns(of: state, in: image, rows: 0..<40)
+    let restColumns = try columns(of: secondary, in: image, rows: 0..<40)
+    let dot = Int(Look.stateDot)
+    // the dot is a filled circle 8 pt across, about 200 px at 2x, and 6 pt clear of the word
+    #expect(stateColumns.filter { $0 < dot }.count > 100, "the dot: \(stateColumns.filter { $0 < dot }.count) px")
+    #expect(!stateColumns.contains { (dot..<(dot + 5)).contains($0) }, "the dot stands apart from the word")
+    #expect(stateColumns.contains { $0 >= dot + 5 }, "the word is in the state's colour")
+    // the rest, "lapses: " and a 34-character detail, has several times the pixels of the 4-letter word in whatever
+    // width this Mac draws text: about 12 times here at 2x
+    let word = stateColumns.filter { $0 >= dot + 5 }.count
+    #expect(
+      restColumns.count > 3 * word,
+      "the rest is in the secondary colour: \(restColumns.count) px, not over 3 times the word's \(word) px")
+    #expect(
+      (stateColumns.max() ?? .max) < (restColumns.min() ?? .min),
+      "the state's colour reaches \(stateColumns.max() ?? 0) pt, the rest starts at \(restColumns.min() ?? 0) pt")
+  }
+
+  /// The handle field is drawn in library values, not in macOS's bezel: the library's fill inside, and one rim of the
+  /// library's window line, one point wide and alike on all four sides.
+  @Test @MainActor func theFieldHasTheLibrarysFillAndAnEvenRim() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.fieldFill, over: window)
+    // the rim is drawn over the fill
+    let rim = try blend(Look.fieldRim, over: fill)
+    #expect(fill != rim && fill != window, "the fill and the rim each show against the window")
+    let size = CGSize(width: 200, height: 40)
+    let field = TextField("", text: .constant("")).labelsHidden().lookField().frame(width: 180)
+    let image = try #require(
+      try render(field.frame(width: size.width, height: size.height).measureLook(), size: size).cgImage)
+    // the field is 180 × 28 pt, centred: 10 pt in from each side and 6 pt from the top and bottom, drawn at 2x
+    let (left, right, top, bottom) = (20, 2 * 190 - 1, 12, 2 * 34 - 1)
+    let (midX, midY) = (2 * 100, 2 * 20)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    for (side, x, y) in [("left", left, midY), ("right", right, midY), ("top", midX, top), ("bottom", midX, bottom)] {
+      let edge = try pixel(image, x, y)
+      #expect(near(edge, rim), "the rim at the \(side) is \(edge), not the library's line \(rim)")
+      let inside = try pixel(
+        image, x + (side == "left" ? 2 : side == "right" ? -2 : 0), y + (side == "top" ? 2 : side == "bottom" ? -2 : 0))
+      #expect(near(inside, fill), "one point in from the \(side), \(inside) is not the library's fill \(fill)")
+    }
+    // where macOS's own field draws its near-black well
+    let centre = try pixel(image, midX, midY)
+    #expect(near(centre, fill), "the field's middle is \(centre), not the library's fill \(fill)")
+    let outside = try pixel(image, left - 1, midY)
+    #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
+  }
+
+  /// The field shows when it has focus, as macOS's focus ring did: its rim is then the library's focus colour, one point
+  /// and alike on all four sides, and the library's line again once focus leaves.
+  @Test @MainActor func theFieldsRimIsTheFocusColourWhileItHasFocus() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.fieldFill, over: window)
+    let rim = try blend(Look.fieldRim, over: fill)
+    let focus = try blend(Look.fieldFocus, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    #expect(!near(focus, rim), "the focus colour \(focus) shows against the rim \(rim)")
+    let size = CGSize(width: 200, height: 40)
+    let field = TextField("", text: .constant("")).labelsHidden().lookField().frame(width: 180)
+    let (shown, view) = host(field.measureLook(), size: size)
+    /// The rim at the middle of each side, as `theFieldHasTheLibrarysFillAndAnEvenRim` reads it.
+    func sides() throws -> [(String, [Int])] {
+      let image = try #require(try draw(view).cgImage)
+      let (left, right, top, bottom) = (20, 2 * 190 - 1, 12, 2 * 34 - 1)
+      let (midX, midY) = (2 * 100, 2 * 20)
+      return try [("left", left, midY), ("right", right, midY), ("top", midX, top), ("bottom", midX, bottom)].map {
+        ($0.0, try pixel(image, $0.1, $0.2))
+      }
+    }
+    /// Lets SwiftUI take in a change of first responder.
+    func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    func fields(in view: NSView) -> [NSTextField] {
+      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+    }
+    let text = try #require(fields(in: view).first, "the field is an NSTextField under the hosting view")
+    for (side, edge) in try sides() { #expect(near(edge, rim), "unfocused, the \(side) rim is \(edge), not \(rim)") }
+    #expect(shown.makeFirstResponder(text), "the field takes focus")
+    settle()
+    for (side, edge) in try sides() {
+      #expect(near(edge, focus), "with focus, the \(side) rim is \(edge), not the focus colour \(focus)")
+    }
+    #expect(shown.makeFirstResponder(nil), "focus leaves the field")
+    settle()
+    for (side, edge) in try sides() { #expect(near(edge, rim), "after focus, the \(side) rim is \(edge), not \(rim)") }
+  }
+
+  /// Text with no type of its own takes the library's body, never the system's body style.
+  @Test @MainActor func textWithNoTypeOfItsOwnTakesTheLibrarysBody() throws {
+    final class Seen { var font: Font?? }
+    struct Probe: View {
+      let seen: Seen
+      @Environment(\.font) private var font
+      var body: some View {
+        seen.font = .some(font)
+        return Text("Handle")
+      }
+    }
+    let seen = Seen()
+    _ = try render(Probe(seen: seen).measureLook(), size: CGSize(width: 100, height: 20))
+    let font = try #require(seen.font, "the probe is drawn")
+    #expect(
+      font == RiggingNotched.Typography.body, "text with no type of its own is drawn in \(String(describing: font))")
+  }
+
+  /// An estimate draws every measured point as frame 08 does: a dot 5 pt across in the point's colour on the contour,
+  /// even where its interval is shorter than the dot, and the dot stands out from the contour beside it.
+  @Test @MainActor func anEstimatesPointsAreDotsThatStandOutFromTheContour() throws {
+    // a notch-like contour, its lower edge at y 40, and one point of each colour asked 1 px inside it, its estimate on
+    // the edge and its interval 1 px long
+    let contour = [(0.0, 0.0), (0, 40), (100, 40), (100, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+    let marks = [(30.0, false), (70.0, true)].map { x, vernier in
+      EstimatePlot.Mark(
+        point: Point(x: x, y: 39), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5, vernier: vernier)
+    }
+    let size = CGSize(width: 400, height: 200)
+    let image = try #require(
+      try render(EstimatePlot(contour: contour, marks: marks, reported: nil).measureLook(), size: size).cgImage)
+    let fit = try #require(Fit(contour + marks.map(\.point), size: size))
+    func near(_ a: [Int], _ b: [Int], within: Int) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= within } }
+    // the contour on its lower edge, halfway between the two points, at 2x
+    let row = Int(2 * fit.point(Point(x: 50, y: 40)).y)
+    let line = try pixel(image, Int(2 * fit.point(Point(x: 50, y: 40)).x), row)
+    let drawn = try blend(Look.contour, over: try bytes(NSColor(Look.window)))
+    #expect(near(line, drawn, within: 6), "the contour is \(line), not the library's secondary text colour \(drawn)")
+    for mark in marks {
+      let name = mark.vernier ? "a vernier point" : "a point of another task"
+      let colour = try bytes(NSColor(mark.vernier ? Look.vernier : Look.outline))
+      let centre = Int(2 * fit.point(mark.point).x)
+      // the dot is at the estimate, on the contour's row, not where the point was asked; along the contour through its
+      // centre it is about 10 px across at 2x, the bar alone 4 px
+      var run = 0
+      for x in (centre - 8)...(centre + 8) where near(try pixel(image, x, row), colour, within: 8) { run += 1 }
+      #expect((8...12).contains(run), "\(name) is \(run) px across the contour, not a dot 5 pt across")
+      // 1.5 pt along the contour from the centre: inside the dot, clear of the bar, on the contour
+      let beside = try pixel(image, centre + 3, row)
+      #expect(near(beside, colour, within: 8), "beside its bar, \(name) is \(beside), not its colour \(colour)")
+      #expect(
+        zip(beside, line).contains { abs($0 - $1) >= 32 },
+        "\(name), \(beside), stands out from the contour it lies on, \(line), by at least 32 in a channel")
+    }
+  }
+
+  /// The report's estimate sits in a well, as frame 08 draws it: the library's raised fill inside one rim of its window
+  /// line, one point wide and alike on all four sides, and the well as tall as the contour's aspect asks, within
+  /// `Look.wellHeight`, so a wide contour leaves no empty band under it.
+  @Test @MainActor func theReportsEstimateSitsInAWellSizedToItsContour() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.wellFill, over: window)
+    // the rim is drawn over the fill
+    let rim = try blend(Look.wellRim, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    #expect(!near(fill, rim) && !near(fill, window), "the fill and the rim each show against the window")
+    // the well is 500 pt wide, 10 pt in from the left and the top, and pads the plot by 24 pt: the plot is 452 pt wide.
+    // With the plot's 6 px margin, a contour 388 × 88 px is 4 wide to 1 high, 113 pt; a square one is held to 220 pt,
+    // and one 20 wide to 1 high to 64 pt
+    for (width, height, plot) in [(388.0, 88.0, 113), (88, 88, 220), (988, 38, 64)] {
+      let contour = [(0.0, 0.0), (0, height), (width, height), (width, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+      let mark = EstimatePlot.Mark(
+        point: Point(x: width / 2, y: height - 1), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5,
+        vernier: false)
+      let estimate = EstimatePlot(contour: contour, marks: [mark], reported: nil)
+      let view = Well(aspect: estimate.aspect) { estimate }.padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).measureLook()
+      let image = try #require(try render(view, size: CGSize(width: 520, height: 300)).cgImage)
+      let name = "a contour \(Int(width)) × \(Int(height)) px"
+      // at 2x: the rim's two pixels on each side, then the fill
+      let bottom = 2 * (10 + 24 + plot + 24) - 1
+      let (left, right, top) = (20, 2 * 510 - 1, 20)
+      let (midX, midY) = (2 * 260, (top + bottom) / 2)
+      for (side, x, y, dx, dy) in [
+        ("left", left, midY, 1, 0), ("right", right, midY, -1, 0), ("top", midX, top, 0, 1),
+        ("bottom", midX, bottom, 0, -1),
+      ] {
+        let edge = try [pixel(image, x, y), pixel(image, x + dx, y + dy)]
+        #expect(edge.allSatisfy { near($0, rim) }, "\(name): the rim at the \(side) is \(edge), not \(rim)")
+        let inside = try pixel(image, x + 2 * dx, y + 2 * dy)
+        #expect(near(inside, fill), "\(name): one point in from the \(side), \(inside) is not the fill \(fill)")
+        let outside = try pixel(image, x - dx, y - dy)
+        #expect(near(outside, window), "\(name): outside the \(side) rim, \(outside) is not the window \(window)")
+      }
+    }
+  }
+
+  /// The estimate between blocks is sized as the report's: as tall as its contour's aspect asks, within
+  /// `Look.wellHeight`, so a wide contour leaves no empty band under it, and in no well, as it sits in a form's section.
+  @Test @MainActor func theEstimateBetweenBlocksIsSizedToItsContourWithoutAWell() throws {
+    let window = try bytes(NSColor(Look.window))
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    // the plot 452 pt wide, as in the report's well: with the plot's 6 px margin, a contour 388 × 88 px is 4 wide to 1
+    // high, 113 pt; a square one is held to 220 pt, and one 20 wide to 1 high to 64 pt
+    for (width, height, plot) in [(388.0, 88.0, 113.0), (88, 88, 220), (988, 38, 64)] {
+      let contour = [(0.0, 0.0), (0, height), (width, height), (width, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+      let mark = EstimatePlot.Mark(
+        point: Point(x: width / 2, y: height - 1), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5,
+        vernier: false)
+      let estimate = EstimateView(plot: EstimatePlot(contour: contour, marks: [mark], reported: nil))
+      let name = "a contour \(Int(width)) × \(Int(height)) px"
+      let tall = Double(NSHostingView(rootView: estimate.frame(width: 452)).fittingSize.height)
+      #expect(abs(tall - plot) <= 0.5, "\(name): the estimate is \(tall) pt tall, not the \(plot) pt its aspect asks")
+      // no well's rim down its left edge: the window shows there, at 2x, halfway down
+      let image = try #require(try render(estimate.measureLook(), size: CGSize(width: 452, height: plot)).cgImage)
+      for x in [0, 1] {
+        let edge = try pixel(image, x, image.height / 2)
+        #expect(
+          near(edge, window), "\(name): at its left edge, \(edge) is not the window \(window), so a well is drawn")
+      }
+    }
+  }
+
+  /// The inspector's outline sits in the same well as the report's estimate, as frame 09 draws it: the library's raised
+  /// fill inside one rim of its window line, alike on all four sides, a block's space under the buttons, and the well
+  /// as tall as the outline's aspect asks, within `Look.wellHeight`, so no empty band is left under the outline.
+  @Test @MainActor func theInspectorsOutlineSitsInAWellSizedToIt() throws {
+    let window = try bytes(NSColor(Look.window))
+    let fill = try blend(Look.wellFill, over: window)
+    let rim = try blend(Look.wellRim, over: fill)
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      let profile = try syntheticProfile()
+      model.inspected = profile
+      // the tab 10 pt in from every edge of the picture, so the well's rim has the window outside it
+      let view = InspectorTab(model: model).padding(10).measureLook()
+      let image = try #require(try render(view, size: Self.tabSize).cgImage)
+      let (inset, pad) = (10.0, Double(RiggingNotched.Space.s5))
+      let aspect = try #require(ProfileShape(profile: profile).aspect)
+      let plot = Self.tabSize.width - 2 * inset - 2 * pad
+      let expected = 2 * (min(max(plot / aspect, Look.wellHeight.lowerBound), Look.wellHeight.upperBound) + 2 * pad)
+      // at 2x, down a column 40 pt in from the well's right, clear of its rounded corners, under the buttons' row and
+      // right of the lines of text: the first and the last pixel other than the window are the well's top and bottom
+      // rims
+      let x = 2 * Int(Self.tabSize.width - inset - 40)
+      let buttons = 2 * Int(inset + Look.buttonHeight)
+      let column = try (buttons..<image.height).filter { !near(try pixel(image, x, $0), window) }
+      let top = try #require(column.first, "a well under the buttons")
+      let bottom = try #require(column.last)
+      #expect(
+        abs(top - buttons - 2 * Int(RiggingNotched.Space.s3)) <= 1,
+        "the well starts \(Double(top - buttons) / 2) pt under the buttons, not a block's \(RiggingNotched.Space.s3) pt"
+      )
+      #expect(
+        abs(Double(bottom - top + 1) - expected) <= 2,
+        "the well is \(Double(bottom - top + 1) / 2) pt tall, not the \(expected / 2) pt the outline's aspect asks")
+      let (left, right) = (2 * Int(inset), 2 * Int(Self.tabSize.width - inset) - 1)
+      let midY = (top + bottom) / 2
+      for (side, x, y, dx, dy) in [
+        ("left", left, midY, 1, 0), ("right", right, midY, -1, 0), ("top", x, top, 0, 1), ("bottom", x, bottom, 0, -1),
+      ] {
+        let edge = try pixel(image, x, y)
+        #expect(near(edge, rim), "the rim at the \(side) is \(edge), not \(rim)")
+        let inside = try pixel(image, x + 2 * dx, y + 2 * dy)
+        #expect(near(inside, fill), "one point in from the \(side), \(inside) is not the fill \(fill)")
+        let outside = try pixel(image, x - dx, y - dy)
+        #expect(near(outside, window), "outside the \(side) rim, \(outside) is not the window \(window)")
+      }
+    }
+  }
+
+  /// The inspector's lines under its well are spaced and graded as frame 09 sets them: a line every 24 pt, the
+  /// profile's id in the primary text colour, and the three lines under it in the secondary, which never reaches the
+  /// primary colour.
+  @Test @MainActor func theInspectorsLinesAreSpacedAndGradedAsFrame09SetsThem() throws {
+    let window = try bytes(NSColor(Look.window))
+    let primary = try blend(Look.text, over: window)
+    func near(_ a: [Int], _ b: [Int], within: Int) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= within } }
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      model.inspected = try syntheticProfile()
+      let image = try #require(try render(InspectorTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let data = try pixels(image)
+      // in pixels, at 2x: the sRGB bytes at (x, y)
+      func colour(_ x: Int, _ y: Int) -> [Int] {
+        let i = (y * image.width + x) * 4
+        return (0..<3).map { Int(data[i + $0]) }
+      }
+      // the well's bottom rim is the last row drawn down a column 40 pt in from the right, which no line reaches
+      let column = image.width - 80
+      let well = try #require(
+        (0..<image.height).last { !near(colour(column, $0), window, within: 2) }, "a well above the lines")
+      // the rows under the well with text in them, left of that column, and the lines as runs of those rows
+      let textColumns = 0..<column
+      let rows = ((well + 1)..<image.height).filter { y in
+        textColumns.contains { !near(colour($0, y), window, within: 2) }
+      }
+      var lines: [ClosedRange<Int>] = []
+      for y in rows {
+        if let last = lines.last, y - last.upperBound <= 3 {
+          lines[lines.count - 1] = last.lowerBound...y
+        } else {
+          lines.append(y...y)
+        }
+      }
+      try #require(lines.count == 4, "the id and three lines under it: \(lines.count) lines")
+      for (above, below) in zip(lines, lines.dropFirst()) {
+        let pitch = Double(below.lowerBound - above.lowerBound) / 2
+        #expect(abs(pitch - 24) <= 1.5, "a line every \(pitch) pt, not frame 09's 24 pt")
+      }
+      @MainActor func primaryPixels(_ line: ClosedRange<Int>) -> Int {
+        line.reduce(0) { sum, y in sum + textColumns.filter { near(colour($0, y), primary, within: 6) }.count }
+      }
+      #expect(primaryPixels(lines[0]) > 50, "the id is in the primary text colour: \(primaryPixels(lines[0])) px")
+      for (index, line) in lines.dropFirst().enumerated() {
+        #expect(
+          primaryPixels(line) == 0,
+          "line \(index + 2) is in the secondary text colour, yet \(primaryPixels(line)) px are the primary")
+      }
+    }
+  }
+
+  /// A button built disabled is drawn disabled, the primary and the others alike, as Run probe is in a scaled mode and
+  /// Reduce selected with nothing selected: its row draws it as the same row under `.disabled(true)` does, and not as
+  /// it draws the button built enabled.
+  @Test @MainActor func aRowButtonBuiltDisabledIsDrawnDisabled() throws {
+    let size = CGSize(width: 320, height: 40)
+    func drawn<V: View>(_ row: V) throws -> [UInt8] {
+      try pixels(try #require(try render(row.measureLook(), size: size).cgImage))
+    }
+    let rows: [(name: String, row: @MainActor (Bool) -> ButtonRow)] = [
+      ("the primary", { ButtonRow(primary: RowButton("Run probe", enabled: $0) {}) }),
+      ("a plain button", { ButtonRow(buttons: [RowButton("Export logs…", enabled: $0) {}]) }),
+    ]
+    for (name, row) in rows {
+      let disabled = try drawn(row(false))
+      let asEnabled = try disabled == drawn(row(true))
+      #expect(!asEnabled, "the row draws \(name) built disabled as it draws it built enabled")
+      let asDisabled = try disabled == drawn(row(true).disabled(true))
+      #expect(asDisabled, "the row draws \(name) built disabled other than under .disabled(true)")
+    }
+  }
+
+  /// Whether `window` draws its title bar, sheets and menus dark.
+  @MainActor private func isDark(_ window: NSWindow) -> Bool {
+    window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+  }
+
+  /// `body` on a Mac in light mode, whatever this Mac's appearance.
+  @MainActor private func onALightSystem(_ body: () throws -> Void) rethrows {
+    let app = NSApplication.shared
+    let before = app.appearance
+    defer { app.appearance = before }
+    app.appearance = NSAppearance(named: .aqua)
+    try body()
+  }
+
+  /// The window that holds the look is dark, not only its content: title bar, sheets and menus.
+  @Test @MainActor func theWindowHoldingTheLookIsDarkOnALightSystem() throws {
+    onALightSystem {
+      let plain = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+        defer: false)
+      plain.isReleasedWhenClosed = false
+      #expect(!isDark(plain), "a window without the look is light here, so the next check means something")
+
+      let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+        defer: false)
+      window.isReleasedWhenClosed = false
+      let host = NSHostingView(rootView: Text("Notched Measure").measureLook())
+      window.contentView = host
+      host.layoutSubtreeIfNeeded()
+      // the hosting view passes the content's preference to its window on the next turn of the run loop
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+      #expect(isDark(window), "the window's own appearance follows the look")
+    }
+  }
+
+  /// The alerts, the file panels and the stage are windows of their own, made by hand, and follow the app: it is
+  /// dark from launch.
+  @Test @MainActor func everyWindowTheAppOpensIsDarkOnALightSystem() throws {
+    onALightSystem {
+      let alert = NSAlert()
+      #expect(!isDark(alert.window), "an alert is light here, so the next checks mean something")
+      AppDelegate().applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+      #expect(isDark(NSAlert().window), "an alert")
+      #expect(isDark(NSOpenPanel()), "a file panel")
+      let stage = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: .borderless, backing: .buffered,
+        defer: false)
+      stage.isReleasedWhenClosed = false
+      #expect(isDark(stage), "a window made by hand, as the stage is")
+    }
+  }
+
+  /// A notch's outline in the inspector is open: it ends on the screen's edge at both sides and no line runs along
+  /// that edge. A hole's outline is closed.
+  @Test func theInspectorsOutlineIsOpenAtTheScreensEdge() throws {
+    func elements(_ path: Path) -> (points: [CGPoint], closed: Bool) {
+      var points: [CGPoint] = []
+      var closed = false
+      // a Path is no sequence: its elements come one at a time
+      func take(_ element: Path.Element) {
+        switch element {
+        case .move(let to), .line(let to): points.append(to)
+        case .closeSubpath: closed = true
+        default: break
+        }
+      }
+      path.forEach(take)
+      return (points, closed)
+    }
+    let size = CGSize(width: 760, height: 260)
+    let notch = elements(try #require(ProfileShape.outline(of: try syntheticProfile(), in: size)))
+    #expect(!notch.closed, "no line joins the outline's ends along the screen's edge")
+    let top = try #require(notch.points.map(\.y).min())
+    #expect(notch.points.first?.y == top && notch.points.last?.y == top, "both ends are on the screen's edge")
+    #expect(notch.points.filter { $0.y == top }.count == 2, "only the two ends are on the screen's edge")
+    let left = try #require(notch.points.map(\.x).min())
+    let right = try #require(notch.points.map(\.x).max())
+    #expect(Set([notch.points.first?.x, notch.points.last?.x]) == Set([left, right]), "one end at each side")
+    #expect(notch.points.count > 1000, "the sides and the lower edge are all drawn")
+
+    let hole = try syntheticProfile("vectors/schema-0.4/profile-synthetic-hole.json")
+    #expect(elements(try #require(ProfileShape.outline(of: hole, in: size))).closed, "a hole's outline is closed")
+  }
 }
 
 @Suite(.enabled(if: snapshotFolder != nil, "set NOTCHMEASURE_SNAPSHOTS to save the tabs as pictures"))
 struct SnapshotTests {
-  private func save(_ image: CGImage, as name: String, in folder: URL) throws {
-    let url = folder.appendingPathComponent("\(name).png")
-    let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(out, image, nil)
-    #expect(CGImageDestinationFinalize(out))
-  }
-
+  /// The three tabs, the Report with a simulated session's report reduced, so its plot, lines and checks show.
   @Test @MainActor func savesTheTabs() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let report = try ReportFixture.report()
     try withTemporaryStorageRoot {
       let model = AppModel()
-      let tabs: [(String, AnyView)] = [
-        ("measure", AnyView(MeasureTab(model: model).measureLook())),
-        ("report", AnyView(ReportTab(model: model).measureLook())),
-        ("inspector", AnyView(InspectorTab(model: model).measureLook())),
-      ]
-      for (name, view) in tabs {
-        try save(try render(view, size: CGSize(width: 760, height: 620)), as: "measure-\(name)", in: folder)
+      ReportFixture.show(report, in: model)
+      for (name, view) in tabs(model, inspecting: try syntheticProfile()) {
+        // the Report as tall as the whole report, its checks and its buttons included
+        let size = CGSize(width: 760, height: name == "report" ? 1400 : 620)
+        let image = try #require(try render(view, size: size).cgImage)
+        let url = folder.appendingPathComponent("measure-\(name).png")
+        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, image, nil)
+        #expect(CGImageDestinationFinalize(out))
       }
     }
   }
@@ -56,15 +717,18 @@ struct SnapshotTests {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try withTemporaryStorageRoot {
       let model = AppModel()
-      let profile = try seedVectorProfile()
+      let profile = try syntheticProfile()
       for (name, path, height) in [("before", nil, 72), ("after", "/Users/observer/Documents/\(profile.id).json", 112)]
         as [(String, String?, Double)]
       {
         model.exportedPath = path
-        let view = ReportActions(model: model, profile: profile, commandHovered: true).padding(12)
+        let view = ReportActions(model: model, profile: profile, commandHovered: true).padding(RiggingNotched.Space.s3)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook()
-        try save(
-          try render(view, size: CGSize(width: 760, height: height)), as: "measure-export-\(name)", in: folder)
+        let image = try #require(try render(view, size: CGSize(width: 760, height: height)).cgImage)
+        let url = folder.appendingPathComponent("measure-export-\(name).png")
+        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, image, nil)
+        #expect(CGImageDestinationFinalize(out))
       }
     }
   }

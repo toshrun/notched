@@ -135,6 +135,21 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     return n
   }
 
+  /// The library's violet, as the pictures hold it.
+  static let accent = [0xb5, 0xa6, 0xf2]
+  /// The library's HUD text, as the pictures hold it.
+  static let paper = [0xf7, 0xf5, 0xff]
+  /// How close a pixel is to the accent to count as it. Secondary text (#c9c3e3) fading into black comes within 24 of
+  /// the accent, and 8 keeps it out, so a count of accent pixels counts fills and accent text only.
+  static let accentTolerance = 8
+
+  /// How many pixels of `image` in `columns` are the accent.
+  func accent(in image: CGImage, columns: Range<Int>) throws -> Int {
+    let part = try #require(
+      image.cropping(to: CGRect(x: columns.lowerBound, y: 0, width: columns.count, height: image.height)))
+    return try count(part, near: Self.accent, tolerance: Self.accentTolerance)
+  }
+
   /// Steps a session to `stage` with a few edits, as a person would.
   func staged(_ stage: Stage, unread: Bool = false) -> FitSession {
     var s = session(replaces: true, unread: unread)
@@ -171,9 +186,21 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
-    // the value, in gold, and the selected chip, in the dots' colour, both drawn
-    #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 100)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 100)
+    // the value is drawn in the accent, in the card's right half and nowhere in its left
+    let left = 0..<(image.width / 2)
+    let right = (image.width / 2)..<image.width
+    var noValue = s.hud
+    // a space keeps the line's height, so nothing else moves
+    noValue.value = " "
+    let valueless = try render(HUDCard(hud: noValue))
+    #expect(try accent(in: image, columns: right) - accent(in: valueless, columns: right) > 100, "the value")
+    #expect(try accent(in: image, columns: left) == accent(in: valueless, columns: left))
+    // the selected chip is filled with the accent, in the card's left half and nowhere in its right
+    var noSelection = s.hud
+    for i in noSelection.chips.indices { noSelection.chips[i].selected = false }
+    let unselected = try render(HUDCard(hud: noSelection))
+    #expect(try accent(in: image, columns: left) - accent(in: unselected, columns: left) > 100, "the selected chip")
+    #expect(try accent(in: image, columns: right) == accent(in: unselected, columns: right))
     try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
   }
 
@@ -184,8 +211,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let height = Double(image.height) / 2 - 40
     #expect(height > 100, "the card is \(height) pt tall: its question or its note is not drawn")
     #expect(height < 160, "the card is \(height) pt tall")
-    // the primary button, Keep fitting, is drawn in amber
-    #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 500)
+    // the primary button, Keep fitting, is drawn in violet
+    #expect(try count(image, near: Self.accent, tolerance: Self.accentTolerance) > 500)
     try snapshot(image, "notchfit-quit-card.png")
   }
 
@@ -224,7 +251,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     _ = s.press(.left)
     let image = try render(OutlinePreview(fit: s.fit))
     #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a], tolerance: 4) > 200)
+    #expect(try count(image, near: [0xb5, 0xa6, 0xf2], tolerance: 4) > 200)
     #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
   }
 
@@ -233,7 +260,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let image = try render(EdgeCaseCard(edge: edge))
     #expect(image.width == Int((EdgeCaseCard.width + 40) * 2))
     #expect(Double(image.height) / 2 < 400)
-    #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 50, "a primary button is drawn")
+    #expect(try count(image, near: Self.accent, tolerance: Self.accentTolerance) > 50, "a primary button is drawn")
     try snapshot(image, "notchfit-card-\(edge.tag.replacingOccurrences(of: " ", with: "-")).png")
   }
 
@@ -255,8 +282,35 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(image.width == 1080 && image.height == 200)
     // the dot beside the side's top: panel column 1327, row 10
     let dot = try pixel(image, 1327 - band.x, 10)
-    #expect(dot == [0xf6, 0xc2, 0x7a, 255])
+    #expect(dot == [0xb5, 0xa6, 0xf2, 255])
     #expect(try pixel(image, 1512 - band.x, 30) == [0x55, 0x55, 0x5c, 255])
-    #expect(try pixel(image, 1327 - band.x, 11) == [0xf6, 0xc2, 0x7a, 255], "every pixel along the side")
+    #expect(try pixel(image, 1327 - band.x, 11) == [0xb5, 0xa6, 0xf2, 255], "every pixel along the side")
+  }
+}
+
+/// Where an edge card's window puts the card on the display: the window made and placed by the app's own code, never
+/// shown, and the card found in what it draws.
+@Suite struct EdgeCardWindowTests {
+  /// Mac17,2's built-in display at its default size, and its frame below a 38 pt menu bar.
+  private let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+  private let visible = CGRect(x: 0, y: 0, width: 1512, height: 982 - 38)
+
+  /// The card hangs centred on the display, its drawn top 12 pt under the menu bar, as frames 05 and 06 hang it: the
+  /// card's top at y 36 under a menu bar 24 pt high, centred on the frame.
+  @Test(arguments: [EdgeCase.noNotch, .noBuiltInDisplay, .scaled])
+  @MainActor func theCardHangsTwelvePointsUnderTheMenuBar(_ edge: EdgeCase) throws {
+    let window = CardWindow.edge(EdgeCaseCard(edge: edge), screen: screen, visible: visible)
+    let view = try #require(window.contentView)
+    let rep = try draw(view)
+    let scale = Double(rep.pixelsHigh) / Double(view.bounds.height)
+    // whether the pixel at (x, y) from the top left is opaque: the card's black, its ring or its content
+    func opaque(_ x: Int, _ y: Int) -> Bool { (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.99 }
+    let top = try #require((0..<rep.pixelsHigh).first { opaque(rep.pixelsWide / 2, $0) }, "the card is drawn")
+    let left = try #require((0..<rep.pixelsWide).first { opaque($0, rep.pixelsHigh / 2) })
+    let right = try #require((0..<rep.pixelsWide).last { opaque($0, rep.pixelsHigh / 2) })
+    let gap = visible.maxY - (window.frame.maxY - Double(top) / scale)
+    #expect(abs(gap - 12) <= 0.5, "the card's top is \(gap) pt under the menu bar, not 12")
+    let middle = window.frame.minX + Double(left + right + 1) / 2 / scale
+    #expect(abs(middle - screen.midX) <= 0.5, "the card is centred at \(middle) pt, not the display's \(screen.midX)")
   }
 }

@@ -1,0 +1,70 @@
+// What the apps add to RiggingNotched.swift (vendored unedited, see docs/design/rules.md): the library's version, the
+// values the library lacks, and the rounding of a card at the notch.
+import AppKit
+import CoreGraphics
+import SwiftUI
+
+public enum RiggingVendor {
+  /// The vendored library as one pair: the version in `vendor/Rigging/VERSION`, a colon, and the SHA-256 of the
+  /// vendored `RiggingNotched.swift`. A test fails when either differs from this line.
+  public static let pin = "68:ddb42a007b758b8b8cff9b4c30808eab60c9c70a507a275ed01b915aac53c4d7"
+}
+
+/// Type sizes in points. Each is the size of a library `Typography` style or, where the library has none, named in
+/// docs/design/rules.md. A test compares the mirrored sizes with the vendored file.
+public enum Size {
+  /// RiggingNotched.Typography.caption and .label: a keycap, a chip, a step, a tag, a notice.
+  public static let caption = 11.0
+  /// RiggingNotched.Typography.secondary: secondary text and rows.
+  public static let secondary = 12.0
+  /// RiggingNotched.Typography.body and .section: a button and a card's body.
+  public static let body = 13.0
+  /// RiggingNotched.Typography.heading: a title and a target.
+  public static let heading = 15.0
+  /// RiggingNotched.Typography.title: the value in the HUD.
+  public static let title = 20.0
+  /// Not in the library: a checkmark inside a stage dot is an icon, not text.
+  public static let glyph = 7.0
+  /// Not in the library: an instruction on the measurement stage, read from about 50 cm in a dark room.
+  public static let stageText = 22.0
+  /// Not in the library: the question line near the stage's bottom edge.
+  public static let stageHint = 17.0
+}
+
+/// Colours the library lacks, each named in docs/design/rules.md.
+public enum NotchedColour {
+  /// Not in the library: flat mid-grey, #808080, under the screen corner being fitted and for the glass side of its
+  /// magnified crop, so the line and the bezel's edge read against it whatever the wallpaper.
+  public static let screenGrey = Color(.sRGB, red: 0x80 / 255.0, green: 0x80 / 255.0, blue: 0x80 / 255.0, opacity: 1)
+  /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
+  /// bright enough that a one-pixel gap shows between the dots and the black housing.
+  public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
+  /// Not in the library: the rim of a keycap on the accent, inside a primary button. The library gives no rim for a
+  /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
+  /// 35%), as the dark palette's `lineKeycap` is the HUD's text at 35%.
+  public static let lineKeycapOnAccent = RiggingNotched.Light.lineKeycap
+}
+
+/// Spaces the library lacks, each named in docs/design/rules.md.
+public enum NotchedSpace {
+  /// Not in the library: the gap between the keycaps of a label of several keys, such as "← →", 3 pt as frames 02
+  /// and 03 draw it. The library's scale starts at 4 (`Space.s1`).
+  public static let keycapGap = 3.0
+}
+
+/// Corner rounding of a card attached to the notch (R8): the notch's own radius plus the card's padding.
+public enum NotchCard {
+  /// The reference Mac's notch radius, for a card when the notch's own radius is unknown (docs/design/rules.md R8).
+  public static let referenceNotchRadius = 8.5
+  /// The padding inside the HUD, the Review card and the edge cards: the library's `Space.s4`.
+  public static let padding = Double(RiggingNotched.Space.s4)
+
+  public static func radius(notch: Double = referenceNotchRadius, padding: Double = padding) -> Double {
+    notch + padding
+  }
+}
+
+/// A library colour as a CGColor, for layers.
+public enum RiggingCG {
+  public static func cg(_ color: Color) -> CGColor { NSColor(color).cgColor }
+}

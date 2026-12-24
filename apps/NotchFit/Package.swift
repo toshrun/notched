@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "NotchFit",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(name: "notched", path: "../..")],
+  dependencies: [.package(name: "notched", path: "../.."), .package(name: "Rigging", path: "../../vendor/Rigging")],
   targets: [
     .executableTarget(
       name: "NotchFit",
@@ -15,6 +15,7 @@ let package = Package(
         .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
+        .product(name: "Rigging", package: "Rigging"),
       ]),
     .testTarget(
       name: "NotchFitTests",
@@ -24,6 +25,7 @@ let package = Package(
         .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
+        .product(name: "Rigging", package: "Rigging"),
       ]),
   ]
 )

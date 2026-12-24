@@ -60,10 +60,11 @@ struct ExportNoteTests {
       let model = AppModel()
       let profile = try seedVectorProfile()
       @MainActor func pixels() throws -> Data {
-        let image = try render(
+        let rep = try render(
           ReportActions(model: model, profile: profile).frame(
             maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
           ).measureLook(), size: CGSize(width: 600, height: 120))
+        let image = try #require(rep.cgImage)
         return try #require(image.dataProvider?.data as Data?)
       }
       let before = try pixels()
