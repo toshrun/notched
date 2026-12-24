@@ -137,8 +137,12 @@ enum HomeKeyAction: Equatable {
 }
 
 /// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
-/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the filled button.
-func homeKeyAction(keyCode: UInt16, characters: String?, content: HomeState.Content) -> HomeKeyAction? {
+/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the filled button. A
+/// key held down does nothing (`isRepeat`): Esc held to leave a step must not quit the app once home shows.
+func homeKeyAction(
+  keyCode: UInt16, characters: String?, isRepeat: Bool = false, content: HomeState.Content
+) -> HomeKeyAction? {
+  if isRepeat { return nil }
   switch keyCode {
   case 53: return .quit
   case 36, 76:
@@ -149,6 +153,13 @@ func homeKeyAction(keyCode: UInt16, characters: String?, content: HomeState.Cont
     else { return nil }
     return .run(step)
   }
+}
+
+/// The action of the key `event` on a home screen showing `content`: its key code, characters and whether it is held
+/// down, read as `homeKeyAction(keyCode:characters:isRepeat:content:)` reads them.
+func homeKeyAction(for event: NSEvent, content: HomeState.Content) -> HomeKeyAction? {
+  homeKeyAction(
+    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, isRepeat: event.isARepeat, content: content)
 }
 
 /// The home screen's window: borderless and clear, no shadow, the card's own size, hung under the notch as an edge

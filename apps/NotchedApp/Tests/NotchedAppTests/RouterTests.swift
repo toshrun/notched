@@ -177,6 +177,23 @@ import Testing
     #expect([steps, blocked, noNotch, scaled].map(\.quitIsTheNextStep) == [false, false, true, false])
   }
 
+  /// A key held down does nothing on home: Esc held to leave a step does not quit the app once home shows, and a held
+  /// step key or Return runs nothing. The key event's own repeat flag is the one read.
+  @Test func aHeldKeyDoesNothing() throws {
+    let noNotch = HomeState.Content.blocked(.noNotch)
+    #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", isRepeat: true, content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 18, characters: "1", isRepeat: true, content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", isRepeat: true, content: noNotch) == nil)
+    func esc(repeating: Bool) throws -> NSEvent {
+      try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+          characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: repeating, keyCode: 53))
+    }
+    #expect(homeKeyAction(for: try esc(repeating: true), content: steps) == nil)
+    #expect(homeKeyAction(for: try esc(repeating: false), content: steps) == .quit)
+  }
+
   @Test func aBlockedHomeRunsNothing() {
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: blocked) == nil)
   }

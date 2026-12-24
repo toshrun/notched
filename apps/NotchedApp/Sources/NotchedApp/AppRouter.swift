@@ -149,8 +149,7 @@ final class HomePresenter {
     let screen = NSScreen.screens.first(where: isBuiltIn) ?? NSScreen.main ?? NSScreen.screens[0]
     let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
     made.onKey = { [weak self] event in
-      let action = homeKeyAction(
-        keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, content: state.content)
+      let action = homeKeyAction(for: event, content: state.content)
       switch action {
       case .run(let step):
         self?.run(step)

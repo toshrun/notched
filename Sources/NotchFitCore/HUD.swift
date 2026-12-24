@@ -84,6 +84,12 @@ extension FitSession {
   /// step for the home screen; ⌘Q and the app menu quit the app.
   public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home")]
 
+  /// The controls of the Review of the screen corners run alone, which has nothing to lose: one Home, filled, that
+  /// Return and Esc both press, and that leaves at once with no question.
+  public static let screenCornersAloneReviewActions = [
+    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "⏎ esc", action: "Home"),
+  ]
+
   /// The card Esc opens before leaving: its question, and its buttons with their keys, the primary rightmost.
   public static let quitQuestion = "Leave without saving?"
   public static let quitNote = "Nothing is saved. A seed or hole file already saved stays as it is."
@@ -213,7 +219,9 @@ extension FitSession {
     case .review where screenCornersAlone:
       content.target = "Review"
       content.goal = Self.screenCornersAloneGoal
-      content.keys = [KeyHint(keys: "⏎", action: "home"), KeyHint(keys: "⌫", action: "back")]
+      // ⏎ is the Home button's key here, beside Esc, so it is not listed among the key hints as well
+      content.keys = [KeyHint(keys: "⌫", action: "back")]
+      content.actions = Self.screenCornersAloneReviewActions
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."

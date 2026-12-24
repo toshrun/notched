@@ -41,6 +41,8 @@ final class FitWindowController {
   private var buttonDown = false
   private var cursorParked = false
   private var cancellable: AnyCancellable?
+  /// The observers `observeScreenChanges()` adds, each with its centre, removed by `close()`.
+  private(set) var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
   /// Called with the profile's session when Return saves, and when the fit closes without saving.
   var onSave: (FitSession) -> Void = { _ in }
   var onClose: () -> Void = {}
@@ -97,20 +99,29 @@ final class FitWindowController {
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(window.contentView)
     updateFullScreen()
-    let center = NotificationCenter.default
-    for name in [NSApplication.didChangeScreenParametersNotification, NSApplication.didBecomeActiveNotification] {
-      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+    observeScreenChanges()
+  }
+
+  /// Parks or frees the pointer again whenever the screens, the active app or the space change, until `close()`.
+  func observeScreenChanges() {
+    let workspace = NSWorkspace.shared.notificationCenter
+    let observed = [
+      (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification),
+      (NotificationCenter.default, NSApplication.didBecomeActiveNotification),
+      (workspace, NSWorkspace.activeSpaceDidChangeNotification),
+    ]
+    for (center, name) in observed {
+      let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated { self?.updateFullScreen() }
       }
-    }
-    NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.updateFullScreen() }
+      observers.append((center, token))
     }
   }
 
   func close() {
+    // a fit left for home must not keep its observers in the app that stays open
+    for (center, token) in observers { center.removeObserver(token) }
+    observers = []
     blinkTimer?.invalidate()
     if cursorParked { NSCursor.unhide() }
     cursorParked = false

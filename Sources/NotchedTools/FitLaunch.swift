@@ -61,7 +61,10 @@ public enum FitLaunch: Equatable, Sendable {
   public var text: (stdout: String, stderr: String) {
     switch self {
     case .opened(let app):
-      return ("opened \(app.path): the notch fit starts from home unless a step is already running\n", "")
+      return (
+        "opened \(app.path): Notched starts the notch fit from its home screen, unless a step is running or the home "
+          + "screen names something to fix first\n", ""
+      )
     case .missing:
       return (
         "",

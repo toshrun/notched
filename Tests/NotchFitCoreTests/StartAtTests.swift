@@ -3,11 +3,12 @@ import NotchFitCore
 import NotchedCore
 import Testing
 
-private func session(outline: [ScreenCornerID: ScreenCornerOrigin]? = nil) -> FitSession {
+private func session(outline: [ScreenCornerID: ScreenCornerOrigin]? = nil, replacesSeed: Bool = false) -> FitSession {
   let start = HandFit.start(
     panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
   return FitSession(
-    reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false, screenOutline: outline)
+    reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: replacesSeed,
+    screenOutline: outline)
 }
 
 private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius: 70, exponent: 4))
@@ -125,12 +126,55 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     }
     #expect(s.stage == .review)
     #expect(s.reviewStatusLine == FitSession.screenCornersAloneStatus)
-    #expect(s.hud.keys.first == KeyHint(keys: "⏎", action: "home"))
+    // one Home, filled, that Return and Esc both press: ⏎ is its key, not a hint of its own
+    #expect(s.hud.keys == [KeyHint(keys: "⌫", action: "back")])
+    #expect(s.hud.actions == [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "⏎ esc", action: "Home")])
     #expect(s.hud.caption.isEmpty, "the trust caption is a saved seed's")
     _ = s.press(.refine)
     #expect(s.stage == .review, "Detail refines a notch this step does not fit")
     let event = s.press(.lock)
     #expect(event == .close)
+  }
+
+  /// The Review of the corners run alone has nothing to lose, so Esc leaves it at once; Esc still asks first on the
+  /// run's corners, where nudges would be lost, and in a whole fit's Review, which would save.
+  @Test func escInTheReviewOfTheCornersRunAloneLeavesWithNoQuestion() {
+    var s = session()
+    s.start(at: .screenCorners)
+    _ = s.press(.right)
+    #expect(s.press(.escape) == .none)
+    #expect(s.confirmingCancel, "a corner nudged is lost by leaving: Esc asks")
+    _ = s.press(.lock)
+    for _ in 0..<8 where s.stage == .screenCorners {
+      _ = s.press(.right)
+      _ = s.press(.lock)
+    }
+    #expect(s.stage == .review)
+    #expect(s.press(.escape) == .close)
+    #expect(!s.confirmingCancel)
+    var whole = session()
+    for _ in 0..<12 where whole.stage != .review {
+      if whole.stage == .screenCorners { _ = whole.press(.right) }
+      _ = whole.press(.lock)
+    }
+    #expect(whole.stage == .review)
+    #expect(whole.press(.escape) == .none)
+    #expect(whole.confirmingCancel, "a whole fit's Review would save: Esc asks")
+  }
+
+  /// A seed already saved for the display asks for a second Return before a whole fit replaces it; run alone, the
+  /// corners replace nothing, so each Return in the Review closes the fit and none asks or saves.
+  @Test func theCornersRunAloneNeverAsksToReplaceASavedSeed() {
+    var s = session(replacesSeed: true)
+    s.start(at: .screenCorners)
+    for _ in 0..<8 where s.stage == .screenCorners {
+      _ = s.press(.right)
+      _ = s.press(.lock)
+    }
+    #expect(s.stage == .review)
+    #expect(s.press(.lock) == .close)
+    #expect(!s.confirmingReplace)
+    #expect(s.press(.lock) == .close)
   }
 
   /// Starting over begins the whole notch fit again from Box, and that fit saves at its Review as any does.

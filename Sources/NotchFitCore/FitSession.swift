@@ -98,8 +98,9 @@ public struct FitSession: Equatable, Sendable {
   /// leaves it, any other key cancels the question.
   public internal(set) var confirmingNotMeasured = false
   /// The session started at Screen corners, for that step run alone: its Review saves nothing, as no file holds screen
-  /// corners yet, and Return there closes the fit. Backspace stops at the first rounded corner, so the run never reaches
-  /// the notch's stages; starting over begins the whole notch fit again and clears it. Never true of a hole fit.
+  /// corners yet, and Return or Esc there closes the fit with no question. Backspace stops at the first rounded corner,
+  /// so the run never reaches the notch's stages; starting over begins the whole notch fit again and clears it. Never
+  /// true of a hole fit.
   public var screenCornersAlone: Bool { kind == .notch && startedScreenCornersAlone }
   private var startedScreenCornersAlone = false
 
@@ -184,6 +185,8 @@ public struct FitSession: Equatable, Sendable {
     let step = Self.step(shift: shift)
     switch key {
     case .escape:
+      // the Review of the screen corners run alone saves nothing, so leaving it loses nothing: no question
+      if screenCornersAlone, stage == .review { return .close }
       confirmingCancel = true
     case .startOver:
       startOver()
@@ -231,7 +234,7 @@ public struct FitSession: Equatable, Sendable {
   /// corner, as Return from Shoulders does, and `.box` is where every session starts. Any other stage, a hole fit, or
   /// Screen corners with no rounded corner (`hasRoundedScreenCorner`) leaves the session where it is. Started at Screen
   /// corners, the session is `screenCornersAlone`: Backspace stops at the first rounded corner, R starts the whole notch
-  /// fit, and its Review saves nothing.
+  /// fit, and its Review saves nothing and closes on Return or Esc.
   /// - Returns: whether the session is now at `stage`.
   @discardableResult
   public mutating func start(at stage: Stage) -> Bool {

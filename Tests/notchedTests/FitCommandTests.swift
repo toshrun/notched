@@ -56,7 +56,8 @@ private struct Refused: Error, LocalizedError {
     #expect(launch.exitStatus == 0)
     #expect(
       launch.text.stdout
-        == "opened /Applications/Notched.app: the notch fit starts from home unless a step is already running\n")
+        == "opened /Applications/Notched.app: Notched starts the notch fit from its home screen, unless a step is "
+        + "running or the home screen names something to fix first\n")
     #expect(launch.text.stderr.isEmpty)
     #expect(
       launch.json

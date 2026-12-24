@@ -6,6 +6,7 @@ import NotchFitCore
 import NotchedCore
 import NotchedMac
 import NotchedProfiles
+import Rigging
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -94,6 +95,16 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
 
 /// A published profile's id is one word on one line: one too long for the card loses its middle, and the card is as
 /// tall as with a short one.
+/// The Home button of Screen corners run alone carries ⏎ and esc: esc keeps its own width beside ⏎, so neither key is
+/// cut, rather than be squeezed into a square of one glyph.
+@Suite struct KeyCapTests {
+  @Test @MainActor func aNamedKeyBesideAGlyphKeepsItsWidth() {
+    func width(_ keys: String) -> Double { NSHostingView(rootView: KeyCap(keys: keys)).fittingSize.width }
+    #expect(width("esc") > KeyCap.side)
+    #expect(abs(width("⏎ esc") - (width("⏎") + NotchedSpace.keycapGap + width("esc"))) < 0.5)
+  }
+}
+
 @Suite struct ProfileIDLineTests {
   @Test @MainActor func aProfileIDTooLongForTheCardKeepsToOneLine() throws {
     var long = try publishedProfile()

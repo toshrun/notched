@@ -47,7 +47,7 @@ open apps/NotchedApp/build/Notched.app
 notched fit
 ```
 
-`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened, and brings it to the front: the notch fit starts from the home screen unless a step is already running. With no such app, it names the build command and exits 3.
+`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened, and brings it to the front: Notched starts the notch fit from its home screen, unless a step is running or the home screen names something to fix first. With no such app, it names the build command and exits 3.
 
 ### Build Notched Measure
 
@@ -98,11 +98,11 @@ A difference is expected and is not a fault. The command compares two different 
 
 Both checks draw on the screen, and neither changes a profile. NotchFit draws a one-pixel dotted outline just outside a fitted edge, so a dot that is hidden is behind the housing. NotchHalo draws a ring 6 to 14 px outside an outline, so the gap between the ring and the housing is 6 px where the outline matches the housing.
 
-Open Notched, built above, with seeds going to a temporary folder, then press 1 on its home screen to run Notch outline:
+Notched stays open at its home screen after a step, and `open` passes arguments only to an app it starts, so quit Notched (⌘Q) first. Then open a separate Notched, built above, with seeds going to a temporary folder, and press 1 on its home screen to run Notch outline:
 
 ```sh
 SEEDS=$(mktemp -d)
-open apps/NotchedApp/build/Notched.app --args --seeds "$SEEDS"
+open -n apps/NotchedApp/build/Notched.app --args --seeds "$SEEDS"
 ```
 
 The fit starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Home (Esc). Esc, or Home, opens a card, "Leave without saving?", with Start over (R), Keep fitting (Return), and Home (Esc): a second Esc leaves the fit for the home screen with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit Notched in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by leaving, quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
@@ -140,13 +140,13 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
-NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open Notched at the fit, without `--seeds`:
+NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Quit the temporary Notched opened with `--seeds` above (⌘Q) first: `notched fit` brings a running Notched to the front, and that one saves into the temporary folder. Then open Notched at the fit, without `--seeds`:
 
 ```sh
 notched fit
 ```
 
-Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. `--args --handle NAME`, with `open`, sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
+Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Goal: every violet mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
 2. **Corners.** Goal: every violet mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.

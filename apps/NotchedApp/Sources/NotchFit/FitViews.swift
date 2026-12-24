@@ -226,7 +226,10 @@ public struct KeyCap: View {
       VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
         ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in
           HStack(spacing: NotchedSpace.keycapGap) {
-            ForEach(Array(row.enumerated()), id: \.offset) { _, key in square(key) }
+            ForEach(Array(row.enumerated()), id: \.offset) { _, key in
+              // a key named in letters, as esc beside ⏎, keeps its own width rather than be cut to a square
+              if key.count == 1 { square(key) } else { wide(key) }
+            }
           }
         }
       }
@@ -234,12 +237,17 @@ public struct KeyCap: View {
     } else if keys.count == 1 {
       square(keys)
     } else {
-      drawn(glyph(keys).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
+      wide(keys)
     }
   }
 
   /// `key` on a square keycap of `side`.
   private func square(_ key: String) -> some View { drawn(glyph(key).frame(width: Self.side, height: Self.side)) }
+
+  /// `key`, a name in letters such as esc, on a keycap of `side` high and as wide as the name and its padding.
+  private func wide(_ key: String) -> some View {
+    drawn(glyph(key).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
+  }
 
   private func glyph(_ key: String) -> some View {
     Text(key).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
@@ -506,7 +514,8 @@ func fitKey(for hint: KeyHint) -> FitKey {
   switch hint.keys {
   case "R": return .startOver
   case "esc": return .escape
-  case "⏎": return .lock
+  // "⏎ esc" is the Home of the screen corners run alone, which Return and Esc both leave: a click is Return
+  case "⏎", "⏎ esc": return .lock
   default: return .other
   }
 }
@@ -768,21 +777,25 @@ struct ReviewCard: View {
         // optional, so on its own line and apart from the keys that carry on
         FlowKeys(keys: [KeyHint(keys: "D", action: FitSession.squarerCornersControl)], minimum: 240)
       }
-      FlowKeys(
-        keys: [
-          KeyHint(keys: "⌫", action: "Back"),
-          KeyHint(
-            keys: "⏎",
-            action: alone
-              ? "Home"
-              : session.kind == .hole
-                ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-                : (session.confirmingReplace ? "Replace seed" : "Save seed")),
-        ])
-      ActionRow(actions: FitSession.actions, perform: perform)
+      FlowKeys(keys: keys)
+      ActionRow(actions: actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .fitCard(width: Self.width)
+  }
+
+  /// The buttons: Start over and Home, Home's keys the session's (Return and Esc in the corners run alone).
+  var actions: [KeyHint] { session.hud.actions }
+
+  /// The keys listed above the buttons. Run alone, Return is the Home button's key, so only Backspace is listed.
+  var keys: [KeyHint] {
+    let back = KeyHint(keys: "⌫", action: "Back")
+    if alone { return [back] }
+    let save =
+      session.kind == .hole
+      ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
+      : (session.confirmingReplace ? "Replace seed" : "Save seed")
+    return [back, KeyHint(keys: "⏎", action: save)]
   }
 
   /// The screen corners run alone: their rows, the goal, and the one line that says nothing is saved.
