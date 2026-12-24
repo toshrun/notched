@@ -36,7 +36,7 @@ Each surface names an operation in its own idiom, and the table is the mapping: 
 | `Operations.modelCoverage(...)` | `models` (earlier name `coverage`) | none | `{"ok", "models", "uncatalogued", ...}` | Swift and command line: documentary, for maintainers; no client decides on it |
 | `Operations.compare(_:record:)` | `compare` | none | Per-edge figures of a profile against a record | Swift and command line: a check of a record, with no verdict to hand a client |
 | `validateProfile(bytes:)` (in `NotchedCore`) | `validate` | none | `{"files", "ok"}` | Swift and command line: a contributor's check of files |
-| `Operations.doctor(...)` | `doctor` | none | `{"cutout", "goodFor", "model", "next", "ok", "os", "panel", "profile", "reportedRectangle", "safeAreaTop"}` | Swift and command line: guidance for a person at a terminal |
+| `Operations.doctor(...)` | `doctor` | none | `{"cutout", "goodFor", "model", "next", "ok", "os", "panel", "profile", "reportedRectangle", "safeAreaTop"}`; with no profile for a cut-out, `ok` is false and `error` (`no-profile`) and `message` are added | Swift and command line: guidance for a person at a terminal |
 | `NotchContour` and the `NotchedDesign` functions | `design` | none | The segments, offsets, ring, union, clearance, and fits | Swift and command line: design work, not a lookup; `export_path` gives the outline |
 | `reduceObserverLogs(_:panel:)` and `reduceSession(_:startProfile:load:)` (in `NotchedCore`) | `reduce` | none | A profile file, and a summary | Swift and command line: it reads evidence files and writes a profile, a measurement step |
 | `targetLayout(...)` and the frame drawing (in `NotchedCore`) | `target` | none | PNG files | Swift and command line: draws pictures for a camera session |

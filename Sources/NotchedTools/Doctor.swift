@@ -232,6 +232,7 @@ public struct DoctorReport: Equatable, Sendable {
 
   /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
   /// and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
+  /// With no profile for a display with a cut-out, `"ok"` is false and `"error"` (`no-profile`) and `"message"` are added.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
       .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])
