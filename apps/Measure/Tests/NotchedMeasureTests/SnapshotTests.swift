@@ -279,7 +279,12 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     #expect(stateColumns.filter { $0 < dot }.count > 100, "the dot: \(stateColumns.filter { $0 < dot }.count) px")
     #expect(!stateColumns.contains { (dot..<(dot + 5)).contains($0) }, "the dot stands apart from the word")
     #expect(stateColumns.contains { $0 >= dot + 5 }, "the word is in the state's colour")
-    #expect(restColumns.count > 100, "the rest is in the secondary colour: \(restColumns.count) px")
+    // the rest, "lapses: " and a 34-character detail, has several times the pixels of the 4-letter word in whatever
+    // width this Mac draws text: about 12 times here at 2x
+    let word = stateColumns.filter { $0 >= dot + 5 }.count
+    #expect(
+      restColumns.count > 3 * word,
+      "the rest is in the secondary colour: \(restColumns.count) px, not over 3 times the word's \(word) px")
     #expect(
       (stateColumns.max() ?? .max) < (restColumns.min() ?? .min),
       "the state's colour reaches \(stateColumns.max() ?? 0) pt, the rest starts at \(restColumns.min() ?? 0) pt")
