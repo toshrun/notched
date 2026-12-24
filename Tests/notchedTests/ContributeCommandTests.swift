@@ -1,0 +1,95 @@
+import Foundation
+import NotchedCore
+import NotchedTestSupport
+import Testing
+
+private final class Marker {}
+
+private func binary() throws -> URL {
+  #if os(macOS)
+    let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
+  #else
+    let products = Bundle.main.bundleURL
+  #endif
+  let url = products.appendingPathComponent("notched")
+  try #require(FileManager.default.isExecutableFile(atPath: url.path), "no notched at \(url.path)")
+  return url
+}
+
+private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+  .deletingLastPathComponent()
+private let seedVector = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
+private let formPrefix = "https://github.com/toshrun/notched/issues/new?template="
+
+private func run(_ arguments: [String]) throws -> (status: Int32, stdout: String, stderr: String) {
+  let process = Process()
+  process.executableURL = try binary()
+  process.arguments = arguments
+  process.currentDirectoryURL = packageRoot
+  let out = Pipe()
+  let err = Pipe()
+  process.standardOutput = out
+  process.standardError = err
+  try process.run()
+  let data = out.fileHandleForReading.readDataToEndOfFile()
+  let errData = err.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  return (process.terminationStatus, String(decoding: data, as: UTF8.self), String(decoding: errData, as: UTF8.self))
+}
+
+private func scratch() throws -> URL {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notched-contribute-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  return dir
+}
+
+/// A profile file with more problems than a short list shows.
+private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "certain"}"#.utf8)
+
+/// `notched contribute PROFILE`: validates, then prints or opens the pre-filled "Submit a profile" form. Every case
+/// passes `--no-open`, so no test opens a browser.
+@Suite struct ContributeCommandTests {
+  @Test func aValidProfilePrintsTheFormAndTheNextStep() throws {
+    let r = try run(["contribute", "vectors/profile-synthetic-seed.json", "--no-open"])
+    #expect(r.status == 0, "\(r.stderr)")
+    #expect(r.stdout.contains("\n" + "form: " + formPrefix + "submit-profile.yml&digest=sha256%3A"), "\(r.stdout)")
+    #expect(r.stdout.hasPrefix("vectors/profile-synthetic-seed.json: valid, status seed\n"))
+    #expect(r.stdout.contains("next: attach vectors/profile-synthetic-seed.json to the form"))
+  }
+
+  /// One JSON object, with exactly the keys a caller needs; the address holds the file's name and never its folder.
+  @Test func theJSONIsTheFileAndTheFormAlone() throws {
+    let r = try run(["contribute", seedVector, "--no-open", "--json"])
+    #expect(r.status == 0, "\(r.stderr)")
+    #expect(r.stdout.split(separator: "\n").count == 1)
+    let doc = try JSONValue.parse(Array(r.stdout.utf8))
+    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "file", "form"])
+    #expect(doc["ok"] == .bool(true) && doc["file"] == .string(seedVector))
+    let form = try #require(doc["form"]?.stringValue)
+    #expect(form.hasPrefix(formPrefix + "submit-profile.yml&"))
+    let decoded = try #require(form.removingPercentEncoding)
+    #expect(decoded.contains("validate=profile-synthetic-seed.json: valid, status seed"), "\(decoded)")
+    #expect(!decoded.contains(packageRoot.path) && !decoded.contains("vectors/"), "\(decoded)")
+  }
+
+  @Test func anInvalidProfileGivesNoAddressAndNamesEveryProblem() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("bad.json")
+    try Data(badProfile).write(to: file)
+    let problems = try validateProfile(bytes: badProfile).problems
+    #expect(problems.count >= 6)
+
+    let text = try run(["contribute", file.path, "--no-open"])
+    #expect(text.status == 1)
+    #expect(!text.stdout.contains(formPrefix) && !text.stderr.contains(formPrefix), "\(text.stdout)")
+    for p in problems { #expect(text.stderr.contains("  \(p)\n"), "missing: \(p)") }
+
+    let json = try run(["contribute", file.path, "--no-open", "--json"])
+    #expect(json.status == 1)
+    let doc = try JSONValue.parse(Array(json.stdout.utf8))
+    #expect(doc["ok"] == .bool(false) && doc["error"] == .string("profile"))
+    let message = try #require(doc["message"]?.stringValue)
+    for p in problems { #expect(message.contains(p), "missing: \(p)") }
+  }
+}

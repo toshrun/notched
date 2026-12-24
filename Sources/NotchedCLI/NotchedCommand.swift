@@ -25,7 +25,9 @@ struct NotchedCommand: ParsableCommand {
     groupedSubcommands: [
       CommandGroup(
         name: "Everyday",
-        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+        subcommands: [
+          Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Contribute.self, Export.self,
+        ]),
       CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
@@ -322,8 +324,17 @@ struct Report: ParsableCommand {
   func run() throws {
     if noOpen && !contribute { throw NotchedError(.usage, "--no-open goes with --contribute") }
     let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    if contribute { try contributeRecord(record) }
-    if let out, !contribute { try writeOutput(try record.fileBytes(), to: out) }
+    if contribute {
+      let (_, form) = try contributeRecord(record)
+      if json {
+        printJSON(Operations.reportedGeometryJSON(record))
+      } else {
+        print(Operations.reportText(record))
+      }
+      if !noOpen { openForm(form) }
+      return
+    }
+    if let out { try writeOutput(try record.fileBytes(), to: out) }
     if json {
       printJSON(Operations.reportedGeometryJSON(record))
     } else {
@@ -333,27 +344,74 @@ struct Report: ParsableCommand {
 }
 
 extension Report {
-  /// `--contribute`: the record's file, the notice of what it holds, and the pre-filled form. Nothing is posted.
-  func contributeRecord(_ record: ReportedGeometry) throws {
+  /// `--contribute`: writes the record's file, says what it holds and where the form is, and returns the file's path
+  /// and the pre-filled form's address. Nothing is posted.
+  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: String) {
     let path = out ?? "\(record.id).json"
     try writeOutput(try record.fileBytes(), to: path)
     let url = try Operations.contributionURL(record: record, version: Notched.version)
-    var lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
-    #if os(macOS)
-      if !noOpen {
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = [url]
-        do {
-          try open.run()
-          open.waitUntilExit()
-          lines.append("opened the form in the default browser")
-        } catch {
-          lines.append("could not open a browser; open the address above")
-        }
-      }
-    #endif
+    let lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
     FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+    return (path, url)
+  }
+}
+
+/// Opens a pre-filled issue form in the default browser, which posts nothing, and says on standard error whether it
+/// opened. Outside macOS there is no opener: the address printed before is the way in.
+func openForm(_ address: String) {
+  #if os(macOS)
+    let open = Process()
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = [address]
+    var line = "could not open a browser; open the address above"
+    do {
+      try open.run()
+      open.waitUntilExit()
+      if open.terminationStatus == 0 { line = "opened the form in the default browser" }
+    } catch {}
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+  #endif
+}
+
+struct Contribute: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Validate a profile file, then open the \"Submit a profile\" form with its digest, validation, and display filled in.",
+    discussion: """
+      Posts nothing: the form opens in the browser, and nothing is sent until it is submitted there. A profile is too \
+      large for the form's address, so attach the file to the form (renamed to end in .txt, or zipped); the form gets \
+      the file's name, never its folder. The display is the output of `notched identify` (macOS). An invalid profile \
+      opens nothing, and every problem is named. Outside macOS the address is printed, as with --no-open.
+      """)
+
+  @Argument(help: "The profile file.") var profile: String
+  @Flag(help: "Print the form's address instead of opening it.") var noOpen = false
+  @Flag(help: "Print JSON: {\"ok\": true, \"file\": ..., \"form\": ...}.") var json = false
+
+  func run() throws {
+    let name = URL(fileURLWithPath: profile).lastPathComponent
+    let c = try Operations.profileContribution(bytes: try readFile(profile), fileName: name, identify: identify())
+    if json {
+      printJSON(.object(["ok": .bool(true), "file": .string(profile), "form": .string(c.form)]))
+    } else {
+      print(
+        """
+        \(profile): valid, status \(c.profile.status.rawValue)
+        form: \(c.form)
+        next: attach \(profile) to the form (renamed to end in .txt, or zipped), choose the rung, and submit it; nothing is sent before then
+        """)
+    }
+    if !noOpen { openForm(c.form) }
+  }
+
+  /// What `notched identify` prints, for the form's display field; nil outside macOS or when no display is read.
+  private func identify() -> String? {
+    #if canImport(NotchedMac)
+      let displays = MainActor.assumeIsolated { activeDisplayFacts() }
+      return try? Operations.identifyText(displays, profiles: Operations.profiles(in: []))
+    #else
+      return nil
+    #endif
   }
 }
 
