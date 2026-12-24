@@ -28,6 +28,7 @@ private let airVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 80)
     ("profile", home(.ready(display()), published: [try measuredProfile()], seed: try seed("2026-12-20"))),
     ("seed", home(.ready(display()), seed: try seed("2026-12-20"))),
     ("neither", home(.ready(display()))),
+    ("screen-corners-unavailable", home(.ready(display()), screenCorners: squareCorners)),
     ("no-built-in-display", home(.noBuiltInDisplay)),
     ("scaled", home(.scaled(display(mode: (3600, 2338), points: (1800, 1169))), published: [try publishedProfile()])),
     ("no-notch", home(.noNotch(display(notch: false)))),
@@ -115,7 +116,7 @@ struct HomeStillTests {
   @Test @MainActor func theHomeScreenInEachState() throws {
     let folder = try #require(shotsFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let wanted = ["profile", "seed", "neither", "no-built-in-display"]
+    let wanted = ["profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable"]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
       try write(image, to: folder.appendingPathComponent("home-\(name).png"))

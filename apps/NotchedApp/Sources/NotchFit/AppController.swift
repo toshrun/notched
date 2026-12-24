@@ -1,6 +1,6 @@
 // The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Home, Esc
-// twice, a declined handle, a card's close, a save) calls `onLeave`; nothing but Return in Review writes a file, and
-// not that for Screen corners run alone (`FitSession.screenCornersAlone`).
+// twice, a declined handle, a stage it cannot start at, a card's close, a save) calls `onLeave`; nothing but Return in
+// Review writes a file, and not that for Screen corners run alone (`FitSession.screenCornersAlone`).
 import AppKit
 import Foundation
 import NotchFitCore
@@ -63,6 +63,17 @@ final class ToastWindow: NSWindow {
   override var canBecomeKey: Bool { false }
 }
 
+/// The outline macOS reports for `display`, when a fit on it starts from that outline: only when `seed`, the seed saved
+/// for the display, holds no fit to start from, as a person's saved work starts the fit. Nil otherwise, or when the
+/// outline does not read; a fit's screen corners then each start from a typical shape.
+@MainActor
+public func outlineStartingFit(of display: DisplayFacts, seed: Profile?) -> ScreenOutline? {
+  guard seed.flatMap({ HandFit.start(reading: $0).fit }) == nil,
+    case .success(let read) = readScreenOutline(of: display)
+  else { return nil }
+  return read
+}
+
 @MainActor
 public final class AppController {
   private let seeds: URL
@@ -73,8 +84,9 @@ public final class AppController {
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
-  /// Called once on every way out of the fit: Home, Esc twice, a declined handle, an edge card's close, and a save
-  /// (once the seed is written and its toast is up). Nothing unsaved is written on the way out.
+  /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
+  /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
+  /// out.
   public var onLeave: @MainActor () -> Void = {}
 
   /// - Parameters:
@@ -91,7 +103,8 @@ public final class AppController {
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
-  /// notch fit, `.screenCorners` for its screen corners alone (`FitSession.start(at:)`).
+  /// notch fit, `.screenCorners` for its screen corners alone (`FitSession.start(at:)`). A stage the fit cannot start
+  /// at opens nothing and leaves (`onLeave`), with nothing written.
   public func start(display: DisplayFacts, at stage: Stage = .box) {
     begin(display, at: stage)
   }
@@ -116,10 +129,7 @@ public final class AppController {
     let reading = existing.map { HandFit.start(reading: $0) }
     // a saved seed is a person's work and starts the fit; without one, the outline macOS reports does, when it reads;
     // when it does not, the reported box, as ever
-    var outline: ScreenOutline?
-    if reading?.fit == nil, case .success(let read) = readScreenOutline(of: display) {
-      outline = read
-    }
+    let outline = outlineStartingFit(of: display, seed: existing)
     let outlineFit = outline.map {
       HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
     }
@@ -146,7 +156,12 @@ public final class AppController {
           within: region),
       replacesHoleFile: holeSeedFileExists(display.key, in: seeds),
       screenOutline: outline.map { ScreenCornerOrigin.corners(of: $0) })
-    session.start(at: stage)
+    // a stage the session cannot start at, such as Screen corners on a screen whose every corner is square, opens no
+    // fit: back home, nothing written
+    guard session.start(at: stage) else {
+      onLeave()
+      return
+    }
     let url = seedURL(display.key, in: seeds)
     let holeURL = holeSeedURL(display.key, in: seeds)
     let g = display.geometry

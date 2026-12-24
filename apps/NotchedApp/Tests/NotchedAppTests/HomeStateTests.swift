@@ -85,6 +85,24 @@ import Testing
       ])
   }
 
+  /// Screen corners starts on the first rounded corner, so on a screen whose every corner macOS reports square its row
+  /// is dimmed with the reason, and its key runs nothing; one rounded corner is enough to run it.
+  @Test func screenCornersCannotRunWhenEveryCornerIsSquare() throws {
+    let square = home(.ready(display()), screenCorners: squareCorners)
+    #expect(
+      rows(square) == [
+        StepRow(step: .notchOutline, state: "not done yet"),
+        StepRow(step: .screenCorners, state: "not saved yet", unavailableReason: HomeStep.noRoundedCorner),
+      ])
+    #expect(homeKeyAction(keyCode: 19, characters: "2", content: square.content) == nil)
+    #expect(homeKeyAction(keyCode: 18, characters: "1", content: square.content) == .run(.notchOutline))
+    var oneRound = squareCorners
+    oneRound[.bottomLeft] = .typical
+    let round = home(.ready(display()), screenCorners: oneRound)
+    #expect(rows(round)?.last == StepRow(step: .screenCorners, state: "not saved yet"))
+    #expect(homeKeyAction(keyCode: 19, characters: "2", content: round.content) == .run(.screenCorners))
+  }
+
   @Test func noBuiltInDisplayReplacesTheStepsWithItsCard() throws {
     let state = home(.noBuiltInDisplay, published: [try publishedProfile()], seed: try seed("2026-12-20"))
     #expect(state.content == .blocked(.noBuiltInDisplay))

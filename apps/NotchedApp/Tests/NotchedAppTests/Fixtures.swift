@@ -57,15 +57,19 @@ func holeSeed(_ date: String) throws -> Profile {
     date: date, contributor: "tester")
 }
 
-/// The home screen for `verdict`, on macOS 26.2, from the given files.
+/// The home screen for `verdict`, on macOS 26.2, from the given files and the screen corners macOS reports.
 func home(
   _ verdict: DisplayVerdict, published: [Profile] = [], seed: Profile? = nil, holeSeed: Profile? = nil,
-  model: String = "Mac17,2"
+  model: String = "Mac17,2", screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
 ) -> HomeState {
   HomeState(
     verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: "macOS 26.2", published: published,
-    seed: seed, holeSeed: holeSeed)
+    seed: seed, holeSeed: holeSeed, screenCorners: screenCorners)
 }
+
+/// A screen whose four corners macOS reports square: Screen corners has nothing to fit on it.
+let squareCorners: [ScreenCornerID: ScreenCornerOrigin] = Dictionary(
+  uniqueKeysWithValues: ScreenCornerID.allCases.map { ($0, .square) })
 
 /// A new empty folder of its own, removed when the test is done with it.
 func temporaryFolder() throws -> URL {

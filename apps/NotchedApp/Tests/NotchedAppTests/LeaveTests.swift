@@ -76,6 +76,16 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(try files(in: step.folder).isEmpty)
   }
 
+  /// A stage the fit cannot start at, as Screen corners on a screen with no rounded corner, opens no fit: it leaves
+  /// once, writing nothing, rather than run a fit from Box under the step's name.
+  @Test @MainActor func aStageTheFitCannotStartAtLeavesOnceAndWritesNothing() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .corners)
+    #expect(step.leaves == 1)
+    #expect(step.controller.fit == nil, "no fit opens")
+    #expect(try files(in: step.folder).isEmpty)
+  }
+
   @Test @MainActor func anEdgeCardFromAStepLeavesWhenItCloses() throws {
     let step = try Step()
     // no reported notch: the fit cannot start, and its card shows

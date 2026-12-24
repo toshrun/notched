@@ -93,7 +93,8 @@ extension FitSession {
   ]
 
   public var hud: HUDContent {
-    let sequence = Stage.sequence(for: kind)
+    // the screen corners run alone are two steps: their own and the Review
+    let sequence = screenCornersAlone ? [Stage.screenCorners, .review] : Stage.sequence(for: kind)
     // Detail is not a step: its strip shows the Review as current
     let position = sequence.firstIndex(of: stage) ?? sequence.firstIndex(of: .review) ?? 0
     let stages = sequence.enumerated().map { index, s in
@@ -290,11 +291,13 @@ extension FitSession {
     content.step = "1 px"
     content.goal = Self.screenCornersGoal
     content.help = Self.screenCornersHelp
-    content.keys = [
-      KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
-      KeyHint(keys: "⏎", action: "next corner"), KeyHint(keys: "⌫", action: "back"),
-      KeyHint(keys: "U", action: "unmeasured"),
-    ]
+    // run alone, Backspace does nothing on the first rounded corner, so its keycap shows only after it
+    let backWorks = !screenCornersAlone || roundedScreenCorner(before: id) != nil
+    content.keys =
+      [
+        KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
+        KeyHint(keys: "⏎", action: "next corner"),
+      ] + (backWorks ? [KeyHint(keys: "⌫", action: "back")] : []) + [KeyHint(keys: "U", action: "unmeasured")]
     content.pointerHint = "Keys only · the line follows the corner's own shape"
     if hasScreenOutline {
       content.value = screenCornerValue(id)

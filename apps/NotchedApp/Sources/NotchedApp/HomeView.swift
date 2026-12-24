@@ -18,34 +18,38 @@ private struct TrustLadder: View {
   }
 }
 
-/// A button with its key: its keycap shows while the key works.
+/// A button with its key: its keycap shows while the key works. One that cannot work now is dimmed, with no keycap.
 private struct KeyedButton: View {
   let title: String
   let key: String
   var primary = false
+  var works = true
   let action: () -> Void
   var body: some View {
     Button(action: action) {
       HStack(spacing: 5) {
         Text(title)
-        KeyCap(keys: key)
+        if works { KeyCap(keys: key) }
       }
     }
-    .buttonStyle(CardButtonStyle(primary: primary))
+    .buttonStyle(CardButtonStyle(primary: primary, dimmed: !works))
+    .disabled(!works)
     .fixedSize()
   }
 }
 
 /// A step's row: its title and state chip, the day it was last done as meta at the top right, what it fits under
-/// them, and its Run at the right.
+/// them, and its Run at the right. A step that cannot run now is dimmed, its reason on the line under what it fits.
 private struct StepRowView: View {
   let row: StepRow
   let run: (HomeStep) -> Void
   var body: some View {
+    let works = row.unavailableReason == nil
     HStack(alignment: .center, spacing: RiggingNotched.Space.s3) {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 8) {
-          Text(row.step.title).font(.system(size: Size.body, weight: .semibold)).lineLimit(1).fixedSize()
+          Text(row.step.title).font(.system(size: Size.body, weight: .semibold))
+            .foregroundStyle(works ? Palette.paper : Palette.faint).lineLimit(1).fixedSize()
           StateChip(row.state)
           Spacer(minLength: 0)
           if let date = row.date {
@@ -53,12 +57,17 @@ private struct StepRowView: View {
               .lineLimit(1).fixedSize()
           }
         }
-        Text(row.step.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+        Text(row.step.detail).font(.system(size: Size.secondary))
+          .foregroundStyle(works ? Palette.secondary : Palette.faint)
           .fixedSize(horizontal: false, vertical: true)
+        if let reason = row.unavailableReason {
+          Text(reason).font(.system(size: Size.secondary)).foregroundStyle(Palette.paper)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
       Spacer(minLength: 0)
       // the whole fit is the first thing to run, so its Run is the primary
-      KeyedButton(title: "Run", key: row.step.key, primary: row.step == .notchOutline) { run(row.step) }
+      KeyedButton(title: "Run", key: row.step.key, primary: row.step == .notchOutline, works: works) { run(row.step) }
     }
   }
 }
@@ -128,16 +137,16 @@ enum HomeKeyAction: Equatable {
 }
 
 /// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
-/// key runs it while the steps show; Esc quits, and Return too where Quit is the filled button.
+/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the filled button.
 func homeKeyAction(keyCode: UInt16, characters: String?, content: HomeState.Content) -> HomeKeyAction? {
   switch keyCode {
   case 53: return .quit
   case 36, 76:
     return content.quitIsTheNextStep ? .quit : nil
   default:
-    guard case .steps = content, let step = HomeStep.allCases.first(where: { $0.key == characters }) else {
-      return nil
-    }
+    guard case .steps(_, let rows) = content, let step = HomeStep.allCases.first(where: { $0.key == characters }),
+      rows.first(where: { $0.step == step })?.unavailableReason == nil
+    else { return nil }
     return .run(step)
   }
 }

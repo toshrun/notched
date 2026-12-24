@@ -98,8 +98,10 @@ public struct FitSession: Equatable, Sendable {
   /// leaves it, any other key cancels the question.
   public internal(set) var confirmingNotMeasured = false
   /// The session started at Screen corners, for that step run alone: its Review saves nothing, as no file holds screen
-  /// corners yet, and Return there closes the fit. Starting over begins the whole notch fit again and clears it.
-  public private(set) var screenCornersAlone = false
+  /// corners yet, and Return there closes the fit. Backspace stops at the first rounded corner, so the run never reaches
+  /// the notch's stages; starting over begins the whole notch fit again and clears it. Never true of a hole fit.
+  public var screenCornersAlone: Bool { kind == .notch && startedScreenCornersAlone }
+  private var startedScreenCornersAlone = false
 
   /// - Parameters:
   ///   - reported: the rectangle macOS reports, in panel px.
@@ -117,11 +119,8 @@ public struct FitSession: Equatable, Sendable {
     replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil
   ) {
     self.screenOutline = screenOutline
-    screenCorners = ScreenCornerID.allCases.map { id in
-      let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
-      return ScreenCornerFit(
-        id: id, start: reported.normalised(panelWidth: start.panelWidth, panelHeight: start.panelHeight))
-    }
+    screenCorners = Self.screenCornerStarts(
+      screenOutline: screenOutline, panelWidth: start.panelWidth, panelHeight: start.panelHeight)
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
     self.outlineSource = outlineSource
@@ -229,9 +228,10 @@ public struct FitSession: Equatable, Sendable {
   }
 
   /// Starts a notch fit at `stage`, for a step run alone: `.screenCorners` puts the keys on the first rounded screen
-  /// corner, as Return from Shoulders does, and `.box` is where every session starts. Backspace and R go back as they
-  /// do from there. Any other stage, a hole fit, or Screen corners with no rounded corner leaves the session where it
-  /// is. Started at Screen corners, the session is `screenCornersAlone`: its Review saves nothing.
+  /// corner, as Return from Shoulders does, and `.box` is where every session starts. Any other stage, a hole fit, or
+  /// Screen corners with no rounded corner (`hasRoundedScreenCorner`) leaves the session where it is. Started at Screen
+  /// corners, the session is `screenCornersAlone`: Backspace stops at the first rounded corner, R starts the whole notch
+  /// fit, and its Review saves nothing.
   /// - Returns: whether the session is now at `stage`.
   @discardableResult
   public mutating func start(at stage: Stage) -> Bool {
@@ -240,12 +240,14 @@ public struct FitSession: Equatable, Sendable {
     case .box:
       self.stage = .box
       target = .width
+      // the whole notch fit, never the screen corners run alone
+      startedScreenCornersAlone = false
     case .screenCorners:
       guard let first = roundedScreenCorner(after: nil) else { return false }
       self.stage = .screenCorners
       activeScreenCorner = first
       confirmingNotMeasured = false
-      screenCornersAlone = true
+      startedScreenCornersAlone = true
     default:
       return false
     }
@@ -270,7 +272,7 @@ public struct FitSession: Equatable, Sendable {
     screenCorners = screenCorners.map { ScreenCornerFit(id: $0.id, start: $0.start) }
     activeScreenCorner = .topLeft
     confirmingNotMeasured = false
-    screenCornersAlone = false
+    startedScreenCornersAlone = false
   }
 
   private mutating func lock() -> FitEvent {
@@ -322,7 +324,8 @@ public struct FitSession: Equatable, Sendable {
     case .screenCorners:
       if let previous = roundedScreenCorner(before: activeScreenCorner) {
         activeScreenCorner = previous
-      } else {
+      } else if !screenCornersAlone {
+        // run alone, the first rounded corner is where the run starts: no notch stage lies behind it
         stage = .shoulders
         target = .shoulder
       }
@@ -423,6 +426,8 @@ public struct FitSession: Equatable, Sendable {
 
   /// H: fit the other kind, from its first stage. Both fits are kept.
   private mutating func switchKind() {
+    // a hole fit is never the screen corners run alone, nor the notch fit H comes back to
+    startedScreenCornersAlone = false
     kind = kind == .notch ? .hole : .notch
     stage = kind == .notch ? .box : .place
     confirmingReplace = false

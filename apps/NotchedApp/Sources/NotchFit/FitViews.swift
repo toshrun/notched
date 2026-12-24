@@ -20,6 +20,10 @@ public enum Palette {
   /// The card's ring, the rule between its rows, and the rim of a preview's well and of an unselected chip.
   public static let hairline = D.hudEdge
   public static let secondary = D.hudTextSecondary
+  /// The text of a control that cannot work now, dimmed beside the reason it gives.
+  public static let faint = D.hudFaint
+  /// The fill of a button that cannot work now.
+  public static let disabledFill = D.disabledFill
   /// A tag's text on its fill.
   public static let tagText = D.hudTagAccentText
   public static let noticeFill = D.hudTagAccent

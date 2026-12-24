@@ -26,15 +26,91 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(squareFirst.activeScreenCorner == .topRight)
   }
 
-  @Test func backspaceAndStartOverGoBackAsFromAFullFit() {
-    var back = session()
-    back.start(at: .screenCorners)
-    _ = back.press(.back)
-    #expect(back.stage == .shoulders)
-    var over = session()
-    over.start(at: .screenCorners)
-    _ = over.press(.startOver)
-    #expect(over.stage == .box)
+  /// Run alone, the first rounded corner is where the run starts: Backspace goes back between corners and stops there,
+  /// never into the notch's stages, and its keycap shows only where it works. R is the way into the whole fit.
+  @Test func backspaceInTheCornersRunAloneStopsAtTheFirstCorner() {
+    var s = session()
+    s.start(at: .screenCorners)
+    #expect(!s.hud.keys.contains { $0.keys == "⌫" }, "Backspace does nothing on the first corner")
+    for _ in 0..<3 { _ = s.press(.back) }
+    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    #expect(s.screenCornersAlone)
+    _ = s.press(.right)
+    _ = s.press(.lock)
+    #expect(s.activeScreenCorner == .topRight)
+    #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
+    _ = s.press(.back)
+    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    _ = s.press(.startOver)
+    #expect(s.stage == .box && !s.screenCornersAlone)
+  }
+
+  /// A whole fit still goes back from its first screen corner to Shoulders.
+  @Test func backspaceOnTheFirstCornerOfAWholeFitGoesToShoulders() {
+    var s = session()
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
+    _ = s.press(.back)
+    #expect(s.stage == .shoulders)
+  }
+
+  /// The keys of a hole fit cannot reach the corners run alone: after Backspace, H and Return, the run is still the
+  /// notch's screen corners, and the Review that says nothing is saved closes the fit rather than saving.
+  @Test func theHoleKeysCannotTurnTheCornersRunAloneIntoAFitThatSaves() {
+    var s = session()
+    s.start(at: .screenCorners)
+    for key in [FitKey.back, .back, .back, .mode, .lock, .lock] { _ = s.press(key) }
+    #expect(s.kind == .notch && s.stage == .screenCorners)
+    for _ in 0..<8 where s.stage == .screenCorners {
+      _ = s.press(.right)
+      _ = s.press(.lock)
+    }
+    #expect(s.stage == .review && s.kind == .notch)
+    #expect(s.screenCornersAlone, "the Review says nothing is saved")
+    #expect(s.press(.lock) == .close)
+  }
+
+  /// Started at Box after Screen corners, the session is the whole notch fit: its Review saves.
+  @Test func startingAtBoxEndsTheCornersRunAlone() {
+    var s = session()
+    s.start(at: .screenCorners)
+    let started = s.start(at: .box)
+    #expect(started)
+    #expect(s.stage == .box && !s.screenCornersAlone)
+    #expect(s.hud.stages.count == 5)
+  }
+
+  /// Run alone, the stage strip is the run's own two steps: Screen corners, then Review.
+  @Test func theStripOfTheCornersRunAloneIsScreenCornersAndReview() {
+    var s = session()
+    s.start(at: .screenCorners)
+    #expect(s.hud.stages.map(\.title) == ["Screen corners", "Review"])
+    #expect(s.hud.stages.map(\.number) == [1, 2])
+    #expect(s.hud.stages.map(\.state) == [.current, .upcoming])
+    for _ in 0..<8 where s.stage == .screenCorners {
+      _ = s.press(.right)
+      _ = s.press(.lock)
+    }
+    #expect(s.hud.stages.map(\.state) == [.done, .current])
+    _ = s.press(.startOver)
+    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
+  }
+
+  /// Screen corners can start only on an outline with a rounded corner; with none from macOS every corner is typical,
+  /// so rounded.
+  @Test func screenCornersCanStartUnlessEveryCornerIsSquare() {
+    let square: [ScreenCornerID: ScreenCornerOrigin] = [
+      .topLeft: .square, .topRight: .square, .bottomRight: .square, .bottomLeft: .square,
+    ]
+    #expect(!FitSession.hasRoundedScreenCorner(screenOutline: square, panelWidth: 3024, panelHeight: 1964))
+    #expect(FitSession.hasRoundedScreenCorner(screenOutline: nil, panelWidth: 3024, panelHeight: 1964))
+    var oneRound = square
+    oneRound[.bottomLeft] = round
+    #expect(FitSession.hasRoundedScreenCorner(screenOutline: oneRound, panelWidth: 3024, panelHeight: 1964))
+    // a radius of 0 is a square corner
+    oneRound[.bottomLeft] = .reported(.superellipse(radius: 0, exponent: 4))
+    #expect(!FitSession.hasRoundedScreenCorner(screenOutline: oneRound, panelWidth: 3024, panelHeight: 1964))
   }
 
   /// No file holds screen corners yet, so the step run alone saves nothing: Return in its Review closes the fit, and

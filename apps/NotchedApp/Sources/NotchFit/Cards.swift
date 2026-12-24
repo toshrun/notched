@@ -74,16 +74,23 @@ struct EdgeCaseCard: View {
   }
 }
 
-/// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent.
+/// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent; `dimmed`,
+/// faint on the disabled fill, for one that cannot work now.
 public struct CardButtonStyle: ButtonStyle {
   var primary = false
-  public init(primary: Bool = false) { self.primary = primary }
+  var dimmed = false
+  public init(primary: Bool = false, dimmed: Bool = false) {
+    self.primary = primary
+    self.dimmed = dimmed
+  }
   public func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
-      .foregroundStyle(primary ? Palette.ink : Palette.paper)
-      .environment(\.onAccent, primary)
+      .foregroundStyle(dimmed ? Palette.faint : primary ? Palette.ink : Palette.paper)
+      .environment(\.onAccent, primary && !dimmed)
       .padding(.horizontal, 12).frame(height: 28)
-      .background(Capsule(style: .continuous).fill(primary ? Palette.accent : Palette.control))
+      .background(
+        Capsule(style: .continuous).fill(dimmed ? Palette.disabledFill : primary ? Palette.accent : Palette.control)
+      )
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
