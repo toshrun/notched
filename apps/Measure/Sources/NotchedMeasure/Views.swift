@@ -171,8 +171,7 @@ struct MeasureTab: View {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
           if let e = model.estimate {
-            EstimateView(report: e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil)
-              .frame(height: 220)
+            EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
@@ -381,12 +380,15 @@ func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
   return drawsNotchFacts(kind: kind) ? centre + "; centred on the panel: p \(fmt(centredP))" : centre
 }
 
-/// The measured points with their 95% intervals along the normal, the contour, and the reported rectangle.
+/// An estimate between blocks, sized as the report's: `plot` as tall as its contour's aspect asks, within
+/// `Look.wellHeight`, so it leaves no empty band under a wide contour. It has no well: it sits in a form's section, and
+/// a well there would be a card in a card. With no aspect, nothing to draw, nothing is drawn.
 struct EstimateView: View {
-  let report: ObserverReport
-  let reported: Rect<PanelPixels>?
+  let plot: EstimatePlot
 
-  var body: some View { EstimatePlot(report, reported: reported) }
+  var body: some View {
+    if let aspect = plot.aspect { AspectFit(aspect: aspect, heights: Look.wellHeight) { plot } }
+  }
 }
 
 /// A drawing in its well, as frame 08 draws the report's estimate and frame 09 the inspector's outline: the library's

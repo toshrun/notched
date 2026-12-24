@@ -412,6 +412,32 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// The estimate between blocks is sized as the report's: as tall as its contour's aspect asks, within
+  /// `Look.wellHeight`, so a wide contour leaves no empty band under it, and in no well, as it sits in a form's section.
+  @Test @MainActor func theEstimateBetweenBlocksIsSizedToItsContourWithoutAWell() throws {
+    let window = try bytes(NSColor(Look.window))
+    func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
+    // the plot 452 pt wide, as in the report's well: with the plot's 6 px margin, a contour 388 × 88 px is 4 wide to 1
+    // high, 113 pt; a square one is held to 220 pt, and one 20 wide to 1 high to 64 pt
+    for (width, height, plot) in [(388.0, 88.0, 113.0), (88, 88, 220), (988, 38, 64)] {
+      let contour = [(0.0, 0.0), (0, height), (width, height), (width, 0)].map { Point<PanelPixels>(x: $0.0, y: $0.1) }
+      let mark = EstimatePlot.Mark(
+        point: Point(x: width / 2, y: height - 1), normal: Vector(dx: 0, dy: 1), offset: 1, lower: 0.5, upper: 1.5,
+        vernier: false)
+      let estimate = EstimateView(plot: EstimatePlot(contour: contour, marks: [mark], reported: nil))
+      let name = "a contour \(Int(width)) × \(Int(height)) px"
+      let tall = Double(NSHostingView(rootView: estimate.frame(width: 452)).fittingSize.height)
+      #expect(abs(tall - plot) <= 0.5, "\(name): the estimate is \(tall) pt tall, not the \(plot) pt its aspect asks")
+      // no well's rim down its left edge: the window shows there, at 2x, halfway down
+      let image = try #require(try render(estimate.measureLook(), size: CGSize(width: 452, height: plot)).cgImage)
+      for x in [0, 1] {
+        let edge = try pixel(image, x, image.height / 2)
+        #expect(
+          near(edge, window), "\(name): at its left edge, \(edge) is not the window \(window), so a well is drawn")
+      }
+    }
+  }
+
   /// The inspector's outline sits in the same well as the report's estimate, as frame 09 draws it: the library's raised
   /// fill inside one rim of its window line, alike on all four sides, a block's space under the buttons, and the well
   /// as tall as the outline's aspect asks, within `Look.wellHeight`, so no empty band is left under the outline.
