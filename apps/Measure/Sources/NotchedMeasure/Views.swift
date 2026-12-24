@@ -276,13 +276,15 @@ struct ReportView: View {
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         let plot = EstimatePlot(report, reported: nil)
         Well(aspect: plot.aspect) { plot }
-        VStack(alignment: .leading, spacing: 6) {
+        // the lines 8 pt apart, the panel, instrument, bounds and M0 lines in the secondary text colour, as frame 08
+        // sets them
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
           Text(
             "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
           ).bold()
           ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
-          Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
-          Text("Instrument verification: none (observer method)")
+          Text(panelLine(model.reportPanel, problem: model.reportPanelProblem)).foregroundStyle(Look.secondary)
+          Text("Instrument verification: none (observer method)").foregroundStyle(Look.secondary)
           if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
           if let c = report.summary.centre {
             Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
@@ -290,6 +292,7 @@ struct ReportView: View {
           Text("Bounds per segment (95%)").font(Look.section)
           ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
             Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
+              .foregroundStyle(Look.secondary)
           }
           Text("Calibration").font(Look.section)
           ForEach(report.summary.vernier, id: \.configuration) { v in
@@ -299,6 +302,7 @@ struct ReportView: View {
           }
           let m = report.summary.matching
           Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
+            .foregroundStyle(Look.secondary)
           Text("Checks").font(Look.section)
           ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
           ButtonRow(
@@ -336,15 +340,17 @@ struct InspectorTab: View {
       if let p = model.inspected {
         let shape = ProfileShape(profile: p)
         Well(aspect: shape.aspect) { shape }
-        VStack(alignment: .leading) {
+        // the lines 8 pt apart, the three under the id in the secondary text colour, as frame 09 sets them
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
           Text("\(p.id)").bold()
           Text(
             "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
-          )
+          ).foregroundStyle(Look.secondary)
           Text(
             "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
-          )
+          ).foregroundStyle(Look.secondary)
           Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+            .foregroundStyle(Look.secondary)
         }
       }
       Spacer()

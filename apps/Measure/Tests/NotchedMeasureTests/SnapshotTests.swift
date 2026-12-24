@@ -461,6 +461,57 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
   }
 
+  /// The inspector's lines under its well are spaced and graded as frame 09 sets them: a line every 24 pt, the
+  /// profile's id in the primary text colour, and the three lines under it in the secondary, which never reaches the
+  /// primary colour.
+  @Test @MainActor func theInspectorsLinesAreSpacedAndGradedAsFrame09SetsThem() throws {
+    let window = try bytes(NSColor(Look.window))
+    let primary = try blend(Look.text, over: window)
+    func near(_ a: [Int], _ b: [Int], within: Int) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= within } }
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      model.inspected = try syntheticProfile()
+      let image = try #require(try render(InspectorTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let data = try pixels(image)
+      // in pixels, at 2x: the sRGB bytes at (x, y)
+      func colour(_ x: Int, _ y: Int) -> [Int] {
+        let i = (y * image.width + x) * 4
+        return (0..<3).map { Int(data[i + $0]) }
+      }
+      // the well's bottom rim is the last row drawn down a column 40 pt in from the right, which no line reaches
+      let column = image.width - 80
+      let well = try #require(
+        (0..<image.height).last { !near(colour(column, $0), window, within: 2) }, "a well above the lines")
+      // the rows under the well with text in them, left of that column, and the lines as runs of those rows
+      let textColumns = 0..<column
+      let rows = ((well + 1)..<image.height).filter { y in
+        textColumns.contains { !near(colour($0, y), window, within: 2) }
+      }
+      var lines: [ClosedRange<Int>] = []
+      for y in rows {
+        if let last = lines.last, y - last.upperBound <= 3 {
+          lines[lines.count - 1] = last.lowerBound...y
+        } else {
+          lines.append(y...y)
+        }
+      }
+      try #require(lines.count == 4, "the id and three lines under it: \(lines.count) lines")
+      for (above, below) in zip(lines, lines.dropFirst()) {
+        let pitch = Double(below.lowerBound - above.lowerBound) / 2
+        #expect(abs(pitch - 24) <= 1.5, "a line every \(pitch) pt, not frame 09's 24 pt")
+      }
+      @MainActor func primaryPixels(_ line: ClosedRange<Int>) -> Int {
+        line.reduce(0) { sum, y in sum + textColumns.filter { near(colour($0, y), primary, within: 6) }.count }
+      }
+      #expect(primaryPixels(lines[0]) > 50, "the id is in the primary text colour: \(primaryPixels(lines[0])) px")
+      for (index, line) in lines.dropFirst().enumerated() {
+        #expect(
+          primaryPixels(line) == 0,
+          "line \(index + 2) is in the secondary text colour, yet \(primaryPixels(line)) px are the primary")
+      }
+    }
+  }
+
   /// A button built disabled is drawn disabled, the primary and the others alike, as Run probe is in a scaled mode and
   /// Reduce selected with nothing selected: its row draws it as the same row under `.disabled(true)` does, and not as
   /// it draws the button built enabled.
