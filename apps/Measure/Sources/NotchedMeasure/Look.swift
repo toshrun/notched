@@ -80,8 +80,13 @@ enum Look {
   static let copyChip = D.surfaceSunken
   /// A chip's label: the library's label.
   static let chipLabel = RiggingNotched.Typography.label
-  /// The Copy chip's height: the library's code line height, so the chip sits 4 pt inside the line all round.
+  /// The Copy chip's height: the library's code line height.
   static let copyChipHeight = 18.0
+  /// How far the Copy chip sits inside its command line, alike above, below and at the right: the library's s1.
+  static let copyChipInset = RiggingNotched.Space.s1
+  /// A command line's height: the chip's and its inset above and below, so the chip sits `copyChipInset` inside the
+  /// line on every side.
+  static let commandHeight = copyChipHeight + 2 * copyChipInset
 }
 
 /// A capsule button 28 pt high: violet with ink text when primary, the library's secondary fill otherwise.
@@ -166,7 +171,9 @@ struct StateLine: View {
 /// A command on one line in the library's code face on its code fill, sized to the text so it reads as a line of code
 /// rather than a button: selectable, middle-truncated before a Copy chip at its trailing edge that shows while the
 /// pointer is over it. The chip's space is kept when it is hidden, so the text never runs under it. The chip is the one
-/// button outside a `ButtonRow` (docs/design/rules.md). `hovered` starts it as under the pointer, for a snapshot.
+/// button outside a `ButtonRow` (docs/design/rules.md). The line is `Look.commandHeight` high with the text centred in
+/// it, so the chip sits `Look.copyChipInset` inside it above, below and at the right. `hovered` starts it as under the
+/// pointer, for a snapshot.
 struct CommandBlock: View {
   let command: String
   @State private var hovered: Bool
@@ -179,7 +186,7 @@ struct CommandBlock: View {
   var body: some View {
     HStack(spacing: RiggingNotched.Space.s2) {
       Text(command).font(Look.code)
-        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).padding(.vertical, RiggingNotched.Space.s1)
+        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
       Button {
         copyText(command, to: .general)
       } label: {
@@ -189,7 +196,7 @@ struct CommandBlock: View {
       }
       .buttonStyle(.plain).fixedSize().opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
     }
-    .padding(.leading, RiggingNotched.Space.s2).padding(.trailing, RiggingNotched.Space.s1)
+    .padding(.leading, RiggingNotched.Space.s2).padding(.trailing, Look.copyChipInset).frame(height: Look.commandHeight)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous).fill(Look.commandFill))
     .onHover { hovered = $0 }
   }

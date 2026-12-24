@@ -320,6 +320,44 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
   }
 
+  /// The Copy chip sits evenly inside its command line, as docs/design/rules.md draws a command: the library's s1 above
+  /// it, below it and at its right. A long command fills the width, so the line's right edge is a whole point.
+  @Test @MainActor func theCopyChipSitsEvenlyInsideTheCommandLine() throws {
+    let window = try bytes(NSColor(Look.window))
+    let line = try blend(Look.commandFill, over: window)
+    let chip = try blend(Look.copyChip, over: line)
+    let size = CGSize(width: 300, height: 40)
+    let block = CommandBlock(
+      command: contributeCommand(path: "/Users/a/\(String(repeating: "long/", count: 20))p.json"), hovered: true)
+    let image = try #require(
+      try render(
+        block.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook(), size: size
+      )
+      .cgImage)
+    let data = try pixels(image)
+    // the rows and columns, in pixels at 2x, where `colour` is drawn within 2 a channel
+    func extent(of colour: [Int]) throws -> (top: Int, bottom: Int, right: Int) {
+      var (top, bottom, right) = (Int.max, Int.min, Int.min)
+      for y in 0..<image.height {
+        for x in 0..<image.width {
+          let i = (y * image.width + x) * 4
+          guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= 2 }) else { continue }
+          (top, bottom, right) = (min(top, y), max(bottom, y), max(right, x))
+        }
+      }
+      try #require(top <= bottom, "\(colour) is drawn")
+      return (top, bottom, right)
+    }
+    let (outer, inner) = (try extent(of: line), try extent(of: chip))
+    let inset = 2 * Int(Look.copyChipInset)
+    for (side, gap) in [
+      ("above", inner.top - outer.top), ("below", outer.bottom - inner.bottom), ("right of", outer.right - inner.right),
+    ] {
+      #expect(
+        abs(gap - inset) <= 1, "the chip sits \(Double(gap) / 2) pt inside the line \(side) it, not \(inset / 2) pt")
+    }
+  }
+
   /// The field shows when it has focus, as macOS's focus ring did: its rim is then the library's focus colour, one point
   /// and alike on all four sides, and the library's line again once focus leaves.
   @Test @MainActor func theFieldsRimIsTheFocusColourWhileItHasFocus() throws {
