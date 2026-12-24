@@ -1701,6 +1701,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(named.stderr.isEmpty, "\(named.stderr)")
   }
 
+  /// The status here depends on the Mac running the test; the no-profile answer itself is driven deterministically in
+  /// NotchedToolsTests (NoProfileAnswerTests), since the command has no seam for fake display facts.
   @Test func noArgumentIsNeverAUsageError() throws {
     let run = try runCLI(["show", "--json"])
     #if canImport(NotchedMac)
