@@ -128,8 +128,8 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
   }
 
   /// The pictures are rasterised sharp at 2x, not rasterised at the window's scale and enlarged: a half-point white
-  /// bar half a point from the left edge is one white pixel column between two black ones. CI's screen is 1x, so a
-  /// picture rasterised at 1x and scaled up fails here first.
+  /// bar half a point from the left edge is one white pixel column between two black ones. The GitHub Mac most likely
+  /// has a 1x screen, so a picture rasterised at 1x and scaled up fails here first.
   @Test @MainActor func drawsHalfAPointAsOnePixel() throws {
     let bar = Color.black.overlay { Path(CGRect(x: 0.5, y: 0, width: 0.5, height: 4)).fill(Color.white) }
     let image = try #require(try render(bar, size: CGSize(width: 4, height: 4)).cgImage)

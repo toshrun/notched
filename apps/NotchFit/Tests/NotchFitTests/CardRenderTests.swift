@@ -549,7 +549,8 @@ struct Pixels {
     let chip = ChoiceChip(chip: HUDChip(title: "Depth 64 px", selected: false))
     let host = NSHostingView(rootView: chip.padding(20).background(Palette.surface).environment(\.displayScale, 2))
     let fitting = host.fittingSize
-    host.frame = CGRect(origin: .zero, size: CGSize(width: fitting.width.rounded(.up), height: fitting.height.rounded(.up)))
+    host.frame = CGRect(
+      origin: .zero, size: CGSize(width: fitting.width.rounded(.up), height: fitting.height.rounded(.up)))
     let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = host
     let p = try Pixels(try #require(try draw(host).cgImage))
@@ -576,8 +577,8 @@ struct Pixels {
   }
 
   /// The pictures `draw(_:)` makes are rasterised sharp at 2x, not rasterised at the window's scale and enlarged: a
-  /// half-point white bar half a point from the left edge is one white pixel column between two black ones. CI's
-  /// screen is 1x, so a picture rasterised at 1x and scaled up fails here first.
+  /// half-point white bar half a point from the left edge is one white pixel column between two black ones. The
+  /// GitHub Mac most likely has a 1x screen, so a picture rasterised at 1x and scaled up fails here first.
   @Test @MainActor func drawsHalfAPointAsOnePixel() throws {
     _ = NSApplication.shared
     let bar = Color.black.overlay { Path(CGRect(x: 0.5, y: 0, width: 0.5, height: 4)).fill(Color.white) }
