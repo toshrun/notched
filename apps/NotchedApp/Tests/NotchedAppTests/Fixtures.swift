@@ -31,6 +31,14 @@ let macKey = ProfileKey(
 /// The one profile published for Mac17,2.
 func publishedProfile() throws -> Profile { try #require(BundledProfiles.profile(for: macKey)) }
 
+/// The published profile at `measured`, a rung above the `seed` it ships at, so a home screen with it tells the
+/// profile's trust from a seed's. A copy: the bundled profile is left as it is.
+func measuredProfile() throws -> Profile {
+  var profile = try publishedProfile()
+  profile.status = .measured
+  return profile
+}
+
 /// A seed hand fit for Mac17,2 dated `date`, as NotchFit saves one.
 func seed(_ date: String) throws -> Profile {
   let fit = HandFit.start(

@@ -18,7 +18,7 @@ import Testing
   private func lit(_ state: HomeState) -> [ProfileStatus] { state.ladder.filter(\.lit).map(\.status) }
 
   @Test func aPublishedProfileNamesTheOutlineAndItsTrust() throws {
-    let profile = try publishedProfile()
+    let profile = try measuredProfile()
     let d = display()
     // a seed saved here too: the published profile still names the outline, and the seed dates the fit
     let state = home(.ready(d), published: [profile], seed: try seed("2026-12-20"))
@@ -26,8 +26,8 @@ import Testing
     #expect(state.detail == "Mac17,2 · Built-in Retina Display · macOS 26.2")
     #expect(state.source == .published("Mac17,2-3024x1964-hand-fit-2026-11-07"))
     #expect(state.sourceLine == "Profile published with Notched: Mac17,2-3024x1964-hand-fit-2026-11-07")
-    #expect(state.trust == profile.status)
-    #expect(lit(state) == [profile.status])
+    #expect(state.trust == .measured)
+    #expect(lit(state) == [.measured])
     #expect(state.ladder.map(\.status) == [.reported, .seed, .measured, .corroborated, .validated])
     #expect(state.content == .steps(d, rows(state) ?? []))
     #expect(

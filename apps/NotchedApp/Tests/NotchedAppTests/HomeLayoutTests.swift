@@ -25,7 +25,7 @@ private let airVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 80)
     BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier)
   let long = display(name: "Built-in Liquid Retina XDR Display")
   return [
-    ("profile", home(.ready(display()), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
+    ("profile", home(.ready(display()), published: [try measuredProfile()], seed: try seed("2026-12-20"))),
     ("seed", home(.ready(display()), seed: try seed("2026-12-20"))),
     ("neither", home(.ready(display()))),
     ("no-built-in-display", home(.noBuiltInDisplay)),
