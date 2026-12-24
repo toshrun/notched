@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedDesign
+import Rigging
 import SwiftUI
 import Testing
 
@@ -214,12 +215,14 @@ enum TallCard: String, CaseIterable, Sendable {
   }
 }
 
-/// The buttons row as the cards draw it: on its own row at the foot of the card, at the right, the gold button last.
+/// The buttons row as the cards draw it: on its own row at the foot of the card, at the right, the accent button last.
 @Suite struct ActionRowTests {
   private let render = RenderTests()
 
-  /// The gold token as the pictures hold it.
-  private let gold = (Token.goldCG.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) }
+  /// How many pixels of `image` are the accent: a button's fill, never the secondary text beside it.
+  private func accent(in image: CGImage) throws -> Int {
+    try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance)
+  }
 
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
@@ -231,17 +234,17 @@ enum TallCard: String, CaseIterable, Sendable {
       image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 28)))
   }
 
-  /// The gold button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
+  /// The accent button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
   /// edge: the primary button is the rightmost.
   private func expectTheButtonsRow(in image: CGImage, _ card: String) throws {
     let inner = (2 * (20 + 16))..<(image.width - 2 * (20 + 16))
-    #expect(try render.count(buttonRows(of: image, columns: inner), near: gold) > 2000, "\(card): no gold button")
+    #expect(try accent(in: buttonRows(of: image, columns: inner)) > 2000, "\(card): no accent button")
     let left = inner.lowerBound..<(image.width / 2)
-    #expect(try render.count(buttonRows(of: image, columns: left), near: gold) == 0, "\(card): gold at the left")
+    #expect(try accent(in: buttonRows(of: image, columns: left)) == 0, "\(card): accent at the left")
     let edge = (inner.upperBound - 16)..<inner.upperBound
     #expect(
-      try render.count(buttonRows(of: image, columns: edge), near: gold) > 400,
-      "\(card): the gold button does not end at the right edge")
+      try accent(in: buttonRows(of: image, columns: edge)) > 400,
+      "\(card): the accent button does not end at the right edge")
   }
 
   @Test @MainActor func theHUDCardDrawsItsButtonsOnTheirOwnRowAtTheRight() throws {
@@ -256,9 +259,7 @@ enum TallCard: String, CaseIterable, Sendable {
       let without = try render.render(HUDCard(hud: bare))
       #expect(height(full) - height(without) > 20, "\(name): the row has its own height in the card")
       let inner = (2 * (20 + 16))..<(without.width - 2 * (20 + 16))
-      #expect(
-        try render.count(buttonRows(of: without, columns: inner), near: gold) == 0,
-        "\(name): with no action, no button")
+      #expect(try accent(in: buttonRows(of: without, columns: inner)) == 0, "\(name): with no action, no button")
     }
   }
 
@@ -269,5 +270,35 @@ enum TallCard: String, CaseIterable, Sendable {
     for key in [FitKey.mode, .lock, .lock] { _ = hole.press(key) }
     #expect(hole.kind == .hole && hole.stage == .review)
     try expectTheButtonsRow(in: try render.render(ReviewCard(session: hole, context: reviewContext)), "hole review")
+  }
+
+  /// An edge card leaves the library's `Space.s5` (24 pt) between its note and its buttons, as frames 05 and 06 do:
+  /// from the note's lowest drawn pixel to the buttons' top, 24 pt and at most a descender's few points more.
+  @Test @MainActor func theEdgeCardsLeaveTheFramesSpaceAboveTheirButtons() throws {
+    for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
+      let p = try Pixels(render.render(EdgeCaseCard(edge: edge)))
+      // the buttons are 28 pt high, 16 pt above the card's foot, which is 20 pt above the picture's; at 2x
+      let buttonsTop = p.height - 2 * (20 + 16 + 28)
+      let inner = (2 * (20 + 16))..<(p.width - 2 * (20 + 16))
+      let note = try #require(
+        (0..<buttonsTop).last { y in inner.contains { !p.holds([0, 0, 0, 255], $0, y) } }, "\(edge.tag): no note")
+      let gap = Double(buttonsTop - 1 - note) / 2
+      #expect(
+        gap >= Double(RiggingNotched.Space.s5) && gap <= Double(RiggingNotched.Space.s5) + 4,
+        "\(edge.tag): \(gap) pt between the note and the buttons, not the frames' \(RiggingNotched.Space.s5)")
+    }
+  }
+
+  /// The edge cards and the toast, as frames 05, 06 and 07 draw them: the buttons at the right, the primary last.
+  @Test @MainActor func theEdgeCardsAndTheToastDrawTheirButtonsAtTheRight() throws {
+    for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
+      try expectTheButtonsRow(in: try render.render(EdgeCaseCard(edge: edge)), edge.tag)
+    }
+    for toast in [
+      SavedToast(model: "Mac17,2", width: 368, depth: 64),
+      SavedToast(model: "Mac17,2", width: 40, depth: 40, hole: true),
+    ] {
+      try expectTheButtonsRow(in: try render.render(ToastCard(toast: toast)), toast.title)
+    }
   }
 }
