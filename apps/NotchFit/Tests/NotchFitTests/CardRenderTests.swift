@@ -9,6 +9,29 @@ import Testing
 
 @testable import NotchFit
 
+/// What `view` draws now, by AppKit at 2x into an sRGB bitmap. The scale is fixed here because the screen's is not:
+/// `bitmapImageRepForCachingDisplay` follows the screen's backing scale, 1x on some Macs, and the tests that draw
+/// through AppKit read pixels as drawn at 2x.
+@MainActor func draw(_ view: NSView) throws -> NSBitmapImageRep {
+  view.layoutSubtreeIfNeeded()
+  let size = view.bounds.size
+  try #require(
+    size.width == size.width.rounded() && size.height == size.height.rounded(), "the view is \(size) pt, not whole")
+  let rep = try #require(
+    NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 2 * Int(size.width), pixelsHigh: 2 * Int(size.height), bitsPerSample: 8,
+      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+      bitsPerPixel: 0
+    )?.retagging(with: .sRGB))
+  rep.size = size
+  try #require(
+    rep.pixelsWide == 2 * Int(size.width) && rep.pixelsHigh == 2 * Int(size.height),
+    "the bitmap is \(rep.pixelsWide) × \(rep.pixelsHigh) px for a view of \(size) pt, not 2x")
+  try #require(rep.size == size, "the bitmap is \(rep.size) pt for a view of \(size) pt")
+  view.cacheDisplay(in: view.bounds, to: rep)
+  return rep
+}
+
 /// A drawn picture's pixels as premultiplied sRGB RGBA bytes, row-major from the top.
 struct Pixels {
   let width: Int
@@ -525,13 +548,11 @@ struct Pixels {
     _ = NSApplication.shared
     let chip = ChoiceChip(chip: HUDChip(title: "Depth 64 px", selected: false))
     let host = NSHostingView(rootView: chip.padding(20).background(Palette.surface))
-    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    let fitting = host.fittingSize
+    host.frame = CGRect(origin: .zero, size: CGSize(width: fitting.width.rounded(.up), height: fitting.height.rounded(.up)))
     let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = host
-    host.layoutSubtreeIfNeeded()
-    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: rep)
-    let p = try Pixels(try #require(rep.cgImage))
+    let p = try Pixels(try #require(try draw(host).cgImage))
     // the chip's box, from what is drawn on the black round it
     func drawn(_ x: Int, _ y: Int) -> Bool { p[x, y][0] > 20 }
     let columns = (0..<p.width).filter { x in (0..<p.height).contains { drawn(x, $0) } }

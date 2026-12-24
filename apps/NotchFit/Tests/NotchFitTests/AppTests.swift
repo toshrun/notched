@@ -301,9 +301,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
   @MainActor func theCardHangsTwelvePointsUnderTheMenuBar(_ edge: EdgeCase) throws {
     let window = CardWindow.edge(EdgeCaseCard(edge: edge), screen: screen, visible: visible)
     let view = try #require(window.contentView)
-    view.layoutSubtreeIfNeeded()
-    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-    view.cacheDisplay(in: view.bounds, to: rep)
+    let rep = try draw(view)
     let scale = Double(rep.pixelsHigh) / Double(view.bounds.height)
     // whether the pixel at (x, y) from the top left is opaque: the card's black, its ring or its content
     func opaque(_ x: Int, _ y: Int) -> Bool { (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.99 }
