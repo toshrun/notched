@@ -302,9 +302,10 @@ struct ReportActions: View {
   }
 }
 
-/// A command on one line in a monospaced font on a soft fill, selectable, middle-truncated before a Copy chip at its
-/// trailing edge that shows while the pointer is over it. The chip's space is kept when it is hidden, so the text never
-/// runs under it. `hovered` starts it as under the pointer, for a snapshot.
+/// A command on one line in a monospaced font on a soft fill, sized to the text so it reads as a line of code rather
+/// than a button: selectable, middle-truncated before a Copy chip at its trailing edge that shows while the pointer is
+/// over it. The chip's space is kept when it is hidden, so the text never runs under it. `hovered` starts it as under
+/// the pointer, for a snapshot.
 struct CommandBlock: View {
   let command: String
   @State private var hovered: Bool
@@ -317,18 +318,18 @@ struct CommandBlock: View {
   var body: some View {
     HStack(spacing: 8) {
       Text(command).font(.system(size: Token.Size.body, design: .monospaced))
-        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        .lineLimit(1).truncationMode(.middle).textSelection(.enabled).padding(.vertical, 4)
       Button {
         copyText(command, to: .general)
       } label: {
         Text("Copy").font(.system(size: Token.Size.label, weight: .semibold)).foregroundStyle(Look.ink)
-          .padding(.horizontal, 8).frame(height: 20)
-          .background(Capsule(style: .continuous).fill(Token.border))
+          .padding(.horizontal, 8).frame(height: 18)
+          .background(Capsule(style: .continuous).fill(Token.inkChipFill))
       }
       .buttonStyle(.plain).fixedSize().opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
     }
-    .padding(.leading, 8).padding(.trailing, 4).frame(height: Look.buttonHeight)
-    .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.inkFill))
+    .padding(.leading, 8).padding(.trailing, 3)
+    .background(RoundedRectangle(cornerRadius: Token.Radius.keycap, style: .continuous).fill(Token.inkFill))
     .onHover { hovered = $0 }
   }
 }

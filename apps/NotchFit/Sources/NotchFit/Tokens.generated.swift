@@ -38,9 +38,12 @@ enum Token {
   /// The card border on paper.
   static let border = Color(.sRGB, red: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, opacity: 0.16)
   static let borderCG = CGColor(srgbRed: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, alpha: 0.16)
-  /// A secondary button's fill on paper.
+  /// A secondary button's fill on paper, and a command line's.
   static let inkFill = Color(.sRGB, red: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, opacity: 0.08)
   static let inkFillCG = CGColor(srgbRed: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, alpha: 0.08)
+  /// A chip on paper: the Copy chip inside a command line, darker than its fill.
+  static let inkChipFill = Color(.sRGB, red: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, opacity: 0.16)
+  static let inkChipFillCG = CGColor(srgbRed: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255, alpha: 0.16)
   /// The card's drop shadow. Exempt from R1.
   static let shadow = Color(.sRGB, red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, opacity: 0.35)
   static let shadowCG = CGColor(srgbRed: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0.35)
@@ -110,6 +113,7 @@ enum Token {
     "color.secondary": "#fbfaf7@0.62",
     "color.border": "#1c1a17@0.16",
     "color.inkFill": "#1c1a17@0.08",
+    "color.inkChipFill": "#1c1a17@0.16",
     "color.shadow": "#000000@0.35",
     "color.controlFill": "#ffffff@0.14",
     "color.chipFill": "#ffffff@0.1",
