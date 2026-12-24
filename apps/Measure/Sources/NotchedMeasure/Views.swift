@@ -271,14 +271,40 @@ struct ReportView: View {
           Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
             c.passed ? Color.primary : Color.red)
         }
-        HStack {
-          Button("Panel description…") { model.choosePanel() }
-          if let p = report.profile { Button("Export profile…") { model.export(profile: p) } }
-        }
+        ReportActions(model: model, profile: report.profile)
       }
       .textSelection(.enabled)
     }
   }
+}
+
+/// The report's buttons, and once the profile is saved, where it went and the command that sends it for review.
+struct ReportActions: View {
+  let model: AppModel
+  let profile: Profile?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Button("Panel description…") { model.choosePanel() }
+        if let profile { Button("Export profile…") { model.export(profile: profile) } }
+      }
+      if let path = model.exportedPath {
+        Text(exportedNote(path: path)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+      }
+    }
+  }
+}
+
+/// The line under the report's buttons once its profile is saved at `path`: where it went, and the `notched contribute`
+/// command for it, the path single-quoted so the command pastes into a shell whatever the path holds.
+func exportedNote(path: String) -> String {
+  "Saved to \(path). To send it for review: notched contribute \(shellQuoted(path))"
+}
+
+/// `text` as one shell word: in single quotes, each `'` written as `'\''`.
+func shellQuoted(_ text: String) -> String {
+  "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
 }
 
 struct InspectorTab: View {

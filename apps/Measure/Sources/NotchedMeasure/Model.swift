@@ -44,6 +44,8 @@ final class AppModel {
   var reportPanelProblem: String?
   var reducing = false
   var message: String?
+  /// Where the report's profile was last saved; nil before a save, after a failed one, and once a new report shows.
+  var exportedPath: String?
   /// The live estimate between blocks.
   var estimate: ObserverReport?
   var inspected: Profile?
@@ -340,6 +342,7 @@ final class AppModel {
     reduceInBackground(urls) { [weak self] result in
       self?.reportURLs = urls
       self?.report = result.report
+      self?.exportedPath = nil
       self?.reportLogs = result.logs
       self?.reportPanel = result.panel
       self?.reportPanelProblem = result.panelProblem
@@ -390,7 +393,11 @@ final class AppModel {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = "\(profile.id).json"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    do { try Data(try profile.fileBytes()).write(to: url, options: .atomic) } catch {
+    do {
+      try Data(try profile.fileBytes()).write(to: url, options: .atomic)
+      exportedPath = url.path
+    } catch {
+      exportedPath = nil
       message = "Could not save: \(error)"
     }
   }

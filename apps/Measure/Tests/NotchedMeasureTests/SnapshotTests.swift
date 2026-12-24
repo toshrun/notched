@@ -11,19 +11,26 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   URL(fileURLWithPath: $0, isDirectory: true)
 }
 
+/// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
+@MainActor func render<V: View>(_ view: V, size: CGSize) throws -> CGImage {
+  _ = NSApplication.shared
+  let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+  host.frame = CGRect(origin: .zero, size: size)
+  let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+  window.contentView = host
+  host.layoutSubtreeIfNeeded()
+  let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+  host.cacheDisplay(in: host.bounds, to: rep)
+  return try #require(rep.cgImage)
+}
+
 @Suite(.enabled(if: snapshotFolder != nil, "set NOTCHMEASURE_SNAPSHOTS to save the tabs as pictures"))
 struct SnapshotTests {
-  /// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
-  @MainActor private func render<V: View>(_ view: V, size: CGSize) throws -> CGImage {
-    _ = NSApplication.shared
-    let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
-    host.frame = CGRect(origin: .zero, size: size)
-    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = host
-    host.layoutSubtreeIfNeeded()
-    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: rep)
-    return try #require(rep.cgImage)
+  private func save(_ image: CGImage, as name: String, in folder: URL) throws {
+    let url = folder.appendingPathComponent("\(name).png")
+    let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(out, image, nil)
+    #expect(CGImageDestinationFinalize(out))
   }
 
   @Test @MainActor func savesTheTabs() throws {
@@ -37,11 +44,25 @@ struct SnapshotTests {
         ("inspector", AnyView(InspectorTab(model: model).measureLook())),
       ]
       for (name, view) in tabs {
-        let image = try render(view, size: CGSize(width: 760, height: 620))
-        let url = folder.appendingPathComponent("measure-\(name).png")
-        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(out, image, nil)
-        #expect(CGImageDestinationFinalize(out))
+        try save(try render(view, size: CGSize(width: 760, height: 620)), as: "measure-\(name)", in: folder)
+      }
+    }
+  }
+
+  /// The report's buttons with the export profile shown, before a save and after one.
+  @Test @MainActor func savesTheReportActions() throws {
+    let folder = try #require(snapshotFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      let profile = try seedVectorProfile()
+      for (name, path) in [("before", nil), ("after", "/Users/observer/Documents/\(profile.id).json")]
+        as [(String, String?)]
+      {
+        model.exportedPath = path
+        let view = ReportActions(model: model, profile: profile).padding(12)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook()
+        try save(try render(view, size: CGSize(width: 760, height: 72)), as: "measure-export-\(name)", in: folder)
       }
     }
   }
