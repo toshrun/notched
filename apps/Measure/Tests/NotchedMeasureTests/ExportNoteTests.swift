@@ -6,14 +6,6 @@ import Testing
 
 @testable import NotchedMeasure
 
-/// The published seed vector, for a view that needs a profile to show.
-func seedVectorProfile() throws -> Profile {
-  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  let data = try Data(contentsOf: root.appendingPathComponent("vectors/profile-synthetic-seed.json"))
-  return try #require(try validateProfile(bytes: [UInt8](data)).profile)
-}
-
 /// After Export profile… the report says where the file went and gives the command that sends it, ready to paste.
 struct ExportNoteTests {
   @Test func theNoteNamesTheFolderAndTheCommand() {
@@ -58,7 +50,7 @@ struct ExportNoteTests {
   @Test @MainActor func theNoteShowsOnlyAfterASave() throws {
     try withTemporaryStorageRoot {
       let model = AppModel()
-      let profile = try seedVectorProfile()
+      let profile = try syntheticProfile()
       @MainActor func pixels() throws -> Data {
         let rep = try render(
           ReportActions(model: model, profile: profile).frame(

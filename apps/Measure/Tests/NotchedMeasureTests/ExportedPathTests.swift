@@ -16,7 +16,7 @@ struct ExportedPathTests {
   /// A save records the path it wrote, and the file holds the profile's bytes.
   @Test func aSaveRecordsThePathOfTheFileItWrote() throws {
     let model = try withTemporaryStorageRoot { AppModel() }
-    let profile = try seedVectorProfile()
+    let profile = try syntheticProfile()
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let url = dir.appendingPathComponent("\(profile.id).json")
@@ -30,7 +30,7 @@ struct ExportedPathTests {
   /// A save that cannot write forgets the earlier path, so the note never names a file this save did not make.
   @Test func aFailedSaveClearsThePath() throws {
     let model = try withTemporaryStorageRoot { AppModel() }
-    let profile = try seedVectorProfile()
+    let profile = try syntheticProfile()
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     model.exportedPath = dir.appendingPathComponent("earlier.json").path

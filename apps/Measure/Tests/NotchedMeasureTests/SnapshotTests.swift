@@ -55,8 +55,8 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   try draw(host(view, size: size).view)
 }
 
-/// The synthetic seed, for the inspector with a profile open.
-private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
+/// The synthetic seed, or the vector at `path`, for a view that needs a profile to show.
+func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
   let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
