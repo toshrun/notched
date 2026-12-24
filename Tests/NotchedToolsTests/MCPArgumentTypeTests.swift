@@ -92,6 +92,8 @@ import Testing
   static let pinnedProperties: [String: Set<String>] = [
     "list_displays": [],
     "get_reported_geometry": [],
+    "models": [],
+    "doctor": ["record"],
     "get_profile": ["profile"],
     "get_coverage": ["profile", "display_mode"],
     "export_path": ["profile", "format", "offset"],
@@ -124,7 +126,7 @@ import Testing
   @Test func everyDeclaredPropertyRefusesAWrongTypeAndNull() throws {
     let tools = try listedTools()
     let pinned = Self.pinnedProperties.values.reduce(0) { $0 + $1.count }
-    #expect(pinned == 21, "the pinned list has the properties the sweep expects")
+    #expect(pinned == 22, "the pinned list has the properties the sweep expects")
     var checked = 0
     for t in tools {
       let name = try #require(t["name"]?.stringValue)
@@ -140,7 +142,7 @@ import Testing
       }
     }
     // a literal, not derived from `pinned`: a sweep that skipped a tool would still match a count taken from its own loop
-    #expect(checked == 42, "each of the 21 pinned properties was checked with a wrong type and with null")
+    #expect(checked == 44, "each of the 22 pinned properties was checked with a wrong type and with null")
   }
 
   @Test func anUnknownArgumentIsIgnored() throws {
