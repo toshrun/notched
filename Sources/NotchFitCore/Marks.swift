@@ -1,4 +1,4 @@
-// Target marks: where the gold marks sit on the outline for the value the next key moves, at both mirrored places.
+// Target marks: where the accent marks sit on the outline for the value the next key moves, at both mirrored places.
 import Foundation
 import NotchedCore
 

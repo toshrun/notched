@@ -15,10 +15,10 @@ import Testing
     let f = fit(corner: 20)
     let rgba = f.raster(window: window, apronDistance: 48)
     #expect(rgba.count == 824 * 200 * 4)
-    // dots are exactly the dot pixels, in gold, in columns 1327 and 1696 beside the sides
+    // dots are exactly the dot pixels, in violet, in columns 1327 and 1696 beside the sides
     #expect(pixel(rgba, 1327, 10) == FitColour.dot && pixel(rgba, 1696, 10) == FitColour.dot)
-    let gold = (0..<rgba.count / 4).filter { Array(rgba[$0 * 4..<$0 * 4 + 4]) == FitColour.dot }
-    #expect(gold.count == f.dots.count)
+    let dots = (0..<rgba.count / 4).filter { Array(rgba[$0 * 4..<$0 * 4 + 4]) == FitColour.dot }
+    #expect(dots.count == f.dots.count)
   }
 
   @Test func greyInsideBlackAroundClearBeyond() {

@@ -116,7 +116,7 @@ extension FitSession {
         KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
         KeyHint(keys: "B", action: "blink"),
       ]
-      content.goal = "Goal: every orange mark visible and touching the black notch."
+      content.goal = "Goal: every violet mark visible and touching the black notch."
       let out = side == .left ? "←" : "→"
       let `in` = side == .left ? "→" : "←"
       content.misfits =
@@ -170,7 +170,7 @@ extension FitSession {
         KeyHint(keys: "E", action: f.circular ? "elliptical" : "circular"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
-      content.goal = "Goal: every orange mark visible and touching the black round each lower corner."
+      content.goal = "Goal: every violet mark visible and touching the black round each lower corner."
       content.misfits =
         f.circular
         ? [
@@ -193,7 +193,7 @@ extension FitSession {
         KeyHint(keys: "← →", action: "smaller / larger"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
-      content.goal = "Goal: every orange mark visible and touching the black where the notch meets the top edge."
+      content.goal = "Goal: every violet mark visible and touching the black where the notch meets the top edge."
       content.misfits = [
         "A mark disappears near the top: larger radius (→).",
         "A gap between mark and black near the top: smaller radius (←).",
@@ -222,7 +222,7 @@ extension FitSession {
       content.value = squareness(f.exponent)
       content.detail =
         f.exponent == HandFit.roundExponent ? "round, as a circle or ellipse" : "squarer corners, the same radii"
-      content.goal = "Goal: every orange mark visible and touching the black round each corner, between the radii."
+      content.goal = "Goal: every violet mark visible and touching the black round each corner, between the radii."
       content.misfits = [
         "A mark disappears at the corner's diagonal: squarer (→).",
         "A gap between mark and black at the corner's diagonal: rounder (←).",
@@ -271,7 +271,7 @@ extension FitSession {
 
   /// What to do in the Screen corners stage.
   public static let screenCornersGoal =
-    "Goal: round each screen corner to the bezel. → until the orange line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."
+    "Goal: round each screen corner to the bezel. → until the violet line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."
 
   /// What to do when the line looks wrong.
   public static let screenCornersHelp =
@@ -323,7 +323,7 @@ extension FitSession {
         HUDChip(title: "Place", selected: true),
         HUDChip(title: "Size \(Int(h.width)) × \(Int(h.height))", selected: false),
       ]
-      content.goal = "Goal: every orange mark visible and touching the black hole."
+      content.goal = "Goal: every violet mark visible and touching the black hole."
       content.misfits = [
         "Marks disappear on one side and a gap opens on the other: move towards the side that disappears (← → ↑ ↓).",
         "Marks disappear all round or a gap all round: go to Size (⏎).",
@@ -339,7 +339,7 @@ extension FitSession {
       content.value = "\(Int(h.width)) × \(Int(h.height)) px"
       content.detail = shape
       content.pointerHint = "Pointer near an edge · drag sets that edge, keys refine"
-      content.goal = "Goal: every orange mark visible and touching the black hole, all round."
+      content.goal = "Goal: every violet mark visible and touching the black hole, all round."
       content.misfits = [
         "A mark disappears: widen (→) or heighten (↓).",
         "A gap between mark and black: narrow (←) or shorten (↑).",

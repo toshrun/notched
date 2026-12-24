@@ -5,6 +5,7 @@ import NotchFitCore
 import NotchedCore
 import NotchedDesign
 import NotchedMac
+import Rigging
 import SwiftUI
 
 /// Today as YYYY-MM-DD in the local calendar.
@@ -22,6 +23,28 @@ final class CardWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   override func keyDown(with event: NSEvent) {
     if [36, 76, 53].contains(event.keyCode) { onClose() } else { super.keyDown(with: event) }
+  }
+
+  /// The space between the menu bar and an edge card's top, as frames 05 and 06 hang the card.
+  static let menuBarGap = RiggingNotched.Space.s3
+
+  /// An edge card's window on a display whose frame is `screen` and whose frame below the menu bar is `visible`, made
+  /// and placed, not shown: a clear window with no shadow, the card's own size, as no clear space round the card is
+  /// needed: it casts no shadow and its ring lies inside its edge. It hangs centred on the display, its top `menuBarGap`
+  /// under the menu bar.
+  static func edge(_ card: EdgeCaseCard, screen: CGRect, visible: CGRect) -> CardWindow {
+    let hosting = NSHostingView(rootView: card)
+    let size = hosting.fittingSize
+    let window = CardWindow(
+      contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.level = .floating
+    window.isReleasedWhenClosed = false
+    window.contentView = hosting
+    window.setFrameOrigin(CGPoint(x: screen.midX - size.width / 2, y: visible.maxY - menuBarGap - size.height))
+    return window
   }
 }
 
@@ -175,21 +198,10 @@ final class AppController {
         NSApp.terminate(nil)
       },
       close: { NSApp.terminate(nil) })
-    let hosting = NSHostingView(rootView: view.padding(24))
-    let size = hosting.fittingSize
-    let window = CardWindow(
-      contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-    window.isOpaque = false
-    window.backgroundColor = .clear
-    window.hasShadow = false
-    window.level = .floating
-    window.isReleasedWhenClosed = false
-    window.onClose = { NSApp.terminate(nil) }
-    window.contentView = hosting
     let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
     // under the notch, below the menu bar, where the outline would have been
-    window.setFrameOrigin(
-      CGPoint(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 12))
+    let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
+    window.onClose = { NSApp.terminate(nil) }
     card = window
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
@@ -228,7 +240,8 @@ final class AppController {
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.contentView = hosting
     let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
-    // the card's own edge sits 12 pt in from the visible frame's corner: the view's 20 pt padding holds the shadow
+    // the card's own edge sits 12 pt in from the visible frame's corner: the view's 20 pt of clear space, less the 8 pt
+    // the window reaches past that corner. No shadow is drawn; the clear space only places the card.
     window.setFrameOrigin(
       CGPoint(x: screen.visibleFrame.maxX - size.width + 8, y: screen.visibleFrame.minY - 8))
     toast = window
