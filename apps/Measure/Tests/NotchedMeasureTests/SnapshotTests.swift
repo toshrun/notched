@@ -25,15 +25,30 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   return (window, host)
 }
 
-/// What `view` draws now, by AppKit at 2x into a bitmap.
+/// What `view` draws now, by AppKit at 2x into an sRGB bitmap. The scale is fixed here because the screen's is not:
+/// `bitmapImageRepForCachingDisplay` follows the screen's backing scale, 1x on some Macs, and every test reads pixels
+/// as drawn at 2x.
 @MainActor private func draw(_ view: NSView) throws -> NSBitmapImageRep {
   view.layoutSubtreeIfNeeded()
-  let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+  let size = view.bounds.size
+  try #require(
+    size.width == size.width.rounded() && size.height == size.height.rounded(), "the view is \(size) pt, not whole")
+  let rep = try #require(
+    NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 2 * Int(size.width), pixelsHigh: 2 * Int(size.height), bitsPerSample: 8,
+      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+      bitsPerPixel: 0
+    )?.retagging(with: .sRGB))
+  rep.size = size
+  try #require(
+    rep.pixelsWide == 2 * Int(size.width) && rep.pixelsHigh == 2 * Int(size.height),
+    "the bitmap is \(rep.pixelsWide) × \(rep.pixelsHigh) px for a view of \(size) pt, not 2x")
+  try #require(rep.size == size, "the bitmap is \(rep.size) pt for a view of \(size) pt")
   view.cacheDisplay(in: view.bounds, to: rep)
   return rep
 }
 
-/// `view` drawn by AppKit at 2x into a bitmap, in a window that is never shown.
+/// `view` drawn by AppKit at 2x, whatever the screen's scale, into a bitmap, in a window that is never shown.
 @MainActor private func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
   try draw(host(view, size: size).view)
 }
