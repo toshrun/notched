@@ -13,10 +13,12 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
   URL(fileURLWithPath: $0, isDirectory: true)
 }
 
-/// `view` hosted, laid out at `size`, in a window that is never shown.
+/// `view` hosted, laid out at `size` as on a 2x screen, in a window that is never shown. The display scale is fixed
+/// because a 1x window's would round the layout to whole points.
 @MainActor private func host<V: View>(_ view: V, size: CGSize) -> (window: NSWindow, view: NSView) {
   _ = NSApplication.shared
-  let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+  let host = NSHostingView(
+    rootView: view.frame(width: size.width, height: size.height).environment(\.displayScale, 2))
   host.frame = CGRect(origin: .zero, size: size)
   let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
   window.isReleasedWhenClosed = false
@@ -123,6 +125,21 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     return data
+  }
+
+  /// The pictures are rasterised sharp at 2x, not rasterised at the window's scale and enlarged: a half-point white
+  /// bar half a point from the left edge is one white pixel column between two black ones. CI's screen is 1x, so a
+  /// picture rasterised at 1x and scaled up fails here first.
+  @Test @MainActor func drawsHalfAPointAsOnePixel() throws {
+    let bar = Color.black.overlay { Path(CGRect(x: 0.5, y: 0, width: 0.5, height: 4)).fill(Color.white) }
+    let image = try #require(try render(bar, size: CGSize(width: 4, height: 4)).cgImage)
+    try #require(image.width == 8 && image.height == 8, "the picture is \(image.width) × \(image.height) px")
+    let data = try pixels(image)
+    let (black, white): ([UInt8], [UInt8]) = ([0, 0, 0], [255, 255, 255])
+    for y in 0..<image.height {
+      let columns = (0..<3).map { x in Array(data[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 3]) }
+      #expect(columns == [black, white, black], "row \(y)'s first three pixels are \(columns)")
+    }
   }
 
   /// The columns, in points, of the pixels of `image`, drawn at 2x, in `rows` (points) that are `colour` within 6 a
@@ -590,7 +607,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
 
   /// The window that holds the look is dark, not only its content: title bar, sheets and menus.
   @Test @MainActor func theWindowHoldingTheLookIsDarkOnALightSystem() throws {
-    try onALightSystem {
+    onALightSystem {
       let plain = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
         defer: false)
@@ -613,7 +630,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
   /// The alerts, the file panels and the stage are windows of their own, made by hand, and follow the app: it is
   /// dark from launch.
   @Test @MainActor func everyWindowTheAppOpensIsDarkOnALightSystem() throws {
-    try onALightSystem {
+    onALightSystem {
       let alert = NSAlert()
       #expect(!isDark(alert.window), "an alert is light here, so the next checks mean something")
       AppDelegate().applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
