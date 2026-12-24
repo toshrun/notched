@@ -30,7 +30,7 @@ import Testing
     let bytes = [UInt8](try Data(contentsOf: seed))
     let identify = "Built-in Retina Display (1, main): Test1,1, panel 3024×1964\n  profile synthetic-seed"
     let k = try keys()
-    let mac = ContributingMac(displayKeys: [k.other, k.seed], identify: identify)
+    let mac = ContributingMac(displays: [.init(key: k.seed, identify: identify)])
     let c = try Operations.profileContribution(bytes: bytes, fileName: "profile-synthetic-seed.json", mac: mac)
     #expect(!c.displayLeftOut)
     #expect(c.form.hasPrefix("https://github.com/toshrun/notched/issues/new?template=submit-profile.yml&"), "\(c.form)")
@@ -43,6 +43,21 @@ import Testing
     #expect(f["profile"] == nil)
     let query = try #require(c.form.split(separator: "?", maxSplits: 1).last)
     #expect(!query.contains(" ") && !query.contains("\n") && query.split(separator: "&").count == 4)
+  }
+
+  /// The form is public, so it carries the profile's display alone: another display's name can be one the person
+  /// chose, and it says nothing about the profile's.
+  @Test func onlyTheProfilesDisplayReachesTheForm() throws {
+    let k = try keys()
+    let own = "Built-in Retina Display (1, main): Test1,1, panel 3024×1964\n  profile synthetic-seed"
+    let other = "Kitchen TV via AirPlay (2): Mac15,13, panel 3024×1964"
+    let mac = ContributingMac(displays: [.init(key: k.other, identify: other), .init(key: k.seed, identify: own)])
+    let c = try Operations.profileContribution(
+      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
+    let filled = try #require(try fields(c.form)["identify"], "\(c.form)")
+    #expect(filled == own)
+    #expect(!filled.contains("Kitchen TV") && !filled.contains("Mac15,13"), "\(filled)")
+    #expect(!c.form.contains("Kitchen"), "\(c.form)")
   }
 
   /// Off macOS, or with no display read, the display field is left out rather than filled with nothing, and there is
@@ -59,7 +74,7 @@ import Testing
   /// for the person, and the note names the profile's model and panel.
   @Test func anotherMacsDisplayIsLeftOut() throws {
     let k = try keys()
-    let mac = ContributingMac(displayKeys: [k.other], identify: "Built-in Retina Display (1, main): Mac15,13")
+    let mac = ContributingMac(displays: [.init(key: k.other, identify: "Built-in Retina Display (1, main): Mac15,13")])
     let c = try Operations.profileContribution(
       bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
     #expect(try fields(c.form)["identify"] == nil, "\(c.form)")
@@ -73,9 +88,9 @@ import Testing
 
   #if canImport(NotchedMac)
     /// A display with `key`, as macOS reports it.
-    private func display(_ id: UInt32, _ key: ProfileKey) -> DisplayFacts {
+    private func display(_ id: UInt32, _ key: ProfileKey, name: String? = nil) -> DisplayFacts {
       DisplayFacts(
-        displayID: id, isMain: id == 1, isBuiltIn: id == 1, name: "Display \(id)", key: key,
+        displayID: id, isMain: id == 1, isBuiltIn: id == 1, name: name ?? "Display \(id)", key: key,
         fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
         geometry: DisplayGeometry(
           panelWidth: key.panelWidth, panelHeight: key.panelHeight, framebufferWidth: key.panelWidth,
@@ -83,17 +98,20 @@ import Testing
           pointHeight: Double(key.panelHeight) / 2))
     }
 
-    /// `contribute` reads this Mac's displays into the keys it matches the profile against and the `identify` text it
-    /// fills in, so the display reaches the form when one of them is the profile's.
+    /// `contribute` reads each of this Mac's displays into its key and its `identify` lines, so the profile's display
+    /// reaches the form and another display, named by the person, does not.
     @Test func thisMacsDisplaysReachTheForm() throws {
       let k = try keys()
-      let displays = [display(1, k.other), display(2, k.seed)]
+      let displays = [display(1, k.other, name: "Kitchen TV via AirPlay"), display(2, k.seed)]
       let mac = try #require(Operations.contributingMac(displays, profiles: []))
-      #expect(mac.displayKeys == [k.other, k.seed])
-      #expect(mac.identify == (try Operations.identifyText(displays, profiles: [])))
+      #expect(mac.displays.map(\.key) == [k.other, k.seed])
+      #expect(
+        mac.displays.map(\.identify).joined(separator: "\n") == (try Operations.identifyText(displays, profiles: [])))
       let c = try Operations.profileContribution(
         bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: mac)
-      #expect(try fields(c.form)["identify"] == mac.identify, "\(c.form)")
+      let filled = try #require(try fields(c.form)["identify"], "\(c.form)")
+      #expect(filled == (try Operations.identifyText([displays[1]], profiles: [])))
+      #expect(!filled.contains("Kitchen TV"), "\(filled)")
       #expect(!c.displayLeftOut)
     }
 

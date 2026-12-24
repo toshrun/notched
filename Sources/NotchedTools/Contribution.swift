@@ -33,14 +33,23 @@ public struct ProfileContribution: Sendable {
 }
 
 /// The displays of the Mac a contribution is prepared on: each active display's key, and what `notched identify`
-/// prints for them.
+/// prints for it.
 public struct ContributingMac: Sendable {
-  public let displayKeys: [ProfileKey]
-  public let identify: String
+  /// One active display: its key, and its lines of `notched identify`.
+  public struct Display: Sendable, Equatable {
+    public let key: ProfileKey
+    public let identify: String
 
-  public init(displayKeys: [ProfileKey], identify: String) {
-    self.displayKeys = displayKeys
-    self.identify = identify
+    public init(key: ProfileKey, identify: String) {
+      self.key = key
+      self.identify = identify
+    }
+  }
+
+  public let displays: [Display]
+
+  public init(displays: [Display]) {
+    self.displays = displays
   }
 }
 
@@ -60,18 +69,22 @@ extension Operations {
     return .object(o)
   }
 
-  /// The form's Display field for `profile` from `mac`: its `identify` text when one of its displays has the profile's
-  /// key, else nil, since another Mac's displays say nothing about the profile's.
+  /// The form's Display field for `profile` from `mac`: the `identify` lines of its displays with the profile's key
+  /// alone, else nil. The form is public, and another display's name can be one the person chose (an AirPlay or
+  /// Sidecar display), while it says nothing about the profile's.
   public static func formDisplay(for profile: Profile, on mac: ContributingMac) -> String? {
-    mac.displayKeys.contains { !matchingProfiles(for: $0, in: [profile]).isEmpty } ? mac.identify : nil
+    let own = mac.displays.filter { !matchingProfiles(for: $0.key, in: [profile]).isEmpty }
+    return own.isEmpty ? nil : own.map(\.identify).joined(separator: "\n")
   }
 
   #if canImport(NotchedMac)
-    /// The Mac whose active displays are `displays`: each display's key, and what `notched identify` prints for them
+    /// The Mac whose active displays are `displays`: each display's key, and what `notched identify` prints for it
     /// against `profiles`; nil when there is no display.
     public static func contributingMac(_ displays: [DisplayFacts], profiles: [Profile]) -> ContributingMac? {
-      guard let text = try? identifyText(displays, profiles: profiles) else { return nil }
-      return ContributingMac(displayKeys: displays.map(\.key), identify: text)
+      let read = displays.compactMap { d in
+        (try? identifyText([d], profiles: profiles)).map { ContributingMac.Display(key: d.key, identify: $0) }
+      }
+      return read.isEmpty ? nil : ContributingMac(displays: read)
     }
   #endif
 
@@ -83,7 +96,7 @@ extension Operations {
   }
 
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
-  /// prints for it, and the display filled in: `mac`'s `identify` text when one of its displays is the profile's
+  /// prints for it, and the display filled in: the `identify` lines of `mac`'s displays that are the profile's
   /// (``formDisplay(for:on:)``), else nothing. The profile itself is not in the address, which would pass GitHub's
   /// limit: the person attaches the file. `fileName` names it in the validation line; give the file's name alone,
   /// since the form is public and a folder can name the person. `mac` is nil when no display was read.

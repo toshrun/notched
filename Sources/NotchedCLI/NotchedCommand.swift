@@ -384,9 +384,10 @@ struct Contribute: ParsableCommand {
     discussion: """
       Posts nothing: the form opens in the browser, and nothing is sent until it is submitted there. A profile is too \
       large for the form's address, so attach the file to the form (renamed to end in .txt, or zipped); the form gets \
-      the file's name, never its folder. The display is the output of `notched identify` (macOS), filled in only when \
-      a display of this Mac is the profile's; otherwise it is left for the person to fill in. An invalid profile \
-      opens nothing, and every problem is named. Outside macOS the address is printed, as with --no-open.
+      the file's name, never its folder. The display is what `notched identify` prints for the profile's display \
+      alone (macOS), filled in only when a display of this Mac is the profile's; otherwise it is left for the person \
+      to fill in. An invalid profile opens nothing, and every problem is named. Outside macOS the address is printed, \
+      as with --no-open.
       """)
 
   @Argument(help: "The profile file.") var profile: String
@@ -413,8 +414,8 @@ struct Contribute: ParsableCommand {
     if !noOpen { openForm(c.form) }
   }
 
-  /// This Mac's display keys and what `notched identify` prints, for the form's display field; nil outside macOS or
-  /// when no display is read.
+  /// This Mac's displays, each with its key and what `notched identify` prints for it, for the form's display field;
+  /// nil outside macOS or when no display is read.
   private func thisMac() -> ContributingMac? {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
