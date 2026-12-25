@@ -19,8 +19,9 @@ private let licencePages = [
   ".github/ISSUE_TEMPLATE/submit-record.yml",
 ]
 
-/// Folders the scan skips: third-party text, tests, build output, version control, and screenshots.
-private let skippedFolders: Set<String> = [".build", ".git", ".worktrees", "vendor", "Tests", "pr-shots"]
+/// Folders the scan skips: third-party text, tests, build output, version control, screenshots, and the decision logs
+/// (`docs/autobuild`), which quote the old licence by name.
+private let skippedFolders: Set<String> = [".build", ".git", ".worktrees", "vendor", "Tests", "pr-shots", "autobuild"]
 
 private func text(_ relativePath: String) throws -> String {
   try String(contentsOf: packageRoot.appendingPathComponent(relativePath), encoding: .utf8)
