@@ -765,7 +765,8 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
   @Test(arguments: values) func noNumericOptionEndsTheProcess(_ v: String) throws {
     for arguments in Self.commands(v) {
       let r = try runCLI(arguments)
-      #expect([0, 1, 2].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
+      // 3 is validate-shape outside its tolerance: a refusal, not a crash.
+      #expect([0, 1, 2, 3].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
     }
   }
 

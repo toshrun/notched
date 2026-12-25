@@ -27,7 +27,7 @@ The second line prints one JSON-RPC answer listing the tools, starting `{"id":1,
 | `transform` | `points`, `from`, `to`, and `display` or `geometry` |
 | `validate_shape` | `profile`, and `svg_or_path` or `image` with `ink`; `tolerance` (px, 0.5) |
 
-A shape outside the tolerance is a result, not an error: `within` is `false`. So is a `doctor` report with no matching profile: `profile` is `null` and `next` says what to do. `doctor` and `models` return the documents `notched doctor --json` and `notched models --json` print.
+A shape outside the tolerance is a result, not an error: `within` is `false`. So is a `doctor` report with no matching profile: `ok` is `false`, `error` is `no-profile`, `profile` is `null` and `next` says what to do. `doctor` and `models` return the documents `notched doctor --json` and `notched models --json` print.
 
 ## Client entry
 
