@@ -109,15 +109,22 @@ enum Storage {
     return failures.sorted { $0.file.lastPathComponent < $1.file.lastPathComponent }
   }
 
-  /// What an export of `total` logs says when some were not copied; nil when every one was.
+  /// What an export of `total` logs says when some were not copied, ending on what to do next; nil when every one was.
   static func exportMessage(_ failures: [WriteFailure], total: Int) -> String? {
     guard !failures.isEmpty else { return nil }
-    let lines = failures.map { "\($0.file.lastPathComponent): \($0.reason)." }.joined(separator: "\n")
+    let lines = failures.map(exportLine).joined(separator: "\n")
     let copied = total - failures.count
-    let message = "\(copied) of \(total) logs exported. Not exported:\n\(lines)"
-    guard failures.contains(where: \.fileExisted) else { return message }
-    return message
-      + "\n\nA file already in the folder is never replaced: choose another folder, or move that file first."
+    let next =
+      failures.contains(where: \.fileExisted)
+      ? "A file already in the folder is never replaced: choose another folder, or move that file first."
+      : "Make room on the disk or choose another folder, then export again."
+    return "\(copied) of \(total) \(total == 1 ? "log" : "logs") exported. Not exported:\n\(lines)\n\n\(next)"
+  }
+
+  /// A log not exported and why: the reason alone when it already names the log, else the log's name before it.
+  private static func exportLine(_ f: WriteFailure) -> String {
+    let name = f.file.lastPathComponent
+    return f.reason.contains(name) ? "\(f.reason)." : "\(name): \(f.reason)."
   }
 
   /// The failure shown when a session's log cannot be created: no trial was shown, so nothing is lost.
@@ -128,15 +135,20 @@ enum Storage {
   }
 
   /// The message after a session stopped at answer `failed` because it could not be saved: where it stopped, why,
-  /// and which answers are on disk.
+  /// which answers are on disk, and what to do next: reduce the log, which the app selects, when it holds answers,
+  /// else start a new session once the cause is fixed.
   static func sessionStoppedMessage(_ f: WriteFailure, failed: Int, fileExists: Bool) -> String {
     let safe =
       fileExists
       ? "\(savedAnswers(failed - 1)) in \(f.file.lastPathComponent)."
       : "The log \(f.file.lastPathComponent) is gone, so no answer of this session is on disk."
+    let next =
+      fileExists && failed > 1
+      ? "The log is selected: choose Reduce selected to see what those answers show."
+      : "Make room on the disk or fix that folder, then start a new session."
     return
       "The session stopped at answer \(failed): it could not be written to \(f.file.lastPathComponent): "
-      + "\(f.reason).\n\n\(safe)"
+      + "\(f.reason).\n\n\(safe) \(next)"
   }
 
   /// Which answers a log holds when it holds the first `count`.
@@ -246,9 +258,10 @@ struct WriteFailure: Error, Equatable {
     self.fileExisted = fileExisted
   }
 
-  /// The failure to write `file` that `error` describes.
+  /// The failure to write `file` that `error` describes, in a NotchedError's own words when it is one.
   init(file: URL, error: Error) {
-    let text = (error as? WriteFailure)?.reason ?? (error as NSError).localizedDescription
+    let text =
+      (error as? WriteFailure)?.reason ?? (error as? NotchedError)?.message ?? (error as NSError).localizedDescription
     let existed = (error as? WriteFailure)?.fileExisted ?? ((error as? CocoaError)?.code == .fileWriteFileExists)
     self.init(file: file, reason: text.hasSuffix(".") ? String(text.dropLast()) : text, fileExisted: existed)
   }

@@ -434,7 +434,7 @@ final class AppModel {
     panel.canChooseFiles = false
     panel.prompt = "Export logs here"
     guard panel.runModal() == .OK, let dir = panel.url else { return }
-    let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    let urls = Array(selected)
     if let failed = Storage.exportMessage(Storage.exportLogs(urls, to: dir), total: urls.count) { message = failed }
   }
 

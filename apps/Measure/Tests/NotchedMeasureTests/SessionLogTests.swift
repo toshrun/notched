@@ -193,15 +193,21 @@ struct SessionLogTests {
     #expect(Storage.savedAnswers(7) == "Answers 1 to 7 are")
   }
 
-  /// The app's message after Q on the not-saved card says where the session stopped and what is on disk.
+  /// The app's message after Q on the not-saved card says where the session stopped, what is on disk, and one next
+  /// step: reduce the selected log when it holds answers, else start a new session once the cause is fixed.
   @Test func theStopMessageSaysWhereTheSessionStopped() {
     let f = WriteFailure(file: URL(fileURLWithPath: "/s/2026-11-03-1.jsonl"), reason: "no space")
+    let reduce = "The log is selected: choose Reduce selected to see what those answers show."
+    let startAgain = "Make room on the disk or fix that folder, then start a new session."
     let kept = Storage.sessionStoppedMessage(f, failed: 238, fileExists: true)
     #expect(
       kept.hasPrefix("The session stopped at answer 238: it could not be written to 2026-11-03-1.jsonl: no space."))
-    #expect(kept.contains("Answers 1 to 237 are in 2026-11-03-1.jsonl."))
+    #expect(kept.hasSuffix("Answers 1 to 237 are in 2026-11-03-1.jsonl. \(reduce)"))
     let gone = Storage.sessionStoppedMessage(f, failed: 238, fileExists: false)
     #expect(gone.contains("is gone") && !gone.contains("237"))
+    #expect(gone.hasSuffix("no answer of this session is on disk. \(startAgain)"))
+    let empty = Storage.sessionStoppedMessage(f, failed: 1, fileExists: true)
+    #expect(empty.hasSuffix("No answers are in 2026-11-03-1.jsonl. \(startAgain)"), "an empty log is not to reduce")
   }
 }
 
@@ -327,7 +333,8 @@ extension SessionLogTests {
       #expect(try contents(existing) == Array("someone else's\n".utf8))
 
       let message = try #require(Storage.exportMessage(failures, total: 3))
-      #expect(message.hasPrefix("2 of 3 logs exported. Not exported:\n2026-11-03-c.jsonl: \(failures[0].reason)."))
+      #expect(message.hasPrefix("2 of 3 logs exported. Not exported:\n"))
+      #expect(message.contains(failures[0].reason) && message.contains("2026-11-03-c.jsonl"))
       #expect(message.hasSuffix("never replaced: choose another folder, or move that file first."))
       #expect(Storage.exportMessage([], total: 3) == nil)
     }
@@ -344,8 +351,30 @@ extension SessionLogTests {
       let failure = try #require(failures.first)
       #expect(!failure.fileExisted)
       let message = try #require(Storage.exportMessage(failures, total: 1))
-      #expect(message == "0 of 1 logs exported. Not exported:\n2026-11-03-gone.jsonl: \(failure.reason).")
+      #expect(message.hasPrefix("0 of 1 log exported. Not exported:\n"))
+      #expect(message.contains(failure.reason) && message.contains("2026-11-03-gone.jsonl"))
+      #expect(message.hasSuffix("\n\nMake room on the disk or choose another folder, then export again."))
+      #expect(!message.contains("never replaced"))
     }
+  }
+
+  /// Each log not exported is named once: by the reason when it names the log, else before it. One log is "log".
+  @Test func anExportMessageNamesEachLogOnceAndEndsOnANextStep() {
+    let folder = URL(fileURLWithPath: "/e")
+    let full = WriteFailure(file: folder.appendingPathComponent("a.jsonl"), reason: "no space")
+    let named = WriteFailure(file: folder.appendingPathComponent("b.jsonl"), reason: "“b.jsonl” couldn’t be opened")
+    #expect(
+      Storage.exportMessage([full, named], total: 3)
+        == "1 of 3 logs exported. Not exported:\na.jsonl: no space.\n“b.jsonl” couldn’t be opened.\n\n"
+        + "Make room on the disk or choose another folder, then export again.")
+    #expect(Storage.exportMessage([full], total: 1)?.hasPrefix("0 of 1 log exported. Not exported:\n") == true)
+  }
+
+  /// A NotchedError, as from encoding a line, is given in its own words, not as an error number.
+  @Test func aNotchedErrorIsGivenInItsOwnWords() {
+    let error = NotchedError(.file, "trial log: bad sample point.")
+    let f = WriteFailure(file: URL(fileURLWithPath: "/s/a.jsonl"), error: error)
+    #expect(f.reason == "trial log: bad sample point")
   }
 
   /// A probe's answers that cannot be saved are named with the file and the reason, not left out of the message.
