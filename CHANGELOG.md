@@ -60,6 +60,10 @@ Each change below alters what an existing caller sees.
 - **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
 - **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
 
+### Fixed
+
+- **Notched Measure's report shows each segment's V and M bounds (#161).** Rows were keyed by segment alone, so a segment with both tasks showed its V row twice and no M row; `SegmentBound` is now `Identifiable`, its `id` the segment and task.
+
 ## 0.4.0
 
 ### Added
