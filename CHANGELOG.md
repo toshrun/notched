@@ -28,6 +28,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **A profile id or path, or neither, on every profile command.** `show`, `export`, `design`, and `validate-shape` take an id as `compare` does, and all five use the built-in display's best profile when none is given, naming it (id, digest, status) on standard error. `--profiles DIR` joins them. `show` and `compare` with no argument no longer exit 2.
 
+- **`doctor` and `models` on the MCP server, `--root`, and repeatable `--profiles` (#138).** The tools return the documents `doctor --json` and `models --json` print. `notched mcp --root DIR` and `notched-mcp --root DIR`, repeatable, refuse a profile, `image`, or `record` path outside those folders after `..` and symbolic links are resolved; without `--root` nothing changes. `--profiles DIR` repeats on every command that takes it.
+
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 - **One table of operations.** `docs/agents.md` maps each operation to its Swift call, command, MCP tool, and JSON shape, and gives the reason for each operation on fewer than all three. `SurfaceParityTests` runs the command and the tool against the Swift result for every operation they share. No name changed.
 

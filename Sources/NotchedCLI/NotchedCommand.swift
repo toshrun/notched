@@ -113,12 +113,11 @@ func loadValidProfile(_ path: String) throws -> Profile { try Operations.loadPro
 func statusJSON(_ p: Profile) -> [String: JSONValue] { Operations.status(p) }
 
 /// The profile a command works on: `reference` as a file path or an id among the published profiles and those in
-/// `directory`; with no reference, this display's most trusted profile (macOS). Unless `json`, a profile the command
+/// `directories`; with no reference, this display's most trusted profile (macOS). Unless `json`, a profile the command
 /// chose or found by id is named on standard error: id, digest, status.
 func chosenProfile(
-  _ reference: String?, directory: String?, json: Bool, seeds: SeedOptions? = nil
+  _ reference: String?, directories: [String], json: Bool, seeds: SeedOptions? = nil
 ) throws -> Profile {
-  let directories = directory.map { [$0] } ?? []
   // a command that passes no options reads no seeds: the commands the seeds issue does not name keep their behaviour
   let source = try seeds?.source() ?? .off
   let p: Profile
@@ -151,15 +150,15 @@ struct Identify: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "List the displays: model, panel, vendor, product, the notch macOS reports, and any matching profile.")
 
-  @Option(help: "A directory of profiles to match against the displays, besides the published ones.") var profiles:
-    String?
+  @Option(help: "A directory of profiles to match against the displays, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
-      let known = Operations.profiles(in: profiles.map { [$0] } ?? [], seeds: try seeds.source())
+      let known = Operations.profiles(in: profiles, seeds: try seeds.source())
       if json {
         printJSON(try Operations.displays(displays, profiles: known))
       } else {
@@ -184,19 +183,17 @@ struct Doctor: ParsableCommand {
 
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted (macOS).") var record:
     String?
-  @Option(help: "A directory of profiles to match against, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to match against, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @OptionGroup var seeds: SeedOptions
   @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let r =
-      try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    // a record file stands for another Mac: only this Mac's own display has an outline to read
-    let outline = record == nil ? MainActor.assumeIsolated { Operations.builtInOutline() } : nil
+    let input = try Operations.doctorInput(record: record)
     let report = Operations.doctor(
-      record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? [], seeds: try seeds.source()),
-      catalogue: try Operations.catalogue(atPath: catalogue), outline: outline)
+      record: input.record, profiles: Operations.profiles(in: profiles, seeds: try seeds.source()),
+      catalogue: try Operations.catalogue(atPath: catalogue), outline: input.outline)
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
   }
@@ -206,12 +203,13 @@ struct Show: ParsableCommand {
   static let configuration = CommandConfiguration(abstract: "Summarise a profile: key, status, errors, and shape.")
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
-  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json, seeds: seeds)
+    let p = try chosenProfile(profile, directories: profiles, json: json, seeds: seeds)
     if json {
       printJSON(Operations.describe(p))
       return
@@ -437,12 +435,13 @@ struct Compare: ParsableCommand {
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
-  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @OptionGroup var seeds: SeedOptions
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json, seeds: seeds)
+    let p = try chosenProfile(profile, directories: profiles, json: json, seeds: seeds)
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     let comparison = try ReportedComparison(profile: p, record: r)
@@ -679,7 +678,8 @@ struct Export: ParsableCommand {
   }
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
-  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
     help:
@@ -695,7 +695,7 @@ struct Export: ParsableCommand {
     if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
       throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
     }
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, directories: profiles, json: json)
     switch format {
     case .coverage, .coveragePNG:
       var m: DisplayMode?
@@ -737,7 +737,7 @@ struct ReleaseAssetsCommand: ParsableCommand {
     commandName: "release-assets",
     abstract: "Write the release files of every published profile, or check a written set.",
     discussion: """
-      --out DIR writes, for each profile in --profiles DIR (the published profiles when omitted), its JSON, an SVG \
+      --out DIR writes, for each profile in each --profiles DIR (the published profiles when omitted), its JSON, an SVG \
       outline, a coverage PNG, and a digests file, then SHA256SUMS over all of them. A profile with cut-out kind none \
       gets the JSON and the digests file only. The profile folder's dot-files and *.digests.json files are skipped. DIR is created when absent and must be empty (dot-files do not count). The same input gives the \
       same bytes. --check DIR rebuilds the set from the profile files in DIR and compares every file byte for byte; it \
@@ -746,22 +746,23 @@ struct ReleaseAssetsCommand: ParsableCommand {
 
   @Option(help: "Write the release files here; the folder is created when absent and must be empty.") var out: String?
   @Option(help: "Check the set written in this folder.") var check: String?
-  @Option(help: "The profile folder to release from; the published profiles when omitted. Not with --check.")
-  var profiles: String?
+  @Option(
+    help: "A profile folder to release from; the published profiles when omitted. May be repeated. Not with --check.")
+  var profiles: [String] = []
   @Flag(help: "Print one JSON object.") var json = false
 
   func run() throws {
     switch (out, check) {
     case (let out?, nil): try write(to: out)
     case (nil, let check?):
-      guard profiles == nil else { throw NotchedError(.usage, "--profiles applies to --out, not --check") }
+      guard profiles.isEmpty else { throw NotchedError(.usage, "--profiles applies to --out, not --check") }
       try verify(check)
     default: throw NotchedError(.usage, "release-assets needs exactly one of --out DIR and --check DIR")
     }
   }
 
   private func write(to out: String) throws {
-    let source = try profileSource()
+    let folders = try profileSources()
     let fm = FileManager.default
     var isDirectory: ObjCBool = false
     if fm.fileExists(atPath: out, isDirectory: &isDirectory) {
@@ -773,14 +774,24 @@ struct ReleaseAssetsCommand: ParsableCommand {
         throw NotchedError(.usage, "--out \(out) is not empty: a release set is written into an empty folder")
       }
     }
-    guard let present = try? fm.contentsOfDirectory(atPath: source) else {
-      throw NotchedError(.file, "cannot read the folder \(source)")
+    // each folder's files by name, the folders in the order given; with more than one folder a file is named with
+    // its folder, so a message about two files says which folder each is in
+    var sources: [(name: String, bytes: [UInt8])] = []
+    for folder in folders {
+      guard let present = try? fm.contentsOfDirectory(atPath: folder) else {
+        throw NotchedError(.file, "cannot read the folder \(folder)")
+      }
+      let names = present.filter(ReleaseAssets.isProfileSource).sorted {
+        Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
+      }
+      sources += try names.map { name in
+        let path = (folder as NSString).appendingPathComponent(name)
+        return (name: folders.count > 1 ? path : name, bytes: try readFile(path))
+      }
     }
-    let names = present.filter(ReleaseAssets.isProfileSource).sorted {
-      Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
+    guard !sources.isEmpty else {
+      throw NotchedError(.profile, "no profile .json files in \(folders.joined(separator: ", "))")
     }
-    let sources = try names.map { (name: $0, bytes: try readFile((source as NSString).appendingPathComponent($0))) }
-    guard !sources.isEmpty else { throw NotchedError(.profile, "no profile .json files in \(source)") }
     // everything is built and checked in memory before the first byte is written
     let files = try ReleaseAssets.build(sources)
     let built = Dictionary(uniqueKeysWithValues: files.map { ($0.name, $0.bytes) })
@@ -825,13 +836,13 @@ struct ReleaseAssetsCommand: ParsableCommand {
     if !problems.isEmpty { throw ExitCode(1) }
   }
 
-  /// The profile folder: the one named, or the published profiles' folder.
-  private func profileSource() throws -> String {
-    if let profiles { return profiles }
+  /// The profile folders: the ones named, or the published profiles' folder.
+  private func profileSources() throws -> [String] {
+    if !profiles.isEmpty { return profiles }
     guard let folder = Operations.publishedProfilesFolder else {
       throw NotchedError(.file, "the published profiles bundle is not found; give --profiles DIR")
     }
-    return folder
+    return [folder]
   }
 
   /// Every file of `folder` by name, except dot-files (Finder writes `.DS_Store`); a sub-folder is an error (a
@@ -930,7 +941,8 @@ struct ValidateShape: ParsableCommand {
       """)
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
-  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @Option(help: "An SVG file whose first path is the shape.") var shape: String?
   @Option(help: "SVG path data.") var path: String?
   @Option(help: "A picture of the shape (macOS): the outline of its ink is the shape.") var image: String?
@@ -949,7 +961,7 @@ struct ValidateShape: ParsableCommand {
   func run() throws {
     // first, so that --image gives the same answer on Linux whatever else is wrong
     if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, directories: profiles, json: json)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
@@ -1017,7 +1029,8 @@ struct Design: ParsableCommand {
       """)
 
   @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
-  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
+  var profiles: [String] = []
   @Option(help: "Offsets in px, comma separated; negative shrinks.") var offsets = "-4,4,8,16,32"
   @Option(help: "A ring between two offsets: INNER,OUTER.") var ring: String?
   @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
@@ -1037,7 +1050,7 @@ struct Design: ParsableCommand {
   }
 
   func run() throws {
-    let p = try chosenProfile(profile, directory: profiles, json: json)
+    let p = try chosenProfile(profile, directories: profiles, json: json)
     let c = try NotchContour(profile: p)
     let distances = try numbers(offsets, "offsets")
     let polygon = try c.offsets(distances, method: .polygon)
@@ -1300,13 +1313,20 @@ struct Mcp: ParsableCommand {
     abstract: "Run the geometry MCP server over standard input and output (the same server as notched-mcp).",
     discussion: """
       One JSON-RPC message per line in, one response per line out; diagnostics go to standard error. It ends when its \
-      input does. No tool captures the screen, so the server needs no Screen Recording permission. `notched-mcp` \
-      stays as an alias of this command.
+      input does. No tool captures the screen, so the server needs no Screen Recording permission. With --root, a \
+      profile, image, or record path a tool call names must be inside one of those folders. `notched-mcp` stays as \
+      an alias of this command.
       """)
 
   @Option(help: "A directory of profiles to search besides the published ones. May be repeated.") var profiles:
     [String] = []
   @OptionGroup var seeds: SeedOptions
+  @Option(
+    help:
+      "A folder that a tool's profile, image, or record path must be inside, after .. and symbolic links are resolved; a path outside every --root is refused. May be repeated. Without it, any readable path."
+  ) var root: [String] = []
 
-  func run() throws { serveMCP(profileDirectories: profiles, seeds: try seeds.source()) }
+  func run() throws {
+    serveMCP(profileDirectories: profiles, seeds: try seeds.source(), roots: root.isEmpty ? nil : try PathRoots(root))
+  }
 }
