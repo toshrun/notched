@@ -1,6 +1,7 @@
 // The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Home, Esc
-// twice, a declined handle, a stage it cannot start at, a card's close, a save) calls `onLeave`; nothing but Return in
-// Review writes a file, and not that for Screen corners run alone (`FitSession.screenCornersAlone`).
+// twice, a declined handle, a stage it cannot start at, a card's close or no display to show it on, a save) calls
+// `onLeave`; nothing but Return in Review writes a file, and not that for Screen corners run alone
+// (`FitSession.screenCornersAlone`).
 import AppKit
 import Foundation
 import NotchFitCore
@@ -231,6 +232,7 @@ public final class AppController {
       },
       close: { [weak self] in self?.closeCard() })
     guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+      onLeave()
       return
     }
     // under the notch, below the menu bar, where the outline would have been
