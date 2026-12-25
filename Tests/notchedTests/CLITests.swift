@@ -666,49 +666,93 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
 
   /// Every numeric position, as the arguments that put `v` there.
   static func commands(_ v: String) -> [[String]] {
-    let shape = ["--path", "M0,0H1V1Z"]
-    let picture = ["--image", "a.png", "--ink", "000000"]
+    let shape: [String] = ["--path", "M0,0H1V1Z"]
+    let picture: [String] = ["--image", "a.png", "--ink", "000000"]
+    let vector: String = seedVector
     func geometry(_ i: Int) -> String {
-      var parts = ["3024", "1964", "3024", "1964", "1512", "982"]
+      var parts: [String] = ["3024", "1964", "3024", "1964", "1512", "982"]
       parts[i] = v
-      return "\(parts[0])x\(parts[1]),\(parts[2])x\(parts[3]),\(parts[4])x\(parts[5])"
+      let panel: String = parts[0] + "x" + parts[1]
+      let framebuffer: String = parts[2] + "x" + parts[3]
+      let points: String = parts[4] + "x" + parts[5]
+      return panel + "," + framebuffer + "," + points
     }
     var all: [[String]] = []
     for format in ["svg", "svg-path", "points"] {
-      all.append(["export", seedVector, "--format", format, "--offset=\(v)"])
+      let offset: String = "--offset=\(v)"
+      all.append(["export", vector, "--format", format, offset])
     }
-    all += [
-      ["design", seedVector, "--offsets=0,\(v)"],
-      ["design", seedVector, "--ring=\(v),1"], ["design", seedVector, "--ring=-1,\(v)"],
-      ["design", seedVector, "--disc=\(v),1,5"], ["design", seedVector, "--disc=1,\(v),5"],
-      ["design", seedVector, "--disc=1,1,\(v)"], ["design", seedVector, "--disc=1,1,5", "--blend=\(v)"],
-      ["design", seedVector, "--blend=\(v)"], ["design", seedVector, "--clearance=\(v)"],
-      ["validate-shape", seedVector] + shape + ["--tolerance=\(v)"],
-      ["validate-shape", seedVector] + picture + ["--tolerance=\(v)"],
-      ["validate-shape", seedVector] + picture + ["--ink-tolerance=\(v)"],
-      ["validate-shape", seedVector] + picture + ["--region=\(v),0,1,1"],
-      ["validate-shape", seedVector] + picture + ["--region=0,\(v),1,1"],
-      ["validate-shape", seedVector] + picture + ["--region=0,0,\(v),1"],
-      ["validate-shape", seedVector] + picture + ["--region=0,0,1,\(v)"],
-      ["validate-shape", seedVector] + shape + ["--space", "display-pt", "--display=\(v)"],
-      ["transform", "--from", "panel-px", "--to", "display-pt", "--display=\(v)", "1,2"],
-    ]
+    all += designCommands(v)
+    all += validateShapeCommands(v, shape: shape, picture: picture)
+    let display: String = "--display=\(v)"
+    all.append(["validate-shape", vector] + shape + ["--space", "display-pt", display])
+    all.append(["transform", "--from", "panel-px", "--to", "display-pt", display, "1,2"])
     for i in 0..<6 {
-      all.append(["validate-shape", seedVector] + shape + ["--space", "display-pt", "--geometry=\(geometry(i))"])
-      all.append(["transform", "--from", "panel-px", "--to", "display-pt", "--geometry=\(geometry(i))", "1,2"])
+      let option: String = "--geometry=" + geometry(i)
+      all.append(["validate-shape", vector] + shape + ["--space", "display-pt", option])
+      all.append(["transform", "--from", "panel-px", "--to", "display-pt", option, "1,2"])
     }
-    for origin in ["\(v),0", "0,\(v)"] {
-      for (from, to) in [("global-pt", "framebuffer-px"), ("panel-px", "global-pt")] {
-        all.append([
-          "transform", "--from", from, "--to", to, "--geometry=\(Self.geometry),\(origin)", "--", "1,2",
-        ])
+    all += originCommands(v, shape: shape)
+    all += pointCommands(v)
+    return all
+  }
+
+  private static func designCommands(_ v: String) -> [[String]] {
+    let vector: String = seedVector
+    var all: [[String]] = []
+    let singles: [String] = [
+      "--offsets=0,\(v)", "--ring=\(v),1", "--ring=-1,\(v)", "--disc=\(v),1,5", "--disc=1,\(v),5",
+      "--disc=1,1,\(v)", "--blend=\(v)", "--clearance=\(v)",
+    ]
+    for option in singles {
+      all.append(["design", vector, option])
+    }
+    let blend: String = "--blend=\(v)"
+    all.append(["design", vector, "--disc=1,1,5", blend])
+    return all
+  }
+
+  private static func validateShapeCommands(_ v: String, shape: [String], picture: [String]) -> [[String]] {
+    let vector: String = seedVector
+    var all: [[String]] = []
+    let tolerance: String = "--tolerance=\(v)"
+    all.append(["validate-shape", vector] + shape + [tolerance])
+    let pictureOptions: [String] = [
+      "--tolerance=\(v)", "--ink-tolerance=\(v)", "--region=\(v),0,1,1", "--region=0,\(v),1,1",
+      "--region=0,0,\(v),1", "--region=0,0,1,\(v)",
+    ]
+    for option in pictureOptions {
+      all.append(["validate-shape", vector] + picture + [option])
+    }
+    return all
+  }
+
+  private static func originCommands(_ v: String, shape: [String]) -> [[String]] {
+    let vector: String = seedVector
+    let base: String = Self.geometry
+    let origins: [String] = ["\(v),0", "0,\(v)"]
+    let pairs: [(String, String)] = [("global-pt", "framebuffer-px"), ("panel-px", "global-pt")]
+    var all: [[String]] = []
+    for origin in origins {
+      let option: String = "--geometry=" + base + "," + origin
+      for (from, to) in pairs {
+        all.append(["transform", "--from", from, "--to", to, option, "--", "1,2"])
       }
-      all.append(
-        ["validate-shape", seedVector] + shape + ["--space", "global-pt", "--geometry=\(Self.geometry),\(origin)"])
+      all.append(["validate-shape", vector] + shape + ["--space", "global-pt", option])
     }
-    for point in ["\(v),1", "1,\(v)", "\(v),\(v)"] {
-      for (from, to) in [("panel-px", "display-pt"), ("display-pt", "panel-px"), ("global-pt", "framebuffer-px")] {
-        all.append(["transform", "--from", from, "--to", to, "--geometry=\(Self.geometry),5,5", "--", point])
+    return all
+  }
+
+  private static func pointCommands(_ v: String) -> [[String]] {
+    let option: String = "--geometry=" + Self.geometry + ",5,5"
+    let points: [String] = ["\(v),1", "1,\(v)", "\(v),\(v)"]
+    let pairs: [(String, String)] = [
+      ("panel-px", "display-pt"), ("display-pt", "panel-px"), ("global-pt", "framebuffer-px"),
+    ]
+    var all: [[String]] = []
+    for point in points {
+      for (from, to) in pairs {
+        all.append(["transform", "--from", from, "--to", to, option, "--", point])
       }
     }
     return all
