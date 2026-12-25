@@ -146,7 +146,7 @@ final class HomePresenter {
           NSWorkspace.shared.open(url)
         }
       })
-    let screen = NSScreen.screens.first(where: isBuiltIn) ?? NSScreen.main ?? NSScreen.screens[0]
+    let screen = NSScreen.screens.first { isBuiltIn($0) } ?? NSScreen.main ?? NSScreen.screens[0]
     let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
     made.onKey = { [weak self] event in
       let action = homeKeyAction(for: event, content: state.content)

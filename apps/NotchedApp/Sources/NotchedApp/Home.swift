@@ -137,7 +137,10 @@ struct HomeState: Equatable, Sendable {
     let display = verdict.display
     let model = display?.key.modelIdentifier ?? model
     name = catalogue?.model(model)?.name ?? "This Mac"
-    detail = ([model] + (display.map { [$0.name] } ?? []) + [macOS]).joined(separator: " · ")
+    var detailParts: [String] = [model]
+    if let display { detailParts.append(display.name) }
+    detailParts.append(macOS)
+    detail = detailParts.joined(separator: " · ")
     if let display {
       let profile = mostTrusted(published, for: display.key)
       if let profile, seed.map({ profile.status >= $0.status }) ?? true {
