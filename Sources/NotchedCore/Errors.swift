@@ -3,6 +3,19 @@
 /// The codes every Notched tool reports in `--json` output.
 public enum ErrorCode: String, Sendable, CaseIterable {
   case display, profile, file, usage
+  /// No profile exists for the display: its own exit status, 4, and code `no-profile`.
+  case noProfile = "no-profile"
+}
+
+/// The exit statuses of the command line: one table, for every command (`docs/cli.md`).
+public enum ExitStatus {
+  public static let ok: Int32 = 0
+  public static let failed: Int32 = 1
+  public static let usage: Int32 = 2
+  /// `validate-shape`: the shape is outside the tolerance. A result, not a failure.
+  public static let outsideTolerance: Int32 = 3
+  /// No profile matches the display.
+  public static let noProfile: Int32 = 4
 }
 
 /// A failure with a stable code and a message for people.
@@ -22,11 +35,12 @@ public struct NotchedError: Error, Equatable, Sendable, CustomStringConvertible 
 
   public var description: String { message }
 
-  /// The exit status a command line gives for this failure: 2 for usage, 1 otherwise.
+  /// The exit status a command line gives for this failure: 2 for usage, 4 for no profile, 1 otherwise.
   public var exitStatus: Int32 {
     switch code {
-    case .usage: return 2
-    default: return 1
+    case .usage: return ExitStatus.usage
+    case .noProfile: return ExitStatus.noProfile
+    default: return ExitStatus.failed
     }
   }
 

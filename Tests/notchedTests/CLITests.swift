@@ -277,6 +277,8 @@ private func scratch() throws -> URL {
     #expect(r.status == 1, "\(r.stderr)")
     let doc = try JSONValue.parse(r.stdout)
     #expect(doc["ok"] == .bool(false))
+    #expect(doc["error"] == .string("profile"))
+    #expect(doc["message"]?.stringValue?.contains("matching-bias") == true, "\(r.stdout)")
     #expect(
       doc["checks"]?.arrayValue?.contains { $0["name"] == .string("matching-bias") && $0["passed"] == .bool(false) }
         == true)
@@ -532,8 +534,8 @@ private func scratch() throws -> URL {
       let reply = try JSONValue.parse(replies[i + 1])
       let text = try #require(reply["result"]?["content"]?[0]?["text"]?.stringValue, "\(c.tool): \(reply)")
       let cli = try runCLI(c.cli)
-      // an outline outside the tolerance exits 1 with the same document
-      #expect(cli.status == 0 || (c.tool == "validate_shape" && cli.status == 1), "\(c.cli.first!): \(cli.stderr)")
+      // an outline outside the tolerance exits 3 with the same document
+      #expect(cli.status == 0 || (c.tool == "validate_shape" && cli.status == 3), "\(c.cli.first!): \(cli.stderr)")
       if c.tool == "get_coverage" {
         // the command prints a coverage raster's values on one line each: the same document, laid out differently
         #expect(
@@ -609,9 +611,9 @@ private func scratch() throws -> URL {
     }
   }
 
-  @Test func validateShapeExitsOneOutsideTheTolerance() throws {
+  @Test func validateShapeExitsThreeOutsideTheTolerance() throws {
     let r = try runCLI(["validate-shape", seedVector, "--path", "M1328 0 H1696 V70 H1328 Z", "--tolerance", "0.5"])
-    #expect(r.status == 1)
+    #expect(r.status == 3)
     #expect(r.stdout.hasPrefix("outside"))
   }
 
@@ -763,7 +765,8 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
   @Test(arguments: values) func noNumericOptionEndsTheProcess(_ v: String) throws {
     for arguments in Self.commands(v) {
       let r = try runCLI(arguments)
-      #expect([0, 1, 2].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
+      // 3 is validate-shape outside its tolerance: a refusal, not a crash.
+      #expect([0, 1, 2, 3].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
     }
   }
 
@@ -966,7 +969,7 @@ private let imageIO: Bool = {
       let ring = try NotchContour(profile: Self.profile).ring(inner: 2, outer: 6)
       let file = try write(picture(of: ring.loops, width: Self.width, height: Self.height), into: dir)
       let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
-      #expect(r.status == 1)
+      #expect(r.status == 3)
       let known = try offsetDeviation(of: Self.profile, by: 6)
       let gap = r.doc["maxDeviation"]?.doubleValue ?? 0
       #expect(abs(gap - known) <= 0.15, "\(gap) against \(known)")
@@ -986,7 +989,7 @@ private let imageIO: Bool = {
       let shifted = moved([Self.profile.polygon], dx: 1.25, dy: 0)
       let file = try write(picture(of: shifted, width: Self.width, height: Self.height), into: dir)
       let byImage = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
-      #expect(byImage.status == 1)
+      #expect(byImage.status == 3)
       let gap = byImage.doc["maxDeviation"]?.doubleValue ?? 0
       #expect(abs(gap - 1.25) <= 0.2, "\(gap)")
       let byPath = try json(["validate-shape", seedVector, "--path", pathData(shifted)])
@@ -1041,7 +1044,7 @@ private let imageIO: Bool = {
       #expect(r.doc["space"] == .string("framebuffer-px"))
       #expect((r.doc["maxDeviation"]?.doubleValue ?? 9) <= 1)
       let panel = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
-      #expect(panel.status == 1 && (panel.doc["maxDeviation"]?.doubleValue ?? 0) > 100)
+      #expect(panel.status == 3 && (panel.doc["maxDeviation"]?.doubleValue ?? 0) > 100)
       let big = try write(
         picture(of: [Self.profile.polygon], width: Self.width, height: Self.height), into: dir, name: "big.png")
       #expect(try json(["validate-shape", seedVector, "--image", big, "--ink", "000000"] + fb).status == 2)
@@ -1058,7 +1061,7 @@ private let imageIO: Bool = {
         PixelRect(x: 100, y: 10, width: 400, height: 60),
         (0, 0, 0))
       let file = try write(image, into: dir)
-      #expect(try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"]).status == 1)
+      #expect(try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"]).status == 3)
       let r = try json([
         "validate-shape", seedVector, "--image", file, "--ink", "#000000", "--ink-tolerance", "8", "--region",
         "1200,0,600,80",
@@ -1847,6 +1850,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(named.stderr.isEmpty, "\(named.stderr)")
   }
 
+  /// The status here depends on the Mac running the test; the no-profile answer itself is driven deterministically in
+  /// NotchedToolsTests (NoProfileAnswerTests), since the command has no seam for fake display facts.
   @Test func noArgumentIsNeverAUsageError() throws {
     let run = try runCLI(["show", "--json"])
     #if canImport(NotchedMac)
@@ -1855,10 +1860,73 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
       if run.status == 0 {
         #expect(doc["id"] != nil, "\(run.stdout)")
       } else {
-        #expect(run.status == 1 && ["profile", "display"].contains(doc["error"]?.stringValue ?? ""), "\(run.stdout)")
+        let status = ["no-profile": 4, "display": 1][doc["error"]?.stringValue ?? ""]
+        #expect(status != nil && run.status == Int32(status ?? -1), "\(run.stdout)")
       }
     #else
       #expect(run.status == 1 && run.stdout.contains("give a profile"), "\(run.stdout)")
     #endif
+  }
+}
+
+/// One table of exit statuses for every command, and `--json` and `--id` read from the parsed command line.
+@Suite struct ExitStatusTests {
+  private let shapeOffBy1 = "M0 0 L10 0 L10 10 Z"
+
+  /// A shape outside the tolerance is a result with its own status, apart from failure (1) and usage (2).
+  @Test func aShapeOutsideTheToleranceExitsThreeWithAResult() throws {
+    let r = try runCLI(["validate-shape", seedVector, "--path", shapeOffBy1, "--json"])
+    #expect(r.status == 3, "\(r.stdout) \(r.stderr)")
+    let doc = try JSONValue.parse(r.stdout)
+    #expect(doc["ok"] == .bool(true) && doc["within"] == .bool(false))
+    #expect(try runCLI(["validate-shape", seedVector, "--path", shapeOffBy1]).status == 3)
+    let failed = try runCLI(["validate-shape", "/nonexistent.json", "--path", shapeOffBy1])
+    #expect(failed.status == 1, "\(failed.stderr)")
+    #expect(try runCLI(["validate-shape", seedVector]).status == 2)
+  }
+
+  /// An argument whose value is `--json` after `--` does not switch the output to JSON.
+  @Test func anArgumentThatIsTheTextJSONDoesNotSwitchTheOutput() throws {
+    let r = try runCLI(["show", "--", "--json"])
+    #expect(r.status == 1 && r.stdout.isEmpty, "\(r.stdout)")
+    #expect(r.stderr == "notched: no profile file or id --json among the published profiles\n", "\(r.stderr)")
+    let point = try runCLI([
+      "transform", "--from", "panel-px", "--to", "display-pt", "--geometry", "3024x1964,3024x1964,1512x982", "--",
+      "--json",
+    ])
+    #expect(point.status == 2 && point.stdout.isEmpty && point.stderr.hasPrefix("notched: "), "\(point.stderr)")
+    // the flag itself still switches it, before or after the arguments
+    let flagged = try runCLI(["show", "--json", "--", "nothing.json"])
+    #expect(try JSONValue.parse(flagged.stdout)["error"] == .string("profile"), "\(flagged.stdout)")
+  }
+
+  /// A command line the parser refuses has no parsed flag: a `--json` before any `--` still shapes its failure.
+  @Test func aRefusedCommandLineStillAnswersInJSONWhenAskedBeforeTheTerminator() throws {
+    let json = try runCLI(["bogus", "--json"])
+    #expect(try JSONValue.parse(json.stdout)["error"] == .string("usage") && json.status == 2)
+    let plain = try runCLI(["bogus", "--", "--json"])
+    #expect(plain.status == 2 && plain.stdout.isEmpty)
+  }
+
+  /// `--id ID` names a profile by id even when a file of that name exists in the working directory.
+  @Test func idNamesAProfileEvenWhenAFileOfThatNameExists() throws {
+    let work = try scratch()
+    defer { try? FileManager.default.removeItem(at: work) }
+    let folder = work.appendingPathComponent("profiles")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(atPath: seedVector, toPath: folder.appendingPathComponent("p.json").path)
+    try Data("not a profile".utf8).write(to: work.appendingPathComponent("synthetic-seed"))
+    let byName = try runCLI(["show", "synthetic-seed", "--profiles", folder.path, "--json"], in: work)
+    #expect(byName.status == 1, "the file wins as PROFILE: \(byName.stdout)")
+    let byID = try runCLI(["show", "--id", "synthetic-seed", "--profiles", folder.path, "--json"], in: work)
+    #expect(byID.status == 0, "\(byID.stdout) \(byID.stderr)")
+    #expect(try JSONValue.parse(byID.stdout)["id"] == .string("synthetic-seed"))
+    for command in [["show"], ["compare"], ["export", "--format", "points"], ["design"], ["validate-shape"]] {
+      let both = try runCLI(command + ["x", "--id", "synthetic-seed", "--json"], in: work)
+      #expect(both.status == 2 && both.stdout.contains("not both"), "\(command): \(both.stdout)")
+    }
+    let missing = try runCLI(["show", "--id", "nothing-by-this-id", "--json"], in: work)
+    #expect(
+      missing.status == 1 && missing.stdout.contains("no profile file or id nothing-by-this-id"), "\(missing.stdout)")
   }
 }

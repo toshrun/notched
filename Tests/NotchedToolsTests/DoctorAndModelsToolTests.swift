@@ -43,7 +43,8 @@ private let nativeRecord = packageRoot.appendingPathComponent(
     var s = try started([])
     let r = try #require(try tool(&s, "doctor", #"{"record":"\#(nativeRecord)"}"#)["result"])
     #expect(r["isError"] == .bool(false))
-    #expect(r["structuredContent"]?["ok"] == .bool(true))
+    #expect(r["structuredContent"]?["ok"] == .bool(false))
+    #expect(r["structuredContent"]?["error"] == .string("no-profile"))
     #expect(r["structuredContent"]?["profile"] == .null)
     #expect(r["structuredContent"]?["next"] == .string("Make a profile: docs/check-a-mac.md"))
   }

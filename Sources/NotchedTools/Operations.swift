@@ -214,11 +214,24 @@ public enum Operations {
       }
       guard let best = mostTrusted(profiles, for: builtIn.key) else {
         throw NotchedError(
-          .profile,
+          .noProfile,
           "no profile for the built-in display (\(builtIn.key.modelIdentifier)) among the published profiles or in the profile directories"
         )
       }
       return best
+    }
+
+    /// What `identify --json` prints: the `displays` listing, with the no-profile failure's keys merged in when a display
+    /// with a cut-out has no profile, and that failure, whose status `identify` exits with. `list_displays` lists only.
+    public static func identifyDocument(
+      _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    ) throws -> (document: JSONValue, failure: NotchedError?) {
+      let listing = try displays(facts, profiles: profiles, catalogue: catalogue)
+      guard let missing = noProfileFailure(facts, profiles: profiles, catalogue: catalogue) else {
+        return (listing, nil)
+      }
+      let merged = listing.objectValue!.merging(missing.json.objectValue!) { _, new in new }
+      return (.object(merged), missing)
     }
 
     /// Each display of `facts` with the `profiles` for it, most trusted first: `identify --json` and `list_displays`.
@@ -241,6 +254,22 @@ public enum Operations {
         return .object(o)
       }
       return .object(["ok": .bool(true), "displays": .array(items)])
+    }
+
+    /// The failure `identify` ends with: the first display that has a cut-out and no profile among `profiles`; nil when
+    /// every such display has one.
+    public static func noProfileFailure(
+      _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    ) -> NotchedError? {
+      for d in facts {
+        let matches = matchingProfiles(for: d.key, in: profiles)
+        let cutout = CutoutAnswer(
+          key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue)
+        if matches.isEmpty && !cutout.hasNothingToProfile {
+          return NotchedError(.noProfile, "no profile published for \(d.key.modelIdentifier)")
+        }
+      }
+      return nil
     }
 
     /// Each display of `facts` on a line, with the `profiles` for it below, most trusted first: `identify`.
