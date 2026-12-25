@@ -141,7 +141,7 @@ enum Storage {
     let advice =
       kind == .hole
       ? "Save a new hole fit to `\(holeFile)`."
-      : "Probe again, or use Probe from a row-mask file to make a new one."
+      : "Probe again, or use \(ButtonName.probeFile.title) to make a new one."
     return "The session could not start: \(reason).\n\nThe seed decides where the session measures. \(advice)"
   }
 
