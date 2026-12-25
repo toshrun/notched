@@ -99,8 +99,8 @@ public struct FitSession: Equatable, Sendable {
   public internal(set) var confirmingNotMeasured = false
   /// The session started at Screen corners, for that step run alone: its Review saves nothing, as no file holds screen
   /// corners yet, and Return or Esc there closes the fit with no question. Backspace stops at the first rounded corner,
-  /// so the run never reaches the notch's stages; starting over begins the whole notch fit again and clears it. Never
-  /// true of a hole fit.
+  /// and starting over begins the run again there, so the run never reaches the notch's stages. Never true of a hole
+  /// fit.
   public var screenCornersAlone: Bool { kind == .notch && startedScreenCornersAlone }
   private var startedScreenCornersAlone = false
 
@@ -233,8 +233,8 @@ public struct FitSession: Equatable, Sendable {
   /// Starts a notch fit at `stage`, for a step run alone: `.screenCorners` puts the keys on the first rounded screen
   /// corner, as Return from Shoulders does, and `.box` is where every session starts. Any other stage, a hole fit, or
   /// Screen corners with no rounded corner (`hasRoundedScreenCorner`) leaves the session where it is. Started at Screen
-  /// corners, the session is `screenCornersAlone`: Backspace stops at the first rounded corner, R starts the whole notch
-  /// fit, and its Review saves nothing and closes on Return or Esc.
+  /// corners, the session is `screenCornersAlone`: Backspace stops at the first rounded corner, R begins the run again
+  /// there, and its Review saves nothing and closes on Return or Esc.
   /// - Returns: whether the session is now at `stage`.
   @discardableResult
   public mutating func start(at stage: Stage) -> Bool {
@@ -258,9 +258,11 @@ public struct FitSession: Equatable, Sendable {
   }
 
   /// Discards every value set since the start, each screen corner's nudge and decision included, and returns to the
-  /// first stage of a notch fit. What the session was made from (the reported box, the starts, the screen outline,
-  /// and the seed facts) is kept, so nothing is asked again.
+  /// first stage of the run: Box, or the first rounded corner for the screen corners run alone, which stays alone and
+  /// saves nothing. What the session was made from (the reported box, the starts, the screen outline, and the seed
+  /// facts) is kept, so nothing is asked again.
   public mutating func startOver() {
+    let alone = screenCornersAlone
     fit = start
     stage = .box
     target = .width
@@ -276,6 +278,7 @@ public struct FitSession: Equatable, Sendable {
     activeScreenCorner = .topLeft
     confirmingNotMeasured = false
     startedScreenCornersAlone = false
+    if alone { start(at: .screenCorners) }
   }
 
   private mutating func lock() -> FitEvent {
