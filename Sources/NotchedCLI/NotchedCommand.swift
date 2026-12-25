@@ -295,7 +295,7 @@ struct Validate: ParsableCommand {
       if let p = report.profile { o.merge(statusJSON(p)) { a, _ in a } }
       items.append(.object(o))
       if !json {
-        print("\(path): " + (report.ok ? "valid, status \(report.profile!.status.rawValue)" : "invalid"))
+        print(report.ok ? Operations.validationLine(report.profile!, file: path) : "\(path): invalid")
         for problem in report.problems { print("  \(problem)") }
       }
     }
@@ -404,7 +404,7 @@ struct Contribute: ParsableCommand {
       for line in leftOut { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     } else {
       let lines =
-        ["\(profile): valid, status \(c.profile.status.rawValue)", "form: \(c.form)"] + leftOut + [
+        [Operations.validationLine(c.profile, file: profile), "form: \(c.form)"] + leftOut + [
           "next: attach \(profile) to the form (renamed to end in .txt, or zipped), choose the rung, and submit it; nothing is sent before then"
         ]
       print(lines.joined(separator: "\n"))

@@ -109,6 +109,12 @@ extension Operations {
     }
   }
 
+  /// `FILE: valid, status STATUS`: the line `validate` prints for a valid profile, which `contribute` prints too and
+  /// its form's validation field holds.
+  public static func validationLine(_ p: Profile, file: String) -> String {
+    "\(file): valid, status \(p.status.rawValue)"
+  }
+
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
   /// prints for it, and the display filled in: the `identify` lines of `mac`'s displays that are the profile's
   /// (``formDisplay(for:on:)``), else nothing. The profile itself is not in the address, which would pass GitHub's
@@ -125,7 +131,7 @@ extension Operations {
         brief: (["\(fileName) is not a valid profile:"] + report.problems.map { "  \($0)" }).joined(separator: "\n"))
     }
     var fields: [(id: String, value: String)] = [
-      ("digest", p.digest), ("validate", "\(fileName): valid, status \(p.status.rawValue)"),
+      ("digest", p.digest), ("validate", validationLine(p, file: fileName)),
     ]
     let display = mac.flatMap { formDisplay(for: p, on: $0) }
     if let display { fields.append(("identify", display)) }
