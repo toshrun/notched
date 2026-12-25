@@ -42,7 +42,7 @@ import Testing
         refused("offset \(method)") { _ = try contour.offset(d, method: method) }
         refused("offsets \(method)") { _ = try contour.offsets([0, d], method: method) }
         refused("ring outer \(method)") { _ = try contour.ring(inner: -1, outer: d, method: method) }
-        refused("ring inner \(method)") { _ = try contour.ring(inner: d, outer: 1e308, method: method) }
+        refused("ring inner \(method)") { _ = try contour.ring(inner: d, outer: 5, method: method) }
       }
       refused("clearance") { _ = try contour.freeRectangles(clearance: abs(d)) }
       refused("blend") { _ = try contour.smoothUnion(with: Disc(centre: Point(x: 10, y: 10), radius: 5), radius: d) }

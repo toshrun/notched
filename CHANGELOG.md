@@ -59,10 +59,7 @@ Each change below alters what an existing caller sees.
 - **The command line's target is `NotchedCLI`.** The executable is still `notched`; the module was renamed so it does not share a build folder with `Notched` on a case-insensitive disk.
 - **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
 - **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
-
-### Fixed
-
-- **An offset too large to draw is a usage error (#165).** `export --offset`, `design --offsets`, `--ring`, `--clearance`, and `--disc`, and the `export_path` tool, refuse a distance past twice the panel's width plus height, either way, and name that limit, where they used to stop with a trap or never finish. `ScreenShape.cutoutOutline(outset:)` gives the empty path for it. Offsets that worked are unchanged.
+- **A distance past twice the panel's width plus height is a usage error (#165).** `export --offset`, `design --offsets`, `--ring`, `--clearance`, `--disc`, and `--blend`, and the `export_path` tool, refuse a value beyond that limit, either way, and name it. Offsets and clearances up to the limit are unchanged. Beyond it they used to stop with a trap, never finish, or (between the limit and the old trap point, such as 10000 px on a 3024 x 1964 panel) succeed with exit 0 and an offset shape no panel can show; they now exit 2. `ScreenShape.cutoutOutline(outset:)` gives the empty path for such a value.
 
 ## 0.4.0
 

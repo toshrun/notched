@@ -650,10 +650,85 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
     try refused(["design", seedVector, "--offsets=0,\(v)"])
     try refused(["design", seedVector, "--ring=0,\(v)"])
     try refused(["design", seedVector, "--ring=\(v),1"])
-    try refused(["design", seedVector, "--clearance=\(v.replacingOccurrences(of: "-", with: ""))"])
+    try refused(["design", seedVector, "--clearance=\(v)"])
     try refused(["design", seedVector, "--disc=1,1,\(v)"])
     try refused(["design", seedVector, "--disc=\(v),1,5"])
     try refused(["design", seedVector, "--disc=1,1,5", "--blend=\(v)"])
+  }
+}
+
+/// A table of every command-line option and argument that takes a number against NaN, infinity, 1e19, and a negative:
+/// none ends the process. A trap shows as a signal number, never 0, 1, or 2.
+@Suite struct NumericOptionTableCLITests {
+  static let values = ["nan", "inf", "-inf", "1e19", "-1e19", "1e308", "-1e308", "-1"]
+
+  static let geometry = "3024x1964,3024x1964,1512x982"
+
+  /// Every numeric position, as the arguments that put `v` there.
+  static func commands(_ v: String) -> [[String]] {
+    let shape = ["--path", "M0,0H1V1Z"]
+    let picture = ["--image", "a.png", "--ink", "000000"]
+    func geometry(_ i: Int) -> String {
+      var parts = ["3024", "1964", "3024", "1964", "1512", "982"]
+      parts[i] = v
+      return "\(parts[0])x\(parts[1]),\(parts[2])x\(parts[3]),\(parts[4])x\(parts[5])"
+    }
+    var all: [[String]] = []
+    for format in ["svg", "svg-path", "points"] {
+      all.append(["export", seedVector, "--format", format, "--offset=\(v)"])
+    }
+    all += [
+      ["design", seedVector, "--offsets=0,\(v)"],
+      ["design", seedVector, "--ring=\(v),1"], ["design", seedVector, "--ring=-1,\(v)"],
+      ["design", seedVector, "--disc=\(v),1,5"], ["design", seedVector, "--disc=1,\(v),5"],
+      ["design", seedVector, "--disc=1,1,\(v)"], ["design", seedVector, "--disc=1,1,5", "--blend=\(v)"],
+      ["design", seedVector, "--blend=\(v)"], ["design", seedVector, "--clearance=\(v)"],
+      ["validate-shape", seedVector] + shape + ["--tolerance=\(v)"],
+      ["validate-shape", seedVector] + picture + ["--tolerance=\(v)"],
+      ["validate-shape", seedVector] + picture + ["--ink-tolerance=\(v)"],
+      ["validate-shape", seedVector] + picture + ["--region=\(v),0,1,1"],
+      ["validate-shape", seedVector] + picture + ["--region=0,\(v),1,1"],
+      ["validate-shape", seedVector] + picture + ["--region=0,0,\(v),1"],
+      ["validate-shape", seedVector] + picture + ["--region=0,0,1,\(v)"],
+      ["validate-shape", seedVector] + shape + ["--space", "display-pt", "--display=\(v)"],
+      ["transform", "--from", "panel-px", "--to", "display-pt", "--display=\(v)", "1,2"],
+    ]
+    for i in 0..<6 {
+      all.append(["validate-shape", seedVector] + shape + ["--space", "display-pt", "--geometry=\(geometry(i))"])
+      all.append(["transform", "--from", "panel-px", "--to", "display-pt", "--geometry=\(geometry(i))", "1,2"])
+    }
+    for origin in ["\(v),0", "0,\(v)"] {
+      for (from, to) in [("global-pt", "framebuffer-px"), ("panel-px", "global-pt")] {
+        all.append([
+          "transform", "--from", from, "--to", to, "--geometry=\(Self.geometry),\(origin)", "--", "1,2",
+        ])
+      }
+      all.append(
+        ["validate-shape", seedVector] + shape + ["--space", "global-pt", "--geometry=\(Self.geometry),\(origin)"])
+    }
+    for point in ["\(v),1", "1,\(v)", "\(v),\(v)"] {
+      for (from, to) in [("panel-px", "display-pt"), ("display-pt", "panel-px"), ("global-pt", "framebuffer-px")] {
+        all.append(["transform", "--from", from, "--to", to, "--geometry=\(Self.geometry),5,5", "--", point])
+      }
+    }
+    return all
+  }
+
+  @Test(arguments: values) func noNumericOptionEndsTheProcess(_ v: String) throws {
+    for arguments in Self.commands(v) {
+      let r = try runCLI(arguments)
+      #expect([0, 1, 2].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
+    }
+  }
+
+  /// The count of positions the table reaches, so that dropping one is seen.
+  @Test func theTableReachesEveryNumericOption() {
+    let text = Self.commands("7").map { $0.joined(separator: " ") }.joined(separator: "\n")
+    for option in [
+      "--offset=", "--offsets=", "--ring=", "--disc=", "--blend=", "--clearance=", "--tolerance=", "--ink-tolerance=",
+      "--region=", "--display=", "--geometry=",
+    ] { #expect(text.contains(option), "\(option)") }
+    #expect(text.contains("transform") && text.contains("-- 7,1") && text.contains("-- 1,7"))
   }
 }
 
