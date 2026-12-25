@@ -60,6 +60,10 @@ Each change below alters what an existing caller sees.
 - **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
 - **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
 
+### Fixed
+
+- **Notched Measure stops a session when an answer cannot be saved (#166).** Each answer is written and synced before the next trial; the first that cannot be written stops the trials on an ANSWER NOT SAVED card naming the log, the reason, and the answers already in it, where Return tries again and Q stops the session with a message saying where it stopped. The log keeps only whole lines, and the pause card says the answers are saved only when the last write succeeded. A log that cannot be created stops the session before its first trial, with the reason; an existing log is never replaced. A probe's answers that cannot be saved, and logs an export cannot copy (a file of the same name is never replaced), are named with the reason instead of left out.
+
 ## 0.4.0
 
 ### Added

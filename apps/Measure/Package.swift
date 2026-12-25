@@ -20,6 +20,7 @@ let package = Package(
       dependencies: [
         "NotchedMeasure",
         .product(name: "NotchedCore", package: "notched"),
+        .product(name: "NotchedMac", package: "notched"),
         .product(name: "Rigging", package: "Rigging"),
       ]),
   ]

@@ -117,6 +117,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
 | Pause and resume | P during a trial, then Return | The answers so far are kept; "Close one eye" and the ring return before trials resume |
+| Answer not saved | During a session, `chmod a-w` the session's log in `~/Library/Application Support/Notched Measure/sessions`, answer a trial, then `chmod u+w` it and press Return | After the answer, ANSWER NOT SAVED names the log, the reason, and the answers already in it, with Return: try again and Q: stop here; Esc does nothing; after Return the trials carry on, and the log holds every answer once |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
 | Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notched validate` accepts |
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |

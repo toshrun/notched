@@ -1,6 +1,7 @@
 // Where the app keeps its work: Application Support/Notched Measure, with seed profiles, session trial logs, and the
 // panel descriptions that say whether a photo verified a display's subpixel layout.
-// Logs are appended after every trial, so an interrupted session keeps every answer given.
+// Logs are appended after every trial, so an interrupted session keeps every answer given, and an answer that cannot
+// be written stops the session (SessionLog).
 import Foundation
 import NotchedCore
 
@@ -69,13 +70,81 @@ enum Storage {
     try writeKeepingPrevious(try p.fileBytes(), to: seedURL(p.key, kind: kind))
   }
 
-  /// Keeps a probe's answers beside the seeds, as `<display>.probe.json`, replacing the last probe's.
+  /// Where a probe's answers are kept: `<display>.probe.json`, beside the seeds.
+  static func probeRecordURL(_ key: ProfileKey) -> URL {
+    seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).probe.json")
+  }
+
+  /// Keeps a probe's answers at `probeRecordURL`, replacing the last probe's; a failure names that file and why.
   @discardableResult
-  static func saveProbeRecord(_ record: JSONValue, key: ProfileKey) throws -> URL {
-    try ensure()
-    let url = seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).probe.json")
-    try Data(try record.canonicalCompact()).write(to: url, options: .atomic)
+  static func saveProbeRecord(_ record: JSONValue, key: ProfileKey) throws(WriteFailure) -> URL {
+    let url = probeRecordURL(key)
+    do {
+      try ensure()
+      try Data(try record.canonicalCompact()).write(to: url, options: .atomic)
+    } catch {
+      throw WriteFailure(file: url, error: error)
+    }
     return url
+  }
+
+  /// The line the probe's message ends with: where its answers are, or which file they could not be saved to and why.
+  static func probeRecordNote(_ saved: Result<URL, WriteFailure>) -> String {
+    switch saved {
+    case .success(let url): "\n\nThe answers are in \(url.lastPathComponent), beside the seeds."
+    case .failure(let f): "\n\nThe answers could not be saved to \(f.file.lastPathComponent): \(f.reason)."
+    }
+  }
+
+  /// Copies each log in `logs` into `folder` under its own name, never replacing a file already there. Returns the
+  /// logs not copied, by name, each with the reason; empty when every one was copied.
+  static func exportLogs(_ logs: [URL], to folder: URL) -> [WriteFailure] {
+    var failures: [WriteFailure] = []
+    for url in logs {
+      let target = folder.appendingPathComponent(url.lastPathComponent)
+      do { try FileManager.default.copyItem(at: url, to: target) } catch {
+        failures.append(WriteFailure(file: target, error: error))
+      }
+    }
+    return failures.sorted { $0.file.lastPathComponent < $1.file.lastPathComponent }
+  }
+
+  /// What an export of `total` logs says when some were not copied; nil when every one was.
+  static func exportMessage(_ failures: [WriteFailure], total: Int) -> String? {
+    guard !failures.isEmpty else { return nil }
+    let lines = failures.map { "\($0.file.lastPathComponent): \($0.reason)." }.joined(separator: "\n")
+    let copied = total - failures.count
+    return
+      "\(copied) of \(total) logs exported. Not exported:\n\(lines)\n\n"
+      + "A file already in the folder is never replaced: choose another folder, or move that file first."
+  }
+
+  /// The failure shown when a session's log cannot be created: no trial was shown, so nothing is lost.
+  static func logCreateMessage(_ f: WriteFailure) -> String {
+    "The session could not start: its log \(f.file.lastPathComponent) could not be created in "
+      + "\(f.file.deletingLastPathComponent().path): \(f.reason).\n\n"
+      + "No trial was shown, so no answer is lost. Make room on the disk or fix that folder, then start again."
+  }
+
+  /// The message after a session stopped at answer `failed` because it could not be saved: where it stopped, why,
+  /// and which answers are on disk.
+  static func sessionStoppedMessage(_ f: WriteFailure, failed: Int, fileExists: Bool) -> String {
+    let safe =
+      fileExists
+      ? "\(savedAnswers(failed - 1)) in \(f.file.lastPathComponent)."
+      : "The log \(f.file.lastPathComponent) is gone, so no answer of this session is on disk."
+    return
+      "The session stopped at answer \(failed): it could not be written to \(f.file.lastPathComponent): "
+      + "\(f.reason).\n\n\(safe)"
+  }
+
+  /// Which answers a log holds when it holds the first `count`.
+  static func savedAnswers(_ count: Int) -> String {
+    switch count {
+    case ...0: "No answers are"
+    case 1: "Answer 1 is"
+    default: "Answers 1 to \(count) are"
+    }
   }
 
   /// Whether `p` can start a session from a seed of `kind`: a notch by `requireNotchSeed`, a hole when it is one.
@@ -163,17 +232,76 @@ enum Storage {
   }
 }
 
-/// Appends lines to a file, creating it first.
-final class LogWriter {
-  private let handle: FileHandle
-  init(url: URL, first: [UInt8]) throws {
-    try Storage.ensure()
-    FileManager.default.createFile(atPath: url.path, contents: Data(first))
-    handle = try FileHandle(forWritingTo: url)
-    try handle.seekToEnd()
+/// A file that could not be written: which, and why, in words a person can act on.
+struct WriteFailure: Error, Equatable {
+  var file: URL
+  var reason: String
+
+  init(file: URL, reason: String) {
+    self.file = file
+    self.reason = reason
   }
-  func append(_ bytes: [UInt8]) throws { try handle.write(contentsOf: Data(bytes)) }
-  deinit { try? handle.close() }
+
+  /// The failure to write `file` that `error` describes.
+  init(file: URL, error: Error) {
+    let text = (error as? WriteFailure)?.reason ?? (error as NSError).localizedDescription
+    self.init(file: file, reason: text.hasSuffix(".") ? String(text.dropLast()) : text)
+  }
+}
+
+/// Where a session's lines go, one whole line at a time.
+protocol LineSink: AnyObject {
+  /// The file the lines are written to.
+  var url: URL { get }
+  /// Writes `bytes` after the last line written, or throws and leaves the file as it was before the call.
+  func append(_ bytes: [UInt8]) throws(WriteFailure)
+}
+
+/// A log file written a whole line at a time. Each line is written and synced to disk before `append` returns; a line
+/// that fails is cut off, here or by the next `append`, so the file ends on a whole line and a retried line is written
+/// once.
+final class LogWriter: LineSink {
+  /// Writes a line's bytes to the open file; a test passes one that writes part of them and throws, as a full disk does.
+  typealias Write = (FileHandle, Data) throws -> Void
+
+  let url: URL
+  /// The length of the file's whole lines.
+  private var committed: UInt64
+  private let write: Write
+
+  /// Creates the file at `url` holding `first`; never replaces a file already there.
+  init(url: URL, first: [UInt8], write: @escaping Write = { try $0.write(contentsOf: $1) }) throws(WriteFailure) {
+    self.url = url
+    self.write = write
+    do {
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try Data(first).write(to: url, options: .withoutOverwriting)
+    } catch {
+      throw WriteFailure(file: url, error: error)
+    }
+    committed = UInt64(first.count)
+  }
+
+  func append(_ bytes: [UInt8]) throws(WriteFailure) {
+    do {
+      // opened for each line, so a file removed during the session fails here instead of taking lines unseen
+      let handle = try FileHandle(forWritingTo: url)
+      do {
+        try handle.truncate(atOffset: committed)
+        try write(handle, Data(bytes))
+        try handle.synchronize()
+      } catch {
+        // a line written in part is cut off, so the file still ends on a whole line
+        try? handle.truncate(atOffset: committed)
+        try? handle.close()
+        throw error
+      }
+      try handle.close()
+    } catch {
+      throw WriteFailure(file: url, error: error)
+    }
+    committed += UInt64(bytes.count)
+  }
 }
 
 /// Today as YYYY-MM-DD in the local calendar.

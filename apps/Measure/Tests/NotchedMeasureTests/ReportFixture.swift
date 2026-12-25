@@ -16,15 +16,25 @@ enum ReportFixture {
   /// The session's log, as the Report tab lists it.
   static let log = URL(fileURLWithPath: "/sessions/2026-11-03-1.jsonl")
 
-  static func report() throws -> ObserverReport {
-    let header = SessionHeader(
+  /// The session's header: the start's sample plan on the 3024 × 1964 panel.
+  static func header() throws -> SessionHeader {
+    SessionHeader(
       date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
       colourProfile: "simulated", key: key,
       fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), start: start,
       plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: 3)
+  }
+
+  /// The session's observer: the truth seen by an eye 50 cm away.
+  static func observer() -> SimulatedObserver {
     var observer = SimulatedObserver(truth: truth, eye: CameraCentre(x: 1512, y: 32, z: 5000), seed: 3 ^ 0xabcdef)
     observer.depth = 5
-    let run = try simulateSession(header: header, observer: &observer)
+    return observer
+  }
+
+  static func report() throws -> ObserverReport {
+    var observer = observer()
+    let run = try simulateSession(header: try header(), observer: &observer)
     return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())])
   }
 

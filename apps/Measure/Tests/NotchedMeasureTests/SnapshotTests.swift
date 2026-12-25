@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import NotchedCore
+import NotchedMac
 import Rigging
 import SwiftUI
 import Testing
@@ -708,5 +709,48 @@ struct SnapshotTests {
         #expect(CGImageDestinationFinalize(out))
       }
     }
+  }
+}
+
+/// `text` as the measurement stage shows a card: `StageText` on a stage of `size` points, drawn at 2x in Display P3.
+@MainActor private func stageCard(_ text: String, size: CGSize) throws -> CGImage {
+  let space = try #require(LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3"))
+  let stage = CALayer()
+  stage.frame = CGRect(origin: .zero, size: size)
+  stage.backgroundColor = space.grey(0)
+  let card = CATextLayer()
+  StageText.style(card, scale: 2)
+  // the panel lays the card out y down; the bitmap is y up, so the frame is turned over and the text drawn upright
+  let frame = StageText.frame(in: size)
+  card.frame = CGRect(x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height)
+  card.foregroundColor = space.grey(StageText.level)
+  card.string = text
+  stage.addSublayer(card)
+  let context = try #require(
+    CGContext(
+      data: nil, width: 2 * Int(size.width), height: 2 * Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+      space: space.screen, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+  context.scaleBy(x: 2, y: 2)
+  stage.render(in: context)
+  return try #require(context.makeImage())
+}
+
+@Suite(.enabled(if: snapshotFolder != nil, "set NOTCHMEASURE_SNAPSHOTS to save the stage's cards as pictures"))
+struct StageCardSnapshotTests {
+  /// The card shown when answer 238 of a session cannot be written, on a 1512 × 982 pt panel at 2x.
+  @Test @MainActor func savesTheAnswerNotSavedCard() throws {
+    let folder = try #require(snapshotFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let text = try withTemporaryStorageRoot {
+      var (log, _) = try flakySessionLog(failOn: 238)
+      var driver = SessionDriver()
+      for _ in 1...238 { _ = driver.answer(&log) }
+      return log.unsavedText
+    }
+    let image = try stageCard(text, size: CGSize(width: 1512, height: 982))
+    let url = folder.appendingPathComponent("measure-answer-not-saved.png")
+    let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(out, image, nil)
+    #expect(CGImageDestinationFinalize(out))
   }
 }
