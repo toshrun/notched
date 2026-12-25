@@ -48,15 +48,23 @@ final class AppModel {
   var estimate: ObserverReport?
   var inspected: Profile?
 
+  /// Where the settings below are kept between launches.
+  @ObservationIgnored private let defaults: UserDefaults
+
   var glass: CoverGlass? {
-    didSet { UserDefaults.standard.set(glass?.rawValue, forKey: "glass") }
+    didSet { defaults.set(glass?.rawValue, forKey: "glass") }
   }
   var handle: String {
-    didSet { UserDefaults.standard.set(handle, forKey: "handle") }
+    didSet { defaults.set(handle, forKey: "handle") }
   }
   /// A row-mask file's path as typed, `~` allowed.
   var maskFilePath: String {
-    didSet { UserDefaults.standard.set(maskFilePath, forKey: "maskFilePath") }
+    didSet { defaults.set(maskFilePath, forKey: "maskFilePath") }
+  }
+  /// Whether the report's Details are open: closed until a person opens them, then as they left them, across
+  /// launches.
+  var reportDetailsOpen: Bool {
+    didSet { defaults.set(reportDetailsOpen, forKey: "reportDetailsOpen") }
   }
 
   /// The typed row-mask file path as a file URL, or nil when empty.
@@ -71,11 +79,13 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+  init(environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard) {
     probeKind = Self.probeKind(environment: environment)
-    glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
-    handle = UserDefaults.standard.string(forKey: "handle") ?? ""
-    maskFilePath = UserDefaults.standard.string(forKey: "maskFilePath") ?? ""
+    self.defaults = defaults
+    glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
+    handle = defaults.string(forKey: "handle") ?? ""
+    maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
+    reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
     refresh()
   }
 
@@ -195,7 +205,7 @@ final class AppModel {
       case .problems(let problems):
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")
-          + ".\n\nProbe again, or use Probe from a row-mask file to start from a closer outline." + kept
+          + ".\n\nProbe again, or use \(ButtonName.probeFile.title) to start from a closer outline." + kept
       case .seed(let p):
         do {
           try Storage.saveSeed(p, kind: self.probeKind)

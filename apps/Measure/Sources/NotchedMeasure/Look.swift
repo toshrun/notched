@@ -87,16 +87,53 @@ struct LookButtonStyle: ButtonStyle {
   }
 }
 
-/// One button in a `ButtonRow`: its label, whether it can act now, and what it does.
+/// The names of the buttons that open a file, a panel or a viewer: short verbs, none ending in an ellipsis. A name
+/// that says less than the button's old one keeps the old one, without its ellipsis, as help text.
+enum ButtonName: CaseIterable {
+  case importSeed, probeFile, showTarget, exportLogs, panelDescription, exportProfile, openProfile, chooseInFinder
+
+  /// What the button says.
+  var title: String {
+    switch self {
+    case .importSeed: "Import seed"
+    case .probeFile: "Probe a file"
+    case .showTarget: "Show target"
+    case .exportLogs: "Export logs"
+    case .panelDescription: "Panel description"
+    case .exportProfile: "Export profile"
+    case .openProfile: "Open profile"
+    case .chooseInFinder: "Choose in Finder"
+    }
+  }
+
+  /// The button's help text; nil when its name says all its old one did.
+  var help: String? {
+    switch self {
+    case .importSeed: "Import a row-mask file as seed"
+    case .probeFile: "Probe from a row-mask file"
+    case .showTarget: "Show camera target"
+    default: nil
+    }
+  }
+}
+
+/// One button in a `ButtonRow`: its label, its help text, whether it can act now, and what it does.
 struct RowButton {
   let title: String
+  var help: String?
   var enabled = true
   let action: @MainActor () -> Void
 
-  init(_ title: String, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
+  init(_ title: String, help: String? = nil, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
     self.title = title
+    self.help = help
     self.enabled = enabled
     self.action = action
+  }
+
+  /// A button named from the name table, with its help text.
+  init(_ name: ButtonName, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
+    self.init(name.title, help: name.help, enabled: enabled, action: action)
   }
 }
 
@@ -113,11 +150,47 @@ struct ButtonRow: View {
       Spacer(minLength: 0)
       if busy { ProgressView().controlSize(.small) }
       ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
-        Button(button.title, action: button.action).disabled(!button.enabled)
+        Button(button.title, action: button.action).disabled(!button.enabled).modifier(HelpText(text: button.help))
       }
       if let primary {
         Button(primary.title, action: primary.action).primaryAction().disabled(!primary.enabled)
+          .modifier(HelpText(text: primary.help))
       }
+    }
+  }
+}
+
+/// A button's help text, shown when the pointer rests on it; none when `text` is nil.
+struct HelpText: ViewModifier {
+  let text: String?
+
+  func body(content: Content) -> some View {
+    if let text { content.help(text) } else { content }
+  }
+}
+
+/// A row that shows or hides what is under it, drawn in the library's values in place of macOS's triangle: a chevron
+/// in the secondary text colour, pointing right when closed and down when open, then the label. The whole row is the
+/// control, and tells VoiceOver whether it is expanded or collapsed, as macOS's triangle does; what is under it sits a
+/// line's spacing below.
+struct LookDisclosureStyle: DisclosureGroupStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+      Button {
+        configuration.isExpanded.toggle()
+      } label: {
+        HStack(alignment: .firstTextBaseline, spacing: RiggingNotched.Space.s2) {
+          Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+            .font(Look.caption).foregroundStyle(Look.secondary)
+            // as wide open as closed, so the label stays put
+            .frame(width: RiggingNotched.Space.s3)
+          configuration.label
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+      if configuration.isExpanded { configuration.content }
     }
   }
 }
@@ -144,10 +217,30 @@ struct StateLine: View {
   var text: String { word + rest }
 
   var body: some View {
+    StateWord(
+      colour: colour, text: Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))"))
+  }
+}
+
+/// A state's dot and word, in the state's colour, for a column of states with their sentences beside them; a
+/// `StateLine` is one with the rest of its line after the word.
+struct StateWord: View {
+  let colour: Color
+  /// The word, and in a `StateLine` the rest of the line after it, each in its own colour.
+  let text: Text
+
+  init(word: String, colour: Color) { self.init(colour: colour, text: Text(word).foregroundStyle(colour)) }
+
+  init(colour: Color, text: Text) {
+    self.colour = colour
+    self.text = text
+  }
+
+  var body: some View {
     // the dot's bottom on the first line's baseline and 6 pt from the word, as frame 08 sets it
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       Circle().fill(colour).frame(width: Look.stateDot, height: Look.stateDot)
-      Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))")
+      text
     }
   }
 }
