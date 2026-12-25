@@ -106,11 +106,7 @@ final class PanelWindow {
     stimulusLayer.contentsScale = scale
     ringLayer.fillColor = nil
     ringLayer.lineWidth = 2 / scale * 2
-    textLayer.contentsScale = scale
-    textLayer.isWrapped = true
-    textLayer.alignmentMode = .center
-    textLayer.font = NSFont.systemFont(ofSize: Size.stageText, weight: .medium)
-    textLayer.fontSize = Size.stageText
+    StageText.style(textLayer, scale: scale)
     hintLayer.contentsScale = scale
     hintLayer.isWrapped = true
     hintLayer.alignmentMode = .center
@@ -242,12 +238,8 @@ final class PanelWindow {
   }
 
   private func setText(_ text: String) {
-    let w = screen.frame.width * 0.6
-    // from a quarter of the way down, well clear of the cut-out, to just above the hint line
-    textLayer.frame = CGRect(
-      x: (screen.frame.width - w) / 2, y: screen.frame.height * 0.25, width: w,
-      height: screen.frame.height * 0.75 - 64)
-    textLayer.foregroundColor = space.grey(0.65)
+    textLayer.frame = StageText.frame(in: screen.frame.size)
+    textLayer.foregroundColor = space.grey(StageText.level)
     textLayer.string = text
   }
 
@@ -272,5 +264,27 @@ final class PanelWindow {
     progressLayer.backgroundColor = space.grey(0.06)
     progressLayer.frame = CGRect(
       x: 0, y: screen.frame.height - 2, width: screen.frame.width * CGFloat(min(1, max(0, fraction))), height: 2)
+  }
+}
+
+/// The text on the measurement stage, its pauses, instructions and cards: medium type at `Size.stageText`, centred and
+/// wrapped, grey `level` on the stage's grey 0. A test draws a card with it as the panel does.
+enum StageText {
+  /// The text's grey, in the display's linear light.
+  static let level = 0.65
+
+  static func style(_ layer: CATextLayer, scale: CGFloat) {
+    layer.contentsScale = scale
+    layer.isWrapped = true
+    layer.alignmentMode = .center
+    layer.font = NSFont.systemFont(ofSize: Size.stageText, weight: .medium)
+    layer.fontSize = Size.stageText
+  }
+
+  /// The middle 60% of a screen of `size` points, from a quarter of the way down, well clear of the cut-out, to just
+  /// above the hint line.
+  static func frame(in size: CGSize) -> CGRect {
+    let w = size.width * 0.6
+    return CGRect(x: (size.width - w) / 2, y: size.height * 0.25, width: w, height: size.height * 0.75 - 64)
   }
 }

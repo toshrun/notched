@@ -212,7 +212,7 @@ extension StorageTests {
     let file = "Test1,1-3024x1964.hole.json"
     let notch = Storage.sessionStartMessage(reason: "r", kind: .notch, holeFile: file)
     #expect(
-      notch.contains("Probe again") && notch.contains("row-mask file")
+      notch.contains("Probe again") && notch.contains("use Probe a file")
         && notch.hasPrefix("The session could not start: r.")
     )
     let hole = Storage.sessionStartMessage(reason: "r", kind: .hole, holeFile: file)

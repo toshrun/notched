@@ -60,7 +60,7 @@ private func lines(for shape: String, _ points: [Point<PanelPixels>]) throws -> 
 /// Why it holds: a fit line holds the least-squares result, which a debug build reaches through a different order of
 /// floating-point operations than the release build the golden was written from, so it differs in the last digits and,
 /// for the weakly determined parameters of the asymmetric and staircase fits, up to 7e-8 relative (measured in a debug
-/// build on the Air, 2026-12-11), so 1e-6 leaves a margin of more than 10x. A change in the fit itself moves the
+/// build, 2026-12-11), so 1e-6 leaves a margin of more than 10x. A change in the fit itself moves the
 /// numbers by far more than 1e-6, and every non-fit line (free rectangles, bezier counts and deviations, distances)
 /// stays byte for byte.
 private func fitLinesMatch(_ a: String, _ b: String) -> Bool {

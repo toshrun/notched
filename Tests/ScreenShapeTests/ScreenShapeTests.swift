@@ -4,6 +4,10 @@ import NotchedCore
 import NotchedProfiles
 import Testing
 
+#if canImport(QuartzCore)
+  import QuartzCore
+#endif
+
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 
@@ -272,4 +276,68 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(answer("Test1,1", [], catalogued(nil)) == .cutoutUnknown)
     #expect(answer("Test1,1", [], catalogued(.notch)) == .noProfile)
   }
+}
+
+/// An outset or ring distance no panel can hold gives the empty form, and never traps, on a notch profile and on the
+/// reported rectangle, and on each form of the Mac API.
+@Suite struct OversizedDistanceTests {
+  static let beyond: [CGFloat] = [
+    1e6, -1e6, 1e10, -1e10, 1e19, -1e19, 1e308, -1e308, .infinity, -.infinity, .nan,
+  ]
+
+  /// A notch from a profile (the synthetic seed) and one from the reported rectangle alone.
+  private func shapes() throws -> [(String, ScreenShape)] {
+    let seed = try syntheticSeed()
+    return [
+      (
+        "profile", ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [seed], allowSeed: true)
+      ),
+      ("rectangle", ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true)),
+    ]
+  }
+
+  @Test func theShapesAreTheKindsTheTestsNeed() throws {
+    let all = try shapes()
+    #expect(all[0].1.trust == .seed && all[1].1.trust == .systemReported)
+    for (name, shape) in all { #expect(!shape.cutoutOutline().isEmpty, "\(name) has an outline at outset 0") }
+  }
+
+  @Test(arguments: beyond) func anOutsetBeyondThePanelGivesNoOutline(_ outset: CGFloat) throws {
+    for (name, shape) in try shapes() {
+      #expect(shape.cutoutOutline(outset: outset).isEmpty, "\(name) outset \(outset)")
+    }
+  }
+
+  @Test(arguments: beyond) func aRingDistanceBeyondThePanelGivesNoRing(_ d: CGFloat) throws {
+    for (name, shape) in try shapes() {
+      #expect(shape.cutoutRingOutline(inner: -1, outer: d).isEmpty, "\(name) outer \(d)")
+      #expect(shape.cutoutRingOutline(inner: d, outer: 5).isEmpty, "\(name) inner \(d)")
+      #expect(shape.cutoutRingOutline(inner: d, outer: d).isEmpty, "\(name) both \(d)")
+    }
+  }
+
+  @Test func aRingWithinThePanelIsStillMade() throws {
+    for (name, shape) in try shapes() {
+      #expect(!shape.cutoutRingOutline(inner: 2, outer: 6).isEmpty, "\(name)")
+    }
+  }
+
+  #if canImport(AppKit)
+    @Test(arguments: beyond) func theMacFormsGiveAnEmptyPathAndNeverTrap(_ d: CGFloat) throws {
+      for (name, shape) in try shapes() {
+        #expect(shape.notchPath(outset: d).isEmpty, "\(name) notchPath \(d)")
+        #expect(shape.notchRing(inner: -1, outer: d).isEmpty, "\(name) notchRing outer \(d)")
+        #expect(shape.notchRing(inner: d, outer: 5).isEmpty, "\(name) notchRing inner \(d)")
+        #expect(shape.cutoutLayer(outset: d).path?.isEmpty == true, "\(name) cutoutLayer \(d)")
+      }
+    }
+
+    @Test func theMacFormsStillDrawAWithinReachDistance() throws {
+      for (name, shape) in try shapes() {
+        #expect(!shape.notchPath(outset: 3).isEmpty, "\(name)")
+        #expect(!shape.notchRing(inner: 2, outer: 6).isEmpty, "\(name)")
+        #expect(shape.cutoutLayer(outset: 3).path?.isEmpty == false, "\(name)")
+      }
+    }
+  #endif
 }

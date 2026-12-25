@@ -50,15 +50,23 @@ final class AppModel {
   var estimate: ObserverReport?
   var inspected: Profile?
 
+  /// Where the settings below are kept between launches.
+  @ObservationIgnored private let defaults: UserDefaults
+
   var glass: CoverGlass? {
-    didSet { UserDefaults.standard.set(glass?.rawValue, forKey: "glass") }
+    didSet { defaults.set(glass?.rawValue, forKey: "glass") }
   }
   var handle: String {
-    didSet { UserDefaults.standard.set(handle, forKey: "handle") }
+    didSet { defaults.set(handle, forKey: "handle") }
   }
   /// A row-mask file's path as typed, `~` allowed.
   var maskFilePath: String {
-    didSet { UserDefaults.standard.set(maskFilePath, forKey: "maskFilePath") }
+    didSet { defaults.set(maskFilePath, forKey: "maskFilePath") }
+  }
+  /// Whether the report's Details are open: closed until a person opens them, then as they left them, across
+  /// launches.
+  var reportDetailsOpen: Bool {
+    didSet { defaults.set(reportDetailsOpen, forKey: "reportDetailsOpen") }
   }
 
   /// The typed row-mask file path as a file URL, or nil when empty.
@@ -73,11 +81,13 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+  init(environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard) {
     probeKind = Self.probeKind(environment: environment)
-    glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
-    handle = UserDefaults.standard.string(forKey: "handle") ?? ""
-    maskFilePath = UserDefaults.standard.string(forKey: "maskFilePath") ?? ""
+    self.defaults = defaults
+    glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
+    handle = defaults.string(forKey: "handle") ?? ""
+    maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
+    reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
     refresh()
   }
 
@@ -182,8 +192,8 @@ final class AppModel {
         self.message = "Probe left without saving."
         return
       }
-      let answers = try? Storage.saveProbeRecord(probe.record(date: today()), key: f.key)
-      let kept = answers.map { "\n\nThe answers are in \($0.lastPathComponent), beside the seeds." } ?? ""
+      let kept = Storage.probeRecordNote(
+        Result { () throws(WriteFailure) in try Storage.saveProbeRecord(probe.record(date: today()), key: f.key) })
       let contributor = self.handleValid ? self.handle : "observer"
       let outcome: ProbeSeedOutcome
       do {
@@ -197,7 +207,7 @@ final class AppModel {
       case .problems(let problems):
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")
-          + ".\n\nProbe again, or use Probe from a row-mask file to start from a closer outline." + kept
+          + ".\n\nProbe again, or use \(ButtonName.probeFile.title) to start from a closer outline." + kept
       case .seed(let p):
         do {
           try Storage.saveSeed(p, kind: self.probeKind)
@@ -290,13 +300,19 @@ final class AppModel {
         seed: rng.next())
       let run = try ObserverRun(header: header)
       let url = Storage.newSessionURL(date: header.date)
+      let log: SessionLog
+      do { log = try SessionLog.create(run: run, at: url) } catch {
+        activity = .idle
+        message = Storage.logCreateMessage(error)
+        return
+      }
       sessionLog = url
       activity = .measuring
       estimate = nil
-      taskRunner = try TaskRunner(
-        screen: screen, space: space, run: run, log: url,
+      taskRunner = TaskRunner(
+        screen: screen, space: space, log: log,
         onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-        onFinished: { [weak self] in self?.sessionFinished() })
+        onFinished: { [weak self] failure in self?.sessionFinished(failure) })
       taskRunner?.beginBlock()
     } catch {
       activity = .idle
@@ -317,10 +333,19 @@ final class AppModel {
     reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
   }
 
-  private func sessionFinished() {
+  /// The session ended: reduced and shown as the report, or, when it stopped on an answer that could not be saved, a
+  /// message saying where it stopped and what is on disk, left for the person to reduce, so no later message hides it.
+  private func sessionFinished(_ failure: WriteFailure?) {
+    let failed = (taskRunner?.log.run.completed ?? 0) + 1
     activity = .idle
     taskRunner = nil
     logs = Storage.sessionLogs()
+    if let failure {
+      let exists = FileManager.default.fileExists(atPath: failure.file.path)
+      if exists { selected = [failure.file] }
+      message = Storage.sessionStoppedMessage(failure, failed: failed, fileExists: exists)
+      return
+    }
     if let url = sessionLog {
       selected = [url]
       reduceSelected()
@@ -431,9 +456,8 @@ final class AppModel {
     panel.canChooseFiles = false
     panel.prompt = "Export logs here"
     guard panel.runModal() == .OK, let dir = panel.url else { return }
-    for url in selected {
-      try? FileManager.default.copyItem(at: url, to: dir.appendingPathComponent(url.lastPathComponent))
-    }
+    let urls = Array(selected)
+    if let failed = Storage.exportMessage(Storage.exportLogs(urls, to: dir), total: urls.count) { message = failed }
   }
 
   func inspect() {

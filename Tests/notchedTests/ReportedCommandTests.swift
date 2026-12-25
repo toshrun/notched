@@ -278,8 +278,8 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
     #expect(doc["result"]?["serverInfo"]?["name"] != nil, "\(String(decoding: data, as: UTF8.self))")
   }
 
-  @Test func theErrorCodesAreTheFourInUse() {
-    #expect(ErrorCode.allCases.map(\.rawValue) == ["display", "profile", "file", "usage"])
+  @Test func theErrorCodesAreTheFiveInUse() {
+    #expect(ErrorCode.allCases.map(\.rawValue) == ["display", "profile", "file", "usage", "no-profile"])
   }
 }
 
@@ -315,13 +315,17 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
     let j = try run(["doctor", "--record", nativeRecord, "--no-seeds", "--json"])
     #expect(j.status == 4)
     let doc = try JSONValue.parse(Array(j.stdout.utf8))
-    #expect(doc["ok"] == .bool(true) && doc["profile"] == .null && doc["model"] == .string("Test1,1"))
+    // the report is whole, and carries the one no-profile failure shape
+    #expect(doc["profile"] == .null && doc["model"] == .string("Test1,1"))
+    #expect(doc["ok"] == .bool(false) && doc["error"] == .string("no-profile"))
+    #expect(doc["message"] == .string("no profile published for Test1,1"))
   }
 
   @Test func theJSONNamesTheProfile() throws {
     let j = try run(["doctor", "--record", nativeRecord, "--profiles", vectors, "--no-seeds", "--json"])
     #expect(j.status == 0, "\(j.stderr)")
     let doc = try JSONValue.parse(Array(j.stdout.utf8))
+    #expect(doc["ok"] == .bool(true) && doc["error"] == nil)
     #expect(doc["profile"]?["id"] == .string("synthetic-seed") && doc["profile"]?["status"] == .string("seed"))
     #expect(doc["reportedRectangle"]?["width"] != nil && doc["os"]?["build"] != nil)
   }
