@@ -107,6 +107,9 @@ import Testing
         #"{"points":[[\#(value),\#(value)]],"from":"global-pt","to":"framebuffer-px","geometry":\#(Self.geometryJSON)}"#
       ),
     ]
+    for mode in ["\(value)x1", "1x\(value)"] {
+      calls.append(("get_coverage", #"{\#(profile),"display_mode":"\#(mode)"}"#))
+    }
     for region in [
       "[\(value),0,1,1]", "[0,\(value),1,1]", "[0,0,\(value),1]", "[0,0,1,\(value)]",
     ] {

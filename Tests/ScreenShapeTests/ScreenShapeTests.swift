@@ -4,6 +4,10 @@ import NotchedCore
 import NotchedProfiles
 import Testing
 
+#if canImport(QuartzCore)
+  import QuartzCore
+#endif
+
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 
@@ -273,10 +277,6 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(answer("Test1,1", [], catalogued(.notch)) == .noProfile)
   }
 }
-
-#if canImport(QuartzCore)
-  import QuartzCore
-#endif
 
 /// An outset or ring distance no panel can hold gives the empty form, and never traps, on a notch profile and on the
 /// reported rectangle, and on each form of the Mac API.

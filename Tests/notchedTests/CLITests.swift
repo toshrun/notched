@@ -683,6 +683,8 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
       all.append(["export", vector, "--format", format, offset])
     }
     all += designCommands(v)
+    all.append(["export", vector, "--format", "coverage", "--mode=\(v)x1"])
+    all.append(["export", vector, "--format", "coverage-png", "--mode=1x\(v)"])
     all += validateShapeCommands(v, shape: shape, picture: picture)
     let display: String = "--display=\(v)"
     all.append(["validate-shape", vector] + shape + ["--space", "display-pt", display])
@@ -770,7 +772,7 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
     let text = Self.commands("7").map { $0.joined(separator: " ") }.joined(separator: "\n")
     for option in [
       "--offset=", "--offsets=", "--ring=", "--disc=", "--blend=", "--clearance=", "--tolerance=", "--ink-tolerance=",
-      "--region=", "--display=", "--geometry=",
+      "--region=", "--display=", "--geometry=", "--mode=",
     ] { #expect(text.contains(option), "\(option)") }
     #expect(text.contains("transform") && text.contains("-- 7,1") && text.contains("-- 1,7"))
   }

@@ -73,12 +73,12 @@ func requireOffsets(_ distances: [Double], within extensionHeight: Double, panel
 }
 
 /// The polygon offset of `region` by `distance` px, each loop clipped to `panel`, empty loops dropped. The one
-/// implementation behind every polygon offset: a contour's and a top-edge rectangle's.
+/// implementation behind every polygon offset: a contour's and a top-edge rectangle's. The caller has checked `distance`
+/// with `requireOffsets`.
 func polygonOffsetLoops(
   region: Loop<PanelPixels>, panel: Rect<PanelPixels>, distance: Double, tolerance: Double
 ) throws -> [Loop<PanelPixels>] {
-  try requireWithinReach(distance, named: "offset", panel: panel)
-  return try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
+  try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
     !$0.isEmpty
   }
 }
@@ -210,7 +210,12 @@ extension NotchContour {
     try requireWithinReach(radius, named: "blend radius", panel: panel)
     try requireWithinReach(offset, named: "offset", panel: panel)
     let b = shape.bounds
-    for edge in [b.minX, b.maxX, b.minY, b.maxY] { try requireWithinReach(edge, named: "shape edge", panel: panel) }
+    let limit = maximumReach(of: panel)
+    for edge in [b.minX, b.maxX, b.minY, b.maxY] where !(edge.isFinite && abs(edge) <= limit) {
+      throw NotchedError(
+        .usage,
+        "shape edge \(edge) px: a blended shape may reach at most \(limit) px past the panel's origin either way")
+    }
     let iso = try panelContour(Grown(SmoothUnion(field, shape, radius: radius), by: offset), spacing: spacing)
     return FieldShape(
       loops: iso.loops, maxDeviation: iso.maxDeviation, status: status,
