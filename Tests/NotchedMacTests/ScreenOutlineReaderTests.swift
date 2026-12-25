@@ -33,7 +33,7 @@ import Testing
     return path
   }
 
-  /// The Pro's native mode: panel, framebuffer and 2x points.
+  /// A Mac17,2's native mode: panel, framebuffer and 2x points.
   static let native = DisplayGeometry(
     panelWidth: 3024, panelHeight: 1964, framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
     pointHeight: 982)
@@ -57,7 +57,7 @@ import Testing
     #expect(abs(b.notchRight - 1697) < 0.01 && abs(b.topRight.vertex.x - 3024) < 0.5)
   }
 
-  /// The Air's default mode: 1710 x 1107 pt rendered at 3420 x 2214 onto a 2880 x 1864 panel.
+  /// A Mac15,13's default mode: 1710 x 1107 pt rendered at 3420 x 2214 onto a 2880 x 1864 panel.
   @Test func thePanelScaleIsPanelPixelsPerPoint() {
     let air = DisplayGeometry(
       panelWidth: 2880, panelHeight: 1864, framebufferWidth: 3420, framebufferHeight: 2214, pointWidth: 1710,

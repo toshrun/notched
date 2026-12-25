@@ -390,6 +390,16 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  /// Each segment-and-task bound has its own id, so a segment's V and M rows in a report are told apart (#161).
+  @Test func eachSegmentBoundHasItsOwnID() throws {
+    let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let segments = Dictionary(grouping: r.segmentBounds, by: \.segment)
+    try #require(
+      segments.values.contains { Set($0.map(\.task)) == [.vernier, .matching] },
+      "no segment has both a V and an M bound")
+    #expect(Set(r.segmentBounds.map(\.id)).count == r.segmentBounds.count)
+  }
+
   /// Only vertices on a corner or shoulder are widened: a straight vertex's sigma is a point's bound, never the
   /// corner factor times one, even beside the last straight point before a corner.
   @Test func straightVerticesAreNotWidenedByANeighbouringCorner() throws {
