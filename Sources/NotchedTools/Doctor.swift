@@ -89,7 +89,7 @@ public struct DoctorReport: Equatable, Sendable {
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
   /// display with no cut-out, which has no profile to find.
-  public static let noProfileExitStatus: Int32 = 4
+  public static let noProfileExitStatus: Int32 = ExitStatus.noProfile
 
   public init(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
@@ -106,7 +106,13 @@ public struct DoctorReport: Equatable, Sendable {
     safeAreaTop = record.safeAreaInsets.top
   }
 
-  public var exitStatus: Int32 { profile == nil && !cutout.hasNothingToProfile ? Self.noProfileExitStatus : 0 }
+  public var exitStatus: Int32 { noProfileFailure == nil ? ExitStatus.ok : Self.noProfileExitStatus }
+
+  /// The failure the command line ends with: a Mac with a cut-out and no profile; nil otherwise.
+  public var noProfileFailure: NotchedError? {
+    profile == nil && !cutout.hasNothingToProfile
+      ? NotchedError(.noProfile, "no profile published for \(key.modelIdentifier)") : nil
+  }
 
   /// What the profile's status is good for, in plain words.
   public var goodFor: String {
@@ -250,6 +256,7 @@ public struct DoctorReport: Equatable, Sendable {
 
   /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
   /// where `cutout` is `{"kind", "trust", "sources", "unknown"}` (`unknown` apart from a missing profile), and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
+  /// With no profile for a display with a cut-out, `"ok"` is false and `"error"` (`no-profile`) and `"message"` are added.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
       .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])
@@ -271,6 +278,8 @@ public struct DoctorReport: Equatable, Sendable {
       "next": .string(next),
     ]
     if outline != nil { fields["outline"] = outlineJSON }
+    // the report stays whole; the failure's own keys say what the exit status says
+    if let failure = noProfileFailure { fields.merge(failure.json.objectValue!) { _, new in new } }
     return .object(fields)
   }
 }
