@@ -132,13 +132,14 @@ struct TokenTests {
       ])
   }
 
-  /// No button in Notched Measure or NotchFit ends in an ellipsis: no string literal in either app's sources, or in
-  /// the HUD NotchFit draws from NotchFitCore, ends in one.
+  /// No button in Notched Measure or the Notched app ends in an ellipsis: no string literal in either app's sources,
+  /// or in the HUD the fit draws from NotchFitCore, ends in one.
   @Test func noButtonEndsInAnEllipsis() throws {
-    let folders = ["apps/Measure/Sources", "apps/NotchFit/Sources", "Sources/NotchFitCore"]
+    let folders = ["apps/Measure/Sources", "apps/NotchedApp/Sources", "Sources/NotchFitCore"]
     let ellipsis = try Regex(#"(…|\.\.\.)""#)
     let lines = try Self.codeLines(in: folders)
-    #expect(lines.contains { $0.place.hasPrefix("apps/NotchFit/") }, "NotchFit's sources are read")
+    #expect(lines.contains { $0.place.hasPrefix("apps/NotchedApp/") }, "the Notched app's sources are read")
+    #expect(lines.contains { $0.place.hasPrefix("Sources/NotchFitCore/") }, "NotchFitCore's sources are read")
     for (place, line) in lines {
       #expect(!line.contains(ellipsis), "\(place) holds a literal ending in an ellipsis: \(line)")
     }
