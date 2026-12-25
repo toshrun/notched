@@ -13,6 +13,7 @@ import Testing
   let folder: URL
   var verdict: DisplayVerdict
   var shown: [HomeState] = []
+  var placements: [HomePlacement] = []
   var hidden = 0
   var started: [(DisplayFacts, Stage)] = []
   var broughtToFront = 0
@@ -25,7 +26,10 @@ import Testing
       readHome: { [unowned self] in
         HomeState.read(verdict: self.verdict, seeds: folder, macOS: "macOS 26.2", published: [])
       },
-      showHome: { [unowned self] in shown.append($0) }, hideHome: { [unowned self] in hidden += 1 },
+      showHome: { [unowned self] in
+        shown.append($0)
+        placements.append($1)
+      }, hideHome: { [unowned self] in hidden += 1 },
       startStep: { [unowned self] in started.append(($0, $1)) },
       bringToFront: { [unowned self] in broughtToFront += 1 })
   }
@@ -79,6 +83,18 @@ import Testing
     h.router.run(.notchOutline)
     h.router.displaysChanged()
     #expect(h.shown.count == 2, "a step running is left alone")
+  }
+
+  /// Launching and coming back from a step bring home to the front; a display change redraws it in place, so it never
+  /// takes the keyboard from the app in front, where Esc would quit Notched and 1 would start the fit.
+  @Test @MainActor func onlyADisplayChangeRedrawsHomeInPlace() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.displaysChanged()
+    h.router.run(.notchOutline)
+    h.router.leave()
+    h.router.displaysChanged()
+    #expect(h.placements == [.front, .inPlace, .front, .inPlace])
   }
 
   @Test @MainActor func theFitLinkRunsTheFitFromHome() throws {
@@ -136,7 +152,7 @@ import Testing
     let router = assemble(
       controller: controller,
       readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
-      showHome: { _ in shown += 1 }, hideHome: {}, bringToFront: {})
+      showHome: { _, _ in shown += 1 }, hideHome: {}, bringToFront: {})
     router.launch()
     router.run(.screenCorners)
     let fit = try #require(controller.fit, "running a step starts the fit")

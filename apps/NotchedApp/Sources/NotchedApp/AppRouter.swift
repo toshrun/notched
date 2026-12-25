@@ -32,6 +32,13 @@ enum AppLink: Equatable {
   }
 }
 
+/// How the home screen shows: in front, the app brought forward and the card taking the keyboard, or in place, where
+/// the card it replaces was, the app neither brought forward nor given the keyboard.
+enum HomePlacement: Equatable {
+  case front
+  case inPlace
+}
+
 @MainActor
 final class AppRouter {
   enum Screen: Equatable {
@@ -43,7 +50,7 @@ final class AppRouter {
 
   private(set) var screen = Screen.launching
   private let readHome: @MainActor () -> HomeState
-  private let showHome: @MainActor (HomeState) -> Void
+  private let showHome: @MainActor (HomeState, HomePlacement) -> Void
   private let hideHome: @MainActor () -> Void
   private let startStep: @MainActor (DisplayFacts, Stage) -> Void
   private let bringToFront: @MainActor () -> Void
@@ -52,12 +59,12 @@ final class AppRouter {
 
   /// - Parameters:
   ///   - readHome: the home screen for this Mac now.
-  ///   - showHome: draws it.
+  ///   - showHome: draws it, in front or in place.
   ///   - hideHome: takes it away while a step runs.
   ///   - startStep: starts the fit on a display at a stage.
   ///   - bringToFront: puts the app in front of other apps, as a link asks.
   init(
-    readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState) -> Void,
+    readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void,
     hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void,
     bringToFront: @escaping @MainActor () -> Void
   ) {
@@ -70,7 +77,7 @@ final class AppRouter {
 
   /// Shows the home screen, then the notch fit if a link asked for it on the way.
   func launch() {
-    refreshHome()
+    refreshHome(.front)
     if fitRequested {
       fitRequested = false
       run(.notchOutline)
@@ -88,14 +95,15 @@ final class AppRouter {
   /// A step was left, saved or not: home, read again.
   func leave() {
     guard case .step = screen else { return }
-    refreshHome()
+    refreshHome(.front)
   }
 
   /// The displays changed: a home screen showing is read again, so opening the lid or switching to the default size
-  /// shows the steps.
+  /// shows the steps. It is drawn in place: a display plugged in, a wake, or a new resolution never takes the keyboard
+  /// from the app in front, where Esc would then quit Notched.
   func displaysChanged() {
     guard case .home = screen else { return }
-    refreshHome()
+    refreshHome(.inPlace)
   }
 
   /// Answers `url`: `notched://fit` brings the app to the front, then runs the notch fit from home, waits for home while
@@ -110,10 +118,10 @@ final class AppRouter {
     }
   }
 
-  private func refreshHome() {
+  private func refreshHome(_ placement: HomePlacement) {
     let state = readHome()
     screen = .home(state)
-    showHome(state)
+    showHome(state, placement)
   }
 }
 
@@ -121,7 +129,7 @@ final class AppRouter {
 @MainActor
 func assemble(
   controller: AppController, readHome: @escaping @MainActor () -> HomeState,
-  showHome: @escaping @MainActor (HomeState) -> Void, hideHome: @escaping @MainActor () -> Void,
+  showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void, hideHome: @escaping @MainActor () -> Void,
   bringToFront: @escaping @MainActor () -> Void
 ) -> AppRouter {
   let router = AppRouter(
@@ -137,8 +145,10 @@ final class HomePresenter {
   private var window: HomeWindow?
   var run: (HomeStep) -> Void = { _ in }
 
-  func show(_ state: HomeState) {
-    window?.orderOut(nil)
+  /// Shows `state` on a new window: in front, the app is activated and the window takes the keyboard; in place, the
+  /// window takes the old one's place in the window order and is the app's key window, and the app stays where it is.
+  func show(_ state: HomeState, _ placement: HomePlacement) {
+    let old = window
     let card = HomeCard(
       state: state, run: { [weak self] in self?.run($0) }, quit: { NSApp.terminate(nil) },
       openSettings: {
@@ -162,8 +172,18 @@ final class HomePresenter {
       }
     }
     window = made
-    NSApp.activate(ignoringOtherApps: true)
-    made.makeKeyAndOrderFront(nil)
+    switch placement {
+    case .front:
+      old?.orderOut(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      made.makeKeyAndOrderFront(nil)
+    case .inPlace:
+      if let old { made.order(.above, relativeTo: old.windowNumber) } else { made.orderFront(nil) }
+      old?.orderOut(nil)
+      // the app's key window, as the old one was: the keyboard comes to it only when the app is in front, as makeKey
+      // never activates the app
+      made.makeKey()
+    }
   }
 
   func hide() {
@@ -197,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = AppController(seeds: seeds, handle: { contributorHandle(remembering: handle) })
     let presenter = presenter
     let router = assemble(
-      controller: controller, readHome: { HomeState.read(seeds: seeds) }, showHome: { presenter.show($0) },
+      controller: controller, readHome: { HomeState.read(seeds: seeds) }, showHome: { presenter.show($0, $1) },
       hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
     presenter.run = { [weak router] in router?.run($0) }
     self.controller = controller
