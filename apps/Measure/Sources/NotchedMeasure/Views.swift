@@ -439,6 +439,9 @@ struct ReportDigest {
   let centre: Interval?
   /// The p-value for the cut-out being centred on the panel.
   let centredP: Double
+  /// Whether `centredP` tests `centre`: the reduction tests the first session's centre and reports p 1 when it has
+  /// none, so only one session's report with a centre has a p behind it (`testsCentring`).
+  let centringTested: Bool
   let kind: CutoutKind
   let bounds: [BoundFact]
   let vernier: [VernierCalibration]
@@ -460,12 +463,15 @@ struct ReportDigest {
   }
 
   /// The width and the centre, each to a tenth of a pixel; a row is left out when the report has no such value. The
-  /// centre's third column says whether a notch is centred on the panel (p ≥ 0.05); a hole's gives its range.
+  /// centre's third column says whether a notch is centred on the panel (p ≥ 0.05) when the centring was tested; a
+  /// hole's, or an untested notch's, gives its range.
   var rows: [SummaryRow] {
     var out: [SummaryRow] = []
     if let w = width { out.append(SummaryRow(label: "Width", value: "\(tenth(w.value)) px", range: tenths(w))) }
     if let c = centre {
-      let meaning = drawsNotchFacts(kind: kind) ? (centredP >= 0.05 ? "centred on the panel" : "off centre") : tenths(c)
+      let meaning =
+        drawsNotchFacts(kind: kind) && centringTested
+        ? (centredP >= 0.05 ? "centred on the panel" : "off centre") : tenths(c)
       out.append(SummaryRow(label: "Centre", value: "\(tenth(c.value)) px", range: meaning))
     }
     return out
@@ -597,6 +603,13 @@ struct ReportDigest {
     }
   }
 
+  /// Whether a report's p-value for centring tests its centre: the reduction computes it from the first session's
+  /// centre alone, and a report of several sessions shows their pooled centre and names each session's checks
+  /// "(session N)", so only a report of one session with a centre has a p behind its centre.
+  static func testsCentring(centre: Interval?, checks: [CheckFact]) -> Bool {
+    centre != nil && !checks.contains { split($0.name).session != nil }
+  }
+
   /// A check's name without a session, and the session's number when it names one: "range (session 2)" is "range"
   /// and 2.
   static func split(_ name: String) -> (base: String, session: Int?) {
@@ -608,10 +621,11 @@ struct ReportDigest {
 extension ReportDigest {
   /// `report`'s facts, with the panel description it was reduced with and why a saved one was not used.
   init(_ report: ObserverReport, panel: PanelConstruction?, panelProblem: String?) {
+    let checks = report.checks.map { CheckFact(name: $0.name, passed: $0.passed, detail: $0.detail) }
     self.init(
-      status: report.profile?.status, eligible: report.eligibleStatus, caps: report.statusCaps,
-      checks: report.checks.map { CheckFact(name: $0.name, passed: $0.passed, detail: $0.detail) },
-      width: report.summary.width, centre: report.summary.centre, centredP: report.centred.p, kind: reportKind(report),
+      status: report.profile?.status, eligible: report.eligibleStatus, caps: report.statusCaps, checks: checks,
+      width: report.summary.width, centre: report.summary.centre, centredP: report.centred.p,
+      centringTested: Self.testsCentring(centre: report.summary.centre, checks: checks), kind: reportKind(report),
       bounds: report.segmentBounds.map {
         BoundFact(segment: $0.segment, task: $0.task, bound: $0.bound, points: $0.points)
       },

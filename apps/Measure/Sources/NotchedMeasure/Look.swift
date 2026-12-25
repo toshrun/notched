@@ -171,7 +171,8 @@ struct HelpText: ViewModifier {
 
 /// A row that shows or hides what is under it, drawn in the library's values in place of macOS's triangle: a chevron
 /// in the secondary text colour, pointing right when closed and down when open, then the label. The whole row is the
-/// control; what is under it sits a line's spacing below.
+/// control, and tells VoiceOver whether it is expanded or collapsed, as macOS's triangle does; what is under it sits a
+/// line's spacing below.
 struct LookDisclosureStyle: DisclosureGroupStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
@@ -188,6 +189,7 @@ struct LookDisclosureStyle: DisclosureGroupStyle {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
       if configuration.isExpanded { configuration.content }
     }
   }
@@ -215,23 +217,30 @@ struct StateLine: View {
   var text: String { word + rest }
 
   var body: some View {
-    // the dot's bottom on the first line's baseline and 6 pt from the word, as frame 08 sets it
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      Circle().fill(colour).frame(width: Look.stateDot, height: Look.stateDot)
-      Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))")
-    }
+    StateWord(
+      colour: colour, text: Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))"))
   }
 }
 
-/// A state's dot and word alone, as a `StateLine` starts, for a column of states with their sentences beside them.
+/// A state's dot and word, in the state's colour, for a column of states with their sentences beside them; a
+/// `StateLine` is one with the rest of its line after the word.
 struct StateWord: View {
-  let word: String
   let colour: Color
+  /// The word, and in a `StateLine` the rest of the line after it, each in its own colour.
+  let text: Text
+
+  init(word: String, colour: Color) { self.init(colour: colour, text: Text(word).foregroundStyle(colour)) }
+
+  init(colour: Color, text: Text) {
+    self.colour = colour
+    self.text = text
+  }
 
   var body: some View {
+    // the dot's bottom on the first line's baseline and 6 pt from the word, as frame 08 sets it
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       Circle().fill(colour).frame(width: Look.stateDot, height: Look.stateDot)
-      Text(word).foregroundStyle(colour)
+      text
     }
   }
 }

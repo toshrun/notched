@@ -172,6 +172,23 @@ struct TokenTests {
     #expect(look.contains("content.help(text)"), "HelpText sets the help")
   }
 
+  /// The Details row tells VoiceOver whether it is expanded or collapsed, as macOS's triangle does, and keeps its
+  /// label. A hosted SwiftUI window shows its views to no accessibility reader in a test, so this reads the style's
+  /// source, as `theButtonRowGivesEachButtonItsHelp` does.
+  @Test func theDetailsRowNamesItsState() throws {
+    let sources = try Self.sources()
+    let look = try #require(sources.first { $0.name.hasSuffix("/Look.swift") }?.text)
+    let start = try #require(look.range(of: "struct LookDisclosureStyle: DisclosureGroupStyle {"))
+    let end = try #require(look.range(of: "\n}\n", range: start.upperBound..<look.endIndex))
+    let style = look[start.lowerBound..<end.lowerBound]
+    #expect(
+      style.contains(#".accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")"#),
+      "the row's button says expanded or collapsed")
+    #expect(style.contains("configuration.label"), "the row keeps its label")
+    let views = try #require(sources.first { $0.name.hasSuffix("/Views.swift") }?.text)
+    #expect(views.contains(#"Text("Details")"#), "the label is Details")
+  }
+
   @Test func noAmberNoShadowNoLitEdge() throws {
     // amber, a shadow, a lit edge, and the library's warm yellow, which reads as amber: `stateYou` and its family
     let banned = try Regex(

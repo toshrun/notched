@@ -28,12 +28,12 @@ struct ReportDigestTests {
 
   static func digest(
     status: ProfileStatus? = .seed, caps: [StatusCap] = [simulated, unverified], checks: [CheckFact] = checks(),
-    width: Interval? = width, centre: Interval? = centre, centredP: Double = 0.843, kind: CutoutKind = .notch,
-    outOfRange: [ContourSegment] = []
+    width: Interval? = width, centre: Interval? = centre, centredP: Double = 0.843, centringTested: Bool = true,
+    kind: CutoutKind = .notch, outOfRange: [ContourSegment] = []
   ) -> ReportDigest {
     ReportDigest(
       status: status, eligible: .measured, caps: caps, checks: checks, width: width, centre: centre,
-      centredP: centredP, kind: kind,
+      centredP: centredP, centringTested: centringTested, kind: kind,
       bounds: [
         BoundFact(segment: .sideLeft, task: .vernier, bound: 0.688, points: 4),
         BoundFact(segment: .sideLeft, task: .matching, bound: 0.512, points: 4),
@@ -107,6 +107,23 @@ struct ReportDigestTests {
     #expect(d.details.map(\.text).contains("Width 367.961 px, 95% 367.356 to 368.567"))
     #expect(Self.digest(centredP: 0.01).rows.last?.range == "off centre")
     #expect(Self.digest(kind: .hole).rows.last?.range == "1511.7 to 1512.3")
+  }
+
+  /// A centring the report did not test claims nothing: with several sessions the p is the first session's, or 1 when
+  /// it had no centre, so the centre's third column gives its range, as the width's does; Details keeps its line.
+  @Test func anUntestedCentringGivesTheCentresRange() {
+    let d = Self.digest(centredP: 1, centringTested: false)
+    #expect(d.rows.last == SummaryRow(label: "Centre", value: "1512.0 px", range: "1511.7 to 1512.3"))
+    #expect(Self.digest(centredP: 0.01, centringTested: false).rows.last?.range == "1511.7 to 1512.3")
+    #expect(
+      d.details.map(\.text).contains("Centre 1511.969 px, 95% 1511.666 to 1512.272; centred on the panel: p 1.000"))
+    // tested only for one session's report with a centre
+    #expect(ReportDigest.testsCentring(centre: Self.centre, checks: Self.checks()))
+    #expect(!ReportDigest.testsCentring(centre: nil, checks: Self.checks()))
+    let twoSessions = [1, 2].flatMap { n in
+      Self.names.map { CheckFact(name: "\($0) (session \(n))", passed: true, detail: "") }
+    }
+    #expect(!ReportDigest.testsCentring(centre: Self.centre, checks: twoSessions + Self.checks()))
   }
 
   /// The two lists and the numbers outside Details come from the same values: each row's numbers are its Details
@@ -188,7 +205,7 @@ struct ReportDigestTests {
   }
 
   /// A real report's facts reach the summary: its rows are the report's width and centre, its Held, Fail and Pass
-  /// lines count the report's caps and checks, and its range sentence counts the report's estimates out of range.
+  /// lines count the report's caps and checks, and its range sentence counts the points its failed range check lists.
   @Test func aRealReportsFactsReachTheSummary() throws {
     let report = try ReportFixture.quick.get()
     let d = ReportDigest(report, panel: nil, panelProblem: nil)
@@ -203,6 +220,7 @@ struct ReportDigestTests {
           label: "Centre", value: "\(tenth(centre.value)) px",
           range: report.centred.p >= 0.05 ? "centred on the panel" : "off centre"),
       ])
+    #expect(d.centringTested, "one session's report with a centre tests its centring")
 
     let failed = report.checks.filter { !$0.passed }
     let passed = report.checks.filter(\.passed)
@@ -211,16 +229,19 @@ struct ReportDigestTests {
     #expect(d.failed.count == failed.count)
     #expect(d.passed == "The other \(passed.count) checks.")
 
-    let outOfRange = report.estimates.filter { !$0.inRange }.count
-    try #require(outOfRange > 0 && outOfRange < report.estimates.count, "some estimates out of range, not all")
+    // the check's own list of the points it left out, "...: M-corner-right-3, M-corner-right-4; plan the next ..."
     let range = try #require(report.checks.first { ReportDigest.split($0.name).base == "range" })
-    let sentence = d.checkSentence(CheckFact(name: range.name, passed: false, detail: range.detail))
+    try #require(!range.passed, "the range check fails, so its sentence is in the summary")
+    let list = try #require(range.detail.firstMatch(of: /: ([^;]+);/)?.output.1)
+    let listed = list.split(separator: ", ").count
+    try #require(listed > 0, "\(range.detail)")
+    let sentence = try #require(d.failed.first { $0.contains(" out of range") })
     let counted = try #require(sentence.range(of: " out of range")).lowerBound
     let numbers = Dictionary(uniqueKeysWithValues: (0...10).map { (countWord($0), $0) })
     let total = sentence[..<counted].split(separator: " ").compactMap { word in
       numbers[word.lowercased()] ?? Int(word)
     }.reduce(0, +)
-    #expect(total == outOfRange, "\(sentence) for \(outOfRange) estimates out of range")
+    #expect(total == listed, "\(sentence) for the \(listed) points the check lists: \(list)")
   }
 
   /// The Report tab opens Details as the model holds it, so the state remembered from the last launch is the one
