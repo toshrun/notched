@@ -630,6 +630,154 @@ private func scratch() throws -> URL {
 
 private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path
 
+/// A number no panel can hold is a usage error naming the limit, never a crash.
+@Suite struct OffsetLimitCLITests {
+  static let values = ["1e6", "-1e6", "1e10", "-1e10", "1e19", "-1e19", "1e308", "-1e308", "inf", "-inf", "nan"]
+
+  private func refused(_ arguments: [String]) throws {
+    let r = try runCLI(arguments)
+    #expect(r.status == 2, "\(arguments): \(r.status) \(r.stderr)")
+    #expect(r.stderr.contains("at most 9976.0 px"), "\(arguments): \(r.stderr)")
+  }
+
+  @Test(arguments: values) func exportRefusesAnOffset(_ v: String) throws {
+    for format in ["svg", "svg-path", "points"] {
+      try refused(["export", seedVector, "--format", format, "--offset=\(v)"])
+    }
+  }
+
+  @Test(arguments: values) func designRefusesOffsetsRingClearanceAndADisc(_ v: String) throws {
+    try refused(["design", seedVector, "--offsets=0,\(v)"])
+    try refused(["design", seedVector, "--ring=0,\(v)"])
+    try refused(["design", seedVector, "--ring=\(v),1"])
+    try refused(["design", seedVector, "--clearance=\(v)"])
+    try refused(["design", seedVector, "--disc=1,1,\(v)"])
+    try refused(["design", seedVector, "--disc=\(v),1,5"])
+    try refused(["design", seedVector, "--disc=1,1,5", "--blend=\(v)"])
+  }
+}
+
+/// A table of every command-line option and argument that takes a number against NaN, infinity, 1e19, and a negative:
+/// none ends the process. A trap shows as a signal number, never 0, 1, or 2.
+@Suite struct NumericOptionTableCLITests {
+  static let values = ["nan", "inf", "-inf", "1e19", "-1e19", "1e308", "-1e308", "-1"]
+
+  static let geometry = "3024x1964,3024x1964,1512x982"
+
+  /// Every numeric position, as the arguments that put `v` there.
+  static func commands(_ v: String) -> [[String]] {
+    let shape: [String] = ["--path", "M0,0H1V1Z"]
+    let picture: [String] = ["--image", "a.png", "--ink", "000000"]
+    let vector: String = seedVector
+    func geometry(_ i: Int) -> String {
+      var parts: [String] = ["3024", "1964", "3024", "1964", "1512", "982"]
+      parts[i] = v
+      let panel: String = parts[0] + "x" + parts[1]
+      let framebuffer: String = parts[2] + "x" + parts[3]
+      let points: String = parts[4] + "x" + parts[5]
+      return panel + "," + framebuffer + "," + points
+    }
+    var all: [[String]] = []
+    for format in ["svg", "svg-path", "points"] {
+      let offset: String = "--offset=\(v)"
+      all.append(["export", vector, "--format", format, offset])
+    }
+    all += designCommands(v)
+    all.append(["export", vector, "--format", "coverage", "--mode=\(v)x1"])
+    all.append(["export", vector, "--format", "coverage-png", "--mode=1x\(v)"])
+    all += validateShapeCommands(v, shape: shape, picture: picture)
+    let display: String = "--display=\(v)"
+    all.append(["validate-shape", vector] + shape + ["--space", "display-pt", display])
+    all.append(["transform", "--from", "panel-px", "--to", "display-pt", display, "1,2"])
+    for i in 0..<6 {
+      let option: String = "--geometry=" + geometry(i)
+      all.append(["validate-shape", vector] + shape + ["--space", "display-pt", option])
+      all.append(["transform", "--from", "panel-px", "--to", "display-pt", option, "1,2"])
+    }
+    all += originCommands(v, shape: shape)
+    all += pointCommands(v)
+    return all
+  }
+
+  private static func designCommands(_ v: String) -> [[String]] {
+    let vector: String = seedVector
+    var all: [[String]] = []
+    let singles: [String] = [
+      "--offsets=0,\(v)", "--ring=\(v),1", "--ring=-1,\(v)", "--disc=\(v),1,5", "--disc=1,\(v),5",
+      "--disc=1,1,\(v)", "--blend=\(v)", "--clearance=\(v)",
+    ]
+    for option in singles {
+      all.append(["design", vector, option])
+    }
+    let blend: String = "--blend=\(v)"
+    all.append(["design", vector, "--disc=1,1,5", blend])
+    return all
+  }
+
+  private static func validateShapeCommands(_ v: String, shape: [String], picture: [String]) -> [[String]] {
+    let vector: String = seedVector
+    var all: [[String]] = []
+    let tolerance: String = "--tolerance=\(v)"
+    all.append(["validate-shape", vector] + shape + [tolerance])
+    let pictureOptions: [String] = [
+      "--tolerance=\(v)", "--ink-tolerance=\(v)", "--region=\(v),0,1,1", "--region=0,\(v),1,1",
+      "--region=0,0,\(v),1", "--region=0,0,1,\(v)",
+    ]
+    for option in pictureOptions {
+      all.append(["validate-shape", vector] + picture + [option])
+    }
+    return all
+  }
+
+  private static func originCommands(_ v: String, shape: [String]) -> [[String]] {
+    let vector: String = seedVector
+    let base: String = Self.geometry
+    let origins: [String] = ["\(v),0", "0,\(v)"]
+    let pairs: [(String, String)] = [("global-pt", "framebuffer-px"), ("panel-px", "global-pt")]
+    var all: [[String]] = []
+    for origin in origins {
+      let option: String = "--geometry=" + base + "," + origin
+      for (from, to) in pairs {
+        all.append(["transform", "--from", from, "--to", to, option, "--", "1,2"])
+      }
+      all.append(["validate-shape", vector] + shape + ["--space", "global-pt", option])
+    }
+    return all
+  }
+
+  private static func pointCommands(_ v: String) -> [[String]] {
+    let option: String = "--geometry=" + Self.geometry + ",5,5"
+    let points: [String] = ["\(v),1", "1,\(v)", "\(v),\(v)"]
+    let pairs: [(String, String)] = [
+      ("panel-px", "display-pt"), ("display-pt", "panel-px"), ("global-pt", "framebuffer-px"),
+    ]
+    var all: [[String]] = []
+    for point in points {
+      for (from, to) in pairs {
+        all.append(["transform", "--from", from, "--to", to, option, "--", point])
+      }
+    }
+    return all
+  }
+
+  @Test(arguments: values) func noNumericOptionEndsTheProcess(_ v: String) throws {
+    for arguments in Self.commands(v) {
+      let r = try runCLI(arguments)
+      #expect([0, 1, 2].contains(r.status), "\(arguments): status \(r.status) \(r.stderr)")
+    }
+  }
+
+  /// The count of positions the table reaches, so that dropping one is seen.
+  @Test func theTableReachesEveryNumericOption() {
+    let text = Self.commands("7").map { $0.joined(separator: " ") }.joined(separator: "\n")
+    for option in [
+      "--offset=", "--offsets=", "--ring=", "--disc=", "--blend=", "--clearance=", "--tolerance=", "--ink-tolerance=",
+      "--region=", "--display=", "--geometry=", "--mode=",
+    ] { #expect(text.contains(option), "\(option)") }
+    #expect(text.contains("transform") && text.contains("-- 7,1") && text.contains("-- 1,7"))
+  }
+}
+
 @Suite struct HoleDesignCLITests {
   @Test func designRingsAHoleWithFourFreeRectangles() throws {
     let r = try runCLI(["design", holeVector, "--json", "--clearance", "4"])
