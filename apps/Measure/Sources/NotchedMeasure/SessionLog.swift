@@ -13,6 +13,8 @@ struct SessionLog {
   private var unsaved: ObserverRun?
   /// Why the last write failed; nil when it succeeded.
   private(set) var failure: WriteFailure?
+  /// Whether the last `retry` failed too, so the card can say the retry ran.
+  private(set) var retryFailed = false
 
   /// A log over `sink`, which already holds the run's header line.
   init(run: ObserverRun, sink: LineSink) {
@@ -47,7 +49,9 @@ struct SessionLog {
   /// Writes the unsaved answer again. Returns nil once it is written, or when none waits; otherwise the new reason.
   mutating func retry() -> WriteFailure? {
     guard let unsaved else { return nil }
-    return write(unsaved)
+    let f = write(unsaved)
+    retryFailed = f != nil
+    return f
   }
 
   /// Writes the last record of `next` and keeps `next` as the run when it is written.
@@ -76,7 +80,8 @@ struct SessionLog {
     return "PAUSED\n\n\(saved)\n\nReturn: carry on\nQ: stop here"
   }
 
-  /// The card after an answer could not be written: which file and why, what is on disk, and the two ways on.
+  /// The card after an answer could not be written: which file and why, what is on disk, whether Try again failed
+  /// again, and the two ways on.
   var unsavedText: String {
     let n = run.completed + 1
     let file = sink.url.lastPathComponent
@@ -84,11 +89,12 @@ struct SessionLog {
       FileManager.default.fileExists(atPath: sink.url.path)
       ? "\(Storage.savedAnswers(n - 1)) in it."
       : "The log is gone: no answer of this session is on disk."
+    let retried = retryFailed ? "\nTried again: still not saved." : ""
     return """
       ANSWER NOT SAVED
 
       Answer \(n) could not be written to \(file): \(failure?.reason ?? "unknown reason").
-      \(safe)
+      \(safe)\(retried)
 
       Return: try again
       Q: stop here

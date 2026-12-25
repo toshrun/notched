@@ -114,9 +114,10 @@ enum Storage {
     guard !failures.isEmpty else { return nil }
     let lines = failures.map { "\($0.file.lastPathComponent): \($0.reason)." }.joined(separator: "\n")
     let copied = total - failures.count
-    return
-      "\(copied) of \(total) logs exported. Not exported:\n\(lines)\n\n"
-      + "A file already in the folder is never replaced: choose another folder, or move that file first."
+    let message = "\(copied) of \(total) logs exported. Not exported:\n\(lines)"
+    guard failures.contains(where: \.fileExisted) else { return message }
+    return message
+      + "\n\nA file already in the folder is never replaced: choose another folder, or move that file first."
   }
 
   /// The failure shown when a session's log cannot be created: no trial was shown, so nothing is lost.
@@ -236,16 +237,20 @@ enum Storage {
 struct WriteFailure: Error, Equatable {
   var file: URL
   var reason: String
+  /// Whether the write failed because a file of that name was already there.
+  var fileExisted: Bool
 
-  init(file: URL, reason: String) {
+  init(file: URL, reason: String, fileExisted: Bool = false) {
     self.file = file
     self.reason = reason
+    self.fileExisted = fileExisted
   }
 
   /// The failure to write `file` that `error` describes.
   init(file: URL, error: Error) {
     let text = (error as? WriteFailure)?.reason ?? (error as NSError).localizedDescription
-    self.init(file: file, reason: text.hasSuffix(".") ? String(text.dropLast()) : text)
+    let existed = (error as? WriteFailure)?.fileExisted ?? ((error as? CocoaError)?.code == .fileWriteFileExists)
+    self.init(file: file, reason: text.hasSuffix(".") ? String(text.dropLast()) : text, fileExisted: existed)
   }
 }
 
@@ -269,14 +274,30 @@ final class LogWriter: LineSink {
   private var committed: UInt64
   private let write: Write
 
-  /// Creates the file at `url` holding `first`; never replaces a file already there.
+  /// Creates the file at `url` holding `first`; never replaces a file already there. When `first` cannot be written
+  /// in full the new file is removed, so no part-written log is left to be listed.
   init(url: URL, first: [UInt8], write: @escaping Write = { try $0.write(contentsOf: $1) }) throws(WriteFailure) {
     self.url = url
     self.write = write
     do {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try Data(first).write(to: url, options: .withoutOverwriting)
+      try Data().write(to: url, options: .withoutOverwriting)
     } catch {
+      // a file already there is not this writer's, so it is left as it was
+      throw WriteFailure(file: url, error: error)
+    }
+    do {
+      let handle = try FileHandle(forWritingTo: url)
+      do {
+        try write(handle, Data(first))
+        try handle.synchronize()
+      } catch {
+        try? handle.close()
+        throw error
+      }
+      try handle.close()
+    } catch {
+      try? FileManager.default.removeItem(at: url)
       throw WriteFailure(file: url, error: error)
     }
     committed = UInt64(first.count)

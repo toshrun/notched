@@ -160,6 +160,33 @@ struct SessionLogTests {
     }
   }
 
+  /// Return on the card when the write fails again: the card adds one line above the keys, so the retry shows it ran.
+  /// A retry that then succeeds and a later failure start the card afresh, without that line.
+  @Test func theNotSavedCardSaysWhenTryAgainFailedAgain() throws {
+    try withTemporaryStorageRoot {
+      var (log, sink) = try flakySessionLog(failOn: 3)
+      var driver = SessionDriver()
+      for _ in 1...3 { _ = driver.answer(&log) }
+      let first = log.unsavedText
+      #expect(!first.contains("Tried again"))
+      #expect(log.retry() != nil)
+      #expect(
+        log.unsavedText == """
+          ANSWER NOT SAVED
+
+          Answer 3 could not be written to 2026-11-03-1.jsonl: \(fullDisk).
+          Answers 1 to 2 are in it.
+          Tried again: still not saved.
+
+          Return: try again
+          Q: stop here
+          """)
+      sink.fixed = true
+      #expect(log.retry() == nil)
+      #expect(!log.unsavedText.contains("Tried again"), "a retry that worked clears the line")
+    }
+  }
+
   @Test func savedAnswersCountsTheLinesInTheLog() {
     #expect(Storage.savedAnswers(0) == "No answers are")
     #expect(Storage.savedAnswers(1) == "Answer 1 is")
@@ -259,6 +286,25 @@ extension SessionLogTests {
     }
   }
 
+  /// A header that a full disk takes only part of leaves no file to be listed as a log; a file already there is never
+  /// removed, even when the header cannot be written.
+  @Test func aLogWhoseHeaderCannotBeWrittenIsRemovedUnlessItWasThere() throws {
+    let halfThenFull: LogWriter.Write = { handle, data in
+      try handle.write(contentsOf: data.prefix(data.count / 2))
+      throw CocoaError(.fileWriteOutOfSpace)
+    }
+    try withTemporaryStorageRoot {
+      let url = Storage.sessions.appendingPathComponent("2026-11-03-1.jsonl")
+      #expect(throws: WriteFailure.self) { try LogWriter(url: url, first: Array("header\n".utf8), write: halfThenFull) }
+      #expect(!FileManager.default.fileExists(atPath: url.path), "no part-written log is left")
+      #expect(Storage.sessionLogs().isEmpty)
+
+      try Data("kept\n".utf8).write(to: url)
+      #expect(throws: WriteFailure.self) { try LogWriter(url: url, first: Array("header\n".utf8), write: halfThenFull) }
+      #expect(try contents(url) == Array("kept\n".utf8), "the existing file stays byte for byte")
+    }
+  }
+
   /// AC5: of three logs, the one whose name is already in the folder is named with the reason; the other two are copied
   /// byte for byte, and the file already there is unchanged.
   @Test func anExportNamesTheLogItCouldNotCopyAndCopiesTheRest() throws {
@@ -274,6 +320,7 @@ extension SessionLogTests {
       let failures = Storage.exportLogs(logs, to: folder)
       #expect(failures.count == 1)
       #expect(failures.first?.file == existing && failures.first?.reason.isEmpty == false)
+      #expect(failures.first?.fileExisted == true, "the cause is the file of the same name")
       for url in logs.prefix(2) {
         #expect(try contents(folder.appendingPathComponent(url.lastPathComponent)) == (try contents(url)))
       }
@@ -281,8 +328,23 @@ extension SessionLogTests {
 
       let message = try #require(Storage.exportMessage(failures, total: 3))
       #expect(message.hasPrefix("2 of 3 logs exported. Not exported:\n2026-11-03-c.jsonl: \(failures[0].reason)."))
-      #expect(message.contains("never replaced"))
+      #expect(message.hasSuffix("never replaced: choose another folder, or move that file first."))
       #expect(Storage.exportMessage([], total: 3) == nil)
+    }
+  }
+
+  /// A log not copied for another reason than a file of its name already there gets the reason alone, not the advice
+  /// about an existing file.
+  @Test func anExportThatFailsForAnotherReasonGivesOnlyTheReason() throws {
+    try withTemporaryStorageRoot {
+      let missing = Storage.sessions.appendingPathComponent("2026-11-03-gone.jsonl")
+      let folder = Storage.root.appendingPathComponent("export", isDirectory: true)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let failures = Storage.exportLogs([missing], to: folder)
+      let failure = try #require(failures.first)
+      #expect(!failure.fileExisted)
+      let message = try #require(Storage.exportMessage(failures, total: 1))
+      #expect(message == "0 of 1 logs exported. Not exported:\n2026-11-03-gone.jsonl: \(failure.reason).")
     }
   }
 
