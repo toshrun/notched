@@ -201,12 +201,14 @@ final class ProbeRunner: PanelInput {
 /// The observer session. Each screen carries only the step at hand: a short start screen, then before each block
 /// "close one eye" and the alignment ring as two screens, and the first time a kind of picture comes up, a card that
 /// describes it and its keys. While a picture is up, one line at the bottom asks its question; a key that doesn't
-/// answer it brightens that line and names the right keys. Answers are appended to the log as they come.
+/// answer it brightens that line and names the right keys. Answers are appended to the log as they come; the first
+/// that cannot be written stops the trials on a card that names the file and the reason, where Return tries again and
+/// Q stops the session.
 @MainActor
 final class TaskRunner: PanelInput {
-  enum Phase { case intro, closeEye, aligning, card, trial, gap, paused, idle }
-  private(set) var run: ObserverRun
-  private let writer: LogWriter
+  enum Phase { case intro, closeEye, aligning, card, trial, gap, unsaved, paused, idle }
+  private(set) var log: SessionLog
+  private var run: ObserverRun { log.run }
   private var panel: PanelWindow!
   private var phase = Phase.idle
   private var shownAt = Date()
@@ -215,15 +217,15 @@ final class TaskRunner: PanelInput {
   /// The questions already introduced with a card, one per kind of picture.
   private var introduced: Set<String> = []
   let onBlockEnd: @MainActor (Int) -> Void
-  let onFinished: @MainActor () -> Void
+  /// Called when the session ends: with the failure when it stopped on an answer that could not be saved.
+  let onFinished: @MainActor (WriteFailure?) -> Void
 
   init(
-    screen: NSScreen, space: LinearDisplaySpace, run: ObserverRun, log: URL,
+    screen: NSScreen, space: LinearDisplaySpace, log: SessionLog,
     onBlockEnd: @escaping @MainActor (Int) -> Void,
-    onFinished: @escaping @MainActor () -> Void
-  ) throws {
-    self.run = run
-    writer = try LogWriter(url: log, first: try run.headerLine())
+    onFinished: @escaping @MainActor (WriteFailure?) -> Void
+  ) {
+    self.log = log
     self.onBlockEnd = onBlockEnd
     self.onFinished = onFinished
     panel = PanelWindow(screen: screen, space: space, input: self)
@@ -279,7 +281,7 @@ final class TaskRunner: PanelInput {
   }
 
   private func nextTrial() {
-    guard let t = run.next() else {
+    guard let t = log.next() else {
       finish()
       return
     }
@@ -368,7 +370,7 @@ final class TaskRunner: PanelInput {
       if case .enter = key { align() } else if case .escape = key { pause() }
     case .aligning:
       if case .enter = key {
-        run.confirmAlignment()
+        log.confirmAlignment()
         nextTrial()
       } else if case .escape = key {
         pause()
@@ -385,20 +387,36 @@ final class TaskRunner: PanelInput {
         return panel.setHint(Self.wrongKeyHint(for: t.point, hole: isHole), loud: true)
       }
       let ms = Int(Date().timeIntervalSince(shownAt) * 1000)
-      run.record(a, milliseconds: ms)
-      if let r = run.records.last { try? writer.append(try run.line(for: r)) }
-      current = nil
-      phase = .gap
-      panel.blank(progress: progress)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-        MainActor.assumeIsolated { self?.afterGap() }
+      if log.answer(a, milliseconds: ms) != nil { return showUnsaved() }
+      advance()
+    case .unsaved:
+      // Esc does nothing here: the answer waits until it is written or the session is stopped
+      if case .enter = key {
+        if log.retry() == nil { advance() } else { showUnsaved() }
       }
+      if case .character("q") = key { finish() }
     case .paused:
       if case .enter = key { closeEye() }
       if case .character("q") = key { finish() }
     case .gap, .idle:
       return
     }
+  }
+
+  /// The gap after an answer that is saved, then the next trial, the block's end, or the session's.
+  private func advance() {
+    current = nil
+    phase = .gap
+    panel.blank(progress: progress)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+      MainActor.assumeIsolated { self?.afterGap() }
+    }
+  }
+
+  /// The card for an answer that could not be written, with the latest reason.
+  private func showUnsaved() {
+    phase = .unsaved
+    panel.showText(log.unsavedText)
   }
 
   private func afterGap() {
@@ -415,12 +433,12 @@ final class TaskRunner: PanelInput {
 
   private func pause() {
     phase = .paused
-    panel.showText("PAUSED\n\nYour answers are saved.\n\nReturn: carry on\nQ: stop here")
+    panel.showText(log.pauseText)
   }
 
   private func finish() {
     phase = .idle
     panel.close()
-    onFinished()
+    onFinished(log.failure)
   }
 }
