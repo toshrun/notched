@@ -1,4 +1,4 @@
-// The data licence is CC BY 4.0 (#204). Published data before that change, 0.4.0 and earlier included, stays CC0-1.0.
+// The data licence is CC BY 4.0 (#204). Published data up to 0.4.0 stays CC0-1.0.
 import Foundation
 import NotchedCore
 import Testing
@@ -57,19 +57,20 @@ struct DataLicenceTests {
   }
 
   /// No page or form names CC0, with two exceptions. `CHANGELOG.md` is skipped: past entries record the earlier
-  /// licence. In `README.md`, only a line containing "before this change" may name it: the sentence saying what was
-  /// published earlier stays CC0-1.0. The match is a whole word, so a hex digest that happens to contain "cc0" passes.
+  /// licence. In `README.md`, only a line containing "0.4.0" may name it: the sentence saying what was published up
+  /// to 0.4.0 stays CC0-1.0. The match is case-insensitive and covers "CC0", "CC-0", "CC Zero" and "public domain
+  /// dedication". "CC0" is a whole word, so a hex digest that happens to contain "cc0" passes.
   @Test("No page or form names CC0 outside the two exceptions")
   func noCC0() throws {
     let files = pageFiles()
     #expect(
       files.contains("README.md") && files.contains(".github/ISSUE_TEMPLATE/submit-record.yml"), "scan found no pages")
+    let pattern =
+      #"(?<![0-9A-Za-z])cc-?0(?![0-9A-Za-z])|(?<![0-9A-Za-z])cc zero(?![0-9A-Za-z])|public domain dedication"#
     for file in files where file != "CHANGELOG.md" {
       for (index, line) in try text(file).components(separatedBy: "\n").enumerated()
-      where line.range(of: #"(?<![0-9A-Za-z])cc0(?![0-9A-Za-z])"#, options: [.regularExpression, .caseInsensitive])
-        != nil
-      {
-        let allowed = file == "README.md" && line.contains("before this change")
+      where line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
+        let allowed = file == "README.md" && line.contains("0.4.0")
         #expect(allowed, "\(file):\(index + 1) names CC0")
       }
     }
@@ -83,5 +84,12 @@ struct DataLicenceTests {
   @Test("README gives the credit line to copy")
   func readmeCreditLine() throws {
     #expect(try text("README.md").contains(creditLine))
+  }
+
+  @Test("README says apps acknowledge the credit line and earlier versions stay CC0-1.0")
+  func readmeAcknowledgementsAndEarlierVersions() throws {
+    let readme = try text("README.md")
+    #expect(readme.contains("An app that ships the profiles puts that line in its acknowledgements."))
+    #expect(readme.contains("What was published up to 0.4.0 stays CC0-1.0."))
   }
 }

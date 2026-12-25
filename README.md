@@ -66,4 +66,4 @@ Credit line to copy:
 Display data from Notched (https://github.com/toshrun/notched), CC BY 4.0
 ```
 
-An app that ships the profiles puts that line in its acknowledgements. What was published before this change, 0.4.0 and earlier included, stays CC0-1.0.
+An app that ships the profiles puts that line in its acknowledgements. What was published up to 0.4.0 stays CC0-1.0.
