@@ -155,10 +155,10 @@ struct MeasureTab: View {
         }
         ButtonRow(
           buttons: [
-            RowButton("Import a row-mask file as seed…", enabled: model.facts != nil && model.seedKind != .hole) {
+            RowButton(.importSeed, enabled: model.facts != nil && model.seedKind != .hole) {
               if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
             },
-            RowButton("Probe from a row-mask file…", enabled: model.ready && model.seedKind != .hole) {
+            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole) {
               if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
             },
           ],
@@ -204,7 +204,7 @@ struct MeasureTab: View {
         )
         .font(Look.caption)
         ButtonRow(buttons: [
-          RowButton("Show camera target…", enabled: model.ready && model.activity == .idle) {
+          RowButton(.showTarget, enabled: model.ready && model.activity == .idle) {
             if let url = openFile() { model.showCameraTarget(url) }
           }
         ])
@@ -232,7 +232,7 @@ struct ReportTab: View {
       // a block's space between the buttons and the report, as above and below the report's estimate well
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         ButtonRow(
-          buttons: [RowButton("Export logs…", enabled: !model.selected.isEmpty) { model.exportLogs() }],
+          buttons: [RowButton(.exportLogs, enabled: !model.selected.isEmpty) { model.exportLogs() }],
           primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
             model.reduceSelected()
           }, busy: model.reducing)
@@ -266,68 +266,406 @@ func panelLine(_ panel: PanelConstruction?, problem: String? = nil) -> String {
 }
 
 struct ReportView: View {
-  let model: AppModel
+  @Bindable var model: AppModel
   let report: ObserverReport
 
   var body: some View {
+    let digest = ReportDigest(report, panel: model.reportPanel, panelProblem: model.reportPanelProblem)
     ScrollView {
-      // the well a block apart from the buttons above it and the lines below it, as frame 08 sets it apart
+      // the well, the summary, Details and the buttons a block apart, as frame 08 sets the well apart
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         let plot = EstimatePlot(report, reported: nil)
         Well(aspect: plot.aspect) { plot }
-        // the lines 8 pt apart, the panel, instrument, bounds and M0 lines in the secondary text colour, as frame 08
-        // sets them
-        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-          Text(
-            "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
-          ).bold()
-          ForEach(report.statusCaps, id: \.reason.rawValue) { cap in cappedLine(cap) }
-          Text(panelLine(model.reportPanel, problem: model.reportPanelProblem)).foregroundStyle(Look.secondary)
-          Text("Instrument verification: none (observer method)").foregroundStyle(Look.secondary)
-          if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
-          if let c = report.summary.centre {
-            Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
-          }
-          Text("Bounds per segment (95%)").font(Look.section)
-          ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
-            Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
-              .foregroundStyle(Look.secondary)
-          }
-          Text("Calibration").font(Look.section)
-          ForEach(report.summary.vernier, id: \.configuration) { v in
-            Text(
-              "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
-            )
-          }
-          let m = report.summary.matching
-          Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
-            .foregroundStyle(Look.secondary)
-          Text("Checks").font(Look.section)
-          ForEach(report.checks, id: \.name) { c in checkLine(passed: c.passed, name: c.name, detail: c.detail) }
-          ButtonRow(
-            buttons: [
-              RowButton("Panel description…") { model.choosePanel() },
-              report.profile.map { p in RowButton("Export profile…") { model.export(profile: p) } },
-            ].compactMap { $0 })
-        }
+        ReportSummary(digest: digest)
+        DetailsGroup(digest: digest, isOpen: $model.reportDetailsOpen)
+        ButtonRow(
+          buttons: [
+            RowButton(.panelDescription) { model.choosePanel() },
+            report.profile.map { p in RowButton(.exportProfile) { model.export(profile: p) } },
+          ].compactMap { $0 })
       }
       .textSelection(.enabled)
     }
   }
 }
 
+/// What a person acts on, above Details: the status and what holds it, the width and the centre to a tenth of a pixel,
+/// a line for each cap and failed check, and one for the checks that passed.
+struct ReportSummary: View {
+  let digest: ReportDigest
+
+  /// One line of the states' column: the word in its colour, and the sentence.
+  private struct State: Identifiable {
+    let id: Int
+    let word: String
+    let colour: Color
+    let sentence: String
+  }
+
+  private var states: [State] {
+    let held = digest.held.map { ("Held", Look.capped, $0) }
+    let failed = digest.failed.map { ("Fail", Look.failed, $0) }
+    let passed = digest.passed.map { [("Pass", Look.passed, $0)] } ?? []
+    return (held + failed + passed).enumerated().map { State(id: $0, word: $1.0, colour: $1.1, sentence: $1.2) }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+      // the standing line 4 pt under its title
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
+        Text(digest.title).font(Look.section)
+        Text(digest.standing).foregroundStyle(Look.secondary)
+      }
+      if !digest.rows.isEmpty {
+        Grid(
+          alignment: .leadingFirstTextBaseline, horizontalSpacing: RiggingNotched.Space.s5,
+          verticalSpacing: RiggingNotched.Space.s2
+        ) {
+          ForEach(digest.rows, id: \.label) { row in
+            GridRow {
+              Text(row.label).foregroundStyle(Look.secondary)
+              Text(row.value)
+              Text(row.range).foregroundStyle(Look.secondary)
+            }
+          }
+        }
+      }
+      if !states.isEmpty {
+        Grid(
+          alignment: .leadingFirstTextBaseline, horizontalSpacing: RiggingNotched.Space.s3,
+          verticalSpacing: RiggingNotched.Space.s2
+        ) {
+          ForEach(states) { state in
+            GridRow {
+              StateWord(word: state.word, colour: state.colour)
+              Text(state.sentence).foregroundStyle(Look.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The Details row and, while it is open, every line the report has: the row says what it holds, counted, small and
+/// faint at its right.
+struct DetailsGroup: View {
+  let digest: ReportDigest
+  @Binding var isOpen: Bool
+
+  var body: some View {
+    DisclosureGroup(isExpanded: $isOpen) {
+      ReportDetails(lines: digest.details)
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: RiggingNotched.Space.s3) {
+        Text("Details")
+        Spacer(minLength: 0)
+        Text(digest.detailsMeta).font(Look.caption).foregroundStyle(Look.prompt)
+      }
+    }
+    .disclosureGroupStyle(LookDisclosureStyle())
+  }
+}
+
+/// Every line the report has, word for word and to a thousandth of a pixel, under Details, 8 pt apart; the panel,
+/// instrument, bounds and M0 lines in the secondary text colour, as frame 08 sets them.
+struct ReportDetails: View {
+  let lines: [DetailLine]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+      ForEach(lines) { line in
+        switch line.role {
+        case .title: Text(line.text).bold()
+        case .plain: Text(line.text)
+        case .subdued: Text(line.text).foregroundStyle(Look.secondary)
+        case .heading: Text(line.text).font(Look.section)
+        case .capped(let cap): cappedLine(cap)
+        case .check(let c): checkLine(passed: c.passed, name: c.name, detail: c.detail)
+        }
+      }
+    }
+  }
+}
+
+/// A check as the report shows it.
+struct CheckFact: Equatable {
+  let name: String
+  let passed: Bool
+  let detail: String
+}
+
+/// One segment's bound as the report shows it: the 95th percentile of its points' 95% half-intervals, px, over
+/// `points` points of `task`.
+struct BoundFact: Equatable {
+  let segment: ContourSegment
+  let task: ObserverTask
+  let bound: Double
+  let points: Int
+}
+
+/// One line under Details: how it is drawn, and what it says.
+struct DetailLine: Identifiable {
+  enum Role {
+    case title, plain, subdued, heading
+    case capped(StatusCap)
+    case check(CheckFact)
+  }
+
+  /// The line's place in the list: unique, so two lines that read alike are both drawn.
+  let id: Int
+  let role: Role
+  let text: String
+}
+
+/// A row of the summary's table: a label, a value to a tenth of a pixel, and its range or what it means.
+struct SummaryRow: Equatable {
+  let label: String
+  let value: String
+  let range: String
+}
+
+/// The report's facts, from which the summary and Details are both drawn, so the two never disagree: the summary
+/// rounds the same intervals to a tenth of a pixel that Details shows to a thousandth, and counts the same caps and
+/// checks Details lists.
+struct ReportDigest {
+  /// The profile's status; nil when a failed blocking check left no profile.
+  let status: ProfileStatus?
+  /// The status the evidence supports.
+  let eligible: ProfileStatus
+  let caps: [StatusCap]
+  let checks: [CheckFact]
+  let width: Interval?
+  let centre: Interval?
+  /// The p-value for the cut-out being centred on the panel.
+  let centredP: Double
+  let kind: CutoutKind
+  let bounds: [BoundFact]
+  let vernier: [VernierCalibration]
+  let matching: MatchingCalibration
+  /// The report's line about the panel description (`panelLine`).
+  let panel: String
+  /// The segment of each point whose match lies outside its stimulus range, one entry a point.
+  let outOfRange: [ContourSegment]
+
+  /// The summary's title: the profile's status, capitalised, or "No profile".
+  var title: String { status.map { capitalised($0.rawValue) } ?? "No profile" }
+
+  /// What the evidence supports and, when caps hold the status lower, how many and at what.
+  var standing: String {
+    let supports = "The evidence supports \(eligible.rawValue)."
+    guard let held = caps.map(\.status).min() else { return supports }
+    let things = caps.count == 1 ? "thing holds" : "things hold"
+    return supports + " \(capitalised(countWord(caps.count))) \(things) it at \(held.rawValue)."
+  }
+
+  /// The width and the centre, each to a tenth of a pixel; a row is left out when the report has no such value. The
+  /// centre's third column says whether a notch is centred on the panel (p ≥ 0.05); a hole's gives its range.
+  var rows: [SummaryRow] {
+    var out: [SummaryRow] = []
+    if let w = width { out.append(SummaryRow(label: "Width", value: "\(tenth(w.value)) px", range: tenths(w))) }
+    if let c = centre {
+      let meaning = drawsNotchFacts(kind: kind) ? (centredP >= 0.05 ? "centred on the panel" : "off centre") : tenths(c)
+      out.append(SummaryRow(label: "Centre", value: "\(tenth(c.value)) px", range: meaning))
+    }
+    return out
+  }
+
+  /// One plain sentence a cap.
+  var held: [String] { caps.map(capSentence) }
+
+  /// One plain sentence a failed check.
+  var failed: [String] { checks.filter { !$0.passed }.map(checkSentence) }
+
+  /// The checks that passed, as one line; nil when none did.
+  var passed: String? {
+    let n = checks.filter(\.passed).count
+    switch (n, checks.count - n) {
+    case (0, _): return nil
+    case (1, 0): return "The one check."
+    case (_, 0): return "All \(n) checks."
+    case (1, _): return "The other check."
+    default: return "The other \(n) checks."
+    }
+  }
+
+  /// Every line the report had before it had a summary, word for word, in order.
+  var details: [DetailLine] {
+    var lines: [(DetailLine.Role, String)] = [
+      (.title, "Status: \(status?.rawValue ?? "none") (the evidence supports \(eligible.rawValue))")
+    ]
+    lines += caps.map { (.capped($0), "Capped" + cappedRest($0)) }
+    lines.append((.subdued, panel))
+    lines.append((.subdued, "Instrument verification: none (observer method)"))
+    if let w = width { lines.append((.plain, "Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))")) }
+    if let c = centre { lines.append((.plain, centreLine(c, centredP: centredP, kind: kind))) }
+    lines.append((.heading, "Bounds per segment (95%)"))
+    lines += bounds.map {
+      (.subdued, "\($0.segment.rawValue), \($0.task.rawValue): \(fmt($0.bound)) px over \($0.points) points")
+    }
+    lines.append((.heading, "Calibration"))
+    lines += vernier.map { v in
+      (
+        .plain,
+        "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
+      )
+    }
+    let m = matching
+    lines.append((.subdued, "M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))"))
+    lines.append((.heading, "Checks"))
+    lines += checks.map { (.check($0), checkWord($0.passed) + checkRest(name: $0.name, detail: $0.detail)) }
+    return lines.enumerated().map { DetailLine(id: $0, role: $1.0, text: $1.1) }
+  }
+
+  /// What Details holds, counted: the row's meta.
+  var detailsMeta: String {
+    [
+      counted(bounds.count, "segment bound"), counted(vernier.count, "calibration point"),
+      counted(checks.count, "check"),
+    ].joined(separator: ", ")
+  }
+
+  /// A cap as a plain sentence, by its reason.
+  func capSentence(_ cap: StatusCap) -> String {
+    switch cap.reason {
+    case .simulatedObserver: "The answers came from a simulated observer."
+    case .subpixelLayoutUnverified: "No photo confirms the panel's layout. Add a panel description."
+    case .subpixelLayoutMismatch:
+      "The photo shows a panel layout the sessions did not assume. Choose another panel description."
+    }
+  }
+
+  /// A failed check as a plain sentence, by its name, with "Session N: " before a check of one of several sessions;
+  /// a check the table does not know gives its detail.
+  func checkSentence(_ check: CheckFact) -> String {
+    let (base, session) = Self.split(check.name)
+    let sentence: String
+    switch base {
+    case "vernier-precision": sentence = "The vernier answers were too spread out to be precise."
+    case "matching-bias": sentence = "The matching answers on known bars were off by too much."
+    case "matching-transfer": sentence = "The matching answers did not follow the known bars closely enough."
+    case "fatigue": sentence = "Some blocks had too many lapses: the observer may have tired."
+    case "task-agreement": sentence = "The two tasks do not agree on the straight edges."
+    case "range": sentence = session == nil ? rangeSentence : "Some points were out of range. " + Self.planNext
+    case "simple-curve": sentence = "The measured outline crosses itself."
+    case "monotonic": sentence = "An inset shrinks going down."
+    case "reported-rectangle": sentence = "The outline lies more than a point from the rectangle macOS reports."
+    default: sentence = capitalised(check.detail) + "."
+    }
+    guard let session else { return sentence }
+    return "Session \(session): " + sentence.prefix(1).lowercased() + sentence.dropFirst()
+  }
+
+  private static let planNext = "Plan the next session from this result."
+
+  /// How many points were out of range and where, counted by segment in words up to ten.
+  private var rangeSentence: String {
+    var order: [ContourSegment] = []
+    var counts: [ContourSegment: Int] = [:]
+    for segment in outOfRange {
+      if counts[segment] == nil { order.append(segment) }
+      counts[segment, default: 0] += 1
+    }
+    guard let first = order.first, let n = counts[first] else {
+      return "Some points were out of range. " + Self.planNext
+    }
+    let lead = "\(capitalised(countWord(n))) \(n == 1 ? "point" : "points") \(Self.place(first))"
+    let rest = order.dropFirst().map { "\(countWord(counts[$0] ?? 0)) \(Self.place($0))" }
+    let verb = outOfRange.count == 1 ? "was" : "were"
+    return "\(listed([lead] + rest)) \(verb) out of range. " + Self.planNext
+  }
+
+  /// Where on the contour a segment is, as a phrase after "points".
+  private static func place(_ segment: ContourSegment) -> String {
+    switch segment {
+    case .sideLeft: "on the left side"
+    case .sideRight: "on the right side"
+    case .bottom: "on the bottom"
+    case .cornerLeft: "on the left corner"
+    case .cornerRight: "on the right corner"
+    case .shoulderLeft: "on the left shoulder"
+    case .shoulderRight: "on the right shoulder"
+    case .calibration: "in calibration"
+    case .holeTop: "on the hole's top"
+    case .holeRight: "on the hole's right"
+    case .holeBottom: "on the hole's bottom"
+    case .holeLeft: "on the hole's left"
+    case .holeArcTop: "on the hole's top arc"
+    case .holeArcRight: "on the hole's right arc"
+    case .holeArcBottom: "on the hole's bottom arc"
+    case .holeArcLeft: "on the hole's left arc"
+    }
+  }
+
+  /// A check's name without a session, and the session's number when it names one: "range (session 2)" is "range"
+  /// and 2.
+  static func split(_ name: String) -> (base: String, session: Int?) {
+    guard let match = name.wholeMatch(of: /(.+) \(session (\d+)\)/), let n = Int(match.2) else { return (name, nil) }
+    return (String(match.1), n)
+  }
+}
+
+extension ReportDigest {
+  /// `report`'s facts, with the panel description it was reduced with and why a saved one was not used.
+  init(_ report: ObserverReport, panel: PanelConstruction?, panelProblem: String?) {
+    self.init(
+      status: report.profile?.status, eligible: report.eligibleStatus, caps: report.statusCaps,
+      checks: report.checks.map { CheckFact(name: $0.name, passed: $0.passed, detail: $0.detail) },
+      width: report.summary.width, centre: report.summary.centre, centredP: report.centred.p, kind: reportKind(report),
+      bounds: report.segmentBounds.map {
+        BoundFact(segment: $0.segment, task: $0.task, bound: $0.bound, points: $0.points)
+      },
+      vernier: report.summary.vernier, matching: report.summary.matching,
+      panel: panelLine(panel, problem: panelProblem),
+      outOfRange: report.estimates.filter { !$0.inRange }.map(\.point.segment))
+  }
+}
+
+/// `n` in words up to ten, in digits above.
+func countWord(_ n: Int) -> String {
+  let words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+  return words.indices.contains(n) ? words[n] : String(n)
+}
+
+/// `n` and `noun`, plural unless `n` is one.
+func counted(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+
+/// `items` joined as a sentence lists them: "a", "a and b", "a, b and c".
+func listed(_ items: [String]) -> String {
+  guard items.count > 1, let last = items.last else { return items.first ?? "" }
+  return items.dropLast().joined(separator: ", ") + " and " + last
+}
+
+/// `text` with its first letter a capital.
+func capitalised(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+
+/// `v` to a tenth.
+func tenth(_ v: Double) -> String { String(format: "%.1f", v) }
+
+/// An interval's range to a tenth: "367.4 to 368.6".
+func tenths(_ i: Interval) -> String { "\(tenth(i.lower)) to \(tenth(i.upper))" }
+
 /// The report's line for a status cap: "Capped" in the capped colour, then the status it holds the profile at, its
 /// reason and its detail.
 func cappedLine(_ cap: StatusCap) -> StateLine {
-  StateLine(
-    word: "Capped", rest: " at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)", colour: Look.capped)
+  StateLine(word: "Capped", rest: cappedRest(cap), colour: Look.capped)
 }
+
+/// What follows "Capped" in a cap's line.
+func cappedRest(_ cap: StatusCap) -> String { " at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)" }
 
 /// The report's line for a check: Pass in the passed colour or Fail in the failed one, then the check's name and
 /// detail.
 func checkLine(passed: Bool, name: String, detail: String) -> StateLine {
-  StateLine(word: passed ? "Pass" : "Fail", rest: " \(name): \(detail)", colour: passed ? Look.passed : Look.failed)
+  StateLine(
+    word: checkWord(passed), rest: checkRest(name: name, detail: detail), colour: passed ? Look.passed : Look.failed)
 }
+
+/// A check's state word.
+func checkWord(_ passed: Bool) -> String { passed ? "Pass" : "Fail" }
+
+/// What follows a check's state word in its line.
+func checkRest(name: String, detail: String) -> String { " \(name): \(detail)" }
 
 struct InspectorTab: View {
   @Bindable var model: AppModel
@@ -335,7 +673,7 @@ struct InspectorTab: View {
   var body: some View {
     // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-      ButtonRow(buttons: [RowButton("Open a profile…") { model.inspect() }])
+      ButtonRow(buttons: [RowButton(.openProfile) { model.inspect() }])
       if let p = model.inspected {
         let shape = ProfileShape(profile: p)
         Well(aspect: shape.aspect) { shape }
@@ -589,7 +927,7 @@ func askMaskFile(_ model: AppModel, action: String) -> URL? {
   alert.accessoryView = field
   alert.addButton(withTitle: action)
   alert.addButton(withTitle: "Cancel")
-  alert.addButton(withTitle: "Choose in Finder…")
+  alert.addButton(withTitle: ButtonName.chooseInFinder.title)
   alert.window.initialFirstResponder = field
   switch alert.runModal() {
   case .alertFirstButtonReturn:

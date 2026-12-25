@@ -10,10 +10,12 @@ struct TokenTests {
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-  /// Every Swift file under the app's sources, as name and text.
-  private static func sources() throws -> [(name: String, text: String)] {
+  /// Every Swift file under `folders`, the app's sources unless named, as name and text.
+  private static func sources(in folders: [String] = ["apps/Measure/Sources"]) throws -> [(
+    name: String, text: String
+  )] {
     var found: [(String, String)] = []
-    for app in ["apps/Measure/Sources"] {
+    for app in folders {
       let base = root.appendingPathComponent(app)
       let walker = try #require(FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil))
       for case let url as URL in walker where url.pathExtension == "swift" {
@@ -23,9 +25,12 @@ struct TokenTests {
     return found
   }
 
-  /// The lines of the app's sources that are code, each with its file and line number.
-  private static func codeLines() throws -> [(place: String, line: String)] {
-    try sources().flatMap { name, text in
+  /// The lines of the sources under `folders` that are code, the app's unless named, each with its file and line
+  /// number.
+  private static func codeLines(in folders: [String] = ["apps/Measure/Sources"]) throws -> [(
+    place: String, line: String
+  )] {
+    try sources(in: folders).flatMap { name, text in
       text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { i, line in
         line.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? nil : ("\(name):\(i + 1)", String(line))
       }
@@ -113,6 +118,58 @@ struct TokenTests {
       guard line.contains(button), !line.contains(#"Button("OK") { model.message = nil }"#) else { continue }
       Issue.record("\(place) draws a button outside a ButtonRow: \(line)")
     }
+  }
+
+  /// The button names are the issue's, and a name that says less than the old one keeps it, without its ellipsis, as
+  /// help text: #163.
+  @Test func theButtonNamesAreTheIssues() {
+    let table = ButtonName.allCases.map { [$0.title, $0.help ?? ""] }
+    #expect(
+      table == [
+        ["Import seed", "Import a row-mask file as seed"], ["Probe a file", "Probe from a row-mask file"],
+        ["Show target", "Show camera target"], ["Export logs", ""], ["Panel description", ""], ["Export profile", ""],
+        ["Open profile", ""], ["Choose in Finder", ""],
+      ])
+  }
+
+  /// No button in Notched Measure or NotchFit ends in an ellipsis: no string literal in either app's sources, or in
+  /// the HUD NotchFit draws from NotchFitCore, ends in one.
+  @Test func noButtonEndsInAnEllipsis() throws {
+    let folders = ["apps/Measure/Sources", "apps/NotchFit/Sources", "Sources/NotchFitCore"]
+    let ellipsis = try Regex(#"(…|\.\.\.)""#)
+    let lines = try Self.codeLines(in: folders)
+    #expect(lines.contains { $0.place.hasPrefix("apps/NotchFit/") }, "NotchFit's sources are read")
+    for (place, line) in lines {
+      #expect(!line.contains(ellipsis), "\(place) holds a literal ending in an ellipsis: \(line)")
+    }
+  }
+
+  /// The views name the buttons from the name table, so a title cannot drift from it: no source outside Look.swift
+  /// writes a table title as a literal, and Views.swift uses every name.
+  @Test func theViewsNameTheButtonsFromTheTable() throws {
+    let sources = try Self.sources()
+    for (name, text) in sources where !name.hasSuffix("/Look.swift") {
+      for button in ButtonName.allCases {
+        #expect(!text.contains("\"\(button.title)\""), "\(name) writes \"\(button.title)\" as a literal")
+      }
+    }
+    let views = try #require(sources.first { $0.name.hasSuffix("/Views.swift") }?.text)
+    for button in ButtonName.allCases {
+      #expect(views.contains(".\(button)"), "Views.swift does not use .\(button)")
+    }
+  }
+
+  /// A `ButtonRow` gives each of its buttons, the primary too, its help text. A hosted SwiftUI window shows its
+  /// buttons to no accessibility reader in a test, so this reads the row's source: weaker than reading the drawn
+  /// button's help.
+  @Test func theButtonRowGivesEachButtonItsHelp() throws {
+    let look = try #require(try Self.sources().first { $0.name.hasSuffix("/Look.swift") }?.text)
+    let start = try #require(look.range(of: "struct ButtonRow: View {"))
+    let end = try #require(look.range(of: "\n}\n", range: start.upperBound..<look.endIndex))
+    let row = look[start.lowerBound..<end.lowerBound]
+    #expect(row.contains(".modifier(HelpText(text: button.help))"), "the other buttons get their help text")
+    #expect(row.contains(".modifier(HelpText(text: primary.help))"), "the primary gets its help text")
+    #expect(look.contains("content.help(text)"), "HelpText sets the help")
   }
 
   @Test func noAmberNoShadowNoLitEdge() throws {

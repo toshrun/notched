@@ -591,7 +591,7 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     }
     let rows: [(name: String, row: @MainActor (Bool) -> ButtonRow)] = [
       ("the primary", { ButtonRow(primary: RowButton("Run probe", enabled: $0) {}) }),
-      ("a plain button", { ButtonRow(buttons: [RowButton("Export logs…", enabled: $0) {}]) }),
+      ("a plain button", { ButtonRow(buttons: [RowButton(.exportLogs, enabled: $0) {}]) }),
     ]
     for (name, row) in rows {
       let disabled = try drawn(row(false))
@@ -690,22 +690,43 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
 
 @Suite(.enabled(if: snapshotFolder != nil, "set NOTCHMEASURE_SNAPSHOTS to save the tabs as pictures"))
 struct SnapshotTests {
-  /// The three tabs, the Report with a simulated session's report reduced, so its plot, lines and checks show.
+  /// `image` saved as `measure-NAME.png` in `folder`.
+  private func save(_ image: CGImage, _ name: String, in folder: URL) throws {
+    let url = folder.appendingPathComponent("measure-\(name).png")
+    let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(out, image, nil)
+    #expect(CGImageDestinationFinalize(out))
+  }
+
+  /// The Measure and Inspector tabs, and the Report: a session whose every check passed, with Details closed and open,
+  /// and a session with failed checks, Details closed.
   @Test @MainActor func savesTheTabs() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let report = try ReportFixture.report()
+    let passing = try ReportFixture.passing()
+    let failed = passing.checks.filter { !$0.passed }
+    try #require(
+      failed.isEmpty,
+      "every check passes: \(failed.map { "\($0.name): \($0.detail)" })")
+    let failing = try ReportFixture.report()
+    try #require(!failing.checks.filter { !$0.passed }.isEmpty, "a check fails")
+    let suite = "NotchedMeasureTests.snapshots.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
-      let model = AppModel()
-      ReportFixture.show(report, in: model)
-      for (name, view) in tabs(model, inspecting: try syntheticProfile()) {
-        // the Report as tall as the whole report, its checks and its buttons included
-        let size = CGSize(width: 760, height: name == "report" ? 1400 : 620)
-        let image = try #require(try render(view, size: size).cgImage)
-        let url = folder.appendingPathComponent("measure-\(name).png")
-        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(out, image, nil)
-        #expect(CGImageDestinationFinalize(out))
+      let model = AppModel(defaults: defaults)
+      let size = CGSize(width: 760, height: 620)
+      for (name, view) in tabs(model, inspecting: try syntheticProfile()) where name != "report" {
+        try save(try #require(try render(view, size: size).cgImage), name, in: folder)
+      }
+      let report = AnyView(ReportTab(model: model).measureLook())
+      for (name, shown, open, height) in [
+        ("report-closed", passing, false, 620.0), ("report-open", passing, true, 1620),
+        ("report-failed", failing, false, 620),
+      ] {
+        ReportFixture.show(shown, in: model)
+        model.reportDetailsOpen = open
+        try save(try #require(try render(report, size: CGSize(width: 760, height: height)).cgImage), name, in: folder)
       }
     }
   }
