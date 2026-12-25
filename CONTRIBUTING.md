@@ -51,6 +51,8 @@ swift package update --package-path apps/NotchFit
 
 A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
 
+`.gitattributes` merges `CHANGELOG.md` by keeping both sides' lines, so two pull requests adding a line under Unreleased do not conflict. After a merge, read the Unreleased section for a line kept twice or a heading repeated.
+
 1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift` and `CFBundleShortVersionString` in `apps/Measure/Resources/Info.plist` and `apps/NotchFit/Resources/Info.plist` to the same version, add the version's section to `CHANGELOG.md`, commit, and land the commit on `main` through a pull request. Wait for the `ci` run on `main` to pass.
 2. Fetch, then check the committed script and the version committed on `origin/main`, not working-copy edits; exit 0 is required:
 
