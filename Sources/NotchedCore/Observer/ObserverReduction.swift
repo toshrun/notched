@@ -1168,11 +1168,15 @@ func distanceToPolygon(_ p: Point<PanelPixels>, _ poly: [Point<PanelPixels>]) ->
 }
 
 /// One segment's figure for a report: the 95th percentile of the points' 95% half-intervals, and how many points.
-public struct SegmentBound: Equatable, Sendable {
+/// Identified by its segment and task, so a segment's V and M bounds are told apart.
+public struct SegmentBound: Equatable, Sendable, Identifiable {
   public let segment: ContourSegment
   public let task: ObserverTask
   public let bound: Double
   public let points: Int
+
+  /// The segment and task, as "side-left V".
+  public var id: String { "\(segment.rawValue) \(task.rawValue)" }
 }
 
 extension ObserverReport {
