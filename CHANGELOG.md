@@ -60,6 +60,7 @@ Each change below alters what an existing caller sees.
 - **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
 - **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
 - **A distance past twice the panel's width plus height is a usage error (#165).** `export --offset`, `design --offsets`, `--ring`, `--clearance`, `--disc`, and `--blend`, and the `export_path` tool, refuse a value beyond that limit, either way, and name it. Offsets and clearances up to the limit are unchanged. Beyond it they used to stop with a trap, never finish, or (between the limit and the old trap point, such as 10000 px on a 3024 x 1964 panel) succeed with exit 0 and an offset shape no panel can show; they now exit 2. `ScreenShape.cutoutOutline(outset:)` gives the empty path for such a value.
+- **The data licence moves from CC0-1.0 to CC BY 4.0 (#204).** Profiles, records, the model catalogue, and test vectors need credit; code stays Apache-2.0; earlier releases stay CC0-1.0.
 
 ### Fixed
 

@@ -69,5 +69,5 @@ body:
           required: true
         - label: No serial number, host name, real name, email address, or file path is in the profile.
           required: true
-        - label: The contents are released under CC0-1.0.
+        - label: The contents are released under CC BY 4.0.
           required: true
