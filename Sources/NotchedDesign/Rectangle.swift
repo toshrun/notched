@@ -62,6 +62,7 @@ public struct TopEdgeRectangle: Sendable {
   /// The band between the rectangle grown by `inner` and by `outer` px (inner < outer), clipped to the panel. Fill it
   /// with the nonzero rule.
   public func ring(inner: Double, outer: Double, tolerance: Double = 0.001) throws -> DesignPath<PanelPixels> {
+    for d in [inner, outer] { try requireWithinReach(d, named: "offset", panel: panel) }
     guard inner < outer else { throw NotchedError(.usage, "a ring needs inner < outer") }
     let shapes = try loops(at: [outer, inner], tolerance: tolerance)
     return DesignPath(loops: shapes[0] + shapes[1].map { Array($0.reversed()) })
@@ -82,7 +83,7 @@ public struct TopEdgeRectangle: Sendable {
 
   private func loops(at distances: [Double], tolerance: Double) throws -> [[Loop<PanelPixels>]] {
     guard tolerance > 0 else { throw NotchedError(.usage, "tolerance must be positive") }
-    try requireOffsets(distances, within: extensionHeight)
+    try requireOffsets(distances, within: extensionHeight, panel: panel)
     try requireInteriorOffsets(distances)
     return try distances.map {
       try polygonOffsetLoops(region: region, panel: panel, distance: $0, tolerance: tolerance)

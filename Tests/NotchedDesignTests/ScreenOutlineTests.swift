@@ -4,7 +4,7 @@ import NotchedDesign
 import NotchedTestSupport
 import Testing
 
-/// The display outline: normalised to the frame, split by geometry, each piece fitted, from the Pro's real path (Apple's
+/// The display outline: normalised to the frame, split by geometry, each piece fitted, from a Mac17,2's path (Apple's
 /// element dump, see BezelPathFixture.swift).
 @Suite struct ScreenOutlineTests {
   static let frame = BezelPathFixture.frame
@@ -55,7 +55,7 @@ import Testing
   }
 
   @Test func normalisationTakesScaleAndOffsetFromTheBounds() throws {
-    // the Pro's own bounds, as the probe printed them: the frame, scale 1, no inset
+    // a Mac17,2's own bounds, as the probe printed them: the frame, scale 1, no inset
     let own = try BezelNormalisation(
       bounds: (9.15066514018757e-18, 1.1368683772161603e-13, 1512.0, 981.9999999999999), frame: (1512, 982))
     #expect(abs(own.scale - 1) < 1e-12)
