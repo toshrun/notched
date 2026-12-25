@@ -10,7 +10,7 @@ and the panel's four outer corners start from numbers instead of a guessed box. 
 about those numbers.
 
 The path is not an instrument reading. It comes from a private selector that may go away, it is normalised by a scale
-read from its own bounds (1.001428 with a 0.0761 pt inset on the Pro's macOS 26.5.1 build 25F80, within 0.0005 between
+read from its own bounds (1.001428 with a 0.0761 pt inset on a Mac17,2's macOS 26.5.1 build 25F80, within 0.0005 between
 the axes; 1.0 with no inset on build 26C62 of macOS 27.3), and on the first build its notch sides lay 1.5 pt to the left
 of the auxiliary areas macOS reports (663.5 against 665, 848.5 against 850), where on 26C62 they agree (663.5 and
 848.5). Nothing in it is checked against the glass.
@@ -60,5 +60,5 @@ of the auxiliary areas macOS reports (663.5 against 665, 848.5 against 850), whe
   2 < n <= 8, a square piece with a radius.
 - If Apple removes `bezelPath` or changes its form, the reader names the failure and NotchFit and `doctor` fall back to
   the reported rectangle. Nothing else depends on the path.
-- The notch sides and the auxiliary areas disagreed by about 1.5 pt on the Pro's build 25F80 and agree on 26C62.
+- The notch sides and the auxiliary areas disagreed by about 1.5 pt on a Mac17,2's build 25F80 and agree on 26C62.
   `notched doctor` prints the offset; a measured profile settles which is right when they differ.

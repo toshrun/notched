@@ -356,7 +356,7 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(p.schema == "0.5" && p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
-  /// The Pro's hand-fit seed in schema 0.6, started from Apple's real path, that carries the `macos-bezel-path`
+  /// A Mac17,2's hand-fit seed in schema 0.6, started from Apple's real path, that carries the `macos-bezel-path`
   /// measurement and the fit of each piece: valid, and its only trust is a seed's.
   @Test func bezelPathProfileVector() throws {
     let p = try proBezelPathProfile()

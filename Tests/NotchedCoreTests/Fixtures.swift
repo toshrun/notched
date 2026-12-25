@@ -173,7 +173,7 @@ func syntheticHolePunchProfile(id: String = "synthetic-hole-punch") throws -> Pr
   ).sealed()
 }
 
-/// The Pro's seed in schema 0.6, as NotchFit saves it when it starts from the display outline: Apple's real
+/// A Mac17,2's seed in schema 0.6, as NotchFit saves it when it starts from the display outline: Apple's real
 /// `bezelPath` (Mac17,2, macOS 27.3 build 26C62; BezelPathFixture) read, fitted, and the fit started from it. It carries
 /// a `hand-fit` and a `macos-bezel-path` measurement, and the fit of each piece of the path. The display's vendor and
 /// product ids are placeholders.
