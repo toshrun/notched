@@ -30,21 +30,34 @@ enum ReportFixture {
   /// A session whose every check passes, still capped at seed: simulated, with no panel description.
   static func passing() throws -> ObserverReport { try reduced(truth: evenTruth, start: evenStart, seed: 3) }
 
-  /// One simulated session of an observer looking at `truth`, planned from `start`, reduced.
-  private static func reduced(
-    truth: [Point<PanelPixels>], start: [Point<PanelPixels>], seed: UInt64, trialsPerPoint: Int = 35,
-    resamples: Int = FitOptions().resamples
-  ) throws -> ObserverReport {
-    let header = SessionHeader(
+  /// The session's header: `start`'s sample plan on the 3024 × 1964 panel.
+  static func header(
+    start: [Point<PanelPixels>] = start, seed: UInt64 = 3, trialsPerPoint: Int = 35
+  ) throws -> SessionHeader {
+    SessionHeader(
       date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
       colourProfile: "simulated", key: key,
       fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), start: start,
       plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: seed,
       trialsPerPoint: trialsPerPoint, calibrationTrials: 2 * trialsPerPoint)
+  }
+
+  /// The session's observer: `truth` seen by an eye 50 cm away.
+  static func observer(truth: [Point<PanelPixels>] = truth, seed: UInt64 = 3) -> SimulatedObserver {
     var observer = SimulatedObserver(
       truth: truth, eye: CameraCentre(x: 1512, y: 32, z: 5000), seed: seed ^ 0xabcdef)
     observer.depth = 5
-    let run = try simulateSession(header: header, observer: &observer)
+    return observer
+  }
+
+  /// One simulated session of an observer looking at `truth`, planned from `start`, reduced.
+  private static func reduced(
+    truth: [Point<PanelPixels>], start: [Point<PanelPixels>], seed: UInt64, trialsPerPoint: Int = 35,
+    resamples: Int = FitOptions().resamples
+  ) throws -> ObserverReport {
+    var observer = observer(truth: truth, seed: seed)
+    let run = try simulateSession(
+      header: try header(start: start, seed: seed, trialsPerPoint: trialsPerPoint), observer: &observer)
     var options = ObserverReductionOptions()
     options.fit.resamples = resamples
     return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())], options: options)
