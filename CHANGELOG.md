@@ -64,6 +64,7 @@ Each change below alters what an existing caller sees.
 ### Fixed
 
 - **Notched Measure stops a session when an answer cannot be saved (#166).** Each answer is written and synced before the next trial; the first that cannot be written stops the trials on an ANSWER NOT SAVED card naming the log, the reason, and the answers already in it, where Return tries again and Q stops the session with a message saying where it stopped. The log keeps only whole lines, and the pause card says the answers are saved only when the last write succeeded. A log that cannot be created stops the session before its first trial, with the reason; an existing log is never replaced. A probe's answers that cannot be saved, and logs an export cannot copy (a file of the same name is never replaced), are named with the reason instead of left out.
+- **Notched Measure's report shows each segment's V and M bounds (#161).** Rows were keyed by segment alone, so a segment with both tasks showed its V row twice and no M row; `SegmentBound` is now `Identifiable`, its `id` the segment and task.
 
 ## 0.4.0
 

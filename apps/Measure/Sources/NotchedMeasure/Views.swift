@@ -289,7 +289,7 @@ struct ReportView: View {
             Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
           }
           Text("Bounds per segment (95%)").font(Look.section)
-          ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
+          ForEach(report.segmentBounds) { b in
             Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
               .foregroundStyle(Look.secondary)
           }
