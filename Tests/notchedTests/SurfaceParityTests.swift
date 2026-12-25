@@ -28,6 +28,11 @@ private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathCompon
   .deletingLastPathComponent()
 private let seedVector = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
 private let outlinePicture = packageRoot.appendingPathComponent("vectors/shape-outline-synthetic.png").path
+private let vectors = packageRoot.appendingPathComponent("vectors").path
+private let nativeRecord = packageRoot.appendingPathComponent(
+  "vectors/reported-geometry-1/record-synthetic-native.json"
+)
+.path
 
 private func runCLI(_ arguments: [String]) throws -> (status: Int32, stdout: [UInt8], stderr: String) {
   let process = Process()
@@ -68,15 +73,16 @@ private func callTool(
 private func canonical(_ v: JSONValue) throws -> String { String(decoding: try v.canonicalCompact(), as: UTF8.self) }
 
 /// Checks the CLI and the MCP tool against the operation's document. `sameBytes` is false for the one pair that
-/// differs in layout (`export --format coverage`, indented on the command line).
+/// differs in layout (`export --format coverage`, indented on the command line). The server searches `directories` and
+/// reads `seeds`, as the command line's `--profiles` and seed options do.
 private func expectSame(
   _ operation: JSONValue, cli: [String], tool name: String, arguments: String, sameBytes: Bool = true,
-  sourceLocation: SourceLocation = #_sourceLocation
+  directories: [String] = [], seeds: SeedSource = .off, sourceLocation: SourceLocation = #_sourceLocation
 ) throws {
   let expected = try operation.canonicalCompact()
   let line = try runCLI(cli)
   #expect(line.status == 0, "\(line.stderr)", sourceLocation: sourceLocation)
-  let t = try callTool(name, arguments)
+  let t = try callTool(name, arguments, directories: directories, seeds: seeds)
   #expect(!t.isError, sourceLocation: sourceLocation)
   #expect(
     try canonical(try JSONValue.parse(line.stdout)) == String(decoding: expected, as: UTF8.self),
@@ -198,6 +204,47 @@ private func expectSame(
     #expect(try canonical(asPanel) != expected)
   }
 
+  @Test func doctorIsDoctor() throws {
+    let operation = Operations.doctor(
+      record: try Operations.loadRecord(nativeRecord), profiles: Operations.profiles(in: [vectors]),
+      catalogue: try Operations.catalogue(atPath: nil))
+    #expect(operation.profile?.id == "synthetic-seed", "the case finds a profile, or it proves nothing")
+    try expectSame(
+      operation.json, cli: ["doctor", "--record", nativeRecord, "--profiles", vectors, "--no-seeds", "--json"],
+      tool: "doctor", arguments: #"{"record":"\#(nativeRecord)"}"#, directories: [vectors])
+  }
+
+  /// The command line exits 4 when no profile matches; the tool gives the same report and no error.
+  @Test func doctorWithNoProfileIsTheSameReportFromBothSides() throws {
+    let operation = Operations.doctor(
+      record: try Operations.loadRecord(nativeRecord), profiles: Operations.profiles(in: []),
+      catalogue: try Operations.catalogue(atPath: nil))
+    let line = try runCLI(["doctor", "--record", nativeRecord, "--no-seeds", "--json"])
+    let t = try callTool("doctor", #"{"record":"\#(nativeRecord)"}"#)
+    let expected = try canonical(operation.json)
+    #expect(line.status == 4, "\(line.stderr)")
+    #expect(!t.isError)
+    #expect(t.structured["profile"] == .null)
+    #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
+    #expect(try canonical(t.structured) == expected)
+    #expect(line.stdout == t.text + [10])
+  }
+
+  @Test func modelsIsModels() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("parity-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.copyItem(
+      at: URL(fileURLWithPath: seedVector), to: dir.appendingPathComponent("profile-synthetic-seed.json"))
+    let operation = try Operations.modelCoverage(catalogue: nil, profileDirectories: [dir.path], recordDirectories: [])
+    let published = try Operations.modelCoverage(catalogue: nil, profileDirectories: [], recordDirectories: [])
+    #expect(
+      try canonical(operation.json) != canonical(published.json), "the folder is counted, or the case proves nothing")
+    try expectSame(
+      operation.json, cli: ["models", "--json", "--profiles", dir.path], tool: "models", arguments: "{}",
+      directories: [dir.path])
+  }
+
   #if canImport(NotchedMac)
     @Test func validateShapeFromAPictureIsValidateShapeImage() throws {
       let operation = try Operations.validateShape(
@@ -271,6 +318,40 @@ private func expectSame(
         return
       }
       try expectSame(operation, cli: ["report", "--json"], tool: "get_reported_geometry", arguments: "{}")
+    }
+
+    /// Both surfaces read this Mac: the same report, the command line's exit status the report's own, or the same
+    /// `display` failure when no built-in display is active.
+    @MainActor
+    @Test func liveDoctorIsDoctor() throws {
+      let empty = FileManager.default.temporaryDirectory.appendingPathComponent("parity-\(UUID().uuidString)")
+      try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: empty) }
+      let cli = ["doctor", "--json", "--profiles", empty.path, "--seeds", empty.path]
+      let report: DoctorReport
+      do {
+        let input = try Operations.doctorInput(record: nil)
+        report = Operations.doctor(
+          record: input.record, profiles: Operations.profiles(in: [empty.path], seeds: .folder(empty.path)),
+          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline)
+      } catch let e as NotchedError {
+        #expect(e.code == .display)
+        let line = try runCLI(cli)
+        let t = try callTool("doctor", "{}", directories: [empty.path], seeds: .folder(empty.path))
+        #expect(line.status == 1)
+        #expect(t.isError)
+        #expect(try JSONValue.parse(line.stdout)["error"] == .string("display"))
+        #expect(t.structured["error"] == .string("display"))
+        return
+      }
+      let line = try runCLI(cli)
+      let t = try callTool("doctor", "{}", directories: [empty.path], seeds: .folder(empty.path))
+      #expect(line.status == report.exitStatus, "\(line.stderr)")
+      #expect(!t.isError)
+      let expected = try canonical(report.json)
+      #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
+      #expect(try canonical(t.structured) == expected)
+      #expect(line.stdout == t.text + [10])
     }
   #endif
 }

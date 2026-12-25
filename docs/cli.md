@@ -34,7 +34,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `reduce` | Reduces observer trial logs or a camera session to a profile | Takes a session's logs: [`measuring.md`](measuring.md) |
 | `models` | Which catalogued Mac models have profiles and records | `notched models --markdown` |
 | `release-assets` | Writes, or checks, the release files of every published profile | `notched release-assets --out assets` |
-| `mcp` | Runs the MCP server over standard input and output | `notched mcp` ([MCP server](mcp.md)) |
+| `mcp` | Runs the MCP server over standard input and output; `--root DIR` limits the files a client may name | `notched mcp` ([MCP server](mcp.md)) |
 
 ## Exit statuses
 

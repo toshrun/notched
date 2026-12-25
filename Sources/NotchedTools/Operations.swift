@@ -35,25 +35,20 @@ public enum Operations {
     _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
     if FileManager.default.fileExists(atPath: reference) { return try loadProfile(reference) }
-    return try profileByID(reference, what: "file or id", directories: directories, published: published, seeds: seeds)
+    return try profile(withID: reference, directories: directories, published: published, seeds: seeds)
   }
 
-  /// A profile by id only, among the profiles in `directories` and the `published` ones, whatever files exist.
+  /// A profile by id among the profiles in `directories`, the `published` ones, and the `seeds`; never read as a file
+  /// path. The most trusted one when several share the id.
   public static func profile(
-    id: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
-  ) throws -> Profile {
-    try profileByID(id, what: "id", directories: directories, published: published, seeds: seeds)
-  }
-
-  private static func profileByID(
-    _ id: String, what: String, directories: [String], published: [Profile], seeds: SeedSource
+    withID id: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
     // an id finds every seed, even one a published profile outranks for its display
     let matches = (profiles(in: directories, published: published) + seeds.load()).filter { $0.id == id }
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile \(what) \(id) among the published profiles"
+        "no profile file or id \(id) among the published profiles"
           + (directories.isEmpty ? "" : " or in \(directories.joined(separator: ", "))")
       )
     }

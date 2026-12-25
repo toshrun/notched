@@ -12,21 +12,26 @@ public struct MCPServer: Sendable {
   /// Where seeds are read from, on every call, so a seed saved while the server runs is found. `off` by default here,
   /// so a test or an embedding reads nothing from the user's folder; `serveMCP` passes `SeedSource.default`.
   public var seeds: SeedSource
+  /// The folders a profile, image, or record path in a call must be inside; nil reads any readable path. Ids, the
+  /// profile directories, and the seeds folder are not limited.
+  public var roots: PathRoots?
   var session: MCPSession
 
   /// The protocol version agreed at initialize.
   public var protocolVersion: String? { session.protocolVersion }
 
   public init(
-    profileDirectories: [String], publishedProfiles: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+    profileDirectories: [String], publishedProfiles: [Profile] = BundledProfiles.all, seeds: SeedSource = .off,
+    roots: PathRoots? = nil
   ) {
     self.profileDirectories = profileDirectories
     self.publishedProfiles = publishedProfiles
     self.seeds = seeds
+    self.roots = roots
     session = MCPSession(
       name: "notched-mcp", version: Notched.version,
       instructions:
-        "Measured display cut-out geometry in panel pixels (origin top-left, y down). Results carry the profile's status; only measured or better may be presented as the real outline. No tool captures the screen.",
+        "Measured display cut-out geometry in panel pixels (origin top-left, y down). Results carry the profile's status; only measured or better may be presented as the real outline. No tool captures the screen. doctor says which profile applies to this Mac and the next step.",
       tools: Self.tools.map(\.mcp))
   }
 
@@ -77,10 +82,27 @@ public struct MCPServer: Sendable {
 
   static let spaces = JSONValue.array(Operations.Space.allCases.map { .string($0.rawValue) })
 
+  /// `path` unchanged when the server has no roots or the path is inside them; a `usage` error naming `argument`
+  /// otherwise.
+  func allowed(_ path: String, argument: String) throws -> String {
+    try roots?.check(path, argument: argument) ?? path
+  }
+
   func profile(_ args: ToolArguments) throws -> Profile {
     if let ref = try args.string("profile") {
+      guard let roots else {
+        return try Operations.resolveProfile(
+          ref, directories: profileDirectories, published: publishedProfiles, seeds: seeds)
+      }
+      // under roots a reference with a slash is a path, checked; any other is an id, never read from the working
+      // directory
+      guard ref.contains("/") else {
+        return try Operations.profile(
+          withID: ref, directories: profileDirectories, published: publishedProfiles, seeds: seeds)
+      }
       return try Operations.resolveProfile(
-        ref, directories: profileDirectories, published: publishedProfiles, seeds: seeds)
+        try roots.check(ref, argument: "profile"), directories: profileDirectories, published: publishedProfiles,
+        seeds: seeds)
     }
     return try Operations.builtInProfile(directories: profileDirectories, published: publishedProfiles, seeds: seeds)
   }
@@ -223,6 +245,7 @@ public struct MCPServer: Sendable {
         if sp == .panel, given { throw NotchedError(.usage, Operations.geometryNotForPanel) }
         let geometry = sp != .panel && given ? try s.geometry(a) : nil
         if let image = try a.string("image") {
+          let image = try s.allowed(image, argument: "image")
           guard !a.has("svg_or_path") else { throw NotchedError(.usage, "give one of svg_or_path and image") }
           guard let ink = try a.string("ink") else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
           let inkTolerance = try a.number("ink_tolerance") ?? Operations.defaultInkTolerance
@@ -248,5 +271,35 @@ public struct MCPServer: Sendable {
         "What macOS reports about the built-in display in its current mode: its OS build, mode, frame, safe-area insets, the notch areas, and the cut-out rectangle they imply in panel pixels, as a sealed record. Reported geometry, never the real outline: it carries no profile status and never raises one. macOS only; changes no display mode and needs no permission.",
       input: schema([:]),
       run: { _, _ in try MainActor.assumeIsolated { try Operations.reportedGeometry() } }),
+    Tool(
+      name: "doctor",
+      summary:
+        "Which profile applies to a Mac, what its status is good for, and the one next step: the document notched doctor --json prints, against the published profiles, the server's profile directories, and the seeds. With record, the Mac that record file stands for, on any platform; without it, this Mac's built-in display (macOS only). No matching profile is a result, not an error: profile is null and next says what to do.",
+      input: schema([
+        "record": prop(
+          "string",
+          "A reported-geometry record file, as notched report --out writes it; this Mac's built-in display when omitted (macOS only)."
+        )
+      ]),
+      run: { a, s in
+        let path = try a.string("record").map { try s.allowed($0, argument: "record") }
+        let input = try Operations.doctorInput(record: path)
+        return Operations.doctor(
+          record: input.record,
+          profiles: Operations.profiles(in: s.profileDirectories, published: s.publishedProfiles, seeds: s.seeds),
+          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline
+        ).json
+      }),
+    Tool(
+      name: "models",
+      summary:
+        "Which catalogued Mac models have profiles: the document notched models --json prints, counting the published profiles and the server's profile directories; no records are counted. An invalid .json file in a profile directory is an error.",
+      input: schema([:]),
+      run: { _, s in
+        try Operations.modelCoverage(
+          catalogue: nil, profileDirectories: s.profileDirectories, recordDirectories: [],
+          publishedProfiles: s.publishedProfiles
+        ).json
+      }),
   ]
 }

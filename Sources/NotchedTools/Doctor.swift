@@ -302,6 +302,17 @@ extension Operations {
     try path.map(loadModelCatalogue(atPath:)) ?? BundledCatalogue.catalogue
   }
 
+  /// What `doctor` reads: the record file at `path` with no outline, since a record stands for another Mac; or, when
+  /// `path` is nil, the built-in display's record and the outline macOS reports for it. Without a path, macOS only:
+  /// elsewhere, or with no built-in display, a `display` error. Reads the display on the main actor, which the caller
+  /// must be on.
+  public static func doctorInput(record path: String?) throws
+    -> (record: ReportedGeometry, outline: Result<ScreenOutline, OutlineFailure>?)
+  {
+    if let path { return (try loadRecord(path), nil) }
+    return try MainActor.assumeIsolated { (try reportedGeometryRecord(), builtInOutline()) }
+  }
+
   /// The report for `record` against `profiles` (published ones and the folders').
   public static func doctor(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,

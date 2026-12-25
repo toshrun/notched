@@ -1777,6 +1777,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
       #expect(both.status == 2 && both.stdout.contains("not both"), "\(command): \(both.stdout)")
     }
     let missing = try runCLI(["show", "--id", "nothing-by-this-id", "--json"], in: work)
-    #expect(missing.status == 1 && missing.stdout.contains("no profile id nothing-by-this-id"), "\(missing.stdout)")
+    #expect(
+      missing.status == 1 && missing.stdout.contains("no profile file or id nothing-by-this-id"), "\(missing.stdout)")
   }
 }
