@@ -1357,6 +1357,7 @@ extension Show: JSONOutput {}
 extension Validate: JSONOutput {}
 extension Report: JSONOutput {}
 extension Compare: JSONOutput {}
+extension Contribute: JSONOutput {}
 extension Target: JSONOutput {}
 extension Reduce: JSONOutput {}
 extension Export: JSONOutput {}
