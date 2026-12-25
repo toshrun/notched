@@ -24,6 +24,23 @@ import Testing
   static let reach = 9976.0
   static let beyond: [Double] = [1e6, -1e6, 1e10, -1e10, 1e19, -1e19, 1e308, -1e308, .infinity, -.infinity, .nan]
 
+  /// The limit itself is allowed, either way, and the next step past it is refused: the boundary is pinned.
+  @Test(arguments: [1.0, -1.0]) func theLimitItselfIsAllowedAndJustPastItIsRefused(_ sign: Double) throws {
+    let c = try Shapes.contour(Shapes.all[0].1)
+    // an inward offset may meet the other, interior, limit; it must not be the panel's
+    do { _ = try c.offset(sign * Self.reach, method: .polygon) } catch let e as NotchedError {
+      #expect(sign < 0 && !e.message.contains("at most"), "\(e.message)")
+    }
+    do {
+      _ = try c.offset(sign * (Self.reach + 0.001), method: .polygon)
+      Issue.record("\(sign) past the limit: no error")
+    } catch let e as NotchedError {
+      #expect(e.code == .usage && e.message.contains("9976"), "\(e.message)")
+    }
+    _ = try c.freeRectangles(clearance: Self.reach)
+    #expect(throws: NotchedError.self) { _ = try c.freeRectangles(clearance: Self.reach + 0.001) }
+  }
+
   /// Every way into an offset refuses a distance the panel cannot hold, by name with the limit, before any geometry.
   @Test(arguments: beyond)
   func aDistanceBeyondThePanelIsRefusedByNameWithTheLimit(_ d: Double) throws {
