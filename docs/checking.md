@@ -133,6 +133,8 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
+NotchFit fits only a notch macOS reports; for a Mac with none, [On a Mac with no notch](#on-a-mac-with-no-notch) gives what each tool says there and its exit status.
+
 NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
 
 ```sh
@@ -177,4 +179,16 @@ A hand fit has no measured error, and its status stays `seed`. [Measuring](measu
 
 ## On a Mac with no notch
 
-`notched identify` lists the display without a reported rectangle, and `notched report` prints `reported rectangle: none reported`. NotchFit opens a card titled "No notch on this display" that says macOS reports no safe area at the top of the built-in display, so there is no edge to fit, and closes on Return or Esc. With the lid closed, it shows "No built-in display" instead. NotchHalo prints `NotchHalo: no built-in display with a notch is active` and exits with status 1.
+When macOS reports no notch on the built-in display:
+
+| Tool | What it says | Exit status |
+| --- | --- | --- |
+| `notched identify` | The display's line without a reported rectangle, and under it `no cut-out (measured); nothing to profile` when the catalogue states the model has none, or `cut-out unknown (macOS reports none; no catalogue statement); nothing to profile` when it states nothing (on a Mac17,10 to Mac17,13, a line that it needs a profile; see below) | 0 |
+| `notched report` | `reported rectangle: none reported` | 0 |
+| `notched doctor` | `Profile: none needed: no cut-out`, or `Profile: none needed: cut-out unknown` | 0 (4 on a Mac17,10 to Mac17,13; see below) |
+| NotchFit | A card titled "No notch on this display": macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Return or Esc closes it | 0 |
+| NotchHalo | `NotchHalo: no built-in display with a notch is active` | 1 |
+
+With the lid closed, `notched report` and `notched doctor` print `notched: no built-in display is active` and exit 1, `notched identify` lists only the external displays and exits 0 (or prints `notched: no active displays` and exits 1 when none is active), NotchFit shows a card titled "No built-in display" and exits 0, and NotchHalo prints the same line as with no notch and exits 1.
+
+With no notch and no profile, no profile is missing: there is no cut-out to profile. `notched doctor` exits 0, where a notched Mac with no profile exits 4. NotchFit looks at the display before it asks for a handle, so it asks nothing and saves no seed. NotchHalo exits 1 whether or not a profile or seed exists, because it needs a notch macOS reports before it uses any profile. The exception is a Mac17,10 to Mac17,13, for which the catalogue states a hole: when macOS reports none there, `notched identify` says `no cut-out reported by macOS, but the catalogue states one for Mac17,10; needs a profile. Make one: docs/check-a-mac.md` (for a Mac17,10) and `notched doctor` exits 4, while NotchFit still shows the no-notch card, as it fits only a cut-out macOS reports.
