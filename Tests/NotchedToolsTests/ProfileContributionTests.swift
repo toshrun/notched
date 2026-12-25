@@ -90,6 +90,23 @@ import Testing
     )
   }
 
+  /// A Mac with no display is no display read: the note must not say this Mac is not the profile's.
+  @Test func aMacWithNoDisplayIsNoDisplayRead() throws {
+    let c = try Operations.profileContribution(
+      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "seed.json", mac: ContributingMac(displays: []))
+    #expect(try fields(c.form)["identify"] == nil, "\(c.form)")
+    #expect(c.displayLeftOut == .noDisplayRead)
+  }
+
+  /// The form is public, so a path given as the file's name reaches it as the name alone.
+  @Test func aPathReachesTheFormAsTheNameAlone() throws {
+    let c = try Operations.profileContribution(
+      bytes: [UInt8](try Data(contentsOf: seed)), fileName: "/Users/someone/Desktop/seed.json", mac: nil)
+    let validate = try fields(c.form)["validate"]
+    #expect(validate == "seed.json: valid, status seed")
+    #expect(!c.form.contains("someone"), "\(c.form)")
+  }
+
   #if canImport(NotchedMac)
     /// A display with `key`, as macOS reports it.
     private func display(_ id: UInt32, _ key: ProfileKey, name: String? = nil) -> DisplayFacts {

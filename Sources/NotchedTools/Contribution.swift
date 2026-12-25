@@ -118,12 +118,14 @@ extension Operations {
   /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
   /// prints for it, and the display filled in: the `identify` lines of `mac`'s displays that are the profile's
   /// (``formDisplay(for:on:)``), else nothing. The profile itself is not in the address, which would pass GitHub's
-  /// limit: the person attaches the file. `fileName` names it in the validation line; give the file's name alone,
-  /// since the form is public and a folder can name the person. `mac` is nil when no display was read.
+  /// limit: the person attaches the file. `fileName` names it in the validation line and the error; only the last
+  /// path component of whatever is given is used, since the form is public and a folder can name the person. `mac` is
+  /// nil, or holds no display, when no display was read.
   /// - Throws: `profile`, naming every problem, when `bytes` is not a valid profile.
   public static func profileContribution(bytes: [UInt8], fileName: String, mac: ContributingMac?) throws
     -> ProfileContribution
   {
+    let fileName = URL(fileURLWithPath: fileName).lastPathComponent
     let report = try validateProfile(bytes: bytes)
     guard report.ok, let p = report.profile else {
       throw NotchedError(
@@ -133,9 +135,10 @@ extension Operations {
     var fields: [(id: String, value: String)] = [
       ("digest", p.digest), ("validate", validationLine(p, file: fileName)),
     ]
-    let display = mac.flatMap { formDisplay(for: p, on: $0) }
+    let read = mac.flatMap { $0.displays.isEmpty ? nil : $0 }
+    let display = read.flatMap { formDisplay(for: p, on: $0) }
     if let display { fields.append(("identify", display)) }
-    let leftOut: DisplayLeftOut? = display != nil ? nil : mac == nil ? .noDisplayRead : .notThisMac
+    let leftOut: DisplayLeftOut? = display != nil ? nil : read == nil ? .noDisplayRead : .notThisMac
     return ProfileContribution(
       profile: p, form: formAddress(template: "submit-profile.yml", fields), displayLeftOut: leftOut)
   }
