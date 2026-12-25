@@ -156,7 +156,11 @@ final class HomePresenter {
           NSWorkspace.shared.open(url)
         }
       })
-    let screen = NSScreen.screens.first { isBuiltIn($0) } ?? NSScreen.main ?? NSScreen.screens[0]
+    // with no display at all nothing is drawn; the next display change draws it
+    guard let screen = NSScreen.screens.first(where: { isBuiltIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first
+    else {
+      return
+    }
     let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
     made.onKey = { [weak self] event in
       let action = homeKeyAction(for: event, content: state.content)

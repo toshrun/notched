@@ -230,7 +230,9 @@ public final class AppController {
         self?.closeCard()
       },
       close: { [weak self] in self?.closeCard() })
-    let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
+    guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+      return
+    }
     // under the notch, below the menu bar, where the outline would have been
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
@@ -279,7 +281,9 @@ public final class AppController {
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     window.contentView = hosting
-    let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
+    guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+      return
+    }
     // the card's own edge sits 12 pt in from the visible frame's corner: the view's 20 pt of clear space, less the 8 pt
     // the window reaches past that corner. No shadow is drawn; the clear space only places the card.
     window.setFrameOrigin(
