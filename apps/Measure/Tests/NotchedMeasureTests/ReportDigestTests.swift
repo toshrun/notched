@@ -187,6 +187,72 @@ struct ReportDigestTests {
     #expect(sentence("a-new-check", detail: "something odd") == "Something odd.")
   }
 
+  /// A real report's facts reach the summary: its rows are the report's width and centre, its Held, Fail and Pass
+  /// lines count the report's caps and checks, and its range sentence counts the report's estimates out of range.
+  @Test func aRealReportsFactsReachTheSummary() throws {
+    let report = try ReportFixture.quick.get()
+    let d = ReportDigest(report, panel: nil, panelProblem: nil)
+    let width = try #require(report.summary.width)
+    let centre = try #require(report.summary.centre)
+    func tenth(_ v: Double) -> String { String(format: "%.1f", v) }
+    #expect(
+      d.rows == [
+        SummaryRow(
+          label: "Width", value: "\(tenth(width.value)) px", range: "\(tenth(width.lower)) to \(tenth(width.upper))"),
+        SummaryRow(
+          label: "Centre", value: "\(tenth(centre.value)) px",
+          range: report.centred.p >= 0.05 ? "centred on the panel" : "off centre"),
+      ])
+
+    let failed = report.checks.filter { !$0.passed }
+    let passed = report.checks.filter(\.passed)
+    try #require(!report.statusCaps.isEmpty && !failed.isEmpty && passed.count > 1, "caps, failures and passes")
+    #expect(d.held.count == report.statusCaps.count)
+    #expect(d.failed.count == failed.count)
+    #expect(d.passed == "The other \(passed.count) checks.")
+
+    let outOfRange = report.estimates.filter { !$0.inRange }.count
+    try #require(outOfRange > 0 && outOfRange < report.estimates.count, "some estimates out of range, not all")
+    let range = try #require(report.checks.first { ReportDigest.split($0.name).base == "range" })
+    let sentence = d.checkSentence(CheckFact(name: range.name, passed: false, detail: range.detail))
+    let counted = try #require(sentence.range(of: " out of range")).lowerBound
+    let numbers = Dictionary(uniqueKeysWithValues: (0...10).map { (countWord($0), $0) })
+    let total = sentence[..<counted].split(separator: " ").compactMap { word in
+      numbers[word.lowercased()] ?? Int(word)
+    }.reduce(0, +)
+    #expect(total == outOfRange, "\(sentence) for \(outOfRange) estimates out of range")
+  }
+
+  /// The Report tab opens Details as the model holds it, so the state remembered from the last launch is the one
+  /// drawn.
+  @Test @MainActor func theReportOpensDetailsAsTheModelHoldsIt() throws {
+    let report = try ReportFixture.quick.get()
+    let suite = "NotchedMeasureTests.reportDetails.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let model = AppModel(defaults: defaults)
+      // the storage root's closure runs on the test's main actor, where the view is hosted
+      func height() -> Double {
+        MainActor.assumeIsolated {
+          let view = ReportView(model: model, report: report).frame(width: 480).fixedSize(
+            horizontal: false, vertical: true
+          )
+          .measureLook()
+          return Double(NSHostingView(rootView: view).fittingSize.height)
+        }
+      }
+      model.reportDetailsOpen = false
+      let closed = height()
+      model.reportDetailsOpen = true
+      let open = height()
+      // each line at least the body's 13 pt and 8 pt apart
+      let lines = Double(ReportDigest(report, panel: nil, panelProblem: nil).details.count)
+      #expect(
+        open - closed >= lines * 18, "open, the report is \(open) pt, closed \(closed) pt, for \(Int(lines)) lines")
+    }
+  }
+
   /// Details is closed at first, and stays as a person left it from one launch to the next.
   @Test @MainActor func detailsAreClosedAtFirstAndRememberedAcrossLaunches() throws {
     let suite = "NotchedMeasureTests.details.\(UUID().uuidString)"

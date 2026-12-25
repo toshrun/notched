@@ -6,7 +6,8 @@ import NotchedCore
 /// One simulated session on a notch, reduced: a report the Report tab draws with its plot, its capped lines and a
 /// failed check. The truth, the start and the eye are NotchedCoreTests' `ObserverRig`: a 368 × 64 px notch with
 /// unequal corners, a hand-fit-like start up to 2.2 px off it, and an eye 50 cm away. Reducing it takes about two
-/// minutes in a debug build, so only the pictures use it. `passing()` is a session whose every check passes.
+/// minutes in a debug build, so only the pictures use it; `quick` is a smaller session of it, for the tests that run
+/// every time. `passing()` is a session whose every check passes.
 enum ReportFixture {
   static let key = ProfileKey(
     modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 0, displayProduct: 0)
@@ -21,23 +22,32 @@ enum ReportFixture {
 
   static func report() throws -> ObserverReport { try reduced(truth: truth, start: start, seed: 3) }
 
+  /// `report()`'s session with 5 trials a point and 20 bootstrap resamples, reduced once per test run: rougher, but a
+  /// real report with caps, failed checks and points out of range, in 20 to 40 seconds, for the tests that run every
+  /// time.
+  static let quick = Result { try reduced(truth: truth, start: start, seed: 3, trialsPerPoint: 5, resamples: 20) }
+
   /// A session whose every check passes, still capped at seed: simulated, with no panel description.
   static func passing() throws -> ObserverReport { try reduced(truth: evenTruth, start: evenStart, seed: 3) }
 
   /// One simulated session of an observer looking at `truth`, planned from `start`, reduced.
   private static func reduced(
-    truth: [Point<PanelPixels>], start: [Point<PanelPixels>], seed: UInt64
+    truth: [Point<PanelPixels>], start: [Point<PanelPixels>], seed: UInt64, trialsPerPoint: Int = 35,
+    resamples: Int = FitOptions().resamples
   ) throws -> ObserverReport {
     let header = SessionHeader(
       date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
       colourProfile: "simulated", key: key,
       fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), start: start,
-      plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: seed)
+      plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: seed,
+      trialsPerPoint: trialsPerPoint, calibrationTrials: 2 * trialsPerPoint)
     var observer = SimulatedObserver(
       truth: truth, eye: CameraCentre(x: 1512, y: 32, z: 5000), seed: seed ^ 0xabcdef)
     observer.depth = 5
     let run = try simulateSession(header: header, observer: &observer)
-    return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())])
+    var options = ObserverReductionOptions()
+    options.fit.resamples = resamples
+    return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())], options: options)
   }
 
   /// `model` with the session's log listed and selected, and `report`, when given, reduced from it.

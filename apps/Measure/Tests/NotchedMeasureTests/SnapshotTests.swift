@@ -715,9 +715,11 @@ struct SnapshotTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
       let model = AppModel(defaults: defaults)
-      let size = CGSize(width: 760, height: 620)
-      for (name, view) in tabs(model, inspecting: try syntheticProfile()) where name != "report" {
-        try save(try #require(try render(view, size: size).cgImage), name, in: folder)
+      // the Measure tab tall enough to show it whole, down to its last buttons
+      let heights = ["measure": 1040.0, "inspector": 620]
+      for (name, view) in tabs(model, inspecting: try syntheticProfile()) {
+        guard let height = heights[name] else { continue }
+        try save(try #require(try render(view, size: CGSize(width: 760, height: height)).cgImage), name, in: folder)
       }
       let report = AnyView(ReportTab(model: model).measureLook())
       for (name, shown, open, height) in [
