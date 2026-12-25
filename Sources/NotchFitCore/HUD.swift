@@ -301,11 +301,13 @@ extension FitSession {
     content.help = Self.screenCornersHelp
     // run alone, Backspace does nothing on the first rounded corner, so its keycap shows only after it
     let backWorks = !screenCornersAlone || roundedScreenCorner(before: id) != nil
-    content.keys =
-      [
-        KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
-        KeyHint(keys: "⏎", action: "next corner"),
-      ] + (backWorks ? [KeyHint(keys: "⌫", action: "back")] : []) + [KeyHint(keys: "U", action: "unmeasured")]
+    var keys: [KeyHint] = [
+      KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
+      KeyHint(keys: "⏎", action: "next corner"),
+    ]
+    if backWorks { keys.append(KeyHint(keys: "⌫", action: "back")) }
+    keys.append(KeyHint(keys: "U", action: "unmeasured"))
+    content.keys = keys
     content.pointerHint = "Keys only · the line follows the corner's own shape"
     if hasScreenOutline {
       content.value = screenCornerValue(id)
