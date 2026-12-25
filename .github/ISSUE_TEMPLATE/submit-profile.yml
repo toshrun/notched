@@ -69,5 +69,5 @@ body:
           required: true
         - label: No serial number, host name, real name, email address, or file path is in the profile.
           required: true
-        - label: The contents are released under CC BY 4.0.
+        - label: The contents are released under CC BY 4.0, credited as in https://github.com/toshrun/notched#licence.
           required: true

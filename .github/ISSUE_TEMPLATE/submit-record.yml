@@ -36,5 +36,5 @@ body:
       options:
         - label: The file was written by `notched report --out` and not edited.
           required: true
-        - label: The contents are released under CC BY 4.0.
+        - label: The contents are released under CC BY 4.0, credited as in https://github.com/toshrun/notched#licence.
           required: true
