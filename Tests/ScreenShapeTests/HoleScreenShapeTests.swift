@@ -89,6 +89,14 @@ let holeScreenCases = [
     #expect(abs(rect.height - c.box.height) < 0.01)
   }
 
+  /// An outset no panel can hold gives the empty path the documentation promises, and never traps.
+  @Test(arguments: holeScreenCases) func anOutsetBeyondThePanelGivesAnEmptyPath(_ c: HoleCase) throws {
+    let shape = try c.shape()
+    for outset in [1e6, -1e6, 1e10, 1e19, -1e19, 1e308, -1e308, .infinity, -.infinity, .nan] as [CGFloat] {
+      #expect(shape.cutoutOutline(outset: outset).isEmpty, "outset \(outset)")
+    }
+  }
+
   @Test(arguments: holeScreenCases) func theRingLiesBetweenTheTwoOffsets(_ c: HoleCase) throws {
     let shape = try c.shape()
     let ring = shape.cutoutRingOutline(inner: 2, outer: 6)

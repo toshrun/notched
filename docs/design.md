@@ -93,6 +93,8 @@ The housing continues above the panel, so the operations work on the cut-out con
 
 An inward offset of a hole must stay under the hole's inscribed radius, the radius of the largest circle inside it (just under 12 px for `vectors/schema-0.4/profile-synthetic-hole.json`, which the message prints as 11.999). At or past it the offset contour would vanish or turn inside out, so `offset`, `offsets` and `ring` throw a `usage` error naming the offset and the cut-out, and `notched design --offsets=-20` on that profile exits 2 with the same message. The check covers every closed region (a hole, wherever it lies) and no notch, whose inward offsets are limited by the extension above. The radius found is never above the true radius.
 
+One outer limit applies to every distance: an offset, a ring's two radii, a clearance, a blend radius, and the offset of a blend is refused with a `usage` error naming the limit, twice the panel's width plus its height in px, either way, and before any geometry runs. The edges of a shape given to `smoothUnion` are held to the same number as coordinates, so a disc placed farther than that from the panel's corner is refused too. `ScreenShape`'s outline and ring forms (and their Mac forms) give the empty path for such a distance.
+
 ## Offsets
 
 `offset(_:method:)` grows the cut-out by a distance (shrinks it when negative). Two independent implementations:
