@@ -6,7 +6,7 @@ import Testing
 
 @testable import NotchFitCore
 
-/// A fit that starts from the display outline macOS reports (the Pro's real path, Apple's element dump; see BezelPathFixture).
+/// A fit that starts from the display outline macOS reports (a Mac17,2's real path, Apple's dump; see BezelPathFixture).
 @Suite struct OutlineStartTests {
   static func outline(_ elements: [BezelPathElement] = BezelPathFixture.elements) throws -> ScreenOutline {
     try ScreenOutline.read(

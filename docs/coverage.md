@@ -7,47 +7,47 @@ Catalogue digest: `sha256:34657366c967f976b3c68588594a2f85b488d048eacfaf6f53cd62
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | none | 0 | 0 | 0 | none | - | - | identifier [1]; panel [7]; kind [33] (unverified) |
-| MacBook Air 13-inch M2 | `Mac14,2` | 2560 × 1664 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [6] |
-| MacBook Air 13-inch M3 | `Mac15,12` | 2560 × 1664 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [13] |
-| MacBook Air 13-inch M4 | `Mac16,12` | 2560 × 1664 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [18] |
-| MacBook Air 13-inch M5 | `Mac17,3` | 2560 × 1664 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [23] |
-| MacBook Air 15-inch M2 | `Mac14,15` | 2880 × 1864 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [4] |
-| MacBook Air 15-inch M3 | `Mac15,13` | 2880 × 1864 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [14] |
-| MacBook Air 15-inch M4 | `Mac16,13` | 2880 × 1864 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [19] |
-| MacBook Air 15-inch M5 | `Mac17,4` | 2880 × 1864 | not sourced | 0 | 0 | 0 | none | - | - | identifier [1]; panel [24] |
-| MacBook Pro 14-inch M1 Pro or M1 Max | `MacBookPro18,3` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [9] |
-| MacBook Pro 14-inch M1 Pro or M1 Max | `MacBookPro18,4` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [9] |
-| MacBook Pro 16-inch M1 Pro or M1 Max | `MacBookPro18,1` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [8] |
-| MacBook Pro 16-inch M1 Pro or M1 Max | `MacBookPro18,2` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [8] |
-| MacBook Pro 14-inch M2 Pro or M2 Max | `Mac14,5` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [3] |
-| MacBook Pro 14-inch M2 Pro or M2 Max | `Mac14,9` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [3] |
-| MacBook Pro 16-inch M2 Pro or M2 Max | `Mac14,6` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [5] |
-| MacBook Pro 16-inch M2 Pro or M2 Max | `Mac14,10` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [5] |
-| MacBook Pro 14-inch M3 | `Mac15,3` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [10] |
-| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,6` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
-| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,8` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
-| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,10` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
-| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,7` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
-| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,9` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
-| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,11` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
-| MacBook Pro 14-inch M4 | `Mac16,1` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [15] |
-| MacBook Pro 14-inch M4 Pro or M4 Max | `Mac16,6` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [16] |
-| MacBook Pro 14-inch M4 Pro or M4 Max | `Mac16,8` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [16] |
-| MacBook Pro 16-inch M4 Pro or M4 Max | `Mac16,7` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [17] |
-| MacBook Pro 16-inch M4 Pro or M4 Max | `Mac16,5` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [17] |
+| MacBook Air 13-inch M2 | `Mac14,2` | 2560 × 1664 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [6] |
+| MacBook Air 13-inch M3 | `Mac15,12` | 2560 × 1664 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [13] |
+| MacBook Air 13-inch M4 | `Mac16,12` | 2560 × 1664 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [18] |
+| MacBook Air 13-inch M5 | `Mac17,3` | 2560 × 1664 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [23] |
+| MacBook Air 15-inch M2 | `Mac14,15` | 2880 × 1864 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [4] |
+| MacBook Air 15-inch M3 | `Mac15,13` | 2880 × 1864 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [14] |
+| MacBook Air 15-inch M4 | `Mac16,13` | 2880 × 1864 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [19] |
+| MacBook Air 15-inch M5 | `Mac17,4` | 2880 × 1864 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [1]; panel [24] |
+| MacBook Pro 14-inch M1 Pro or M1 Max | `MacBookPro18,3` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [9] |
+| MacBook Pro 14-inch M1 Pro or M1 Max | `MacBookPro18,4` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [9] |
+| MacBook Pro 16-inch M1 Pro or M1 Max | `MacBookPro18,1` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [8] |
+| MacBook Pro 16-inch M1 Pro or M1 Max | `MacBookPro18,2` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [8] |
+| MacBook Pro 14-inch M2 Pro or M2 Max | `Mac14,5` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [3] |
+| MacBook Pro 14-inch M2 Pro or M2 Max | `Mac14,9` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [3] |
+| MacBook Pro 16-inch M2 Pro or M2 Max | `Mac14,6` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [5] |
+| MacBook Pro 16-inch M2 Pro or M2 Max | `Mac14,10` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [5] |
+| MacBook Pro 14-inch M3 | `Mac15,3` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [10] |
+| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,6` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
+| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,8` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
+| MacBook Pro 14-inch M3 Pro or M3 Max | `Mac15,10` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [11] |
+| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,7` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
+| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,9` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
+| MacBook Pro 16-inch M3 Pro or M3 Max | `Mac15,11` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [12] |
+| MacBook Pro 14-inch M4 | `Mac16,1` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [15] |
+| MacBook Pro 14-inch M4 Pro or M4 Max | `Mac16,6` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [16] |
+| MacBook Pro 14-inch M4 Pro or M4 Max | `Mac16,8` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [16] |
+| MacBook Pro 16-inch M4 Pro or M4 Max | `Mac16,7` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [17] |
+| MacBook Pro 16-inch M4 Pro or M4 Max | `Mac16,5` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [17] |
 | MacBook Pro 14-inch M5 (mini-LED) | `Mac17,2` | 3024 × 1964 | not sourced | 0 | 0 | 0 | `Mac17,2-3024x1964-hand-fit-2026-11-07` (seed) | device | notch | identifier [2]; panel [20], [30], [32] |
-| MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED) | `Mac17,7` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [21], [30], [32] |
-| MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED) | `Mac17,9` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [21], [30], [32] |
-| MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED) | `Mac17,6` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [22], [30], [32] |
-| MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED) | `Mac17,8` | 3456 × 2234 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [22], [30], [32] |
-| MacBook Pro 14-inch M6 | `Mac18,1` | 3024 × 1964 | not sourced | 0 | 0 | 0 | none | - | - | identifier [2]; panel [26] |
+| MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED) | `Mac17,7` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [21], [30], [32] |
+| MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED) | `Mac17,9` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [21], [30], [32] |
+| MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED) | `Mac17,6` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [22], [30], [32] |
+| MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED) | `Mac17,8` | 3456 × 2234 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [22], [30], [32] |
+| MacBook Pro 14-inch M6 | `Mac18,1` | 3024 × 1964 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [2]; panel [26] |
 | MacBook Pro 14-inch PROLED, M5 Pro or M5 Max | `Mac17,11` | 3024 × 1986 | hole | 0 | 0 | 0 | none | - | - | identifier [2]; panel [27], [30], [32]; kind [34] (unverified) |
 | MacBook Pro 14-inch PROLED, M5 Pro or M5 Max | `Mac17,13` | 3024 × 1986 | hole | 0 | 0 | 0 | none | - | - | identifier [2]; panel [27], [30], [32]; kind [34] (unverified) |
 | MacBook Pro 16-inch PROLED, M5 Pro or M5 Max | `Mac17,10` | 3472 × 2266 | hole | 0 | 0 | 0 | none | - | - | identifier [2]; panel [28], [31]; kind [34] (unverified) |
 | MacBook Pro 16-inch PROLED, M5 Pro or M5 Max | `Mac17,12` | 3472 × 2266 | hole | 0 | 0 | 0 | none | - | - | identifier [2]; panel [28], [31]; kind [34] (unverified) |
-| MacBook Neo (A18 Pro) | `Mac17,5` | 2408 × 1506 | not sourced | 0 | 0 | 0 | none | - | - | identifier [29] (unverified); panel [25] |
+| MacBook Neo (A18 Pro) | `Mac17,5` | 2408 × 1506 | cut-out unknown | 0 | 0 | 0 | none | - | - | identifier [29] (unverified); panel [25] |
 
-Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no source gives them (`not sourced`), and decide nothing about geometry. Expected kind `none` is a source stating that the display has no cut-out. In Sources, `(unverified)` marks a value that rests on one source other than Apple Support.
+Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no source gives them (`not sourced`; `cut-out unknown` when no profile gives the cut-out either), and decide nothing about geometry. Expected kind `none` is a source stating that the display has no cut-out. In Sources, `(unverified)` marks a value that rests on one source other than Apple Support.
 
 Records, OS builds, and Modes count distinct record ids, distinct OS builds, and distinct modes among the records read for the model. A record holds no device identity, so devices are never counted. Best profile is the most trusted profile for the model with its status; Scope and Profile kind are that profile's own, and `-` means no profile. Profile kind is read from the profile, never from Expected kind.
 
@@ -91,3 +91,11 @@ None.
 32. Macworld, Touchscreen MacBook Pro guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated Updated Nov 10, 2026. Read 2026-11-29. <https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html>.
 33. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the M1 MacBook Air (2020) has no notch. Dated 2 October 2026. Read 2026-12-23. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>. Quote: “The M1 MacBook Air (2020) has a flat top bezel.”.
 34. Six Colors, Six Colors review. Cited for: the cutout is a small hole; the island is drawn. Dated November 5, 2026 6:00 AM PT. Read 2026-11-29. <https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/>. Quote: “is now a small circular cut-out from the display.”.
+
+## Summary
+
+- Models: 40
+- With a profile: 1
+- With an authoritative profile: 0
+- With records: 0
+- With an expected cut-out stated: 5

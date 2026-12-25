@@ -14,11 +14,20 @@ public struct CutoutAnswer: Equatable, Sendable {
   public let trust: String
   /// The catalogue's sources for a no-cut-out answer; empty otherwise.
   public let sources: [String]
+  /// Whether the display is the Mac's own. An external display never has a catalogue row to state its cut-out, so none
+  /// is ever unknown.
+  private let isBuiltIn: Bool
+  /// Whether a profile matches or the catalogue states a cut-out for the model, so the cut-out is not unknown.
+  private let isStated: Bool
 
   /// The answer for `key`. A display that reports a cut-out has the kind of its most trusted `profile`, or a
   /// `systemReported` notch. One that reports none has no cut-out: `measured` when a profile states none or the
   /// catalogue does for the model, `systemReported` otherwise.
-  public init(key: ProfileKey, reportsCutout: Bool, profile: Profile?, catalogue: ModelCatalogue?) {
+  public init(
+    key: ProfileKey, reportsCutout: Bool, profile: Profile?, catalogue: ModelCatalogue?, isBuiltIn: Bool = true
+  ) {
+    self.isBuiltIn = isBuiltIn
+    isStated = profile != nil || catalogue?.statesCutout(for: key.modelIdentifier) == true
     if let profile, reportsCutout || profile.resolvedCutout.kind == .noCutout {
       kind = profile.resolvedCutout.kind
       trust = profile.resolvedCutout.kind == .noCutout ? "measured" : profile.status.rawValue
@@ -41,13 +50,22 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// A model stated to have no cut-out: nothing to profile, so no profile is missing.
   public var isKnownNone: Bool { kind == .noCutout && trust == "measured" }
 
-  /// A display with no cut-out, stated or only reported by macOS: there is no cut-out to profile, so no profile is
-  /// missing.
-  public var hasNothingToProfile: Bool { kind == .noCutout }
+  /// A display with no cut-out, stated or unstated: there is no cut-out to profile, so no profile is missing. Not a
+  /// display that reports none while a profile or the catalogue states a notch or hole for the model: that one
+  /// needs a profile, and macOS gives no rectangle to fall back to.
+  public var hasNothingToProfile: Bool { kind == .noCutout && (trust == "measured" || !isStated) }
+
+  /// A display that reports no cut-out while the catalogue states one for the model, with no profile to give it.
+  public var reportsNoneButStatesOne: Bool { kind == .noCutout && trust == "systemReported" && isStated }
+
+  /// The Mac's own display reports no cut-out and nobody has stated one either way: no profile, no catalogue statement.
+  /// Not the same as a missing profile, which a Mac with a known cut-out lacks, and never true of an external display.
+  public var isUnknown: Bool { isBuiltIn && !isStated && kind == .noCutout && trust == "systemReported" }
 
   public var json: JSONValue {
     .object([
       "kind": .string(kind.rawValue), "trust": .string(trust), "sources": .array(sources.map(JSONValue.string)),
+      "unknown": .bool(isUnknown),
     ])
   }
 }
@@ -95,11 +113,15 @@ public struct DoctorReport: Equatable, Sendable {
     if cutout.isKnownNone {
       return "No cut-out: the top edge is plain, the safe area under it is 0, and nothing needs measuring."
     }
-    if profile == nil && cutout.hasNothingToProfile {
+    if profile == nil && cutout.isUnknown {
       return
-        "No cut-out reported by macOS: the top edge is plain and the safe area under it is 0; the catalogue does not state it."
+        "Cut-out unknown: macOS reports none and no profile or catalogue row states it; the outline is the plain top edge macOS reports."
     }
     guard let profile else {
+      if cutout.reportsNoneButStatesOne {
+        return
+          "No cut-out reported: macOS reports none, but the catalogue states one for this model; no outline is known and nothing here is measured."
+      }
       return
         "The outline falls back to the rectangle macOS reports, which has square corners and is not the real shape; nothing here is measured."
     }
@@ -121,7 +143,9 @@ public struct DoctorReport: Equatable, Sendable {
   /// The one next step.
   public var next: String {
     if cutout.isKnownNone { return "Nothing: place content from the top edge, with no special case." }
-    if profile == nil && cutout.hasNothingToProfile { return "No cut-out reported by macOS; nothing to profile." }
+    if profile == nil && cutout.isUnknown {
+      return "Cut-out unknown: macOS reports none and the catalogue does not state it; nothing to profile."
+    }
     guard let profile else { return "Make a profile: docs/check-a-mac.md" }
     switch profile.status {
     case .reported, .seed: return "Measure it properly: docs/measuring.md"
@@ -137,7 +161,7 @@ public struct DoctorReport: Equatable, Sendable {
       profile.map(Operations.profileLine)
       ?? (cutout.isKnownNone
         ? "none needed: no cut-out"
-        : cutout.hasNothingToProfile ? "none needed: no cut-out reported" : "none published for \(key.modelIdentifier)")
+        : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
         "Profile: \(profileLine)",
@@ -225,7 +249,7 @@ public struct DoctorReport: Equatable, Sendable {
   }
 
   /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
-  /// and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
+  /// where `cutout` is `{"kind", "trust", "sources", "unknown"}` (`unknown` apart from a missing profile), and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
       .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])
@@ -267,6 +291,17 @@ extension Operations {
   /// The catalogue in the file at `path`, else the published one; nil when the published copy is not valid.
   public static func catalogue(atPath path: String?) throws -> ModelCatalogue? {
     try path.map(loadModelCatalogue(atPath:)) ?? BundledCatalogue.catalogue
+  }
+
+  /// What `doctor` reads: the record file at `path` with no outline, since a record stands for another Mac; or, when
+  /// `path` is nil, the built-in display's record and the outline macOS reports for it. Without a path, macOS only:
+  /// elsewhere, or with no built-in display, a `display` error. Reads the display on the main actor, which the caller
+  /// must be on.
+  public static func doctorInput(record path: String?) throws
+    -> (record: ReportedGeometry, outline: Result<ScreenOutline, OutlineFailure>?)
+  {
+    if let path { return (try loadRecord(path), nil) }
+    return try MainActor.assumeIsolated { (try reportedGeometryRecord(), builtInOutline()) }
   }
 
   /// The report for `record` against `profiles` (published ones and the folders').

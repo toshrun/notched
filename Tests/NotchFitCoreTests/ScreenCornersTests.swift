@@ -12,7 +12,7 @@ private func session(outline: [ScreenCornerID: ScreenCornerOrigin]? = nil) -> Fi
     reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false, screenOutline: outline)
 }
 
-/// The Pro: macOS reports the top two corners rounded and the bottom two square.
+/// A Mac17,2: macOS reports the top two corners rounded and the bottom two square.
 private let proOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   .topLeft: .reported(reportedRound), .topRight: .reported(reportedRound), .bottomRight: .square,
   .bottomLeft: .square,
@@ -696,7 +696,7 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
 
 /// Start over and the quit card where the screen corners are fitted.
 @Suite struct ScreenCornerStartOverTests {
-  /// A session with a seed to replace, on the screen outline the Pro reports or on none.
+  /// A session with a seed to replace, on the screen outline a Mac17,2 reports or on none.
   private func made(reported: Bool) -> FitSession {
     let start = HandFit.start(
       panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
@@ -723,7 +723,7 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     #expect(s.fit.sides == .apart && s.side == .left && s.blinking && s.hole != s.holeStart)
     #expect(s.screenCorners[0].nudge == 1 && s.screenCorners[0].decision == .confirmed)
     #expect(s.screenCorners[1].decision == .notMeasured && s.activeScreenCorner != .topLeft)
-    // the Pro's two rounded corners are done, so its fit is in the Review; with no outline two corners remain
+    // a Mac17,2's two rounded corners are done, so its fit is in the Review; with no outline two corners remain
     #expect(s.stage == (reported ? .review : .screenCorners))
     #expect(s.press(.startOver) == .none)
     #expect(s == fresh, "R leaves nothing of the fit, the screen corners included")

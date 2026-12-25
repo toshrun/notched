@@ -51,7 +51,8 @@ extension NotchContour {
   public func freeRectangle(_ side: ClearanceSide, clearance: Double, bandHeight: Double? = nil) throws
     -> FreeRectangle?
   {
-    guard clearance >= 0, clearance.isFinite else { throw NotchedError(.usage, "clearance must be zero or more") }
+    try requireWithinReach(clearance, named: "clearance", panel: panel)
+    guard clearance >= 0 else { throw NotchedError(.usage, "clearance must be zero or more") }
     if let bandHeight {
       guard bandHeight > 0, bandHeight <= panel.height else {
         throw NotchedError(.usage, "the band height must be within the panel")
@@ -74,7 +75,8 @@ extension NotchContour {
   private func freeRectangle(_ side: ClearanceSide, clearance: Double, resolvedBand: ClosedRange<Double>?) throws
     -> FreeRectangle?
   {
-    guard clearance >= 0, clearance.isFinite else { throw NotchedError(.usage, "clearance must be zero or more") }
+    try requireWithinReach(clearance, named: "clearance", panel: panel)
+    guard clearance >= 0 else { throw NotchedError(.usage, "clearance must be zero or more") }
     let extent = verticalExtent
     let band =
       resolvedBand

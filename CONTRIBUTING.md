@@ -6,7 +6,7 @@ Notched is a Swift package, with Notched Measure and the Notched app (its NotchF
 
 ## Tests
 
-Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and the Notched app built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), `commits` (pull requests only: downloads go-template's `check-commits.sh`, `check-attribution.sh` and `commit-msg` at the commit pinned in `ci.yml`, fails when a sha256 differs, then checks every commit message and the added lines for attribution; needs the `GO_TEMPLATE_READ_TOKEN` secret, go-template being private; the pin moves by pull request), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and the Notched app built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), `commits` (pull requests only: checks the sha256 of go-template's `scripts/check-commits.sh`, `scripts/check-attribution.sh` and `scripts/git-hooks/commit-msg`, copies kept in this repository byte for byte as pinned in `ci.yml`, then checks every commit message and the added lines for attribution; a change to a copy moves its sha256 in `ci.yml` in the same pull request), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
 
 ```sh
 swift test -c release
@@ -118,7 +118,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
 | Pause and resume | P during a trial, then Return | The answers so far are kept; "Close one eye" and the ring return before trials resume |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
-| Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notched validate` accepts |
+| Report and export | Finish the session | The report shows the status, width, centre, and checks, with segment bounds and calibration under Details; Export profile writes a profile that `notched validate` accepts |
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |
 | Stripe layout | Photograph a white area of the panel through a macro lens or a magnifier, or ask the manufacturer | Vertical stripes, red, green, blue from left to right, each lit over most of its width; record any difference, since sessions assume this layout; write it in a panel description with the photo's digest, or the observer profile stays `seed` |
 | Subpixel cuts light single colours | During a calibration trial, look at the virtual housing's edge through a magnifier | Across the stripes, whole stripes are dark on the housing's side and fully lit on the other; no stripe is dimmed |
@@ -164,7 +164,7 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | Check | How | Expected |
 | --- | --- | --- |
 | The MCP server needs no permission | Revoke Screen Recording for the terminal and the MCP client, then call `list_displays` | The built-in display with its reported notch, and no prompt |
-| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The client lists the seven tools, calls `get_profile` and `export_path`, and reports the status with each result |
+| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The client lists the nine tools, calls `get_profile` and `export_path`, and reports the status with each result |
 | Codex | Add the server to `~/.codex/config.toml` as `docs/agents.md` shows, then ask the same | As for Claude Code |
 
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

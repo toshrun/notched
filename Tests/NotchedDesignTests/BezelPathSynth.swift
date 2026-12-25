@@ -1,6 +1,6 @@
-// Test-only outlines with chosen pieces: a display outline of the Pro's size drawn from circles or superellipses of a
+// Test-only outlines with chosen pieces: a display outline of a Mac17,2's size drawn from circles or superellipses of a
 // chosen radius and exponent, as cubic Béziers through exact points with exact tangents, in AppKit's coordinates
-// (points, y up, no scale or inset). For the branches the Pro's real path (BezelPathFixture) does not reach, such as a
+// (points, y up, no scale or inset). For the branches that Mac's real path (BezelPathFixture) does not reach, such as a
 // circular piece or a squarer one. It is not a fixture of Apple's path.
 import Foundation
 import NotchedDesign

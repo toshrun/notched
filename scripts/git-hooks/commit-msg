@@ -1,0 +1,53 @@
+#!/bin/sh
+# Managed by github.com/iamramtin/scaffold. Do not edit: 'scaffold sync' rewrites unmodified copies and reports local edits as drift.
+# Rejects a commit subject that does not match "type: Description" or
+# "type(scope): Description", capitalised, with no trailing period.
+#
+# Enable with: git config core.hooksPath <dir containing this file>
+# Configure in .claude/hooks.config.sh:
+#   COMMIT_TYPES="feat|fix|chore|refactor|test|docs|style|ci|perf"
+#   COMMIT_SCOPES="api|cli|db"      # optional; unset allows any scope
+
+msg_file="$1"
+subject=$(head -n1 "$msg_file")
+
+# Git-generated subjects are exempt.
+case "$subject" in
+  Merge\ *|fixup!\ *|squash!\ *|Revert\ *) exit 0 ;;
+esac
+
+[ -f .claude/hooks.config.sh ] && . .claude/hooks.config.sh
+
+types="${COMMIT_TYPES:-feat|fix|chore|refactor|test|docs|style|ci|perf}"
+if [ -n "${COMMIT_SCOPES:-}" ]; then
+  scope_part="(\\((${COMMIT_SCOPES})\\))?"
+  scope_help="        $COMMIT_SCOPES"
+else
+  scope_part="(\\([a-z0-9-]+\\))?"
+  scope_help="        any lowercase scope"
+fi
+
+if ! printf '%s\n' "$subject" | grep -Eq "^($types)$scope_part: [A-Z].*[^.]$"; then
+  cat >&2 <<EOF
+
+Invalid commit message: "$subject"
+
+    Expected format:
+        type: Description
+        type(scope): Description
+
+    Allowed types:
+        $types
+
+    Allowed scopes:
+$scope_help
+
+    Examples:
+        refactor: Resolve the context once per handler
+        feat(bloblang): Add a unique_date function
+        fix(postgres): Reject a non-positive connect timeout
+EOF
+  exit 1
+fi
+
+exit 0

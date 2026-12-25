@@ -1,6 +1,6 @@
 # Notched: the target
 
-This page records what Notched becomes on the way to 1.0, using the approach Mimeo's [target](https://github.com/toshrun/mimeo/tree/main/docs/product) takes, scaled to a library and a data set. The owner approved the direction on 2026-12-06. Each change listed here still lands through its own issue and PR.
+This page records what Notched becomes on the way to 1.0, using the approach Mimeo's product target takes, scaled to a library and a data set. The owner approved the direction on 2026-12-06. Each change listed here still lands through its own issue and PR.
 
 ## The end goal
 

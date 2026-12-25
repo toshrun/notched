@@ -35,12 +35,20 @@ public enum Operations {
     _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) throws -> Profile {
     if FileManager.default.fileExists(atPath: reference) { return try loadProfile(reference) }
+    return try profile(withID: reference, directories: directories, published: published, seeds: seeds)
+  }
+
+  /// A profile by id among the profiles in `directories`, the `published` ones, and the `seeds`; never read as a file
+  /// path. The most trusted one when several share the id.
+  public static func profile(
+    withID id: String, directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
+  ) throws -> Profile {
     // an id finds every seed, even one a published profile outranks for its display
-    let matches = (profiles(in: directories, published: published) + seeds.load()).filter { $0.id == reference }
+    let matches = (profiles(in: directories, published: published) + seeds.load()).filter { $0.id == id }
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile file or id \(reference) among the published profiles"
+        "no profile file or id \(id) among the published profiles"
           + (directories.isEmpty ? "" : " or in \(directories.joined(separator: ", "))")
       )
     }
@@ -227,7 +235,8 @@ public enum Operations {
           })
         o["cutout"] =
           CutoutAnswer(
-            key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue
+            key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue,
+            isBuiltIn: d.isBuiltIn
           ).json
         return .object(o)
       }
@@ -235,7 +244,9 @@ public enum Operations {
     }
 
     /// Each display of `facts` on a line, with the `profiles` for it below, most trusted first: `identify`.
-    public static func identifyText(_ facts: [DisplayFacts], profiles: [Profile]) throws -> String {
+    public static func identifyText(
+      _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    ) throws -> String {
       guard !facts.isEmpty else { throw NotchedError(.display, "no active displays") }
       return facts.map { d in
         let k = d.key
@@ -249,9 +260,15 @@ public enum Operations {
         for m in matches { line += "\n  profile \(profileLine(m))" }
         let cutout = CutoutAnswer(
           key: k, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first,
-          catalogue: BundledCatalogue.catalogue)
+          catalogue: catalogue, isBuiltIn: d.isBuiltIn)
         if matches.isEmpty && cutout.hasNothingToProfile {
-          line += "\n  no cut-out (\(cutout.trust)); nothing to profile"
+          line +=
+            cutout.isUnknown
+            ? "\n  cut-out unknown (macOS reports none; no catalogue statement); nothing to profile"
+            : "\n  no cut-out (\(cutout.trust)); nothing to profile"
+        } else if matches.isEmpty && cutout.reportsNoneButStatesOne {
+          line +=
+            "\n  no cut-out reported by macOS, but the catalogue states one for \(k.modelIdentifier); needs a profile. Make one: docs/check-a-mac.md"
         } else if matches.isEmpty {
           line +=
             "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
