@@ -33,7 +33,8 @@
     }
 
     /// Watches the nearest existing folder, checking again after the watch is open so a folder made in between is
-    /// not missed, then calls back once, since anything may have changed while nothing watched.
+    /// not missed, then calls back once, since anything may have changed while nothing watched. A folder that exists
+    /// but cannot be opened is not tried again here: its parent is watched instead.
     private func arm() {
       guard !cancelled else { return }
       // each pass moves the watch toward what exists now; the bound only stops a folder made and deleted forever
@@ -41,6 +42,7 @@
         let nearest = nearestExisting()
         if nearest == watched { break }
         open(nearest)
+        if watched != nearest, isFolder(nearest) { break }
       }
       onChange()
     }
@@ -89,11 +91,15 @@
     private func nearestExisting() -> String {
       var path = folder
       while path != "/" {
-        var isFolder: ObjCBool = false
-        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue { return path }
+        if isFolder(path) { return path }
         path = parent(of: path)
       }
       return path
+    }
+
+    private func isFolder(_ path: String) -> Bool {
+      var isFolder: ObjCBool = false
+      return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     private func parent(of path: String) -> String {

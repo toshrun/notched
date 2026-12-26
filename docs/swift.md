@@ -35,7 +35,7 @@ import Notched
 | `cutoutRect` | A frame over the cut-out, in AppKit global points |
 | `swiftUIShape` | The outline as a SwiftUI `Shape` |
 
-`ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change, and after a seed is saved when the answer differs; a seed file that does not parse holds the answer up to 1 s, and the watch ends with the task reading the stream ([decision 12](screen-shape.md#decisions)). Seeds are allowed by default and labelled `seed`, as in the command line and the MCP server ([Seeds](agents.md#seeds)); pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
+`ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change, and after a seed is saved when the answer differs; a seed file that does not parse holds the answer up to 1 s and is then read again each second for up to 10 s, a screen change reads the folder again, and the watch ends with the task reading the stream ([decision 12](screen-shape.md#decisions)). Seeds are allowed by default and labelled `seed`, as in the command line and the MCP server ([Seeds](agents.md#seeds)); pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
 
 ## Screenshots
 

@@ -114,16 +114,18 @@ private func applicationSupport() throws -> URL {
 private func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
 /// The shapes `ScreenShape.changes` sends for the seeds folder under `support`, read by a task of its own until `end`.
+/// A file that does not parse holds the answer up to `hold` seconds.
 @MainActor
 private final class Received {
   private(set) var shapes: [ScreenShape] = []
   private var task: Task<Void, Never>?
 
-  init(support: URL, notifications: NotificationCenter = NotificationCenter()) {
+  init(support: URL, notifications: NotificationCenter = NotificationCenter(), hold: Double = 1) {
     // made before the stream starts, so its first shapes do not wait for them
     _ = try? fixtures()
     let stream = ScreenShape.changes(
-      seedsFolder: SeedsFolder.url(applicationSupport: support), notifications: notifications, shape: shape)
+      seedsFolder: SeedsFolder.url(applicationSupport: support), notifications: notifications, hold: hold,
+      shape: shape)
     task = Task { @MainActor [weak self] in
       for await shape in stream { self?.shapes.append(shape) }
     }
@@ -221,7 +223,8 @@ private func openFiles(in folder: URL) -> Int {
     let a = try fixtures().a
     let b = try fixtures().b
     try save(a, in: folder)
-    let received = Received(support: support)
+    // a hold far longer than the test, so a loaded runner cannot let it run out between the two steps
+    let received = Received(support: support, hold: 60)
     defer { received.end() }
     await pause(0.3)
     let file = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
@@ -235,6 +238,30 @@ private func openFiles(in folder: URL) -> Int {
     try handle.close()
     #expect(await within(10) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([b])], "never the rectangle from the half file")
+  }
+
+  @Test @MainActor func aHalfFileHeldPastTheHoldIsSentOnceFinishedInPlace() async throws {
+    let support = try applicationSupport()
+    defer { remove(support) }
+    let folder = SeedsFolder.url(applicationSupport: support)
+    let a = try fixtures().a
+    let b = try fixtures().b
+    try save(a, in: folder)
+    let received = Received(support: support, hold: 0.2)
+    defer { received.end() }
+    await pause(0.3)
+    let file = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
+    let bytes = try b.fileBytes()
+    try FileManager.default.removeItem(at: file)
+    try Data(bytes[..<(bytes.count / 2)]).write(to: file)
+    #expect(await within(10) { received.shapes.count == 2 }, "the half file is taken as it is after the hold")
+    // finished in place: no change to the folder's names, so only a read again sees it
+    let handle = try FileHandle(forWritingTo: file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data(bytes[(bytes.count / 2)...]))
+    try handle.close()
+    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(received.shapes == [shape([a]), shape([]), shape([b])])
   }
 
   @Test @MainActor func theFirstSeedWhichMakesTheFolderIsSeen() async throws {
@@ -309,5 +336,27 @@ private func openFiles(in folder: URL) -> Int {
     notifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
     #expect(await within(10) { received.shapes.count == 2 })
     #expect(received.shapes == [shape([]), shape([])])
+  }
+
+  @Test @MainActor func aScreenChangeReadsASeedRewrittenInPlace() async throws {
+    let support = try applicationSupport()
+    defer { remove(support) }
+    let folder = SeedsFolder.url(applicationSupport: support)
+    let a = try fixtures().a
+    let b = try fixtures().b
+    try save(a, in: folder)
+    let notifications = NotificationCenter()
+    let received = Received(support: support, notifications: notifications)
+    defer { received.end() }
+    #expect(await within(10) { received.shapes == [shape([a])] })
+    await pause(0.3)
+    // rewritten in place, not by rename: the folder's names do not change, so the watch sees nothing
+    let handle = try FileHandle(forWritingTo: folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!))
+    try handle.truncate(atOffset: 0)
+    try handle.write(contentsOf: Data(try b.fileBytes()))
+    try handle.close()
+    notifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(received.shapes == [shape([a]), shape([b])])
   }
 }
