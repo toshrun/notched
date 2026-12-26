@@ -71,7 +71,7 @@ The first time each kind of picture comes up, a card describes it and its keys; 
 | Two horizontal edges, one beside the notch | Is the edge beside the notch above or below the notch's bottom edge? | ↑ ↓ |
 | Two dots on grey | Is the outer dot or the inner dot brighter? | ↑ outer, ↓ inner |
 
-Space means "can't tell". It is recorded, kept out of the fit, and counted towards the block's lapse rate, so use it rather than guessing. P or Esc pauses at any time; resuming asks for alignment again. Every answer is saved as it is given.
+Space means "can't tell". It is recorded, kept out of the fit, and counted towards the block's lapse rate, so use it rather than guessing. P or Esc pauses at any time; resuming asks for alignment again. A change of the built-in display's mode, scale or colour profile, or a closed lid, pauses at once and names the change; once the display is back as it was, Return asks for alignment again and repeats the picture that was up. Every answer is saved as it is given.
 
 Between blocks the app shows the current estimate: the contour, each point's 95% interval, and the rectangle macOS reports. Rest the eyes before continuing.
 

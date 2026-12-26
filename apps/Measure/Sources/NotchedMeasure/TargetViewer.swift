@@ -84,26 +84,33 @@ func targetImage(levels: [UInt8], width: Int, height: Int, space: LinearDisplayS
     bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 
-/// The full-screen viewer. Frames are drawn when shown, one at a time.
+/// The full-screen viewer. Frames are drawn when shown, one at a time. While the display differs from the one it
+/// opened on, a card replaces the frame and only Esc works; once the display is back, Return draws the frame again.
 @MainActor
-final class TargetViewer: PanelInput {
+final class TargetViewer: PanelInput, DisplayHolding {
   private var state: TargetViewerState
   private let plan: TargetPlan
   private let width: Int
   private let height: Int
-  private var panel: PanelWindow!
+  /// The screen's colour space the frames are drawn in.
+  private let space: LinearDisplaySpace
+  private var panel: Stage!
   private let done: @MainActor () -> Void
+  /// The display change the viewer stopped on, and whether the display is back; nil while it shows frames.
+  private var held: (change: DisplayChange, back: Bool)?
 
+  /// A viewer drawing in `space` on the stage `stage` makes for it.
   init(
-    screen: NSScreen, space: LinearDisplaySpace, plan: TargetPlan, key: ProfileKey,
-    done: @escaping @MainActor () -> Void
+    space: LinearDisplaySpace, plan: TargetPlan, key: ProfileKey, done: @escaping @MainActor () -> Void,
+    stage: (PanelInput) -> Stage
   ) {
     self.plan = plan
+    self.space = space
     width = key.panelWidth
     height = key.panelHeight
     state = TargetViewerState(names: plan.frames.map(\.name))
     self.done = done
-    panel = PanelWindow(screen: screen, space: space, input: self)
+    panel = stage(self)
   }
 
   func begin() {
@@ -115,11 +122,21 @@ final class TargetViewer: PanelInput {
     let frame = plan.frames[state.index]
     let levels = targetLevels(frame, plan: plan, panelWidth: width, panelHeight: height)
     panel.showFrame(
-      targetImage(levels: levels, width: width, height: height, space: panel.space), hint: state.hint,
+      targetImage(levels: levels, width: width, height: height, space: space), hint: state.hint,
       hintVisible: state.hintVisible)
   }
 
   func key(_ key: RunnerKey) {
+    if let held {
+      if case .escape = key {
+        panel.close()
+        done()
+      } else if case .enter = key, held.back {
+        self.held = nil
+        draw()
+      }
+      return
+    }
     switch state.handle(key) {
     case .show:
       draw()
@@ -131,5 +148,25 @@ final class TargetViewer: PanelInput {
     case .none:
       break
     }
+  }
+
+  func place(frame: CGRect) { panel.place(frame: frame) }
+
+  func displayChanged(_ change: DisplayChange) {
+    held = (change, false)
+    showHeld()
+  }
+
+  func displayBack(frame: CGRect) {
+    panel.place(frame: frame)
+    guard let change = held?.change else { return }
+    held = (change, true)
+    showHeld()
+  }
+
+  private func showHeld() {
+    guard let held else { return }
+    panel.showText(
+      displayPauseText(change: held.change, back: held.back, safe: "Nothing is recorded.", stop: "Esc: close"))
   }
 }
