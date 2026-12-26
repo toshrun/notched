@@ -242,10 +242,13 @@ public struct TrialLog: Sendable {
       guard let v = try? JSONValue.parse(line) else { throw bad }
       guard v["type"]?.stringValue == "trial" else { continue }
       guard let n = v["n"]?.intValue, let block = v["block"]?.intValue, let p = v["point"]?.stringValue,
-        let isV = vernier[p], let xi = v["x"]?.intValue,
+        let xi = v["x"]?.intValue,
         let answer = v["answer"]?.stringValue.flatMap(Answer.init(rawValue:)), let ms = v["ms"]?.intValue,
         let aligned = v["aligned"]?.boolValue
       else { throw bad }
+      guard let isV = vernier[p] else {
+        throw NotchedError(.file, "trial log line \(index + 1): point \"\(p)\" is not in the plan")
+      }
       trials.append(
         TrialRecord(
           n: n, block: block, point: p, x: Double(xi) / (isV ? 16 : 64), answer: answer, milliseconds: ms,
@@ -329,8 +332,9 @@ public struct ObserverRun: Sendable {
   /// Carries on a session from its log. The run is made from the log's header as `init(header:)` makes it, then each
   /// trial is replayed through the staircases, and must be the trial the run would ask: its `n`, `block`, `point`,
   /// and `x` (compared as logged), checked in that order. Each replayed record keeps its logged answer, time, and
-  /// `aligned` flag, so `logBytes` gives back the log's bytes. No block counts as confirmed afterwards, so
-  /// alignment is asked for again (`needsAlignment`).
+  /// `aligned` flag, so for a log written by `headerLine()` and `line(for:)` in the current format, `logBytes` gives
+  /// back its bytes; a format-1 header is re-encoded, and blank lines and lines that are not trials are skipped. No
+  /// block counts as confirmed afterwards, so alignment is asked for again (`needsAlignment`).
   public init(continuing log: TrialLog) throws {
     try self.init(header: log.header)
     for (r, line) in zip(log.trials, log.trialLines) {

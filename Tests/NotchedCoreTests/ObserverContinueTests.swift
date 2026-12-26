@@ -104,6 +104,45 @@ import Testing
     #expect(throws: NotchedError(.file, "trial log line 7: bad trial line")) {
       _ = try TrialLog.parseWholeLines(lines.flatMap { $0 + [0x0a] })
     }
+    // a point the plan does not hold is refused by name
+    let unknown = try Self.editing(bytes, line: 7) { $0["point"] = .string("V-nowhere-1") }
+    #expect(throws: NotchedError(.file, "trial log line 7: point \"V-nowhere-1\" is not in the plan")) {
+      _ = try TrialLog.parse(unknown)
+    }
+  }
+
+  @Test func blankLinesCountInLineNumbers() throws {
+    let full = try Self.session(try Self.smallHeader())
+    let bytes = try full.logBytes()
+    /// `bytes` with a blank line after the header: trial 6 moves from file line 7 to 8.
+    func blankAfterHeader(_ b: [UInt8]) -> [UInt8] {
+      var lines = b.split(separator: 0x0a).map(Array.init)
+      lines.insert([], at: 1)
+      return lines.flatMap { $0 + [0x0a] }
+    }
+    #expect(try TrialLog.parse(blankAfterHeader(bytes)).trials == full.records)
+    let mismatched = blankAfterHeader(try Self.editing(bytes, line: 7) { $0["n"] = .integer(9) })
+    #expect(throws: NotchedError(.file, "trial log line 8: n is 9, the run asks 6")) {
+      _ = try ObserverRun(continuing: try TrialLog.parse(mismatched))
+    }
+    var lines = bytes.split(separator: 0x0a).map(Array.init)
+    lines[6] = Array(lines[6].prefix(10))
+    #expect(throws: NotchedError(.file, "trial log line 8: bad trial line")) {
+      _ = try TrialLog.parseWholeLines(blankAfterHeader(lines.flatMap { $0 + [0x0a] }))
+    }
+  }
+
+  @Test func logWithNoHeaderIsRefused() throws {
+    // nothing, or only newlines, is an empty log; a header cut short after a blank line is still a cut header
+    for bytes: [UInt8] in [[], [0x0a], [0x0a, 0x0a]] {
+      #expect(throws: NotchedError(.file, "trial log: empty"), "\(bytes)") {
+        _ = try TrialLog.parseWholeLines(bytes)
+      }
+    }
+    let header = try Self.session(try Self.smallHeader()).headerLine()
+    #expect(throws: NotchedError(.file, "trial log: the header line is cut short")) {
+      _ = try TrialLog.parseWholeLines([0x0a] + header.dropLast(10))
+    }
   }
 
   @Test func finishedLogHasNothingLeft() throws {
