@@ -96,4 +96,44 @@ private func seedsFolder(broken: Bool = false) throws -> URL {
     #expect(r.status == 2, "\(r.stdout)\(r.stderr)")
     #expect(r.stderr.contains("--seeds and --no-seeds cannot be given together"), "\(r.stderr)")
   }
+
+  /// The commands that derive from a profile, each with the arguments past its profile.
+  private static let derivations: [(command: String, rest: [String])] = [
+    ("export", ["--format", "svg-path"]),
+    ("design", ["--offsets", "4"]),
+    ("validate-shape", ["--path", "M1328 0 L1696 0 L1696 64 L1328 64 Z", "--tolerance", "9"]),
+  ]
+
+  @Test(arguments: derivations.map(\.command))
+  func exportDesignAndValidateShapeFindASeedByID(command: String) throws {
+    let rest = Self.derivations.first { $0.command == command }!.rest
+    let dir = try seedsFolder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let found = try run([command, "synthetic-seed"] + rest + ["--seeds", dir.path])
+    #expect(found.status == 0, "\(found.stderr)")
+    #expect(found.stderr.contains("profile: synthetic-seed"), "\(found.stderr)")
+    #expect(found.stderr.contains("status seed"), "\(found.stderr)")
+    let json = try run([command, "synthetic-seed"] + rest + ["--seeds", dir.path, "--json"])
+    #expect(json.status == 0, "\(json.stderr)")
+    let doc = try JSONValue.parse(Array(json.stdout.utf8))
+    let status = doc["profile"]?["status"] ?? doc["status"]
+    #expect(status == .string("seed"), "\(json.stdout)")
+  }
+
+  @Test(arguments: derivations.map(\.command))
+  func noSeedsLeavesTheSeedOutOfExportDesignAndValidateShape(command: String) throws {
+    let rest = Self.derivations.first { $0.command == command }!.rest
+    // the id is not found, as before seeds were read
+    let r = try run([command, "synthetic-seed"] + rest + ["--no-seeds"])
+    #expect(r.status == 1, "\(r.stdout)\(r.stderr)")
+    #expect(r.stderr.contains("synthetic-seed"), "\(r.stderr)")
+  }
+
+  @Test(arguments: derivations.map(\.command))
+  func bothSeedOptionsTogetherAreAUsageErrorInExportDesignAndValidateShape(command: String) throws {
+    let rest = Self.derivations.first { $0.command == command }!.rest
+    let r = try run([command, "synthetic-seed"] + rest + ["--seeds", "/tmp/seeds-dir", "--no-seeds"])
+    #expect(r.status == 2, "\(r.stdout)\(r.stderr)")
+    #expect(r.stderr.contains("--seeds and --no-seeds cannot be given together"), "\(r.stderr)")
+  }
 }
