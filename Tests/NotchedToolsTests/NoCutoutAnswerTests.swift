@@ -67,7 +67,7 @@ private func record(notch: Bool) throws -> ReportedGeometry {
       let report = Operations.doctor(
         record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
       #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
-      #expect(report.next == "Fit it by hand: notched fit")
+      #expect(report.next == "Send what macOS reports: notched report --contribute")
       #expect(report.goodFor.hasPrefix("No cut-out reported"))
       #expect(!report.goodFor.contains("rectangle") && !report.text.contains("falls back"))
       #expect(!report.cutout.hasNothingToProfile && !report.cutout.isUnknown)

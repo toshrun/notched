@@ -157,6 +157,7 @@ func namedWithoutJSON(in text: String) -> Set<String> {
 
   @Test func theExitStatusesAndErrorCodesAreTheCode() throws {
     let statuses = exitStatuses(inSource: try document("Sources/NotchedCore/Errors.swift"))
+      .union(exitStatuses(inSource: try document("Sources/NotchedTools/FitLaunch.swift")))
     #expect(statuses.count >= 5, "\(statuses)")
     let cli = try document("docs/cli.md")
     var documented = Set<Int>()
@@ -167,6 +168,8 @@ func namedWithoutJSON(in text: String) -> Set<String> {
       documented.insert(status)
       inTable.formUnion(backticked(cells[3]))
     }
+    let three = try #require(cli.split(separator: "\n").first { $0.hasPrefix("| 3 |") })
+    #expect(three.contains("`fit`"), "status 3 is `fit`'s too: FitLaunch.appMissingExitStatus")
     #expect(documented == statuses, "cli.md has \(documented.sorted()); the code has \(statuses.sorted())")
     let codes = Set(ErrorCode.allCases.map(\.rawValue))
     #expect(inTable == codes, "cli.md `error` column has \(inTable.sorted()); the code has \(codes.sorted())")

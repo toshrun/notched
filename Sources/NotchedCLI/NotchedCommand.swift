@@ -24,7 +24,7 @@ struct NotchedCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "notched",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
-    discussion: "Start with `notched doctor`: it names this Mac's profile and the one command to run next.",
+    discussion: "Start with `notched doctor`: it names this Mac's profile, what that is good for, and the next step.",
     version: Notched.version,
     subcommands: [Coverage.self],
     groupedSubcommands: [
