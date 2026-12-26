@@ -1,6 +1,6 @@
 # Command line
 
-For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Every command takes `--json` and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents, [Exit statuses](#exit-statuses) the one table of exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
+For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Start with `notched doctor`; the `Advanced` commands below are for designing with an outline, measuring one, and maintaining the catalogue. Every command takes `--json` except `mcp`, and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents, [Exit statuses](#exit-statuses) the one table of exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
 
 Profile-based recipes below use the synthetic test profile in `vectors/`, which describes no real display, so they run on any Mac from the repository root.
 
@@ -19,7 +19,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 
 `PROFILE` is a profile id that `identify` lists, or a file path, on `compare`, `show`, `export`, `design`, and `validate-shape`; leave it out for this Mac's best profile, which the command names on standard error ([details](agents.md#profile-id-or-file-path)).
 
-## Design
+## Advanced: design
 
 | Command | Does | Recipe |
 |---|---|---|
@@ -27,7 +27,9 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `transform` | Moves points between panel-px, framebuffer-px, display-pt, and global-pt | `notched transform --from panel-px --to display-pt --geometry 3024x1964,3024x1964,1512x982 1512,64` |
 | `validate-shape` | Compares a drawn shape, or a picture of it (macOS), with a profile's outline | `notched validate-shape vectors/profile-synthetic-seed.json --image vectors/shape-outline-synthetic.png --ink 000000` |
 
-## Measuring and maintenance
+`design --blend PX` sets the smooth union's blend radius (8 px when omitted).
+
+## Advanced: measuring and maintenance
 
 | Command | Does | Recipe |
 |---|---|---|
@@ -47,7 +49,7 @@ One table, for every command. `--json` failures print `{"ok": false, "error": CO
 | 0 | ok | none | all; `doctor` and `identify` also for a display with no cut-out |
 | 1 | failed: an unreadable or invalid file, a profile id or file not found or invalid, no display | `file`, `profile`, `display` | all |
 | 2 | usage: a command line the parser or the command refuses | `usage` | all |
-| 3 | `validate-shape`: the shape is outside the tolerance. A result, not a failure: `ok` is `true` and `within` is `false` | none | `validate-shape` |
+| 3 | `validate-shape`: the shape is outside the tolerance, a result, not a failure: `ok` is `true` and `within` is `false`. `fit`: no Notched.app is found, a failure: `ok` is `false` and there is no `error` | none | `validate-shape`, `fit` |
 | 4 | no profile for the built-in display (`doctor`, `identify`: a display that has a cut-out) | `no-profile` | `doctor`, `identify`, `show`, `compare`, and `export`, `design`, `validate-shape` when given no PROFILE and the built-in display has none |
 
 Exit 4 is one answer with one set of JSON keys, `ok` false, `error` `no-profile` and `message`, for example `{"ok": false, "error": "no-profile", "message": "no profile published for Mac15,13"}` from `doctor` and `identify`; the text of `message` varies by command: `show`, `compare`, `export`, `design` and `validate-shape` say `no profile for the built-in display (Mac15,13) among the published profiles or in the profile directories`. `show`, `compare`, `export`, `design` and `validate-shape` print only that, when given no profile and the built-in display has none (they do not check for a cut-out: a built-in display with no profile is exit 4, whether or not it has one). `doctor` and `identify` print their report as well, with those three keys in it, so the report is never lost. `reduce --json` carries `error` and `message` when it fails, as every failure does; a successful camera-session `reduce --json` also has an `error` key, the profile's error figures, so read `ok` first, never the presence of `error`.
@@ -60,7 +62,7 @@ Exit 4 is one answer with one set of JSON keys, `ok` false, `error` `no-profile`
 This Mac: Mac15,13, panel 2880×1864, macOS 26.5.2 (25F84)
 Profile: none published for Mac15,13
 Good for: The outline falls back to the rectangle macOS reports, which has square corners and is not the real shape; nothing here is measured.
-Next: Make a profile: docs/check-a-mac.md
+Next: Fit it by hand: notched fit
 ```
 
 On the Mac itself (not with `--record`), `doctor` adds the display outline macOS reports, between the first and the profile line, and `--json` adds an `outline` key after `safeAreaTop`:

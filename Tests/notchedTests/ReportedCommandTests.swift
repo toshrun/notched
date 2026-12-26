@@ -253,7 +253,10 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
 
   @Test func theHelpIsInFourGroups() throws {
     let help = try run(["--help"]).stdout
-    let order = ["EVERYDAY SUBCOMMANDS:", "DESIGN SUBCOMMANDS:", "MEASURING SUBCOMMANDS:", "MAINTENANCE SUBCOMMANDS:"]
+    let order = [
+      "EVERYDAY SUBCOMMANDS:", "ADVANCED: DESIGN SUBCOMMANDS:", "ADVANCED: MEASURING SUBCOMMANDS:",
+      "ADVANCED: MAINTENANCE SUBCOMMANDS:",
+    ]
     let positions = order.compactMap { help.range(of: $0)?.lowerBound }
     #expect(positions.count == 4 && positions == positions.sorted(), "\(help)")
     #expect(help.range(of: "  mcp ") != nil, "mcp is listed")
@@ -311,7 +314,7 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
     let r = try run(["doctor", "--record", nativeRecord, "--no-seeds"])
     #expect(r.status == 4, "\(r.stderr)")
     #expect(r.stdout.contains("Profile: none published for Test1,1"), "\(r.stdout)")
-    #expect(r.stdout.contains("Next: Make a profile: docs/check-a-mac.md"), "\(r.stdout)")
+    #expect(r.stdout.contains("Next: Fit it by hand: notched fit"), "\(r.stdout)")
     let j = try run(["doctor", "--record", nativeRecord, "--no-seeds", "--json"])
     #expect(j.status == 4)
     let doc = try JSONValue.parse(Array(j.stdout.utf8))

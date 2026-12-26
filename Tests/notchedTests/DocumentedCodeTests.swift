@@ -1,0 +1,224 @@
+import Foundation
+import NotchedCore
+import Testing
+
+private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+  .deletingLastPathComponent()
+
+private func document(_ path: String) throws -> String {
+  try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+}
+
+/// The backticked words of `text`.
+func backticked(_ text: Substring) -> [String] {
+  text.split(separator: "`", omittingEmptySubsequences: false).enumerated().filter { $0.offset % 2 == 1 }.map {
+    String($0.element)
+  }
+}
+
+/// The first cell of each row of every table whose header row starts with `| HEADER |`, under the `## ` section that
+/// holds it: section title to the backticked words of that cell.
+func firstColumns(ofTablesHeaded header: String, in text: String) -> [(section: String, cell: [String])] {
+  var rows: [(String, [String])] = []
+  var section = ""
+  var inTable = false
+  for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    if line.hasPrefix("## ") { section = String(line.dropFirst(3)) }
+    if line.hasPrefix("| \(header) |") {
+      inTable = true
+      continue
+    }
+    guard inTable else { continue }
+    guard line.hasPrefix("|") else {
+      inTable = false
+      continue
+    }
+    if line.hasPrefix("|---") || line.hasPrefix("| ---") { continue }
+    let cell = line.dropFirst().prefix { $0 != "|" }
+    rows.append((section, backticked(cell)))
+  }
+  return rows
+}
+
+/// The commands of each group of `notched --help`, by group name.
+func commandGroups(inHelp help: String) -> [String: Set<String>] {
+  var groups: [String: Set<String>] = [:]
+  var current: String?
+  for line in help.split(separator: "\n", omittingEmptySubsequences: false) {
+    if !line.hasPrefix(" ") && line.hasSuffix(":") {
+      current = line.hasSuffix(" SUBCOMMANDS:") ? String(line.dropLast(" SUBCOMMANDS:".count)) : nil
+      continue
+    }
+    if let group = current, line.hasPrefix("  "), !line.hasPrefix("   "), let word = line.split(separator: " ").first {
+      groups[group, default: []].insert(String(word))
+    }
+  }
+  return groups
+}
+
+/// The numbers that stand before "models" or "model identifiers" in `text`, and after "Models: ".
+func modelCounts(in text: String) -> [Int] {
+  let pattern = #"\b(\d+) (?:catalogued )?model(?:s| identifiers)\b|Models: (\d+)"#
+  let regex = try! NSRegularExpression(pattern: pattern)
+  let whole = NSRange(text.startIndex..., in: text)
+  return regex.matches(in: text, range: whole).compactMap { match in
+    for group in 1...2 {
+      if let range = Range(match.range(at: group), in: text) { return Int(text[range]) }
+    }
+    return nil
+  }
+}
+
+/// The status of each `static let NAME: Int32 = N` of `ExitStatus`.
+func exitStatuses(inSource source: String) -> Set<Int> {
+  let regex = try! NSRegularExpression(pattern: #"static let \w+: Int32 = (\d+)"#)
+  return Set(
+    regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap {
+      Range($0.range(at: 1), in: source).flatMap { Int(source[$0]) }
+    })
+}
+
+/// The commands whose help has no `--json`, as `docs/cli.md` names them after "takes `--json` except".
+func namedWithoutJSON(in text: String) -> Set<String> {
+  guard let range = text.range(of: "takes `--json` except ") else { return [] }
+  return Set(backticked(text[range.upperBound...].prefix { $0 != "." }))
+}
+
+/// The docs say what the code does: the command table, the options, the exit statuses, the model count, and the list
+/// of MCP tools. Each check names the drift it finds.
+@Suite struct DocumentedCodeTests {
+  /// Every guide: an option is documented when any of them names it.
+  private static func guides() throws -> [String] {
+    let docs = packageRoot.appendingPathComponent("docs")
+    let names = try FileManager.default.contentsOfDirectory(atPath: docs.path).filter { $0.hasSuffix(".md") }.sorted()
+    return ["README.md"] + names.map { "docs/\($0)" }
+  }
+
+  @Test func theCommandTablesAreTheHelp() throws {
+    let help = try help()
+    let groups = commandGroups(inHelp: help)
+    let sections: [String: [String]] = [
+      "Everyday": ["EVERYDAY"], "Advanced: design": ["ADVANCED: DESIGN"],
+      "Advanced: measuring and maintenance": ["ADVANCED: MEASURING", "ADVANCED: MAINTENANCE"],
+    ]
+    #expect(Set(groups.keys) == Set(sections.values.flatMap { $0 }), "help groups \(groups.keys.sorted())")
+    var documented = Set<String>()
+    var perSection: [String: Set<String>] = [:]
+    for (section, cell) in firstColumns(ofTablesHeaded: "Command", in: try document("docs/cli.md")) {
+      #expect(cell.count == 1, "\(section): a command row names \(cell)")
+      perSection[section, default: []].formUnion(cell)
+      documented.formUnion(cell)
+    }
+    #expect(documented.count >= 17, "only \(documented.count) commands documented")
+    for (section, names) in sections {
+      let expected = names.reduce(into: Set<String>()) { $0.formUnion(groups[$1] ?? []) }
+      #expect(
+        perSection[section] == expected, "cli.md `\(section)`: \(perSection[section] ?? []) but help has \(expected)")
+    }
+    #expect(documented == subcommandNames(inHelp: help))
+  }
+
+  @Test func theHelpNamesDoctorAsTheStart() throws {
+    let help = try help()
+    #expect(help.contains("Start with `notched doctor`"), "\(help)")
+    #expect(Set(commandGroups(inHelp: help).keys).isSuperset(of: ["EVERYDAY"]))
+    #expect(try #require(commandGroups(inHelp: help)["EVERYDAY"]).contains("doctor"))
+  }
+
+  @Test func jsonIsTakenByTheCommandsTheDocsSay() throws {
+    let root = try help()
+    var without = Set<String>()
+    for name in subcommandNames(inHelp: root)
+    where !GuideCommandTests.flags(in: try help(["help", name])).contains("--json") {
+      without.insert(name)
+    }
+    let cli = try document("docs/cli.md")
+    #expect(namedWithoutJSON(in: cli) == without, "docs name \(namedWithoutJSON(in: cli)); code has \(without)")
+  }
+
+  @Test func everyOptionIsDocumented() throws {
+    let root = try help()
+    var text = ""
+    for path in try Self.guides() { text += try document(path) }
+    var missing: [String] = []
+    var checked = 0
+    for name in subcommandNames(inHelp: root).sorted() {
+      for flag in GuideCommandTests.flags(in: try help(["help", name])).sorted()
+      where flag != "--help" && flag != "--version" {
+        checked += 1
+        if text.range(of: "\(flag)(?![A-Za-z-])", options: .regularExpression) == nil {
+          missing.append("\(name) \(flag)")
+        }
+      }
+    }
+    #expect(checked >= 40, "only \(checked) options found")
+    #expect(missing.isEmpty, "options in no document: \(missing)")
+  }
+
+  @Test func theExitStatusesAndErrorCodesAreTheCode() throws {
+    let statuses = exitStatuses(inSource: try document("Sources/NotchedCore/Errors.swift"))
+      .union(exitStatuses(inSource: try document("Sources/NotchedTools/FitLaunch.swift")))
+    #expect(statuses.count >= 5, "\(statuses)")
+    let cli = try document("docs/cli.md")
+    var documented = Set<Int>()
+    var inTable: Set<String> = []
+    for line in cli.split(separator: "\n") where line.hasPrefix("| ") {
+      let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+      guard cells.count >= 6, let status = Int(cells[1].trimmingCharacters(in: .whitespaces)) else { continue }
+      documented.insert(status)
+      inTable.formUnion(backticked(cells[3]))
+    }
+    let three = try #require(cli.split(separator: "\n").first { $0.hasPrefix("| 3 |") })
+    #expect(three.contains("`fit`"), "status 3 is `fit`'s too: FitLaunch.appMissingExitStatus")
+    #expect(documented == statuses, "cli.md has \(documented.sorted()); the code has \(statuses.sorted())")
+    let codes = Set(ErrorCode.allCases.map(\.rawValue))
+    #expect(inTable == codes, "cli.md `error` column has \(inTable.sorted()); the code has \(codes.sorted())")
+    let agents = try document("docs/agents.md")
+    let sentence = try #require(agents.range(of: "with CODE one of "))
+    let listed = Set(backticked(agents[sentence.upperBound...].prefix { $0 != "." }))
+    #expect(listed == codes, "agents.md lists \(listed.sorted()); the code has \(codes.sorted())")
+  }
+
+  @Test func theModelCountIsTheCatalogue() throws {
+    let catalogue = try JSONValue.parse(
+      Array(try document("Sources/NotchedProfiles/Catalogue/models.json").utf8))
+    let count = try #require(catalogue["models"]?.arrayValue?.count)
+    var seen = 0
+    for path in [
+      "README.md", "docs/agents.md", "docs/cli.md", "docs/coverage.md", "docs/definition.md", "docs/recipes.md",
+    ] {
+      for found in modelCounts(in: try document(path)) {
+        seen += 1
+        #expect(found == count, "\(path) says \(found) models; the catalogue has \(count)")
+      }
+    }
+    #expect(seen >= 4, "only \(seen) model counts found")
+  }
+
+  @Test func theToolListsAreTheServers() throws {
+    let real = try toolNames()
+    #expect(real.count >= 9)
+    for path in ["docs/mcp.md", "docs/agents.md"] {
+      let listed = firstColumns(ofTablesHeaded: "Tool", in: try document(path)).flatMap(\.cell)
+      #expect(Set(listed) == real, "\(path) lists \(Set(listed).sorted()); the server has \(real.sorted())")
+      #expect(listed.count == real.count, "\(path) lists a tool twice")
+    }
+  }
+
+  @Test func theHelpersCatchDrift() {
+    let table = "## A\n\n| Command | Does |\n|---|---|\n| `x` | y `z` |\n| `w` | v |\n\ntext `q`\n"
+    let rows = firstColumns(ofTablesHeaded: "Command", in: table)
+    #expect(rows.map(\.section) == ["A", "A"] && rows.map(\.cell) == [["x"], ["w"]])
+    let help =
+      "USAGE: n\n\nEVERYDAY SUBCOMMANDS:\n  a   Does a.\n    wrapped\n  b   Does b.\n\nADVANCED: DESIGN SUBCOMMANDS:\n  c  C.\n\nOPTIONS:\n  -h  help\n"
+    #expect(commandGroups(inHelp: help) == ["EVERYDAY": ["a", "b"], "ADVANCED: DESIGN": ["c"]])
+    #expect(
+      modelCounts(in: "the 21 models; each of the 40 model identifiers\n- Models: 7; 3 catalogued models; 5 more") == [
+        21, 40, 7, 3,
+      ])
+    #expect(
+      exitStatuses(inSource: "static let ok: Int32 = 0\n  static let noProfile: Int32 = 4\nlet x: Int = 9") == [0, 4])
+    #expect(namedWithoutJSON(in: "Every command takes `--json` except `mcp` and `x`. Also `y`.") == ["mcp", "x"])
+    #expect(namedWithoutJSON(in: "Every command takes `--json`.").isEmpty)
+  }
+}
