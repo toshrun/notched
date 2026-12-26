@@ -12,7 +12,7 @@ notched doctor
 This Mac: Mac15,13, panel 2880×1864, macOS 26.5.2 (25F84)
 Profile: none published for Mac15,13
 Good for: The outline falls back to the rectangle macOS reports, which has square corners and is not the real shape; nothing here is measured.
-Next: Make a profile: docs/check-a-mac.md
+Next: Fit it by hand: notched fit
 ```
 
 The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. A Mac with no cut-out has nothing to profile and `doctor` exits 0: `none`, `measured` where the catalogue states it (the MacBook Air (M1, 2020)), `none`, `systemReported` where it does not. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:

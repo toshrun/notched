@@ -168,7 +168,7 @@ Catalogue digest: `sha256:34657366c967f976b3c68588594a2f85b488d048eacfaf6f53cd62
 | MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | none …
 ```
 
-The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 21 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.
+The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 40 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.
 
 ## Is a model catalogue valid?
 

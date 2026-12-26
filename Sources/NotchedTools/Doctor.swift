@@ -152,7 +152,11 @@ public struct DoctorReport: Equatable, Sendable {
     if profile == nil && cutout.isUnknown {
       return "Cut-out unknown: macOS reports none and the catalogue does not state it; nothing to profile."
     }
-    guard let profile else { return "Make a profile: docs/check-a-mac.md" }
+    guard let profile else {
+      // Notched shows no fit card where macOS reports no cut-out, so `fit` is a dead end there
+      if cutout.reportsNoneButStatesOne { return "Send what macOS reports: notched report --contribute" }
+      return "Fit it by hand: notched fit"
+    }
     switch profile.status {
     case .reported, .seed: return "Measure it properly: docs/measuring.md"
     case .measured, .corroborated, .validated:
