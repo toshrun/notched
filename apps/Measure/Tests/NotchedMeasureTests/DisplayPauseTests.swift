@@ -371,7 +371,7 @@ struct DisplayPauseTests {
       #expect(model.probeWait == nil, "idle: the probe can start")
       model.startSession()
       #expect(model.activity == .measuring, "\(model.message ?? "")")
-      let wait = "Finish or stop the session to run a probe."
+      let wait = "Finish the session to run a probe."
       #expect(model.probeWait == wait)
       model.activity = .betweenBlocks(next: 2)
       #expect(model.probeWait == wait)
@@ -632,6 +632,76 @@ struct DisplayPauseTests {
       runner.key(.enter)
       #expect(stage.stimulus != nil && sink.calls == 0)
     }
+  }
+
+  /// F5: a change on the card of an answer not saved returns to that card, never to alignment or a repeated picture.
+  @Test func aChangeOnTheAnswerNotSavedCardComesBackToThatCard() throws {
+    try withTemporaryStorageRoot {
+      let (log, _) = try flakySessionLog(failOn: 1)
+      let stage = RecordingStage()
+      let runner = TaskRunner(log: log, onBlockEnd: { _ in }, onFinished: { _ in }, stage: { _ in stage })
+      runner.beginBlock()
+      for _ in 1...4 { runner.key(.enter) }
+      try #require(stage.stimulus != nil)
+      runner.key(.space)
+      let unsaved = try #require(stage.card)
+      try #require(unsaved.contains("ANSWER NOT SAVED"))
+      runner.displayChanged(Self.changes[0])
+      #expect(stage.card?.contains("ANSWER NOT SAVED") == false, "the display card replaces it")
+      runner.displayBack(frame: Self.frame)
+      runner.key(.enter)
+      #expect(stage.card == runner.log.unsavedText && stage.card?.contains("ANSWER NOT SAVED") == true)
+      #expect(runner.log.run.completed == 0)
+    }
+  }
+
+  /// F6: a change in the gap after the answer that ends a block, or the session, shows the card, and once the display
+  /// is back Return ends the block or the session, with no alignment and no repeated picture.
+  @Test(arguments: [false, true]) func aChangeInTheGapAfterTheLastAnswerStillEndsTheBlockOrSession(
+    session: Bool
+  ) throws {
+    try withTemporaryStorageRoot {
+      // the trials answered before the last one of the block, or of the session
+      let count = try withTemporaryStorageRoot { () throws -> Int in
+        var count = 0
+        var scratch = try flakySessionLog(failOn: 100_000).log
+        var driver = SessionDriver()
+        while session ? scratch.run.completed < scratch.run.totalTrials : scratch.run.currentBlock == 1 {
+          _ = driver.answer(&scratch)
+          count += 1
+        }
+        return count
+      }
+      var (log, _) = try flakySessionLog(failOn: 100_000)
+      var driver = SessionDriver()
+      for _ in 1..<count { _ = driver.answer(&log) }
+      let ended = Ended()
+      let stage = RecordingStage()
+      let runner = TaskRunner(
+        log: log, onBlockEnd: { _ in ended.blocks += 1 }, onFinished: { _ in ended.finished += 1 },
+        stage: { _ in stage })
+      runner.beginBlock()
+      var presses = 0
+      while stage.stimulus == nil && presses < 10 {
+        runner.key(.enter)
+        presses += 1
+      }
+      try #require(stage.stimulus != nil, "the last picture is up")
+      runner.key(.space)
+      try #require(runner.log.run.completed == count)
+      runner.displayChanged(Self.changes[0])
+      runner.displayBack(frame: Self.frame)
+      #expect(ended.blocks == 0 && ended.finished == 0, "nothing ends while the card shows")
+      runner.key(.enter)
+      #expect(session ? ended.finished == 1 && ended.blocks == 0 : ended.blocks == 1 && ended.finished == 0)
+      #expect(stage.card?.contains("Close one eye.") != true && stage.stimulus == nil)
+    }
+  }
+
+  /// What a runner's callbacks were told.
+  @MainActor private final class Ended {
+    var blocks = 0
+    var finished = 0
   }
 }
 

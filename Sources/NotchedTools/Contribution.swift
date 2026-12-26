@@ -1,16 +1,146 @@
-// What `notched report --contribute` prepares: the pre-filled form address and the notice of what a record holds.
+// What `notched report --contribute` and `notched contribute` prepare: the pre-filled form addresses, and the notice of
+// what a record holds.
 import Foundation
 import NotchedCore
+
+#if canImport(NotchedMac)
+  import NotchedMac
+#endif
+
+/// The repository's address for a new issue from one of its forms.
+private let newIssue = "https://github.com/toshrun/notched/issues/new?template="
+
+/// `value` percent-encoded for a query string: everything but the unreserved characters.
+private func formValue(_ value: String) -> String {
+  let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+  return value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? value
+}
+
+/// The address of the issue form `template` with `fields` filled in, in the order given.
+private func formAddress(template: String, _ fields: [(id: String, value: String)]) -> String {
+  newIssue + template + fields.map { "&\($0.id)=\(formValue($0.value))" }.joined()
+}
+
+/// A profile ready to contribute: the profile, validated, and the address of its pre-filled form.
+public struct ProfileContribution: Sendable {
+  public let profile: Profile
+  /// The "Submit a profile" form with the digest and the validation filled in, and the display when this Mac is the
+  /// profile's.
+  public let form: String
+  /// Why the form has no Display field, left for the person to fill in; nil when it is filled in.
+  public let displayLeftOut: DisplayLeftOut?
+}
+
+/// Why a profile's form has no Display field.
+public enum DisplayLeftOut: Sendable, Equatable {
+  /// This Mac's displays were read, and none has the profile's key.
+  case notThisMac
+  /// No display could be read here: outside macOS, or with no active display.
+  case noDisplayRead
+}
+
+/// The displays of the Mac a contribution is prepared on: each active display's key, and what `notched identify`
+/// prints for it.
+public struct ContributingMac: Sendable {
+  /// One active display: its key, and its lines of `notched identify`.
+  public struct Display: Sendable, Equatable {
+    public let key: ProfileKey
+    public let identify: String
+
+    public init(key: ProfileKey, identify: String) {
+      self.key = key
+      self.identify = identify
+    }
+  }
+
+  public let displays: [Display]
+
+  public init(displays: [Display]) {
+    self.displays = displays
+  }
+}
 
 extension Operations {
   /// The page that opens a record contribution with the record and the version already filled in: the repository's
   /// "Submit a reported record" issue form. Opening it posts nothing; the person reviews and submits it.
   public static func contributionURL(record: ReportedGeometry, version: String) throws -> String {
     let text = String(decoding: try record.fileBytes(), as: UTF8.self)
-    let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-    func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: unreserved) ?? s }
-    return
-      "https://github.com/toshrun/notched/issues/new?template=submit-record.yml&record=\(q(text))&version=\(q(version))"
+    return formAddress(template: "submit-record.yml", [("record", text), ("version", version)])
+  }
+
+  /// `report --contribute --json`: the record's envelope with the file it was written to and the form's address.
+  public static func reportContributionJSON(record: ReportedGeometry, file: String, form: String) -> JSONValue {
+    var o = reportedGeometryJSON(record).objectValue ?? [:]
+    o["file"] = .string(file)
+    o["form"] = .string(form)
+    return .object(o)
+  }
+
+  /// The form's Display field for `profile` from `mac`: the `identify` lines of its displays with the profile's key
+  /// alone, else nil. The form is public, and another display's name can be one the person chose (an AirPlay or
+  /// Sidecar display), while it says nothing about the profile's.
+  public static func formDisplay(for profile: Profile, on mac: ContributingMac) -> String? {
+    let own = mac.displays.filter { !matchingProfiles(for: $0.key, in: [profile]).isEmpty }
+    return own.isEmpty ? nil : own.map(\.identify).joined(separator: "\n")
+  }
+
+  #if canImport(NotchedMac)
+    /// The Mac whose active displays are `displays`: each display's key, and what `notched identify` prints for it
+    /// against `profiles`; nil when there is no display.
+    public static func contributingMac(_ displays: [DisplayFacts], profiles: [Profile]) -> ContributingMac? {
+      let read = displays.compactMap { d in
+        (try? identifyText([d], profiles: profiles)).map { ContributingMac.Display(key: d.key, identify: $0) }
+      }
+      return read.isEmpty ? nil : ContributingMac(displays: read)
+    }
+  #endif
+
+  /// The line that says the Display field was left out of `profile`'s form, why, and how to fill it in.
+  public static func displayLeftOutNote(_ profile: Profile, _ reason: DisplayLeftOut) -> String {
+    let k = profile.key
+    let mac = "\(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight)"
+    switch reason {
+    case .notThisMac:
+      return
+        "display: left out, as this Mac is not the profile's (\(mac)); fill in the form's Display field with `notched identify` run on that Mac"
+    case .noDisplayRead:
+      return
+        "display: left out, as no display could be read here; fill in the form's Display field with `notched identify` run on the profile's Mac (\(mac))"
+    }
+  }
+
+  /// `FILE: valid, status STATUS`: the line `validate` prints for a valid profile, which `contribute` prints too and
+  /// its form's validation field holds.
+  public static func validationLine(_ p: Profile, file: String) -> String {
+    "\(file): valid, status \(p.status.rawValue)"
+  }
+
+  /// The "Submit a profile" form for the profile in `bytes`, with its digest, the validation line `notched validate`
+  /// prints for it, and the display filled in: the `identify` lines of `mac`'s displays that are the profile's
+  /// (``formDisplay(for:on:)``), else nothing. The profile itself is not in the address, which would pass GitHub's
+  /// limit: the person attaches the file. `fileName` names it in the validation line and the error; only the last
+  /// path component of whatever is given is used, since the form is public and a folder can name the person. `mac` is
+  /// nil, or holds no display, when no display was read.
+  /// - Throws: `profile`, naming every problem, when `bytes` is not a valid profile.
+  public static func profileContribution(bytes: [UInt8], fileName: String, mac: ContributingMac?) throws
+    -> ProfileContribution
+  {
+    let fileName = URL(fileURLWithPath: fileName).lastPathComponent
+    let report = try validateProfile(bytes: bytes)
+    guard report.ok, let p = report.profile else {
+      throw NotchedError(
+        .profile, "\(fileName) is not a valid profile: " + report.problems.joined(separator: "; "),
+        brief: (["\(fileName) is not a valid profile:"] + report.problems.map { "  \($0)" }).joined(separator: "\n"))
+    }
+    var fields: [(id: String, value: String)] = [
+      ("digest", p.digest), ("validate", validationLine(p, file: fileName)),
+    ]
+    let read = mac.flatMap { $0.displays.isEmpty ? nil : $0 }
+    let display = read.flatMap { formDisplay(for: p, on: $0) }
+    if let display { fields.append(("identify", display)) }
+    let leftOut: DisplayLeftOut? = display != nil ? nil : read == nil ? .noDisplayRead : .notThisMac
+    return ProfileContribution(
+      profile: p, form: formAddress(template: "submit-profile.yml", fields), displayLeftOut: leftOut)
   }
 
   /// What a contributed record holds, in one paragraph, so the person knows before it is sent.

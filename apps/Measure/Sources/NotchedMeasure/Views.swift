@@ -289,15 +289,53 @@ struct ReportView: View {
         Well(aspect: plot.aspect) { plot }
         ReportSummary(digest: digest)
         DetailsGroup(digest: digest, isOpen: $model.reportDetailsOpen)
-        ButtonRow(
-          buttons: [
-            RowButton(.panelDescription) { model.choosePanel() },
-            report.profile.map { p in RowButton(.exportProfile) { model.export(profile: p) } },
-          ].compactMap { $0 })
+        ReportActions(model: model, profile: report.profile)
       }
       .textSelection(.enabled)
     }
   }
+}
+
+/// The report's buttons, and once the profile is saved, the command that sends it for review on its own line with the
+/// folder it went to faint under it. `commandHovered` draws the command as under the pointer, for a snapshot.
+struct ReportActions: View {
+  let model: AppModel
+  let profile: Profile?
+  var commandHovered = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+      ButtonRow(
+        buttons: [
+          RowButton(.panelDescription) { model.choosePanel() },
+          profile.map { p in RowButton(.exportProfile) { model.export(profile: p) } },
+        ].compactMap { $0 })
+      if let path = model.exportedPath {
+        // the folder a subtext under its command, 4 pt below it
+        VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
+          CommandBlock(command: contributeCommand(path: path), hovered: commandHovered)
+          Text("in \(Text(exportFolder(path: path)).italic())").font(Look.caption).foregroundStyle(Look.secondary)
+            .textSelection(.enabled)
+        }
+      }
+    }
+  }
+}
+
+/// The folder the profile saved at `path` went to, for the faint line under its command.
+func exportFolder(path: String) -> String {
+  (path as NSString).deletingLastPathComponent
+}
+
+/// The `notched contribute` command for the profile saved at `path`, the path single-quoted so the command pastes into
+/// a shell whatever the path holds.
+func contributeCommand(path: String) -> String {
+  "notched contribute \(shellQuoted(path))"
+}
+
+/// `text` as one shell word: in single quotes, each `'` written as `'\''`.
+func shellQuoted(_ text: String) -> String {
+  "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
 }
 
 /// What a person acts on, above Details: the status and what holds it, the width and the centre to a tenth of a pixel,

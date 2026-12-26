@@ -177,7 +177,7 @@ Panel description in the Report tab stores a panel description file for the disp
 
 Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile, pass its folder with `--profiles` or its file as `profile` ([`agents.md`](agents.md)); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
-The seeds are in `~/Library/Application Support/Notched/seeds` (the folder was `Notched Measure/seeds` up to 0.4 and moves on first use): the seed as `<model>-<width>x<height>.json` and a hole fit beside it as `<model>-<width>x<height>.hole.json`. The app keeps its other files in `~/Library/Application Support/Notched Measure`: each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
+The seeds are in `~/Library/Application Support/Notched/seeds` (the folder was `Notched Measure/seeds` up to 0.4 and moves on first use): the seed as `<model>-<width>x<height>.json`, a hole fit beside it as `<model>-<width>x<height>.hole.json`, and a probe's answers as `<model>-<width>x<height>.probe.json`, which the tools passing over seeds leave out without a word. The app keeps its other files in `~/Library/Application Support/Notched Measure`: each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
 notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json

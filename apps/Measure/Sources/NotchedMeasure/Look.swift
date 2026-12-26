@@ -1,4 +1,5 @@
 // Notched Measure's look: the Rigging library's dark palette, violet primary, capsule buttons 28 pt high.
+import AppKit
 import Rigging
 import SwiftUI
 
@@ -71,6 +72,21 @@ enum Look {
   /// plot once always took; at 64 pt a flat contour's corners and bars still read.
   static let wellHeight = 64.0...220.0
   static let buttonHeight = 28.0
+  /// A command: the library's code face, in which its rules draw commands.
+  static let code = RiggingNotched.Typography.code
+  /// A command line's soft fill: the library's code fill.
+  static let commandFill = D.codeFill
+  /// The Copy chip inside a command line: the library's sunken surface, darker than the line's fill.
+  static let copyChip = D.surfaceSunken
+  /// A chip's label: the library's label.
+  static let chipLabel = RiggingNotched.Typography.label
+  /// The Copy chip's height: the library's code line height.
+  static let copyChipHeight = 18.0
+  /// How far the Copy chip sits inside its command line, alike above, below and at the right: the library's s1.
+  static let copyChipInset = RiggingNotched.Space.s1
+  /// A command line's height: the chip's and its inset above and below, so the chip sits `copyChipInset` inside the
+  /// line on every side.
+  static let commandHeight = copyChipHeight + 2 * copyChipInset
 }
 
 /// A capsule button 28 pt high: violet with ink text when primary, the library's secondary fill otherwise.
@@ -243,6 +259,46 @@ struct StateWord: View {
       text
     }
   }
+}
+
+/// A command on one line in the library's code face on its code fill, sized to the text so it reads as a line of code
+/// rather than a button: selectable, middle-truncated before a Copy chip at its trailing edge that shows while the
+/// pointer is over it. The chip's space is kept when it is hidden, so the text never runs under it. The chip is the one
+/// button outside a `ButtonRow` (docs/design/rules.md). The line is `Look.commandHeight` high with the text centred in
+/// it, so the chip sits `Look.copyChipInset` inside it above, below and at the right. `hovered` starts it as under the
+/// pointer, for a snapshot.
+struct CommandBlock: View {
+  let command: String
+  @State private var hovered: Bool
+
+  init(command: String, hovered: Bool = false) {
+    self.command = command
+    _hovered = State(initialValue: hovered)
+  }
+
+  var body: some View {
+    HStack(spacing: RiggingNotched.Space.s2) {
+      Text(command).font(Look.code)
+        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+      Button {
+        copyText(command, to: .general)
+      } label: {
+        Text("Copy").font(Look.chipLabel).foregroundStyle(Look.text)
+          .padding(.horizontal, RiggingNotched.Space.s2).frame(height: Look.copyChipHeight)
+          .background(Capsule(style: .continuous).fill(Look.copyChip))
+      }
+      .buttonStyle(.plain).fixedSize().opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
+    }
+    .padding(.leading, RiggingNotched.Space.s2).padding(.trailing, Look.copyChipInset).frame(height: Look.commandHeight)
+    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous).fill(Look.commandFill))
+    .onHover { hovered = $0 }
+  }
+}
+
+/// Puts `text` on `pasteboard` as plain text in place of what it held; false when the pasteboard refuses it.
+@discardableResult func copyText(_ text: String, to pasteboard: NSPasteboard) -> Bool {
+  pasteboard.clearContents()
+  return pasteboard.setString(text, forType: .string)
 }
 
 extension View {

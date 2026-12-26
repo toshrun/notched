@@ -105,4 +105,15 @@ import Testing
     #expect(text.contains("no serial number, host name, user name, path, or date"))
     #expect(text.contains("posts nothing"))
   }
+
+  /// `report --contribute --json` keeps the record's envelope and adds the file it wrote and the form's address.
+  @Test func reportContributionJSONAddsTheFileAndTheForm() throws {
+    let r = try record()
+    let form = try Operations.contributionURL(record: r, version: "0.4.0")
+    let doc = Operations.reportContributionJSON(record: r, file: "out/record.json", form: form)
+    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "trust", "record", "file", "form"])
+    #expect(doc["ok"] == .bool(true) && doc["trust"] == .string("systemReported"))
+    #expect(doc["record"] == r.json)
+    #expect(doc["file"] == .string("out/record.json") && doc["form"] == .string(form))
+  }
 }
