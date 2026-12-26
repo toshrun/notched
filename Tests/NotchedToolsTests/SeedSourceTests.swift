@@ -95,6 +95,43 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     #expect(said[1] == "seed skipped: c-measured.json: status measured, not seed", "\(said)")
   }
 
+  @Test func aSeedBesideItsCompanionFilesIsReadInSilence() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let hole = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-hole-punch.json").path)
+    try write(try variant(id: "good", date: "2026-12-01"), as: "Mac17,2-3024x1964.json", in: dir)
+    try write(try variant(id: "old", date: "2026-11-01"), as: "Mac17,2-3024x1964.previous.json", in: dir)
+    try write(hole, as: "Mac17,2-3024x1964.hole.json", in: dir)
+    try Data(#"{"answers":[]}"#.utf8).write(to: dir.appendingPathComponent("Mac17,2-3024x1964.probe.json"))
+    var said: [String] = []
+    let seeds = SeedSource.folder(dir.path).load(report: { said.append($0) })
+    #expect(seeds.map(\.id) == ["good"])
+    #expect(said.isEmpty, "\(said)")
+    #expect(SeedsFolder.read(dir).skipped.isEmpty)
+  }
+
+  @Test func aBrokenSeedBesideItsProbeRecordIsStillNamedOnce() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data("{ not json".utf8).write(to: dir.appendingPathComponent("Mac17,2-3024x1964.json"))
+    try Data(#"{"answers":[]}"#.utf8).write(to: dir.appendingPathComponent("Mac17,2-3024x1964.probe.json"))
+    let read = SeedsFolder.read(dir)
+    #expect(read.seeds.isEmpty)
+    #expect(read.skipped.count == 1, "\(read.skipped)")
+    #expect(read.skipped.first?.hasPrefix("Mac17,2-3024x1964.json: ") == true, "\(read.skipped)")
+  }
+
+  @Test func aFileNamedOnlyProbeIsNotAProbeRecord() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data(#"{"answers":[]}"#.utf8).write(to: dir.appendingPathComponent("probe.json"))
+    try Data(#"{"answers":[]}"#.utf8).write(to: dir.appendingPathComponent(".probe.json"))
+    let read = SeedsFolder.read(dir)
+    #expect(read.skipped.count == 2, "\(read.skipped)")
+    #expect(read.skipped.contains { $0.hasPrefix("probe.json: ") }, "\(read.skipped)")
+  }
+
   @Test func aHoleFitIsNotTheDisplaysSeed() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

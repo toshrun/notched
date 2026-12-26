@@ -52,12 +52,12 @@ private let snapshotFolder: URL? = ProcessInfo.processInfo.environment["NOTCHMEA
 }
 
 /// `view` drawn by AppKit at 2x, whatever the screen's scale, into a bitmap, in a window that is never shown.
-@MainActor private func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
+@MainActor func render<V: View>(_ view: V, size: CGSize) throws -> NSBitmapImageRep {
   try draw(host(view, size: size).view)
 }
 
-/// The synthetic seed, for the inspector with a profile open.
-private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
+/// The synthetic seed, or the vector at `path`, for a view that needs a profile to show.
+func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") throws -> Profile {
   let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -319,6 +319,44 @@ private func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.j
     #expect(near(centre, fill), "the field's middle is \(centre), not the library's fill \(fill)")
     let outside = try pixel(image, left - 1, midY)
     #expect(near(outside, window), "outside the rim, \(outside) is the window colour")
+  }
+
+  /// The Copy chip sits evenly inside its command line, as docs/design/rules.md draws a command: the library's s1 above
+  /// it, below it and at its right. A long command fills the width, so the line's right edge is a whole point.
+  @Test @MainActor func theCopyChipSitsEvenlyInsideTheCommandLine() throws {
+    let window = try bytes(NSColor(Look.window))
+    let line = try blend(Look.commandFill, over: window)
+    let chip = try blend(Look.copyChip, over: line)
+    let size = CGSize(width: 300, height: 40)
+    let block = CommandBlock(
+      command: contributeCommand(path: "/Users/a/\(String(repeating: "long/", count: 20))p.json"), hovered: true)
+    let image = try #require(
+      try render(
+        block.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook(), size: size
+      )
+      .cgImage)
+    let data = try pixels(image)
+    // the rows and columns, in pixels at 2x, where `colour` is drawn within 2 a channel
+    func extent(of colour: [Int]) throws -> (top: Int, bottom: Int, right: Int) {
+      var (top, bottom, right) = (Int.max, Int.min, Int.min)
+      for y in 0..<image.height {
+        for x in 0..<image.width {
+          let i = (y * image.width + x) * 4
+          guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= 2 }) else { continue }
+          (top, bottom, right) = (min(top, y), max(bottom, y), max(right, x))
+        }
+      }
+      try #require(top <= bottom, "\(colour) is drawn")
+      return (top, bottom, right)
+    }
+    let (outer, inner) = (try extent(of: line), try extent(of: chip))
+    let inset = 2 * Int(Look.copyChipInset)
+    for (side, gap) in [
+      ("above", inner.top - outer.top), ("below", outer.bottom - inner.bottom), ("right of", outer.right - inner.right),
+    ] {
+      #expect(
+        abs(gap - inset) <= 1, "the chip sits \(Double(gap) / 2) pt inside the line \(side) it, not \(inset / 2) pt")
+    }
   }
 
   /// The field shows when it has focus, as macOS's focus ring did: its rim is then the library's focus colour, one point
@@ -730,6 +768,29 @@ struct SnapshotTests {
         ReportFixture.show(shown, in: model)
         model.reportDetailsOpen = open
         try save(try #require(try render(report, size: CGSize(width: 760, height: height)).cgImage), name, in: folder)
+      }
+    }
+  }
+
+  /// The report's buttons with the export profile shown, before a save and after one, the command under the pointer
+  /// so its Copy chip shows.
+  @Test @MainActor func savesTheReportActions() throws {
+    let folder = try #require(snapshotFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      let profile = try syntheticProfile()
+      for (name, path, height) in [("before", nil, 72), ("after", "/Users/observer/Documents/\(profile.id).json", 112)]
+        as [(String, String?, Double)]
+      {
+        model.exportedPath = path
+        let view = ReportActions(model: model, profile: profile, commandHovered: true).padding(RiggingNotched.Space.s3)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).measureLook()
+        let image = try #require(try render(view, size: CGSize(width: 760, height: height)).cgImage)
+        let url = folder.appendingPathComponent("measure-export-\(name).png")
+        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, image, nil)
+        #expect(CGImageDestinationFinalize(out))
       }
     }
   }
