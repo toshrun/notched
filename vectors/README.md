@@ -1,6 +1,6 @@
 # Test vectors
 
-For anyone who implements the profile format in another language, to check it against language-neutral cases, released under CC0-1.0 (see `../LICENSE-DATA`). The rules they test are in `../docs/definition.md`.
+For anyone who implements the profile format in another language, to check it against language-neutral cases, released under CC BY 4.0 (see `../LICENSE-DATA`; credit: [README](../README.md#licence)). The rules they test are in `../docs/definition.md`.
 
 | File | Cases |
 | --- | --- |
