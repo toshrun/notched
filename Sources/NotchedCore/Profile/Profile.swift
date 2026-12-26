@@ -1,5 +1,7 @@
-// Profile: one display cut-out, schema 0.3 by default, 0.4 when it states a cut-out kind or panel construction, and 0.5
-// when it states panel corners or a cut-out of kind none (0.2 profiles still decode). See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.3 by default, 0.4 when it states a cut-out kind or panel construction, 0.5
+// when it states panel corners or a cut-out of kind none, 0.6 with a macos-bezel-path measurement, and 0.7 when it
+// states a square corner, leaves a corner out, or states a panel without its technology (0.2 profiles still decode).
+// See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
@@ -387,18 +389,21 @@ public struct PanelSubpixelLayout: Equatable, Sendable {
   }
 }
 
-/// One outer corner of the panel: a curve and its radius in panel pixels. Schema 0.5.
+/// One outer corner of the panel: a curve and its radius in panel pixels. Schema 0.5; `square` from schema 0.7.
 public struct PanelCorner: Equatable, Sendable {
   public enum Curve: Equatable, Sendable {
     /// A quarter circle.
     case circular
     /// `|x/r|^n + |y/r|^n = 1` with exponent `n`, 2 < n <= 8.
     case superellipse(exponent: Double)
+    /// The two edges meet at a point: no curve and no radius. Schema 0.7.
+    case square
   }
 
   public var curve: Curve
   /// Panel pixels, greater than 0: how far the curve reaches along the top or bottom edge. For a circular corner, and a
-  /// superellipse with no `radiusY`, also how far it reaches along the side edge.
+  /// superellipse with no `radiusY`, also how far it reaches along the side edge. 0 for a square corner, which has
+  /// none.
   public var radius: Double
   /// Panel pixels, greater than 0: how far a superellipse reaches along the side edge. Nil means equal to `radius`;
   /// a circular corner ignores it and is never written with one.
@@ -418,37 +423,66 @@ public struct PanelCorner: Equatable, Sendable {
 
   public static func circular(radius: Double) -> PanelCorner { PanelCorner(curve: .circular, radius: radius) }
 
+  /// A square corner: radius 0, no `radiusY`.
+  public static let square = PanelCorner(curve: .square, radius: 0)
+
   public static func superellipse(radius: Double, radiusY: Double? = nil, exponent: Double) -> PanelCorner {
     PanelCorner(curve: .superellipse(exponent: exponent), radius: radius, radiusY: radiusY)
   }
 }
 
-/// The panel's four outer corners. Schema 0.5. The values are hand-fit and carry no error of their own: the profile's
-/// `error` does not cover them, whatever its status.
+/// The panel's outer corners: each one stated, or nil when nobody measured it. Schema 0.5 states all four, none square;
+/// from schema 0.7 a corner may be square or left out, and at least one is stated. The values are hand-fit and carry
+/// no error of their own: the profile's `error` does not cover them, whatever its status.
 public struct PanelCorners: Equatable, Sendable {
-  public var topLeft: PanelCorner
-  public var topRight: PanelCorner
-  public var bottomLeft: PanelCorner
-  public var bottomRight: PanelCorner
+  public var topLeft: PanelCorner?
+  public var topRight: PanelCorner?
+  public var bottomLeft: PanelCorner?
+  public var bottomRight: PanelCorner?
 
-  public init(topLeft: PanelCorner, topRight: PanelCorner, bottomLeft: PanelCorner, bottomRight: PanelCorner) {
+  public init(
+    topLeft: PanelCorner? = nil, topRight: PanelCorner? = nil, bottomLeft: PanelCorner? = nil,
+    bottomRight: PanelCorner? = nil
+  ) {
     self.topLeft = topLeft
     self.topRight = topRight
     self.bottomLeft = bottomLeft
     self.bottomRight = bottomRight
   }
+
+  /// The corners by their name in a document, in a fixed order; nil for a corner nobody measured.
+  public var named: [(name: String, corner: PanelCorner?)] {
+    [("topLeft", topLeft), ("topRight", topRight), ("bottomLeft", bottomLeft), ("bottomRight", bottomRight)]
+  }
+
+  /// Whether no corner is stated, which no schema allows.
+  var isEmpty: Bool { named.allSatisfy { $0.corner == nil } }
+
+  /// Whether a corner is left out, as nobody measured it. Schema 0.7.
+  var leavesACornerOut: Bool { named.contains { $0.corner == nil } }
+
+  /// Whether a corner is square. Schema 0.7.
+  var hasASquareCorner: Bool { named.contains { $0.corner?.curve == .square } }
 }
 
-/// How the panel is built. Schema 0.4; `corners` from schema 0.5.
+/// How the panel is built. Schema 0.4; `corners` from schema 0.5; corners without `technology` from schema 0.7.
 public struct PanelConstruction: Equatable, Sendable {
-  public var technology: PanelTechnology
+  /// Nil when the profile does not state it, as a hand fit of the corners does not know it. Schema 0.7.
+  public var technology: PanelTechnology?
   public var subpixelLayout: PanelSubpixelLayout?
   public var corners: PanelCorners?
 
-  public init(technology: PanelTechnology, subpixelLayout: PanelSubpixelLayout? = nil, corners: PanelCorners? = nil) {
+  public init(
+    technology: PanelTechnology? = nil, subpixelLayout: PanelSubpixelLayout? = nil, corners: PanelCorners? = nil
+  ) {
     self.technology = technology
     self.subpixelLayout = subpixelLayout
     self.corners = corners
+  }
+
+  /// Whether the block uses what only schema 0.7 allows: no technology, a corner left out, or a square corner.
+  var needsCornerKindsSchema: Bool {
+    technology == nil || corners.map { $0.leavesACornerOut || $0.hasASquareCorner } == true
   }
 }
 
@@ -465,8 +499,11 @@ public struct Profile: Equatable, Sendable {
   public static let cornersSchemaVersion = "0.5"
   /// The first schema version that allows a `macos-bezel-path` measurement. A profile that has one is written in it.
   public static let bezelPathSchemaVersion = "0.6"
+  /// The first schema version that allows a square corner, a corner left out of `panel.corners`, and a panel without
+  /// its technology. A profile that uses any of them is written in it.
+  public static let cornerKindsSchemaVersion = "0.7"
   /// The schema versions `decode` accepts, oldest first.
-  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5", "0.6"]
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -506,6 +543,8 @@ public struct Profile: Equatable, Sendable {
   ) {
     if let schema {
       self.schema = schema
+    } else if panel?.needsCornerKindsSchema == true {
+      self.schema = Profile.cornerKindsSchemaVersion
     } else if measurements.contains(where: { $0.method == .macosBezelPath }) {
       self.schema = Profile.bezelPathSchemaVersion
     } else if panel?.corners != nil || cutout?.kind == .noCutout {

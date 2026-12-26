@@ -27,7 +27,12 @@ public let maximumContourSpacing = 0.25
 ///   (`bezel-path-alone-is-reported`); it carries the fit of each piece of the outline, and no other method does
 ///   (`bezel-path-fits-missing`, `fits-need-bezel-path`, `bezel-path-fit-invalid`);
 /// - a corner reaches at most half the panel's width and half its height, and two corners on one edge together
-///   are at most that edge's length (`corner-radius-too-large`);
+///   are at most that edge's length (`corner-radius-too-large`; a square corner and one left out reach 0);
+/// - a square corner, a corner left out of `panel.corners`, and a panel without technology need schema 0.7
+///   (`square-corner-needs-schema-0.7`, `unmeasured-corner-needs-schema-0.7`,
+///   `panel-without-technology-needs-schema-0.7`); a square corner has no radius or exponent
+///   (`square-corner-has-radius`), a corner's curve is circular, superellipse or square (`corner-curve-unknown`), and
+///   `corners` states at least one corner (`corners-empty`), named from the document when it does not decode;
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
 ///   only when the profile states a cutout);
@@ -46,8 +51,9 @@ public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let violations = try schema.validate(document)
   guard violations.isEmpty else {
     // the named cut-out rules first, when the document still decodes, so a fault the schema also states keeps its
-    // name; the other semantic rules assume a schema-valid document (coverage indices, contour bounds)
-    let named = (try? Profile.decode(document)).map(cutoutProblems) ?? []
+    // name; the corner rules read the document itself, as a corner the schema refuses may not decode. The other
+    // semantic rules assume a schema-valid document (coverage indices, contour bounds)
+    let named = ((try? Profile.decode(document)).map(cutoutProblems) ?? []) + cornerDocumentProblems(document)
     return ProfileReport(problems: named + violations.map(\.description), profile: nil)
   }
   let profile = try Profile.decode(document)
@@ -198,6 +204,7 @@ private func cutoutProblems(_ p: Profile) -> [String] {
       "corners-need-schema-0.5: schema \(p.schema) has no panel corners; it needs schema \(Profile.cornersSchemaVersion)"
     )
   }
+  out += cornerKindsSchemaProblems(p)
   if p.measurements.contains(where: { $0.method == .macosBezelPath })
     && schemaPrecedes(p.schema, Profile.bezelPathSchemaVersion)
   {
@@ -253,6 +260,58 @@ private func cutoutProblems(_ p: Profile) -> [String] {
   return out
 }
 
+/// What only schema 0.7 allows, named in a profile written in an older schema that allows the block it sits in: a
+/// square corner and a corner left out (in schema 0.5 and 0.6, where `corners` was first allowed), and a panel without
+/// technology (in schema 0.4 to 0.6, where `panel` was first allowed). An older schema is named by the earlier rule.
+private func cornerKindsSchemaProblems(_ p: Profile) -> [String] {
+  guard let panel = p.panel, schemaPrecedes(p.schema, Profile.cornerKindsSchemaVersion) else { return [] }
+  let version = Profile.cornerKindsSchemaVersion
+  var out: [String] = []
+  if let corners = panel.corners, !schemaPrecedes(p.schema, Profile.cornersSchemaVersion) {
+    if corners.hasASquareCorner {
+      out.append(
+        "square-corner-needs-schema-0.7: schema \(p.schema) has no square corner; it needs schema \(version)")
+    }
+    if corners.leavesACornerOut && !corners.isEmpty {
+      out.append(
+        "unmeasured-corner-needs-schema-0.7: schema \(p.schema) states all four corners; leaving one out needs schema \(version)"
+      )
+    }
+  }
+  if panel.technology == nil && !schemaPrecedes(p.schema, Profile.cutoutSchemaVersion) {
+    out.append(
+      "panel-without-technology-needs-schema-0.7: schema \(p.schema) needs the panel's technology; a panel without it needs schema \(version)"
+    )
+  }
+  return out
+}
+
+/// The names of the four corners in `panel.corners`.
+private let cornerNames = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+
+/// The corner rules read from a document the schema refused, which may not decode: a `corners` object that states no
+/// corner (`corners-empty`), a square corner with a radius or exponent (`square-corner-has-radius`), and a corner whose
+/// curve is missing or not circular, superellipse or square (`corner-curve-unknown`).
+private func cornerDocumentProblems(_ document: JSONValue) -> [String] {
+  guard let corners = document["panel"]?["corners"]?.objectValue else { return [] }
+  var out: [String] = []
+  if !cornerNames.contains(where: { corners[$0] != nil }) {
+    out.append("corners-empty: panel.corners states no corner; leave out the block, or state at least one corner")
+  }
+  for name in cornerNames {
+    guard let corner = corners[name] else { continue }
+    let curve = corner["curve"]?.stringValue
+    if curve == "square" && (corner["radius"] != nil || corner["radiusY"] != nil || corner["exponent"] != nil) {
+      out.append("square-corner-has-radius: corner \(name) is square and has a radius or exponent")
+    }
+    if !["circular", "superellipse", "square"].contains(curve) {
+      out.append(
+        "corner-curve-unknown: corner \(name) has curve \(curve ?? "missing"), not circular, superellipse or square")
+    }
+  }
+  return out
+}
+
 /// The rules on a `macos-bezel-path` measurement's `fits`: present for that method and for no other
 /// (`bezel-path-fits-missing`, `fits-need-bezel-path`), and for each piece a finite radius above 0 and, for a
 /// superellipse, an exponent above 2 and at most 8, as a corner's; a square piece has no radius; and a finite deviation
@@ -291,18 +350,29 @@ private func bezelFitProblems(_ p: Profile) -> [String] {
   return out
 }
 
-/// The rule on `panel.corners`: each corner reaches at most half the panel's width along the top or bottom edge and half
-/// its height along the side edge (`radiusY` when stated, else `radius`), and the two corners on an edge together at
-/// most that edge's length.
+/// The rules on `panel.corners`: at least one corner is stated (`corners-empty`); a square corner has radius 0 and no
+/// `radiusY` (`square-corner-has-radius`); each corner reaches at most half the panel's width along the top or bottom
+/// edge and half its height along the side edge (`radiusY` when stated, else `radius`), and the two corners on an edge
+/// together at most that edge's length, a square corner and one left out reaching 0. The schema states the first two
+/// for a document; this also holds a profile built in memory.
 private func cornerProblems(_ p: Profile) -> [String] {
   guard let c = p.panel?.corners else { return [] }
   let w = Double(p.key.panelWidth)
   let h = Double(p.key.panelHeight)
-  let named: [(String, PanelCorner)] = [
-    ("topLeft", c.topLeft), ("topRight", c.topRight), ("bottomLeft", c.bottomLeft), ("bottomRight", c.bottomRight),
-  ]
   var out: [String] = []
-  for (name, corner) in named where corner.radius > w / 2 || corner.verticalRadius > h / 2 {
+  if c.isEmpty {
+    out.append("corners-empty: panel.corners states no corner; leave out the block, or state at least one corner")
+  }
+  for case (let name, let corner?) in c.named
+  where corner.curve == .square && (corner.radius != 0 || corner.radiusY != nil) {
+    out.append("square-corner-has-radius: corner \(name) is square and has a radius or exponent")
+  }
+  /// How far `corner` reaches along the top or bottom edge and along the side edge.
+  func reach(_ corner: PanelCorner?) -> (along: Double, side: Double) {
+    guard let corner, corner.curve != .square else { return (0, 0) }
+    return (corner.radius, corner.verticalRadius)
+  }
+  for case (let name, let corner?) in c.named where reach(corner).along > w / 2 || reach(corner).side > h / 2 {
     let radii =
       corner.radiusY == nil ? "radius \(corner.radius) px" : "radii \(corner.radius) × \(corner.verticalRadius) px"
     out.append(
@@ -310,9 +380,10 @@ private func cornerProblems(_ p: Profile) -> [String] {
     )
   }
   let edges: [(String, Double, Double, Double)] = [
-    ("top", c.topLeft.radius, c.topRight.radius, w), ("bottom", c.bottomLeft.radius, c.bottomRight.radius, w),
-    ("left", c.topLeft.verticalRadius, c.bottomLeft.verticalRadius, h),
-    ("right", c.topRight.verticalRadius, c.bottomRight.verticalRadius, h),
+    ("top", reach(c.topLeft).along, reach(c.topRight).along, w),
+    ("bottom", reach(c.bottomLeft).along, reach(c.bottomRight).along, w),
+    ("left", reach(c.topLeft).side, reach(c.bottomLeft).side, h),
+    ("right", reach(c.topRight).side, reach(c.bottomRight).side, h),
   ]
   for (name, a, b, length) in edges where a + b > length {
     out.append("corner-radius-too-large: the corners on the \(name) edge total \(a + b) px, more than its \(length) px")

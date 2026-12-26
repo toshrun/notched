@@ -102,6 +102,39 @@ func syntheticNoneProfile05(id: String = "synthetic-none") throws -> Profile {
   ).sealed()
 }
 
+/// A synthetic notch seed in schema 0.7: the notch of the top-level seed, a `hand-fit` measurement, circular top
+/// corners of radius 40 px and square bottom corners, as macOS reports a MacBook's, and a panel with no technology, as
+/// a hand fit of the corners does not know it. Not a measurement of any device.
+func syntheticSquareCornersProfile(id: String = "synthetic-square-corners") throws -> Profile {
+  let notch = try syntheticProfile()
+  return try Profile(
+    id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test7,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41233),
+    fingerprint: notch.fingerprint, contour: notch.contour, status: .seed, scope: .model,
+    measurements: [Measurement(method: .handFit, version: "0.0.0", date: "2026-12-26", contributor: "test")],
+    panel: PanelConstruction(
+      corners: PanelCorners(
+        topLeft: .circular(radius: 40), topRight: .circular(radius: 40), bottomLeft: .square, bottomRight: .square))
+  ).sealed()
+}
+
+/// A synthetic notch seed in schema 0.7 with one corner of each state: circular top corners of radius 40 px, a square
+/// bottom-left corner, and the bottom-right corner left out, as nobody measured it; no panel technology. Not a
+/// measurement of any device.
+func syntheticOpenCornersProfile(id: String = "synthetic-open-corners") throws -> Profile {
+  let notch = try syntheticProfile()
+  return try Profile(
+    id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test8,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41234),
+    fingerprint: notch.fingerprint, contour: notch.contour, status: .seed, scope: .model,
+    measurements: [Measurement(method: .handFit, version: "0.0.0", date: "2026-12-26", contributor: "test")],
+    panel: PanelConstruction(
+      corners: PanelCorners(topLeft: .circular(radius: 40), topRight: .circular(radius: 40), bottomLeft: .square))
+  ).sealed()
+}
+
 /// The package's root directory.
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
