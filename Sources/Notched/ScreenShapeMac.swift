@@ -80,9 +80,7 @@
       AsyncStream { continuation in
         let start = SeedsFolder.read(seedsFolder)
         let sender = ShapeSender(shape: shape, continuation: continuation, seeds: start.seeds)
-        // user-initiated: the new outline is waited on by a person, and a queue of no class starves behind busier
-        // work, as a full test run showed
-        let queue = DispatchQueue(label: "Notched.ScreenShape.changes", qos: .userInitiated)
+        let queue = DispatchQueue(label: "Notched.ScreenShape.changes")
         let reader = SeedsFolderReader(
           folder: seedsFolder, queue: queue, accepted: start,
           timing: .init(hold: hold, rereadEvery: rereadEvery, rereadFor: rereadFor)

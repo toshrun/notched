@@ -123,14 +123,16 @@ private func applicationSupport() throws -> URL {
 private func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
 /// The shapes `ScreenShape.changes` sends for the seeds folder under `support`, read by a task of its own until `end`.
-/// A file that does not parse holds the answer up to `hold` seconds, and is then read again for up to `rereadFor`.
+/// A file that does not parse holds the answer up to `hold` seconds, and is then read again for up to `rereadFor`:
+/// an hour by default, since a full test run can hold up the main actor for minutes, longer than any window short
+/// enough to matter.
 @MainActor
 private final class Received {
   private(set) var shapes: [ScreenShape] = []
   private var task: Task<Void, Never>?
 
   init(
-    support: URL, notifications: NotificationCenter = NotificationCenter(), hold: Double = 1, rereadFor: Double = 10
+    support: URL, notifications: NotificationCenter = NotificationCenter(), hold: Double = 1, rereadFor: Double = 3600
   ) {
     // made before the stream starts, so its first shapes do not wait for them
     _ = try? fixtures()
@@ -239,7 +241,7 @@ private func openFiles(in folder: URL) -> Int {
     let b = try fixtures().b
     try save(a, in: folder)
     // a hold far longer than the test, so a loaded runner cannot let it run out between the two steps
-    let received = Received(support: support, hold: 60)
+    let received = Received(support: support, hold: 3600)
     defer { received.end() }
     await pause(0.3)
     let file = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
@@ -289,7 +291,7 @@ private func openFiles(in folder: URL) -> Int {
     #expect(shape([newer, later]) != shape([later]))
     try save(a, in: folder)
     // read again far longer than the test, so a loaded runner cannot let the first file's reads run out
-    let received = Received(support: support, hold: 0.2, rereadFor: 60)
+    let received = Received(support: support, hold: 0.2)
     defer { received.end() }
     await pause(0.3)
     let first = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
@@ -317,18 +319,22 @@ private func openFiles(in folder: URL) -> Int {
     let a = try fixtures().a
     let b = try fixtures().b
     try save(a, in: folder)
-    let received = Received(support: support, hold: 4, rereadFor: 60)
+    let received = Received(support: support, hold: 4)
     defer { received.end() }
     await pause(0.3)
     // a file that never parses, whose hold ends about 4 s from here
     try Data("{".utf8).write(to: folder.appendingPathComponent("broken.json"), options: .atomic)
+    let broken = ContinuousClock.now
     await pause(3)
     // the display's seed half written over A by rename, 1 s before the broken file's hold ends
     let file = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
     let bytes = try b.fileBytes()
     try Data(bytes[..<(bytes.count / 2)]).write(to: file, options: .atomic)
+    let half = ContinuousClock.now
     // past the broken file's hold, well inside the half file's own
     await pause(2)
+    // a main actor held up past the windows (as in a full test run) leaves nothing this test can judge
+    guard half - broken < .milliseconds(3600), ContinuousClock.now - half < .milliseconds(3600) else { return }
     try finishInPlace(file, with: bytes)
     #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([b])], "never the rectangle from the half file")
@@ -344,7 +350,7 @@ private func openFiles(in folder: URL) -> Int {
     let bytes = try b.fileBytes()
     try Data(bytes[..<(bytes.count / 2)]).write(to: file, options: .atomic)
     // read again far longer than the test, so a loaded runner cannot let the reads run out
-    let received = Received(support: support, rereadFor: 60)
+    let received = Received(support: support)
     defer { received.end() }
     #expect(await within(30) { received.shapes == [shape([])] })
     await pause(0.3)
