@@ -16,15 +16,21 @@ Notched gives the outline of a display's cut-out (notch or hole) and its screen 
 
 ## Get an outline
 
-Start with the one command that says what applies to this Mac: `notched doctor --json` (MCP `doctor`). It names the profile, its `status`, what that status is good for, and the one next step.
+Start with the one command that says what applies to this Mac: `notched doctor --json` (MCP tool `doctor`). It names the profile, its `status`, what that status is good for, and the one next step.
 
 ### Swift
 
-`import NotchedCore`, then `ScreenShape(for:)` or `ScreenShape.builtIn` gives the cut-out in points with `trust` on every value. `docs/screen-shape.md` and `docs/swift.md` have the calls. The `Operations` functions in `NotchedTools` are what the command line and the server call.
+`import Notched`, then `ScreenShape(for:)` or `ScreenShape.builtIn` gives the cut-out in points with a `trust` on every value:
+
+- `systemReported`: the rectangle macOS reports; never the real outline.
+- `seed`: a starting point, not a measurement.
+- `measured(errorPixels:)`: a measured profile; `errorPixels` is its largest 95% contour error in panel pixels.
+
+ `docs/screen-shape.md` and `docs/swift.md` have the calls. The `Operations` functions in `NotchedTools` are what the command line and the server call.
 
 ### Command line
 
-Add `--json` for a document a program reads. Each command below prints the same JSON as its MCP tool.
+Add `--json` for a document a program reads. `doctor`, `show`, `transform`, `validate-shape`, `report`, and `models` print the same JSON as the MCP tool of the same operation. Exceptions: `identify --json` with no profile for a cut-out also has `ok: false` and exits 4, where `list_displays` has `ok: true`; `export --format svg`, `coverage-png`, and `rows` have no tool; `export --format coverage` is indented where `get_coverage` is compact.
 
 - `notched doctor --json`: which profile applies, its status, the next step.
 - `notched identify --json`: active displays and their matching profiles (macOS).
@@ -61,6 +67,7 @@ Every result that comes from a profile carries `status` and `authoritative`.
 - `seed`: a starting point (probe, hand fit, imported mask). `authoritative` is false.
 - `measured`: reduced from a measurement, with error figures. `authoritative` is true.
 - `corroborated`: measured and confirmed by a second session. `authoritative` is true.
+- `validated`: corroborated, and the method's error confirmed against an artefact of known shape. `authoritative` is true.
 
 `trust` on `report` and `get_reported_geometry` is `systemReported`; on `transform` it is `computed`, arithmetic on the geometry given.
 

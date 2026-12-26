@@ -54,9 +54,14 @@ func subcommandNames(inHelp help: String) -> Set<String> {
   return names
 }
 
-/// The tool names the skill lists: a bullet that opens with a snake_case name in backticks, in its MCP section.
+/// The tool names the skill names: a bullet that opens with a snake_case name in backticks, in its MCP section, and a
+/// name in backticks after "MCP tool " anywhere.
 func toolNames(inSkill skill: String) -> Set<String> {
   var names = Set<String>()
+  for part in skill.components(separatedBy: "MCP tool `").dropFirst() {
+    let name = part.prefix { $0 != "`" }
+    if !name.isEmpty { names.insert(String(name)) }
+  }
   var inMCP = false
   for line in skill.split(separator: "\n", omittingEmptySubsequences: false) {
     if line.hasPrefix("#") { inMCP = line == "### MCP" }
@@ -124,7 +129,12 @@ func optionNames(inSkill skill: String) -> Set<String> {
   }
 
   @Test func statesTheTrustRules() {
-    for label in ["reported", "seed", "measured", "corroborated", "systemReported", "computed"] {
+    let labels =
+      ProfileStatus.allCases.map(\.rawValue) + [
+        "systemReported", "computed", "measured(errorPixels:)",
+      ]
+    #expect(labels.count >= 7)
+    for label in labels {
       #expect(skill.contains("`\(label)`"), "no trust label `\(label)`")
     }
     #expect(skill.contains("Never present a seed as measured"))
@@ -139,6 +149,7 @@ func optionNames(inSkill skill: String) -> Set<String> {
     #expect(subcommandNames(inHelp: help) == ["foo"])
     let doc = "### MCP\n\n- `get_x`: a.\n- `y`: b.\n\n## Next\n- `not_a_tool`: c.\n"
     #expect(toolNames(inSkill: doc) == ["get_x", "y"])
+    #expect(toolNames(inSkill: "(MCP tool `doctor`) and `x`") == ["doctor"])
     #expect(!namesCommand("foo", inSkill: "`notched foobar`"))
     #expect(!namesCommand("doctor", inSkill: "- `doctor`: start here."))
     #expect(
