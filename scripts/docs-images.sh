@@ -4,7 +4,7 @@
 #     NOTCHED_DOC_IMAGES names a folder. Nothing is shown on screen, so no Screen Recording is needed.
 #   Command output: notched on the synthetic vectors, then cropped or reduced with sips.
 # The same Mac and macOS give the same bytes on every run; another macOS build can rasterise text differently.
-# Builds with swift (release for the command line and the examples, debug for the NotchFit app package).
+# Builds with swift (release for the command line and the examples, debug for the Notched app package).
 # Usage: sh scripts/docs-images.sh [OUT]
 set -eu
 
@@ -18,7 +18,7 @@ swift build -c release --product notched
 notched=$root/.build/release/notched
 
 # the screens, rendered offscreen
-NOTCHED_DOC_IMAGES=$work/screens swift test --package-path apps/NotchFit --filter DocImageTests
+NOTCHED_DOC_IMAGES=$work/screens swift test --package-path apps/NotchedApp --filter DocImageTests
 NOTCHED_DOC_IMAGES=$work/screens swift test --package-path Examples -c release --filter HaloDocImageTests
 
 # the outline of a hole, with its offset and fitted circle, as SVG

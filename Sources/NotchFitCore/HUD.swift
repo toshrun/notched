@@ -80,19 +80,27 @@ private func px(_ v: Double) -> String { "\(Int(v)) px" }
 private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
 
 extension FitSession {
-  /// The controls every stage and the check carry: Start over (R) and Quit (Esc, which asks first).
-  public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit")]
+  /// The controls every stage and the check carry: Start over (R) and Home (Esc, which asks first). Home leaves the
+  /// step for the home screen; ⌘Q and the app menu quit the app.
+  public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home")]
 
-  /// The quit card Esc opens: its question, and its buttons with their keys, the primary rightmost.
-  public static let quitQuestion = "Quit without saving?"
+  /// The controls of the Review of the screen corners run alone, which has nothing to lose: one Home, filled, that
+  /// Return and Esc both press, and that leaves at once with no question.
+  public static let screenCornersAloneReviewActions = [
+    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "⏎ esc", action: "Home"),
+  ]
+
+  /// The card Esc opens before leaving: its question, and its buttons with their keys, the primary rightmost.
+  public static let quitQuestion = "Leave without saving?"
   public static let quitNote = "Nothing is saved. A seed or hole file already saved stays as it is."
   public static let quitActions = [
-    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit"),
+    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home"),
     KeyHint(keys: "⏎", action: "Keep fitting"),
   ]
 
   public var hud: HUDContent {
-    let sequence = Stage.sequence(for: kind)
+    // the screen corners run alone are two steps: their own and the Review
+    let sequence = screenCornersAlone ? [Stage.screenCorners, .review] : Stage.sequence(for: kind)
     // Detail is not a step: its strip shows the Review as current
     let position = sequence.firstIndex(of: stage) ?? sequence.firstIndex(of: .review) ?? 0
     let stages = sequence.enumerated().map { index, s in
@@ -102,7 +110,7 @@ extension FitSession {
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
-      goal: "", misfits: [], caption: stage == .review ? trustCaption : "", notice: nil)
+      goal: "", misfits: [], caption: stage == .review && !screenCornersAlone ? trustCaption : "", notice: nil)
     if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
@@ -208,6 +216,12 @@ extension FitSession {
       content.chips = [HUDChip(title: shoulderKind.prefix(1).uppercased() + shoulderKind.dropFirst(), selected: true)]
     case .screenCorners:
       screenCornersHUD(&content)
+    case .review where screenCornersAlone:
+      content.target = "Review"
+      content.goal = Self.screenCornersAloneGoal
+      // ⏎ is the Home button's key here, beside Esc, so it is not listed among the key hints as well
+      content.keys = [KeyHint(keys: "⌫", action: "back")]
+      content.actions = Self.screenCornersAloneReviewActions
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
@@ -285,11 +299,15 @@ extension FitSession {
     content.step = "1 px"
     content.goal = Self.screenCornersGoal
     content.help = Self.screenCornersHelp
-    content.keys = [
+    // run alone, Backspace does nothing on the first rounded corner, so its keycap shows only after it
+    let backWorks = !screenCornersAlone || roundedScreenCorner(before: id) != nil
+    var keys: [KeyHint] = [
       KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
-      KeyHint(keys: "⏎", action: "next corner"), KeyHint(keys: "⌫", action: "back"),
-      KeyHint(keys: "U", action: "unmeasured"),
+      KeyHint(keys: "⏎", action: "next corner"),
     ]
+    if backWorks { keys.append(KeyHint(keys: "⌫", action: "back")) }
+    keys.append(KeyHint(keys: "U", action: "unmeasured"))
+    content.keys = keys
     content.pointerHint = "Keys only · the line follows the corner's own shape"
     if hasScreenOutline {
       content.value = screenCornerValue(id)
@@ -515,9 +533,17 @@ extension FitSession {
   public static let holeReviewStatus =
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
+  /// The Review's goal for the screen corners run alone, which saves nothing.
+  public static let screenCornersAloneGoal = "Goal: the screen corners follow the bezel you saw."
+
+  /// The line under the rows of the screen corners run alone: they are not saved, and Return goes home.
+  public static let screenCornersAloneStatus =
+    "The screen corners are not saved yet: no file holds them. ⏎ goes home with nothing written."
+
   /// The line under the rows of what is being fitted.
   public var reviewStatusLine: String {
     if kind == .hole { return Self.holeReviewStatus }
+    if screenCornersAlone { return Self.screenCornersAloneStatus }
     return startedFromOutline ? Self.outlineReviewStatus : Self.reviewStatus
   }
 

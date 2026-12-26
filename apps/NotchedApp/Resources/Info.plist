@@ -3,23 +3,32 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>com.iamramtin.notched.fit</string>
+  <string>com.iamramtin.notched</string>
   <key>CFBundleName</key>
-  <string>NotchFit</string>
+  <string>Notched</string>
   <key>CFBundleDisplayName</key>
-  <string>NotchFit</string>
+  <string>Notched</string>
   <key>CFBundleExecutable</key>
-  <string>NotchFit</string>
+  <string>Notched</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>CFBundleShortVersionString</key>
   <string>0.4.0</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.iamramtin.notched</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>notched</string>
+      </array>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
-  <key>LSUIElement</key>
-  <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>

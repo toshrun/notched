@@ -83,6 +83,20 @@ private func everyCard() -> [(name: String, session: FitSession)] {
     var detail = review
     _ = detail.press(.refine)
     add("detail \(tag)", detail)
+    // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review has one Home (⏎ esc)
+    // and the line that says nothing is saved
+    var alone = replacing(outline: outline)
+    alone.start(at: .screenCorners)
+    add("screen corners alone \(tag)", alone)
+    var aloneQuestion = alone
+    _ = aloneQuestion.press(.notMeasured)
+    add("screen corners alone asking U \(tag)", aloneQuestion)
+    var aloneReview = alone
+    advance(&aloneReview, to: .review)
+    add("review alone \(tag)", aloneReview)
+    var aloneUnmeasured = alone
+    for _ in 0..<8 where aloneUnmeasured.stage == .screenCorners { _ = aloneUnmeasured.press(.lock) }
+    add("review alone unmeasured \(tag)", aloneUnmeasured)
   }
   var hole = replacing(outline: nil)
   _ = hole.press(.mode)
@@ -125,5 +139,8 @@ private func everyCard() -> [(name: String, session: FitSession)] {
   @Test func theCardsCoverEveryStageOfBothFits() {
     let stages = Set(everyCard().map(\.session.stage))
     #expect(stages == Set(Stage.allCases))
+    let alone = everyCard().filter { $0.name.contains("alone") }
+    #expect(alone.allSatisfy { $0.session.screenCornersAlone }, "every corners-alone card is of the run alone")
+    #expect(Set(alone.map(\.session.stage)) == [.screenCorners, .review])
   }
 }
