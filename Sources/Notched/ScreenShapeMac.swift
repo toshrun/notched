@@ -264,9 +264,9 @@
     private let send: @Sendable (_ seeds: [Profile], _ evenWhenEqual: Bool) -> Void
     private var accepted: SeedsFolder.Read
     private var holdEnds: DispatchTime?
-    /// The files accepted while skipped after the hold, read again until they parse or `rereadEnds`.
-    private var rereading: Set<String> = []
-    private var rereadEnds: DispatchTime?
+    /// The files accepted while skipped after the hold, each with when its own reads again end: read again until it
+    /// parses, is gone, or its time ends.
+    private var rereading: [String: DispatchTime] = [:]
     private var pending: DispatchWorkItem?
     private var ended = false
 
@@ -316,7 +316,8 @@
       guard !ended else { return }
       let read = SeedsFolder.read(folder)
       let now = DispatchTime.now()
-      let fresh = Set(read.skipped).subtracting(accepted.skipped)
+      let skipped = Set(read.skipped)
+      let fresh = skipped.subtracting(accepted.skipped)
       if !fresh.isEmpty {
         let ends = holdEnds ?? now + timing.hold
         holdEnds = ends
@@ -330,17 +331,9 @@
       let changed = read != accepted
       accepted = read
       if changed || screenChanged { send(read.seeds, screenChanged) }
-      if !fresh.isEmpty {
-        rereading = fresh
-        rereadEnds = now + timing.rereadFor
-      }
-      rereading.formIntersection(read.skipped)
-      if let ends = rereadEnds, !rereading.isEmpty, now < ends {
-        if pending == nil { self.read(after: timing.rereadEvery) }
-      } else {
-        rereading = []
-        rereadEnds = nil
-      }
+      for name in fresh { rereading[name] = now + timing.rereadFor }
+      rereading = rereading.filter { skipped.contains($0.key) && now < $0.value }
+      if !rereading.isEmpty, pending == nil { self.read(after: timing.rereadEvery) }
     }
   }
 #endif

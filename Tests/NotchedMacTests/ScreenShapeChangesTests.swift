@@ -55,7 +55,7 @@ private struct Fixtures: Sendable {
     for p in [a, b, newer, later, other, hole] { bytes[p.id] = try p.fileBytes() }
     self.bytes = bytes
     var shapes: [String: ScreenShape] = [:]
-    for seeds in [[], [a], [b], [newer], [later], [a, other], [newer, other], [later, other]] {
+    for seeds in [[], [a], [b], [newer], [later], [newer, later], [a, other], [newer, other], [later, other]] {
       shapes[seeds.map(\.id).joined(separator: ",")] = makeShape(seeds)
     }
     self.shapes = shapes
@@ -104,6 +104,15 @@ private func replace(_ profile: Profile, in folder: URL) throws {
   try Data(bytes).write(to: folder.appendingPathComponent(seedFileName(profile.key, kind: .notch)!), options: .atomic)
 }
 
+/// Writes the second half of `bytes` at the end of `file`, which holds the first: finished in place, so the folder's
+/// names do not change and the watch sees nothing.
+private func finishInPlace(_ file: URL, with bytes: [UInt8]) throws {
+  let handle = try FileHandle(forWritingTo: file)
+  try handle.seekToEnd()
+  try handle.write(contentsOf: Data(bytes[(bytes.count / 2)...]))
+  try handle.close()
+}
+
 /// A folder of its own for one test, standing for Application Support; removed by `remove`.
 private func applicationSupport() throws -> URL {
   let url = FileManager.default.temporaryDirectory.appendingPathComponent("changes-\(UUID().uuidString)")
@@ -114,18 +123,20 @@ private func applicationSupport() throws -> URL {
 private func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
 /// The shapes `ScreenShape.changes` sends for the seeds folder under `support`, read by a task of its own until `end`.
-/// A file that does not parse holds the answer up to `hold` seconds.
+/// A file that does not parse holds the answer up to `hold` seconds, and is then read again for up to `rereadFor`.
 @MainActor
 private final class Received {
   private(set) var shapes: [ScreenShape] = []
   private var task: Task<Void, Never>?
 
-  init(support: URL, notifications: NotificationCenter = NotificationCenter(), hold: Double = 1) {
+  init(
+    support: URL, notifications: NotificationCenter = NotificationCenter(), hold: Double = 1, rereadFor: Double = 10
+  ) {
     // made before the stream starts, so its first shapes do not wait for them
     _ = try? fixtures()
     let stream = ScreenShape.changes(
       seedsFolder: SeedsFolder.url(applicationSupport: support), notifications: notifications, hold: hold,
-      shape: shape)
+      rereadFor: rereadFor, shape: shape)
     task = Task { @MainActor [weak self] in
       for await shape in stream { self?.shapes.append(shape) }
     }
@@ -262,6 +273,37 @@ private func openFiles(in folder: URL) -> Int {
     try handle.close()
     #expect(await within(10) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([]), shape([b])])
+  }
+
+  @Test @MainActor func twoHalfFilesHeldPastTheHoldAreEachSentOnceFinishedInPlace() async throws {
+    let support = try applicationSupport()
+    defer { remove(support) }
+    let folder = SeedsFolder.url(applicationSupport: support)
+    let a = try fixtures().a
+    let newer = try fixtures().newer
+    let later = try fixtures().later
+    #expect(shape([newer, later]) != shape([later]))
+    try save(a, in: folder)
+    // read again far longer than the test, so a loaded runner cannot let the first file's reads run out
+    let received = Received(support: support, hold: 0.2, rereadFor: 60)
+    defer { received.end() }
+    await pause(0.3)
+    let first = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
+    let second = folder.appendingPathComponent("second.json")
+    let firstBytes = try newer.fileBytes()
+    let secondBytes = try later.fileBytes()
+    try FileManager.default.removeItem(at: first)
+    try Data(firstBytes[..<(firstBytes.count / 2)]).write(to: first)
+    #expect(await within(10) { received.shapes.count == 2 }, "the first half file is taken as it is after the hold")
+    try Data(secondBytes[..<(secondBytes.count / 2)]).write(to: second)
+    // past the second file's hold, so it too is taken half made and read again
+    await pause(1.5)
+    try finishInPlace(second, with: secondBytes)
+    #expect(await within(10) { received.shapes.last == shape([later]) })
+    // the read that sees the second file parse must not end the reads again of the first, still half made
+    try finishInPlace(first, with: firstBytes)
+    #expect(await within(10) { received.shapes.last == shape([newer, later]) })
+    #expect(received.shapes == [shape([a]), shape([]), shape([later]), shape([newer, later])])
   }
 
   @Test @MainActor func theFirstSeedWhichMakesTheFolderIsSeen() async throws {
