@@ -175,7 +175,13 @@ struct MeasureTab: View {
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
-          ButtonRow(primary: RowButton("Continue with block \(next)") { model.continueSession() })
+          ButtonRow(
+            primary: RowButton("Continue with block \(next)", enabled: model.displayChange == nil) {
+              model.continueSession()
+            })
+          if let change = model.displayChange {
+            Text("\(change.what) \(change.nextStep)").font(Look.caption).foregroundStyle(Look.secondary)
+          }
         case .measuring:
           Text("A session is running on the built-in display.")
         case .probing:

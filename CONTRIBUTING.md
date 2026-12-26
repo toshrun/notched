@@ -108,7 +108,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Check | How | Expected |
 | --- | --- | --- |
 | The app needs no permission | Open it with Screen Recording revoked | The Display section shows the model, panel, mode, reported notch, and colour profile, with no prompt |
-| A scaled mode is refused | Choose another size in System Settings > Displays | The Display section explains why; Run probe and Start a session are disabled |
+| A scaled mode is refused | Choose another size in System Settings > Displays | Without Check again, the Display section explains why; Run probe and Start a session are disabled |
 | Probe | Run probe; read the explanation, press →; find the practice dot, press →; answer each question | The asked pixel blinks at the notch, at the top of the screen, with a steady violet line beside it, away from the notch; a seed is saved; the Measure tab names it |
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
@@ -119,6 +119,14 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
 | Pause and resume | P during a trial, then Return | The answers so far are kept; "Close one eye" and the ring return before trials resume |
+| Mode change during a trial | During a trial, choose another size in System Settings > Displays, press ← → Space Return, then choose the default size again and press Return | At once PAUSED: THE DISPLAY CHANGED names the new and the old mode and the picture not answered; no key answers; once back, the card offers Return: carry on, then "Close one eye", the ring, and the same picture; the log holds no answer for it until it is answered |
+| Scale change during a trial | As above, with a size that keeps the panel's pixels but changes the points, if the Mac offers one | The card names the new and the old size in points; the rest as above |
+| Colour profile change during a trial | During a trial, choose another colour profile in System Settings > Displays, then the first again and Return | The card names the new and the old profile; the rest as above |
+| External display connected or removed | During a trial, connect an external display, make it main, then disconnect it | No card; the picture stays on the built-in display and the next answer is recorded |
+| Lid closed and opened | During a session with an external display connected, close the lid, then open it | PAUSED: NO BUILT-IN DISPLAY at once; after opening, the card waits with Return: carry on, and nothing else is drawn until Return |
+| Change during the probe or a camera target | Change the mode while the probe asks a question, then while a camera target shows; set it back and press Return | The card shows at once and only Esc works; once back, Return asks the same question again, or draws the same frame |
+| Change between blocks | Finish a block, change the mode, then set it back | Continue is dimmed with the change named under it, then enabled again |
+| The Display section refreshes by itself | With no runner up, change the mode, then set it back | The Display section shows the new mode and the problem line, then the default mode, with no Check again |
 | Answer not saved | During a session, `chmod a-w` the session's log in `~/Library/Application Support/Notched Measure/sessions`, answer a trial, then `chmod u+w` it and press Return | After the answer, ANSWER NOT SAVED names the log, the reason, and the answers already in it, with Return: try again and Q: stop here; Esc does nothing; after Return the trials carry on, and the log holds every answer once |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
 | Report and export | Finish the session | The report shows the status, width, centre, and checks, with segment bounds and calibration under Details; Export profile writes a profile that `notched validate` accepts |

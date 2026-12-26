@@ -84,15 +84,18 @@ func targetImage(levels: [UInt8], width: Int, height: Int, space: LinearDisplayS
     bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 
-/// The full-screen viewer. Frames are drawn when shown, one at a time.
+/// The full-screen viewer. Frames are drawn when shown, one at a time. While the display differs from the one it
+/// opened on, a card replaces the frame and only Esc works; once the display is back, Return draws the frame again.
 @MainActor
-final class TargetViewer: PanelInput {
+final class TargetViewer: PanelInput, DisplayHolding {
   private var state: TargetViewerState
   private let plan: TargetPlan
   private let width: Int
   private let height: Int
   private var panel: PanelWindow!
   private let done: @MainActor () -> Void
+  /// The display change the viewer stopped on, and whether the display is back; nil while it shows frames.
+  private var held: (change: DisplayChange, back: Bool)?
 
   init(
     screen: NSScreen, space: LinearDisplaySpace, plan: TargetPlan, key: ProfileKey,
@@ -120,6 +123,16 @@ final class TargetViewer: PanelInput {
   }
 
   func key(_ key: RunnerKey) {
+    if let held {
+      if case .escape = key {
+        panel.close()
+        done()
+      } else if case .enter = key, held.back {
+        self.held = nil
+        draw()
+      }
+      return
+    }
     switch state.handle(key) {
     case .show:
       draw()
@@ -131,5 +144,23 @@ final class TargetViewer: PanelInput {
     case .none:
       break
     }
+  }
+
+  func displayChanged(_ change: DisplayChange) {
+    held = (change, false)
+    showHeld()
+  }
+
+  func displayBack(frame: CGRect) {
+    panel.place(frame: frame)
+    guard let change = held?.change else { return }
+    held = (change, true)
+    showHeld()
+  }
+
+  private func showHeld() {
+    guard let held else { return }
+    panel.showText(
+      displayPauseText(change: held.change, back: held.back, safe: "Nothing is recorded.", stop: "Esc: close"))
   }
 }

@@ -44,6 +44,22 @@ protocol PanelInput: AnyObject {
   func key(_ key: RunnerKey)
 }
 
+/// What the runners draw on: the panel window, or a test's record of what was drawn.
+@MainActor
+protocol Stage: AnyObject {
+  func show()
+  func close()
+  func showStimulus(
+    _ s: Stimulus, progress: Double?, text: String?, hint: String?, loud: Bool, layout: SubpixelLayout)
+  func blank(progress: Double?)
+  func showRing(at centre: Point<PanelPixels>?, radius: Double, text: String)
+  func showText(_ text: String)
+  func showPointer(_ r: PixelRect?, color: CGColor)
+  func setHint(_ hint: String, loud: Bool)
+  /// Moves the window to the screen's `frame`, which a change of the other displays can move.
+  func place(frame: CGRect)
+}
+
 private final class KeyWindow: NSWindow {
   override var canBecomeKey: Bool { true }
 }
@@ -61,9 +77,10 @@ private final class PanelView: NSView {
 /// The window and its layers: a background, the stimulus image, a pointer, an alignment ring, a progress bar, and
 /// text.
 @MainActor
-final class PanelWindow {
-  let screen: NSScreen
+final class PanelWindow: Stage {
   let space: LinearDisplaySpace
+  /// The screen's frame in global points.
+  private var frame: CGRect
   let scale: CGFloat
   /// The panel's size in pixels.
   let pixelWidth: Int
@@ -78,7 +95,7 @@ final class PanelWindow {
   private let hintLayer = CATextLayer()
 
   init(screen: NSScreen, space: LinearDisplaySpace, input: PanelInput) {
-    self.screen = screen
+    frame = screen.frame
     self.space = space
     scale = screen.backingScaleFactor
     pixelWidth = Int((screen.frame.width * scale).rounded())
@@ -124,6 +141,11 @@ final class PanelWindow {
   func close() {
     window.orderOut(nil)
     NSCursor.unhide()
+  }
+
+  func place(frame: CGRect) {
+    self.frame = frame
+    window.setFrame(frame, display: true)
   }
 
   private func quiet(_ body: () -> Void) {
@@ -238,7 +260,7 @@ final class PanelWindow {
   }
 
   private func setText(_ text: String) {
-    textLayer.frame = StageText.frame(in: screen.frame.size)
+    textLayer.frame = StageText.frame(in: frame.size)
     textLayer.foregroundColor = space.grey(StageText.level)
     textLayer.string = text
   }
@@ -250,7 +272,7 @@ final class PanelWindow {
 
   /// One line near the bottom edge, far from the cut-out: the question being asked, mid-grey, or bright when `loud`.
   private func setHintLine(_ hint: String, loud: Bool) {
-    hintLayer.frame = CGRect(x: 0, y: screen.frame.height - 56, width: screen.frame.width, height: 40)
+    hintLayer.frame = CGRect(x: 0, y: frame.height - 56, width: frame.width, height: 40)
     hintLayer.foregroundColor = space.grey(loud ? 0.8 : 0.45)
     hintLayer.string = hint
   }
@@ -263,7 +285,7 @@ final class PanelWindow {
     // a dim bar along the bottom edge, far from the cut-out
     progressLayer.backgroundColor = space.grey(0.06)
     progressLayer.frame = CGRect(
-      x: 0, y: screen.frame.height - 2, width: screen.frame.width * CGFloat(min(1, max(0, fraction))), height: 2)
+      x: 0, y: frame.height - 2, width: frame.width * CGFloat(min(1, max(0, fraction))), height: 2)
   }
 }
 

@@ -47,9 +47,16 @@ final class AppModel {
   /// The live estimate between blocks.
   var estimate: ObserverReport?
   var inspected: Profile?
+  /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
+  /// it was, or nothing runs.
+  var displayChange: DisplayChange?
 
   /// Where the settings below are kept between launches.
   @ObservationIgnored private let defaults: UserDefaults
+  /// Reads the built-in display: macOS's, or a test's.
+  @ObservationIgnored private let readDisplay: @MainActor () -> BuiltInReading?
+  /// The built-in display as the probe, session or camera target running found it; nil when none runs.
+  @ObservationIgnored private var runnerStart: DisplayState?
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
@@ -79,14 +86,25 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  init(environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard) {
+  /// The model, reading the built-in display with `readDisplay` at launch and again each time `notifications` says the
+  /// screens changed.
+  init(
+    environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard,
+    readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default
+  ) {
     probeKind = Self.probeKind(environment: environment)
     self.defaults = defaults
+    self.readDisplay = readDisplay
     glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = defaults.string(forKey: "handle") ?? ""
     maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
     reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
     refresh()
+    _ = notifications.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.screensChanged() }
+    }
   }
 
   /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
@@ -113,17 +131,16 @@ final class AppModel {
     try? Storage.ensure()
     logs = Storage.sessionLogs()
     problem = nil
-    guard let built = activeDisplayFacts().first(where: \.isBuiltIn) else {
+    guard let reading = readDisplay() else {
       facts = nil
       problem = "No built-in display is active. Open the lid."
       return
     }
+    let built = reading.facts
     facts = built
     availableSeedKinds = Storage.availableSeedKinds(built.key)
-    screen = NSScreen.screens.first {
-      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == built.displayID
-    }
-    space = screen.flatMap { LinearDisplaySpace(screen: $0) }
+    screen = reading.screen
+    space = reading.space
     if !built.geometry.isNative {
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
@@ -149,6 +166,26 @@ final class AppModel {
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
+
+  /// The screens changed: the Display section reads the display again, and a runner up stops while the built-in display
+  /// differs from the one it started on, and follows the screen once it is back.
+  private func screensChanged() {
+    refresh()
+    let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
+    guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
+    displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    if let displayChange {
+      runner.displayChanged(displayChange)
+    } else if let frame = screen?.frame {
+      runner.displayBack(frame: frame)
+    }
+  }
+
+  /// The runner ended: nothing is held any more.
+  private func runnerEnded() {
+    runnerStart = nil
+    displayChange = nil
+  }
 
   // MARK: seed
 
@@ -182,10 +219,12 @@ final class AppModel {
     }
     start.model = f.key.modelIdentifier
     activity = .probing
+    runnerStart = DisplayState(f, space: space)
     probeRunner = ProbeRunner(screen: screen, space: space, start: start, kind: probeKind) { [weak self] probe in
       guard let self else { return }
       self.activity = .idle
       self.probeRunner = nil
+      self.runnerEnded()
       guard let probe else {
         self.message = "Probe left without saving."
         return
@@ -239,9 +278,11 @@ final class AppModel {
       let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
       let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
       activity = .showingTarget
+      runnerStart = DisplayState(f, space: space)
       targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
         self?.activity = .idle
         self?.targetViewer = nil
+        self?.runnerEnded()
       }
       targetViewer?.begin()
     } catch {
@@ -307,6 +348,7 @@ final class AppModel {
       sessionLog = url
       activity = .measuring
       estimate = nil
+      runnerStart = DisplayState(f, space: space)
       taskRunner = TaskRunner(
         screen: screen, space: space, log: log,
         onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
@@ -337,6 +379,7 @@ final class AppModel {
     let failed = (taskRunner?.log.run.completed ?? 0) + 1
     activity = .idle
     taskRunner = nil
+    runnerEnded()
     logs = Storage.sessionLogs()
     if let failure {
       let exists = FileManager.default.fileExists(atPath: failure.file.path)
