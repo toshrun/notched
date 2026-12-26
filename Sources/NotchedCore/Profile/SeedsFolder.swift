@@ -51,12 +51,13 @@ extension SeedsFolder {
   /// The current notch seeds in `folder`, and the files skipped. A missing or unreadable folder gives nothing and is
   /// not an error. `<model>-<width>x<height>.previous.json` copies are left out silently, since they are the seed a
   /// newer one replaced, and so is a valid profile whose cut-out is not a notch, such as a `.hole.json` hole fit,
-  /// which is never the display's outline. A `.json` file that is not valid, or is valid with a status other than
+  /// which is never the display's outline. `<display>.probe.json` records of a probe's answers are left out silently
+  /// too. A `.json` file that is not valid, or is valid with a status other than
   /// `seed`, is skipped and named.
   public static func read(_ folder: URL) -> Read {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
     var result = Read()
-    for name in names.sorted() where name.hasSuffix(".json") && !name.hasSuffix(".previous.json") {
+    for name in names.sorted() where name.hasSuffix(".json") && !isCompanion(name) {
       do {
         let profile = try loadProfile(atPath: folder.appendingPathComponent(name).path)
         if profile.status != .seed {
@@ -69,6 +70,13 @@ extension SeedsFolder {
       }
     }
     return result
+  }
+
+  /// Whether `name` is a file kept beside a seed that is never a seed: the copy a newer seed replaced
+  /// (`<display>.previous.json`) or a probe's answers (`<display>.probe.json`). Each suffix needs the display's name
+  /// before it, so a file named only `probe.json` is still read.
+  private static func isCompanion(_ name: String) -> Bool {
+    [".previous.json", ".probe.json"].contains { suffix in name.hasSuffix(suffix) && name.count > suffix.count }
   }
 
   private static func firstLine(of error: Error) -> String {
