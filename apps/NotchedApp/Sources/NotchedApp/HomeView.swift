@@ -1,0 +1,191 @@
+// The home screen: one card under the notch, drawn with the fit's own rows, chips, keycaps and buttons.
+import AppKit
+import NotchFit
+import NotchedCore
+import Rigging
+import SwiftUI
+
+/// The trust ladder, reported to validated, the outline's rung selected.
+private struct TrustLadder: View {
+  let rungs: [TrustRung]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      GroupHeading("Trust")
+      HStack(spacing: 6) {
+        ForEach(rungs, id: \.status) { StateChip($0.status.rawValue, standing: $0.lit ? .selected : .unselected) }
+      }
+    }
+  }
+}
+
+/// A button with its key: its keycap shows while the key works. One that cannot work now is dimmed, with no keycap.
+private struct KeyedButton: View {
+  let title: String
+  let key: String
+  var primary = false
+  var works = true
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        Text(title)
+        if works { KeyCap(keys: key) }
+      }
+    }
+    .buttonStyle(CardButtonStyle(primary: primary, dimmed: !works))
+    .disabled(!works)
+    .fixedSize()
+  }
+}
+
+/// A step's row: its title and state chip, the day it was last done as meta at the top right, what it fits under
+/// them, and its Run at the right. A step that cannot run now is dimmed, its reason on the line under what it fits.
+private struct StepRowView: View {
+  let row: StepRow
+  let run: (HomeStep) -> Void
+  var body: some View {
+    let works = row.unavailableReason == nil
+    HStack(alignment: .center, spacing: RiggingNotched.Space.s3) {
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 8) {
+          Text(row.step.title).font(.system(size: Size.body, weight: .semibold))
+            .foregroundStyle(works ? Palette.paper : Palette.faint).lineLimit(1).fixedSize()
+          StateChip(row.state)
+          Spacer(minLength: 0)
+          if let date = row.date {
+            Text(date).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary).monospacedDigit()
+              .lineLimit(1).fixedSize()
+          }
+        }
+        Text(row.step.detail).font(.system(size: Size.secondary))
+          .foregroundStyle(works ? Palette.secondary : Palette.faint)
+          .fixedSize(horizontal: false, vertical: true)
+        if let reason = row.unavailableReason {
+          Text(reason).font(.system(size: Size.secondary)).foregroundStyle(Palette.paper)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      Spacer(minLength: 0)
+      // the whole fit is the first thing to run, so its Run is the primary
+      KeyedButton(title: "Run", key: row.step.key, primary: row.step == .notchOutline, works: works) { run(row.step) }
+    }
+  }
+}
+
+struct HomeCard: View {
+  let state: HomeState
+  var run: (HomeStep) -> Void = { _ in }
+  var quit: () -> Void = {}
+  var openSettings: () -> Void = {}
+  static let width = 448.0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+      VStack(alignment: .leading, spacing: 3) {
+        GroupHeading("This Mac")
+        Text(state.name).font(.system(size: Size.heading, weight: .semibold))
+          .fixedSize(horizontal: false, vertical: true)
+        Text(state.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(state.sourceLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        if let id = state.profileID {
+          // one line, as the id is one word: too long, it loses its middle, never its model or its date
+          Text(id).font(.system(size: Size.secondary, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        }
+      }
+      if !state.ladder.isEmpty { TrustLadder(rungs: state.ladder) }
+      CardRule()
+      switch state.content {
+      case .steps(_, let rows):
+        VStack(alignment: .leading, spacing: 5) {
+          GroupHeading("Steps")
+          VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+            ForEach(rows, id: \.step) { StepRowView(row: $0, run: run) }
+          }
+        }
+      case .blocked(let edge):
+        VStack(alignment: .leading, spacing: 10) {
+          TagPill(text: edge.tag)
+          Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+          Text(edge.body).font(.system(size: Size.body)).fixedSize(horizontal: false, vertical: true)
+          Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      // on their own row, bottom right, the primary rightmost
+      HStack(spacing: 8) {
+        Spacer(minLength: 0)
+        KeyedButton(title: "Quit", key: "esc", primary: state.content.quitIsTheNextStep, action: quit)
+        if case .blocked(let edge) = state.content, edge.opensDisplaySettings {
+          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
+            .fixedSize()
+        }
+      }
+      .padding(.top, RiggingNotched.Space.s1)
+    }
+    .foregroundStyle(Palette.paper)
+    .fitCard(width: Self.width)
+  }
+}
+
+/// What a key does on the home screen.
+enum HomeKeyAction: Equatable {
+  case run(HomeStep)
+  case quit
+}
+
+/// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
+/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the filled button. A
+/// key held down does nothing (`isRepeat`): Esc held to leave a step must not quit the app once home shows.
+func homeKeyAction(
+  keyCode: UInt16, characters: String?, isRepeat: Bool = false, content: HomeState.Content
+) -> HomeKeyAction? {
+  if isRepeat { return nil }
+  switch keyCode {
+  case 53: return .quit
+  case 36, 76:
+    return content.quitIsTheNextStep ? .quit : nil
+  default:
+    guard case .steps(_, let rows) = content, let step = HomeStep.allCases.first(where: { $0.key == characters }),
+      rows.first(where: { $0.step == step })?.unavailableReason == nil
+    else { return nil }
+    return .run(step)
+  }
+}
+
+/// The action of the key `event` on a home screen showing `content`: its key code, characters and whether it is held
+/// down, read as `homeKeyAction(keyCode:characters:isRepeat:content:)` reads them.
+func homeKeyAction(for event: NSEvent, content: HomeState.Content) -> HomeKeyAction? {
+  homeKeyAction(
+    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, isRepeat: event.isARepeat, content: content)
+}
+
+/// The home screen's window: borderless and clear, no shadow, the card's own size, hung under the notch as an edge
+/// card is. It takes the keyboard for the steps' keys and Esc.
+final class HomeWindow: NSWindow {
+  var onKey: (NSEvent) -> Bool = { _ in false }
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
+  override func keyDown(with event: NSEvent) {
+    if !event.modifierFlags.contains(.command), onKey(event) { return }
+    super.keyDown(with: event)
+  }
+
+  /// The window for `card` on a display whose frame is `screen` and whose frame below the menu bar is `visible`, made
+  /// and placed, not shown.
+  static func make(_ card: HomeCard, screen: CGRect, visible: CGRect) -> HomeWindow {
+    let hosting = NSHostingView(rootView: card)
+    let size = hosting.fittingSize
+    let window = HomeWindow(
+      contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.isReleasedWhenClosed = false
+    window.contentView = hosting
+    window.setFrameOrigin(edgeCardOrigin(size: size, screen: screen, visible: visible))
+    return window
+  }
+}
