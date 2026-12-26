@@ -103,6 +103,12 @@ import Testing
       ),
       (
         {
+          $0["n"] = .integer(9)
+          $0["block"] = .integer(r.block + 1)
+        }, "trial log line 7: n is 9, the run asks 6"
+      ),
+      (
+        {
           $0["block"] = .integer(r.block + 1)
           $0["point"] = .string(other.id)
         },
