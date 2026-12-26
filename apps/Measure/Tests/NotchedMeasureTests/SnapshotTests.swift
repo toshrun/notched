@@ -772,6 +772,49 @@ struct SnapshotTests {
     }
   }
 
+  /// The Measure tab between blocks on this Mac's built-in display, as it is and after a change to a scaled mode,
+  /// once the screen change has refreshed the Display section: Continue, then Continue dimmed with the reason under it.
+  /// As it is, with the display ready, the Seed section says why the probe waits: `probe-between-blocks`.
+  @Test @MainActor func savesTheMeasureTabBetweenBlocks() throws {
+    let folder = try #require(snapshotFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let native = try #require(readBuiltIn(), "a built-in display to draw the Display section from")
+    let g = native.facts.geometry
+    // the "More Space" size: points 1.1875 times the panel's at 2x, as 1710 × 1107 pt on a 2880 × 1864 px panel
+    let points = (Double(g.panelWidth) / 2 * 1.1875, (Double(g.panelHeight) / 2 * 1.1875).rounded())
+    var scaled = native
+    scaled.facts = DisplayFacts(
+      displayID: native.facts.displayID, isMain: native.facts.isMain, isBuiltIn: true, name: native.facts.name,
+      key: native.facts.key, fingerprint: native.facts.fingerprint,
+      geometry: DisplayGeometry(
+        panelWidth: g.panelWidth, panelHeight: g.panelHeight, framebufferWidth: Int(2 * points.0),
+        framebufferHeight: Int(2 * points.1), pointWidth: points.0, pointHeight: points.1,
+        globalOrigin: g.globalOrigin))
+    final class Reader { var reading: BuiltInReading? }
+    let reader = Reader()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.snapshots.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let model = AppModel(defaults: defaults, readDisplay: { reader.reading }, notifications: NotificationCenter())
+      model.activity = .betweenBlocks(next: 2)
+      let view = MeasureTab(model: model).measureLook()
+      let size = CGSize(width: 760, height: 1040)
+      try save(try #require(try render(view, size: size).cgImage), "between-blocks-before", in: folder)
+      // at the native mode the probe waits for the session, and the Seed section says so
+      if model.probeWait != nil {
+        try save(try #require(try render(view, size: size).cgImage), "probe-between-blocks", in: folder)
+      }
+      reader.reading = scaled
+      model.refresh()
+      model.displayChange = DisplayChange.change(
+        from: DisplayState(native.facts, space: native.space), to: DisplayState(scaled.facts, space: scaled.space))
+      try #require(model.displayChange != nil && model.problem != nil)
+      try save(try #require(try render(view, size: size).cgImage), "between-blocks-after", in: folder)
+    }
+  }
+
   /// The report's buttons with the export profile shown, before a save and after one, the command under the pointer
   /// so its Copy chip shows.
   @Test @MainActor func savesTheReportActions() throws {
@@ -836,5 +879,39 @@ struct StageCardSnapshotTests {
     let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
     CGImageDestinationAddImage(out, image, nil)
     #expect(CGImageDestinationFinalize(out))
+  }
+
+  /// The cards a session shows when the display changes under picture 38: a new mode, a new colour profile, then no
+  /// built-in display, then the display back as it was.
+  @Test @MainActor func savesTheDisplayCards() throws {
+    let folder = try #require(snapshotFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let cards = try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      var (log, _) = try flakySessionLog(failOn: 10_000)
+      var driver = SessionDriver()
+      for _ in 1...37 { _ = driver.answer(&log) }
+      let runner = TaskRunner(log: log, onBlockEnd: { _ in }, onFinished: { _ in }, stage: { _ in stage })
+      runner.beginBlock()
+      // past "close one eye", the ring and the card of the first kind of picture, to picture 38
+      for _ in 1...3 { runner.key(.enter) }
+      var cards: [(String, String)] = []
+      runner.displayChanged(.mode(from: "3024×1964 px", to: "3456×2234 px"))
+      cards.append(("display-changed", try #require(stage.card)))
+      runner.displayChanged(.profile(from: "Display P3", to: "sRGB IEC61966-2.1"))
+      cards.append(("display-profile", try #require(stage.card)))
+      runner.displayChanged(.gone)
+      cards.append(("display-gone", try #require(stage.card)))
+      runner.displayBack(frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
+      cards.append(("display-back", try #require(stage.card)))
+      return cards
+    }
+    for (name, text) in cards {
+      let image = try stageCard(text, size: CGSize(width: 1512, height: 982))
+      let url = folder.appendingPathComponent("measure-\(name).png")
+      let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+      CGImageDestinationAddImage(out, image, nil)
+      #expect(CGImageDestinationFinalize(out))
+    }
   }
 }

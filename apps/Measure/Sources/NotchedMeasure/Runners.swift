@@ -8,15 +8,17 @@ import Rigging
 /// visible or hidden. The asked pixel blinks, so a single pixel is easy to find and can't be mistaken for anything
 /// else, and a steady violet line beside it, on the side away from the notch, points to it. Its result is a seed,
 /// never a measurement. Return saves only once every edge is placed or given up on; `done` gets the probe, or nil
-/// when left with Esc.
+/// when left with Esc. While the display differs from the one the probe started on, a card replaces the question and
+/// only Esc works; once the display is back, Return asks the same question again.
 @MainActor
-final class ProbeRunner: PanelInput {
+final class ProbeRunner: PanelInput, DisplayHolding {
   private enum Stage { case intro, practice, questions }
 
-  private var probe: Probe
+  private(set) var probe: Probe
   private let start: RowMask
   private let kind: CutoutKind
-  private var panel: PanelWindow!
+  // the module's Stage: this class's own Stage is the probe's step
+  private var panel: NotchedMeasure.Stage!
   private let done: @MainActor (Probe?) -> Void
   private var stage = Stage.intro
   /// The practice dot was answered not seen, so its screen adds a hint.
@@ -24,16 +26,19 @@ final class ProbeRunner: PanelInput {
   /// Return was pressed before the probe finished.
   private var earlyReturn = false
   private var blink: Timer?
+  /// The display change the probe stopped on, and whether the display is back; nil while the probe draws.
+  private var held: (change: DisplayChange, back: Bool)?
 
+  /// A probe drawn on the stage `stage` makes for it.
   init(
-    screen: NSScreen, space: LinearDisplaySpace, start: RowMask, kind: CutoutKind = .notch,
+    start: RowMask, kind: CutoutKind = .notch, stage: (PanelInput) -> NotchedMeasure.Stage,
     done: @escaping @MainActor (Probe?) -> Void
   ) {
     self.start = start
     self.kind = kind
     probe = makeProbe(start: start, kind: kind)
     self.done = done
-    panel = PanelWindow(screen: screen, space: space, input: self)
+    panel = stage(self)
   }
 
   func begin() {
@@ -71,12 +76,13 @@ final class ProbeRunner: PanelInput {
       primitives: [.rect(Rect(x: Double(q.column), y: Double(q.row), width: 1, height: 1), level: 1)])
     let dark = Stimulus(background: 0, primitives: [])
     var on = true
-    panel.showStimulus(lit, progress: progress, text: text)
+    panel.showStimulus(lit, progress: progress, text: text, hint: nil, loud: false, layout: .assumed)
     panel.showPointer(Self.pointer(for: q), color: Self.pointerColor)
     let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
         on.toggle()
-        self?.panel.showStimulus(on ? lit : dark, progress: progress, text: text)
+        self?.panel.showStimulus(
+          on ? lit : dark, progress: progress, text: text, hint: nil, loud: false, layout: .assumed)
       }
     }
     RunLoop.main.add(timer, forMode: .common)
@@ -161,6 +167,16 @@ final class ProbeRunner: PanelInput {
   }
 
   func key(_ key: RunnerKey) {
+    if let held {
+      if case .escape = key {
+        close()
+        done(nil)
+      } else if case .enter = key, held.back {
+        self.held = nil
+        draw()
+      }
+      return
+    }
     switch (stage, key) {
     case (_, .escape):
       close()
@@ -196,6 +212,30 @@ final class ProbeRunner: PanelInput {
     blink = nil
     panel.close()
   }
+
+  func place(frame: CGRect) { panel.place(frame: frame) }
+
+  func displayChanged(_ change: DisplayChange) {
+    blink?.invalidate()
+    blink = nil
+    held = (change, false)
+    showHeld()
+  }
+
+  func displayBack(frame: CGRect) {
+    panel.place(frame: frame)
+    guard let change = held?.change else { return }
+    held = (change, true)
+    showHeld()
+  }
+
+  private func showHeld() {
+    guard let held else { return }
+    panel.showText(
+      displayPauseText(
+        change: held.change, back: held.back, safe: "The answers so far are kept until the probe ends.",
+        stop: "Esc: leave without saving"))
+  }
 }
 
 /// The observer session. Each screen carries only the step at hand: a short start screen, then before each block
@@ -203,14 +243,20 @@ final class ProbeRunner: PanelInput {
 /// describes it and its keys. While a picture is up, one line at the bottom asks its question; a key that doesn't
 /// answer it brightens that line and names the right keys. Answers are appended to the log as they come; the first
 /// that cannot be written stops the trials on a card that names the file and the reason, where Return tries again and
-/// Q stops the session.
+/// Q stops the session. While the display differs from the one the session started on, a card replaces the screen and
+/// records nothing; once the display is back, Return asks for alignment again and repeats the interrupted trial.
 @MainActor
-final class TaskRunner: PanelInput {
-  enum Phase { case intro, closeEye, aligning, card, trial, gap, unsaved, paused, idle }
+final class TaskRunner: PanelInput, DisplayHolding {
+  enum Phase: Equatable {
+    case intro, closeEye, aligning, card, trial, gap, unsaved, paused, idle
+    case displayHeld(back: Bool)
+  }
   private(set) var log: SessionLog
   private var run: ObserverRun { log.run }
-  private var panel: PanelWindow!
+  private var panel: Stage!
   private var phase = Phase.idle
+  /// The display change the session stopped on, and the phase it stopped.
+  private var held: (change: DisplayChange, from: Phase)?
   private var shownAt = Date()
   private var current: (point: SamplePoint, x: Double, stimulus: Stimulus, block: Int)?
   private var block = 0
@@ -220,15 +266,15 @@ final class TaskRunner: PanelInput {
   /// Called when the session ends: with the failure when it stopped on an answer that could not be saved.
   let onFinished: @MainActor (WriteFailure?) -> Void
 
+  /// A session drawn on the stage `stage` makes for it.
   init(
-    screen: NSScreen, space: LinearDisplaySpace, log: SessionLog,
-    onBlockEnd: @escaping @MainActor (Int) -> Void,
-    onFinished: @escaping @MainActor (WriteFailure?) -> Void
+    log: SessionLog, onBlockEnd: @escaping @MainActor (Int) -> Void,
+    onFinished: @escaping @MainActor (WriteFailure?) -> Void, stage: (PanelInput) -> Stage
   ) {
     self.log = log
     self.onBlockEnd = onBlockEnd
     self.onFinished = onFinished
-    panel = PanelWindow(screen: screen, space: space, input: self)
+    panel = stage(self)
   }
 
   var progress: Double { Double(run.completed) / Double(max(1, run.totalTrials)) }
@@ -300,7 +346,7 @@ final class TaskRunner: PanelInput {
     guard let t = current else { return }
     phase = .trial
     shownAt = Date()
-    panel.showStimulus(t.stimulus, progress: progress, hint: hint, loud: loud, layout: run.header.subpixels)
+    panel.showStimulus(t.stimulus, progress: progress, text: nil, hint: hint, loud: loud, layout: run.header.subpixels)
   }
 
   /// The card shown before the first picture of each kind: what it looks like and which keys answer it.
@@ -398,6 +444,9 @@ final class TaskRunner: PanelInput {
     case .paused:
       if case .enter = key { closeEye() }
       if case .character("q") = key { finish() }
+    case .displayHeld(let back):
+      if case .enter = key, back { resume() }
+      if case .character("q") = key { finish() }
     case .gap, .idle:
       return
     }
@@ -421,14 +470,57 @@ final class TaskRunner: PanelInput {
 
   private func afterGap() {
     guard phase == .gap else { return }
-    if run.completed >= run.totalTrials { return finish() }
-    if run.currentBlock != block {
-      phase = .idle
-      panel.close()
-      onBlockEnd(run.currentBlock)
-      return
+    if !endIfDone() { nextTrial() }
+  }
+
+  /// Ends the session, or the block, when the answers so far complete it; false when this block has trials left.
+  private func endIfDone() -> Bool {
+    if run.completed >= run.totalTrials {
+      finish()
+      return true
     }
-    nextTrial()
+    guard run.currentBlock != block else { return false }
+    phase = .idle
+    panel.close()
+    onBlockEnd(run.currentBlock)
+    return true
+  }
+
+  func place(frame: CGRect) { panel.place(frame: frame) }
+
+  func displayChanged(_ change: DisplayChange) {
+    switch phase {
+    case .idle: return
+    case .displayHeld: held?.change = change
+    default: held = (change, phase)
+    }
+    phase = .displayHeld(back: false)
+    showHeld()
+  }
+
+  func displayBack(frame: CGRect) {
+    panel.place(frame: frame)
+    guard case .displayHeld = phase else { return }
+    phase = .displayHeld(back: true)
+    showHeld()
+  }
+
+  private func showHeld() {
+    guard let held, case .displayHeld(let back) = phase else { return }
+    let safe = log.heldSafeLine(pictureUp: !back && held.from == .trial)
+    panel.showText(displayPauseText(change: held.change, back: back, safe: safe, stop: "Q: stop here"))
+  }
+
+  /// Return once the display is back: the card of an answer still unsaved, the end of a block or session the last
+  /// answer completed, or else alignment again, then the trial the change interrupted, unanswered, after its kind's
+  /// card again when the change came on that card.
+  private func resume() {
+    let from = held?.from
+    held = nil
+    if from == .unsaved { return showUnsaved() }
+    // the card of a new kind of picture comes again after alignment, so the picture never shows undescribed
+    if from == .card, let t = current { introduced.remove(question(for: t.point, hole: isHole)) }
+    if !endIfDone() { closeEye() }
   }
 
   private func pause() {

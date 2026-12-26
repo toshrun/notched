@@ -158,11 +158,16 @@ struct MeasureTab: View {
             RowButton(.importSeed, enabled: model.facts != nil && model.seedKind != .hole) {
               if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
             },
-            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole) {
+            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole && model.activity == .idle) {
               if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
             },
           ],
-          primary: RowButton("Run probe", enabled: model.ready && model.seedKind != .hole) { model.startProbe() })
+          primary: RowButton(
+            "Run probe", enabled: model.ready && model.seedKind != .hole && model.activity == .idle
+          ) { model.startProbe() })
+        if let wait = model.probeWait {
+          Text(wait).font(Look.caption).foregroundStyle(Look.secondary)
+        }
       } header: {
         SectionTitle("Seed")
       }
@@ -175,7 +180,13 @@ struct MeasureTab: View {
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
-          ButtonRow(primary: RowButton("Continue with block \(next)") { model.continueSession() })
+          ButtonRow(
+            primary: RowButton("Continue with block \(next)", enabled: model.displayChange == nil) {
+              model.continueSession()
+            })
+          if let change = model.displayChange {
+            Text("\(change.what) \(change.nextStep)").font(Look.caption).foregroundStyle(Look.secondary)
+          }
         case .measuring:
           Text("A session is running on the built-in display.")
         case .probing:
