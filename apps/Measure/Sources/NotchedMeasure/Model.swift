@@ -49,9 +49,21 @@ final class AppModel {
   /// The live estimate between blocks.
   var estimate: ObserverReport?
   var inspected: Profile?
+  /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
+  /// it was, or nothing runs.
+  var displayChange: DisplayChange?
 
   /// Where the settings below are kept between launches.
   @ObservationIgnored private let defaults: UserDefaults
+  /// Reads the built-in display: macOS's, or a test's.
+  @ObservationIgnored private let readDisplay: @MainActor () -> BuiltInReading?
+  /// Makes the stage a probe, session or camera target draws on, for its input, on the screen in its colour space: the
+  /// panel window, or a test's.
+  @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
+  /// The built-in display as the probe, session or camera target running found it; nil when none runs.
+  @ObservationIgnored private var runnerStart: DisplayState?
+  /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
+  @ObservationIgnored private var seedRefusal: String?
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
@@ -81,14 +93,30 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  init(environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard) {
+  /// The model, reading the built-in display with `readDisplay` at launch and again each time `notifications` says the
+  /// screens or a screen's colour profile changed; its probe, sessions and camera targets draw on what `stage` makes.
+  init(
+    environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard,
+    readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default,
+    stage: @escaping @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage = {
+      PanelWindow(screen: $1, space: $2, input: $0)
+    }
+  ) {
     probeKind = Self.probeKind(environment: environment)
     self.defaults = defaults
+    self.readDisplay = readDisplay
+    makeStage = stage
     glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = defaults.string(forKey: "handle") ?? ""
     maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
     reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
     refresh()
+    // a new colour profile posts only the second
+    for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
+      _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.screensChanged() }
+      }
+    }
   }
 
   /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
@@ -111,21 +139,26 @@ final class AppModel {
   /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.
   var alignment: Alignment { glass == .nanoTexture ? .fixed : .reflection }
 
-  func refresh() {
+  /// Reads the display and the saved seed again, and says why a saved seed is refused: at launch, on Check again, and
+  /// when the seed's kind changes.
+  func refresh() { refresh(repeatingRefusal: true) }
+
+  /// Reads the display and the saved seed again; says why a saved seed is refused when `repeatingRefusal`, or else only
+  /// when the refusal is not the one read last, so a screen change neither repeats it nor hides another message.
+  private func refresh(repeatingRefusal: Bool) {
     try? Storage.ensure()
     logs = Storage.sessionLogs()
     problem = nil
-    guard let built = activeDisplayFacts().first(where: \.isBuiltIn) else {
+    guard let reading = readDisplay() else {
       facts = nil
       problem = "No built-in display is active. Open the lid."
       return
     }
+    let built = reading.facts
     facts = built
     availableSeedKinds = Storage.availableSeedKinds(built.key)
-    screen = NSScreen.screens.first {
-      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == built.displayID
-    }
-    space = screen.flatMap { LinearDisplaySpace(screen: $0) }
+    screen = reading.screen
+    space = reading.space
     if !built.geometry.isNative {
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
@@ -145,20 +178,56 @@ final class AppModel {
     }
     let read = Storage.readSeed(built.key, kind: seedKind)
     seed = read.seed
-    if let refusal = read.refusal {
+    let known = seedRefusal
+    seedRefusal = read.refusal
+    if let refusal = read.refusal, repeatingRefusal || refusal != known {
       message = "The saved seed is not used: \(refusal)."
     }
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
 
+  /// Why Probe a file and Run probe are dimmed while a session runs or waits between blocks; nil when they are not, or
+  /// when the display or a hole seed dims them as well, which the Display section's problem line or the picker shows.
+  var probeWait: String? {
+    switch activity {
+    case .measuring, .betweenBlocks: ready && seedKind != .hole ? "Finish the session to run a probe." : nil
+    case .idle, .probing, .showingTarget: nil
+    }
+  }
+
+  /// The screens changed: the Display section reads the display again, a refused seed is named again only when the
+  /// refusal is new, and a runner up follows the built-in display's screen while there is one, stops while the display
+  /// differs from the one it started on, and carries on once back.
+  private func screensChanged() {
+    refresh(repeatingRefusal: false)
+    let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
+    guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
+    displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    // a new mode resizes the screen; with no built-in display, `screen` is the one last read
+    let frame = facts == nil ? nil : screen?.frame
+    if let displayChange {
+      // placed first, so the card is laid out on the screen as it is now
+      if let frame { runner.place(frame: frame) }
+      runner.displayChanged(displayChange)
+    } else if let frame {
+      runner.displayBack(frame: frame)
+    }
+  }
+
+  /// The runner ended: nothing is held any more.
+  private func runnerEnded() {
+    runnerStart = nil
+    displayChange = nil
+  }
+
   // MARK: seed
 
   /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a row-mask file.
   func startProbe(from maskFile: URL? = nil) {
-    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else {
-      return
-    }
+    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch,
+      activity == .idle
+    else { return }
     var start: RowMask
     if let url = maskFile {
       guard let data = FileManager.default.contents(atPath: url.path) else {
@@ -184,10 +253,13 @@ final class AppModel {
     }
     start.model = f.key.modelIdentifier
     activity = .probing
-    probeRunner = ProbeRunner(screen: screen, space: space, start: start, kind: probeKind) { [weak self] probe in
+    runnerStart = DisplayState(f, space: space)
+    let stage: (PanelInput) -> Stage = { [makeStage] in makeStage($0, screen, space) }
+    probeRunner = ProbeRunner(start: start, kind: probeKind, stage: stage) { [weak self] probe in
       guard let self else { return }
       self.activity = .idle
       self.probeRunner = nil
+      self.runnerEnded()
       guard let probe else {
         self.message = "Probe left without saving."
         return
@@ -241,10 +313,14 @@ final class AppModel {
       let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
       let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
       activity = .showingTarget
-      targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
-        self?.activity = .idle
-        self?.targetViewer = nil
-      }
+      runnerStart = DisplayState(f, space: space)
+      targetViewer = TargetViewer(
+        space: space, plan: plan, key: f.key,
+        done: { [weak self] in
+          self?.activity = .idle
+          self?.targetViewer = nil
+          self?.runnerEnded()
+        }, stage: { makeStage($0, screen, space) })
       targetViewer?.begin()
     } catch {
       activity = .idle
@@ -309,10 +385,10 @@ final class AppModel {
       sessionLog = url
       activity = .measuring
       estimate = nil
+      runnerStart = DisplayState(f, space: space)
       taskRunner = TaskRunner(
-        screen: screen, space: space, log: log,
-        onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-        onFinished: { [weak self] failure in self?.sessionFinished(failure) })
+        log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
+        onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
       taskRunner?.beginBlock()
     } catch {
       activity = .idle
@@ -339,6 +415,7 @@ final class AppModel {
     let failed = (taskRunner?.log.run.completed ?? 0) + 1
     activity = .idle
     taskRunner = nil
+    runnerEnded()
     logs = Storage.sessionLogs()
     if let failure {
       let exists = FileManager.default.fileExists(atPath: failure.file.path)
