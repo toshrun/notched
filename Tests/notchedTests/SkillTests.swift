@@ -8,7 +8,7 @@ private final class Marker {}
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 
-private func help(_ arguments: [String] = ["--help"]) throws -> String {
+func help(_ arguments: [String] = ["--help"]) throws -> String {
   #if os(macOS)
     let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
   #else
@@ -28,7 +28,7 @@ private func help(_ arguments: [String] = ["--help"]) throws -> String {
 }
 
 /// The names the MCP server lists in `tools/list`.
-private func toolNames() throws -> Set<String> {
+func toolNames() throws -> Set<String> {
   var server = MCPServer(profileDirectories: [])
   _ = server.handle(
     Array(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#.utf8))
