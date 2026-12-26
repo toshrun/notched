@@ -306,6 +306,50 @@ private func openFiles(in folder: URL) -> Int {
     #expect(received.shapes == [shape([a]), shape([]), shape([later]), shape([newer, later])])
   }
 
+  @Test @MainActor func aHalfFileSeenJustBeforeAnotherFilesHoldEndsIsHeldOnItsOwnClock() async throws {
+    let support = try applicationSupport()
+    defer { remove(support) }
+    let folder = SeedsFolder.url(applicationSupport: support)
+    let a = try fixtures().a
+    let b = try fixtures().b
+    try save(a, in: folder)
+    let received = Received(support: support, hold: 4, rereadFor: 60)
+    defer { received.end() }
+    await pause(0.3)
+    // a file that never parses, whose hold ends about 4 s from here
+    try Data("{".utf8).write(to: folder.appendingPathComponent("broken.json"), options: .atomic)
+    await pause(3)
+    // the display's seed half written over A by rename, 1 s before the broken file's hold ends
+    let file = folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!)
+    let bytes = try b.fileBytes()
+    try Data(bytes[..<(bytes.count / 2)]).write(to: file, options: .atomic)
+    // past the broken file's hold, well inside the half file's own
+    await pause(2)
+    try finishInPlace(file, with: bytes)
+    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(received.shapes == [shape([a]), shape([b])], "never the rectangle from the half file")
+  }
+
+  @Test @MainActor func aHalfFileAtTheStartIsSentOnceFinishedInPlace() async throws {
+    let support = try applicationSupport()
+    defer { remove(support) }
+    let folder = SeedsFolder.url(applicationSupport: support)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let b = try fixtures().b
+    let file = folder.appendingPathComponent(seedFileName(b.key, kind: .notch)!)
+    let bytes = try b.fileBytes()
+    try Data(bytes[..<(bytes.count / 2)]).write(to: file, options: .atomic)
+    // read again far longer than the test, so a loaded runner cannot let the reads run out
+    let received = Received(support: support, rereadFor: 60)
+    defer { received.end() }
+    #expect(await within(10) { received.shapes == [shape([])] })
+    await pause(0.3)
+    // finished in place: no change to the folder's names, so only a read again sees it
+    try finishInPlace(file, with: bytes)
+    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(received.shapes == [shape([]), shape([b])])
+  }
+
   @Test @MainActor func theFirstSeedWhichMakesTheFolderIsSeen() async throws {
     let support = try applicationSupport()
     defer { remove(support) }
