@@ -385,6 +385,64 @@ struct DisplayPauseTests {
     }
   }
 
+  /// F5: a new mode places the stage on the built-in display's screen before the card shows, so the card is laid out
+  /// on the screen as it is now; a closed lid has no screen to place it on.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aModeChangePlacesTheStageOnTheScreenBeforeTheCard() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      model.startSession()
+      let input = try #require(stage.input, "the session draws on the model's stage: \(model.message ?? "")")
+      for _ in 1...4 { input.key(.enter) }
+      _ = try #require(stage.stimulus)
+      reader.reading = larger
+      var drawn = stage.drawn.count
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      let changed = try #require(stage.card)
+      let frame = try #require(larger.screen?.frame)
+      #expect(Array(stage.drawn.dropFirst(drawn)) == [.placed(frame), .text(changed)])
+      reader.reading = nil
+      drawn = stage.drawn.count
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      let gone = try #require(stage.card)
+      #expect(Array(stage.drawn.dropFirst(drawn)) == [.text(gone)], "no screen to place the stage on")
+    }
+  }
+
+  /// F6: Run probe between blocks does nothing, so the session keeps the stage and its watch on the display.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aProbeBetweenBlocksDoesNotStart() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      model.startSession()
+      let session = try #require(stage.input, "the session draws on the model's stage: \(model.message ?? "")")
+      // as the end of a block leaves it: the session's runner kept for the next block
+      model.activity = .betweenBlocks(next: 2)
+      model.startProbe()
+      #expect(stage.input === session, "no probe drew")
+      #expect(model.activity == .betweenBlocks(next: 2))
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(model.displayChange == .mode(from: "3024×1964 px", to: "3456×2234 px"), "the session still watches")
+    }
+  }
+
   /// F2: the model passes a screen change to the probe it started; once back, Return draws the probe's screen again.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
   func aScreenChangeReachesTheProbeThroughTheModel() throws {

@@ -150,6 +150,8 @@ final class TargetViewer: PanelInput, DisplayHolding {
     }
   }
 
+  func place(frame: CGRect) { panel.place(frame: frame) }
+
   func displayChanged(_ change: DisplayChange) {
     held = (change, false)
     showHeld()

@@ -175,16 +175,20 @@ final class AppModel {
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
 
-  /// The screens changed: the Display section reads the display again, and a runner up stops while the built-in display
-  /// differs from the one it started on, and follows the screen once it is back.
+  /// The screens changed: the Display section reads the display again, and a runner up follows the built-in display's
+  /// screen while there is one, stops while the display differs from the one it started on, and carries on once back.
   private func screensChanged() {
     refresh()
     let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
     guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
     displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    // a new mode resizes the screen; with no built-in display, `screen` is the one last read
+    let frame = facts == nil ? nil : screen?.frame
     if let displayChange {
+      // placed first, so the card is laid out on the screen as it is now
+      if let frame { runner.place(frame: frame) }
       runner.displayChanged(displayChange)
-    } else if let frame = screen?.frame {
+    } else if let frame {
       runner.displayBack(frame: frame)
     }
   }
@@ -199,9 +203,9 @@ final class AppModel {
 
   /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a row-mask file.
   func startProbe(from maskFile: URL? = nil) {
-    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else {
-      return
-    }
+    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch,
+      activity == .idle
+    else { return }
     var start: RowMask
     if let url = maskFile {
       guard let data = FileManager.default.contents(atPath: url.path) else {

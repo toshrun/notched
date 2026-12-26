@@ -213,6 +213,8 @@ final class ProbeRunner: PanelInput, DisplayHolding {
     panel.close()
   }
 
+  func place(frame: CGRect) { panel.place(frame: frame) }
+
   func displayChanged(_ change: DisplayChange) {
     blink?.invalidate()
     blink = nil
@@ -483,6 +485,8 @@ final class TaskRunner: PanelInput, DisplayHolding {
     onBlockEnd(run.currentBlock)
     return true
   }
+
+  func place(frame: CGRect) { panel.place(frame: frame) }
 
   func displayChanged(_ change: DisplayChange) {
     switch phase {

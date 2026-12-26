@@ -158,11 +158,13 @@ struct MeasureTab: View {
             RowButton(.importSeed, enabled: model.facts != nil && model.seedKind != .hole) {
               if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
             },
-            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole) {
+            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole && model.activity == .idle) {
               if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
             },
           ],
-          primary: RowButton("Run probe", enabled: model.ready && model.seedKind != .hole) { model.startProbe() })
+          primary: RowButton(
+            "Run probe", enabled: model.ready && model.seedKind != .hole && model.activity == .idle
+          ) { model.startProbe() })
       } header: {
         SectionTitle("Seed")
       }

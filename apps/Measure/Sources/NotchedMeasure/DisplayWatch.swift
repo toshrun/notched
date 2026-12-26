@@ -121,6 +121,8 @@ struct BuiltInReading {
 /// The runners that draw on the stage and stop while the display is changed.
 @MainActor
 protocol DisplayHolding: AnyObject {
+  /// Moves the stage to the built-in display's screen at `frame`, which a new mode resizes.
+  func place(frame: CGRect)
   /// The display differs from the one the runner started on: stop drawing and show the card.
   func displayChanged(_ change: DisplayChange)
   /// The display is as the runner started on, its screen at `frame`: follow it, and offer Return on a card that shows.
