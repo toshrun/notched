@@ -6,50 +6,54 @@ import Rigging
 import SwiftUI
 
 /// The HUD's names for the Rigging library's colours (RiggingNotched.Dark).
-enum Palette {
+public enum Palette {
   private typealias D = RiggingNotched.Dark
   /// The primary button, selection, and measurement lines.
-  static let accent = D.hudBtnAccent
-  static let accentCG = RiggingCG.cg(D.stageOutline)
+  public static let accent = D.hudBtnAccent
+  public static let accentCG = RiggingCG.cg(D.stageOutline)
   /// Ink on the accent.
-  static let ink = D.hudBtnAccentInk
+  public static let ink = D.hudBtnAccentInk
   /// A card at the notch: pure black.
-  static let surface = D.hudFill
+  public static let surface = D.hudFill
   /// Text on the HUD.
-  static let paper = D.hudText
+  public static let paper = D.hudText
   /// The card's ring, the rule between its rows, and the rim of a preview's well and of an unselected chip.
-  static let hairline = D.hudEdge
-  static let secondary = D.hudTextSecondary
+  public static let hairline = D.hudEdge
+  public static let secondary = D.hudTextSecondary
+  /// The text of a control that cannot work now, dimmed beside the reason it gives.
+  public static let faint = D.hudFaint
+  /// The fill of a button that cannot work now.
+  public static let disabledFill = D.disabledFill
   /// A tag's text on its fill.
-  static let tagText = D.hudTagAccentText
-  static let noticeFill = D.hudTagAccent
+  public static let tagText = D.hudTagAccentText
+  public static let noticeFill = D.hudTagAccent
   /// A secondary control's fill: button, close dot.
-  static let control = D.hudFillButton
+  public static let control = D.hudFillButton
   /// A keycap's fill.
-  static let key = D.hudKey
+  public static let key = D.hudKey
   /// A keycap's rim.
-  static let keyRim = D.lineKeycap
+  public static let keyRim = D.lineKeycap
   /// A keycap's fill on the accent, inside a primary button; its glyph is `ink`.
-  static let keyOnAccent = D.hudKeyOnAccent
+  public static let keyOnAccent = D.hudKeyOnAccent
   /// A keycap's rim on the accent: not in the library.
-  static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
+  public static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
   /// An unselected chip and an upcoming stage dot.
-  static let chip = D.hudTag
+  public static let chip = D.hudTag
   /// The selected one of a row of chips that each carry a state word.
-  static let selected = D.hudFillSelected
+  public static let selected = D.hudFillSelected
   /// A finished stage dot, beside its tick.
-  static let passed = D.hudStatePassed
-  static let centreLine = D.hudAccentText
+  public static let passed = D.hudStatePassed
+  public static let centreLine = D.hudAccentText
   /// A screen preview: a screen is black.
-  static let stage = D.stageNotch
+  public static let stage = D.stageNotch
   /// The glass side of a screen corner's crop, and the patch under the corner on the panel: not in the library.
-  static let screenGrey = NotchedColour.screenGrey
-  static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
+  public static let screenGrey = NotchedColour.screenGrey
+  public static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
   /// The housing's silhouette in a preview: the fit's slack grey, which the library lacks.
-  static let slack = NotchedColour.slack
+  public static let slack = NotchedColour.slack
   /// A toast's glass.
-  static let glass = D.glassPanel
-  static let glassEdge = D.glassEdge
+  public static let glass = D.glassPanel
+  public static let glassEdge = D.glassEdge
 }
 
 extension FitSession {
@@ -121,7 +125,8 @@ struct GlassBackground: ViewModifier {
 }
 
 extension View {
-  func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
+  /// A card attached to the notch, `width` points wide (`CardBackground`).
+  public func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
   func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)) }
 
   /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. Over a
@@ -133,8 +138,9 @@ extension View {
 
 /// The rule between a card's rows: one point of the card's ring colour, drawn as a rectangle. A `Divider` would draw
 /// macOS's separator colour under it.
-struct CardRule: View {
-  var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
+public struct CardRule: View {
+  public init() {}
+  public var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -198,7 +204,7 @@ extension EnvironmentValues {
 /// the keycap's height, two to a row, `NotchedSpace.keycapGap` apart across and down, and read as the one label. The
 /// four arrows are a block of two by two, so their action keeps the width of its column. A key of one glyph ("⇧", "B")
 /// is that same square, so every key of one glyph in a grid of hints is one size; only a word ("esc") is wider.
-struct KeyCap: View {
+public struct KeyCap: View {
   let keys: String
   /// A keycap's height, and the side of a key of one glyph and of each keycap of a label of several keys.
   static let side = 18.0
@@ -213,12 +219,17 @@ struct KeyCap: View {
     return stride(from: 0, to: keys.count, by: 2).map { Array(keys[$0..<min($0 + 2, keys.count)]) }
   }
 
-  var body: some View {
+  public init(keys: String) { self.keys = keys }
+
+  public var body: some View {
     if Self.caps(keys).count > 1 {
       VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
         ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in
           HStack(spacing: NotchedSpace.keycapGap) {
-            ForEach(Array(row.enumerated()), id: \.offset) { _, key in square(key) }
+            ForEach(Array(row.enumerated()), id: \.offset) { _, key in
+              // a key named in letters, as esc beside ⏎, keeps its own width rather than be cut to a square
+              if key.count == 1 { square(key) } else { wide(key) }
+            }
           }
         }
       }
@@ -226,12 +237,17 @@ struct KeyCap: View {
     } else if keys.count == 1 {
       square(keys)
     } else {
-      drawn(glyph(keys).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
+      wide(keys)
     }
   }
 
   /// `key` on a square keycap of `side`.
   private func square(_ key: String) -> some View { drawn(glyph(key).frame(width: Self.side, height: Self.side)) }
+
+  /// `key`, a name in letters such as esc, on a keycap of `side` high and as wide as the name and its padding.
+  private func wide(_ key: String) -> some View {
+    drawn(glyph(key).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
+  }
 
   private func glyph(_ key: String) -> some View {
     Text(key).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
@@ -254,6 +270,44 @@ struct CapsuleRim: Shape {
     var path = Capsule().path(in: rect)
     path.addPath(Capsule().path(in: rect.insetBy(dx: 1, dy: 1)))
     return path
+  }
+}
+
+/// A caption above a group of rows, such as the HUD's "TARGET" and the Review's "SCREEN CORNERS".
+public struct GroupHeading: View {
+  let text: String
+  public init(_ text: String) { self.text = text }
+  public var body: some View {
+    Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
+      .foregroundStyle(Palette.secondary)
+  }
+}
+
+/// A state word on a chip fill (R2, R5), as the Review's screen corners show theirs. Among chips of which one is
+/// current, such as a ladder, the current one has the selected fill (R6) and the others read fainter.
+public struct StateChip: View {
+  /// How the chip stands among the chips beside it.
+  public enum Standing: Sendable {
+    /// A state word of its own.
+    case alone
+    /// The current one of a set.
+    case selected
+    /// One of a set, not the current one.
+    case unselected
+  }
+
+  let text: String
+  let standing: Standing
+  public init(_ text: String, standing: Standing = .alone) {
+    self.text = text
+    self.standing = standing
+  }
+
+  public var body: some View {
+    Text(text).font(.system(size: Size.caption, weight: standing == .unselected ? .regular : .semibold))
+      .foregroundStyle(standing == .unselected ? Palette.secondary : Palette.paper)
+      .fixedSize().padding(.horizontal, 8).padding(.vertical, 2)
+      .background(Capsule().fill(standing == .selected ? Palette.selected : Palette.chip))
   }
 }
 
@@ -460,7 +514,8 @@ func fitKey(for hint: KeyHint) -> FitKey {
   switch hint.keys {
   case "R": return .startOver
   case "esc": return .escape
-  case "⏎": return .lock
+  // "⏎ esc" is the Home of the screen corners run alone, which Return and Esc both leave: a click is Return
+  case "⏎", "⏎ esc": return .lock
   default: return .other
   }
 }
@@ -496,7 +551,7 @@ struct ActionRow: View {
   }
 }
 
-/// What Esc opens: the question, and Start over, Quit, and Keep fitting.
+/// What Esc opens: the question, and Start over, Home, and Keep fitting.
 struct QuitCard: View {
   var perform: (FitKey) -> Void = { _ in }
   static let width = HUDCard.width
@@ -523,8 +578,7 @@ struct HUDCard: View {
       StageStrip(stages: hud.stages)
       CardRule()
       VStack(alignment: .leading, spacing: 3) {
-        Text("TARGET").font(.system(size: Size.caption, weight: .semibold)).tracking(0.8).foregroundStyle(
-          Palette.secondary)
+        GroupHeading("Target")
         HStack(alignment: .firstTextBaseline) {
           Text(hud.target).font(.system(size: Size.heading, weight: .semibold))
           Spacer()
@@ -667,18 +721,14 @@ struct ScreenCornerRows: View {
     if let group = rows.first?.group {
       let corners = rows.filter { $0.corner != nil }
       VStack(alignment: .leading, spacing: 5) {
-        Text(group.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
-          .foregroundStyle(Palette.secondary)
+        GroupHeading(group)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
           ForEach(corners, id: \.label) { row in
             GridRow {
               Text(row.corner?.name ?? row.label).font(.system(size: Size.secondary))
                 .foregroundStyle(Palette.secondary)
               Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit()
-              Text(row.cornerState == .square ? "square" : row.detail)
-                .font(.system(size: Size.caption, weight: .semibold)).foregroundStyle(Palette.paper)
-                .fixedSize().padding(.horizontal, 8).padding(.vertical, 2).background(
-                  Capsule().fill(Palette.chip))
+              StateChip(row.cornerState == .square ? "square" : row.detail)
             }
           }
         }
@@ -696,61 +746,25 @@ struct ReviewCard: View {
   let context: ReviewContext
   var perform: (FitKey) -> Void = { _ in }
   static let width = 520.0
+  /// The screen corners run alone, which save nothing.
+  private var alone: Bool { session.screenCornersAlone }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       StageStrip(stages: session.hud.stages)
       CardRule()
       HStack {
-        Text("Review outline").font(.system(size: Size.heading, weight: .semibold))
+        Text(alone ? "Review screen corners" : "Review outline").font(.system(size: Size.heading, weight: .semibold))
         Spacer()
-        Text(session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit").font(
+        Text(alone ? "Not saved" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
           .system(size: Size.secondary, weight: .semibold)
         ).foregroundStyle(Palette.accent)
       }
       Text(context.display).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
-      HStack {
-        Spacer()
-        if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
-        Spacer()
-      }
-      VStack(spacing: 5) {
-        ForEach(Array(session.reviewRows.filter { $0.group == nil }.enumerated()), id: \.offset) { _, row in
-          HStack(alignment: .firstTextBaseline) {
-            Text(row.label).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).frame(
-              width: 96, alignment: .leading)
-            Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit().frame(
-              width: 84, alignment: .leading)
-            Text(row.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
-              .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-          }
-        }
-      }
-      ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
-      VStack(alignment: .leading, spacing: 3) {
-        Text("Saves to").font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.secondary)
-        Text(session.kind == .hole ? context.holePath : context.seedPath).font(
-          .system(size: Size.secondary, design: .monospaced)
-        )
-        .fixedSize(horizontal: false, vertical: true)
-        if session.kind == .hole {
-          if session.replacesHoleFile {
-            Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
-              .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
-                horizontal: false, vertical: true)
-          }
-        } else if session.replacesSeed {
-          Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-            .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
-              horizontal: false, vertical: true)
-        }
-      }
-      GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(session.reviewStatusLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        Text(session.hud.caption).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      if alone {
+        aloneBody
+      } else {
+        outlineBody
       }
       if let notice = session.hud.notice {
         Text(notice).font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.tagText)
@@ -759,23 +773,84 @@ struct ReviewCard: View {
           .background(
             RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(Palette.noticeFill))
       }
-      if session.kind == .notch, !session.startedFromOutline {
+      if session.kind == .notch, !session.startedFromOutline, !alone {
         // optional, so on its own line and apart from the keys that carry on
         FlowKeys(keys: [KeyHint(keys: "D", action: FitSession.squarerCornersControl)], minimum: 240)
       }
-      FlowKeys(
-        keys: [
-          KeyHint(keys: "⌫", action: "Back"),
-          KeyHint(
-            keys: "⏎",
-            action: session.kind == .hole
-              ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-              : (session.confirmingReplace ? "Replace seed" : "Save seed")),
-        ])
-      ActionRow(actions: FitSession.actions, perform: perform)
+      FlowKeys(keys: keys)
+      ActionRow(actions: actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .fitCard(width: Self.width)
+  }
+
+  /// The buttons: Start over and Home, Home's keys the session's (Return and Esc in the corners run alone).
+  var actions: [KeyHint] { session.hud.actions }
+
+  /// The keys listed above the buttons. Run alone, Return is the Home button's key, so only Backspace is listed.
+  var keys: [KeyHint] {
+    let back = KeyHint(keys: "⌫", action: "Back")
+    if alone { return [back] }
+    let save =
+      session.kind == .hole
+      ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
+      : (session.confirmingReplace ? "Replace seed" : "Save seed")
+    return [back, KeyHint(keys: "⏎", action: save)]
+  }
+
+  /// The screen corners run alone: their rows, the goal, and the one line that says nothing is saved.
+  @ViewBuilder private var aloneBody: some View {
+    ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
+    GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
+    Text(session.reviewStatusLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// A whole fit: the outline's picture and values, the screen corners, where it saves, the goal, and what it is worth.
+  @ViewBuilder private var outlineBody: some View {
+    HStack {
+      Spacer()
+      if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
+      Spacer()
+    }
+    VStack(spacing: 5) {
+      ForEach(Array(session.reviewRows.filter { $0.group == nil }.enumerated()), id: \.offset) { _, row in
+        HStack(alignment: .firstTextBaseline) {
+          Text(row.label).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).frame(
+            width: 96, alignment: .leading)
+          Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit().frame(
+            width: 84, alignment: .leading)
+          Text(row.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 0)
+        }
+      }
+    }
+    ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
+    VStack(alignment: .leading, spacing: 3) {
+      Text("Saves to").font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.secondary)
+      Text(session.kind == .hole ? context.holePath : context.seedPath).font(
+        .system(size: Size.secondary, design: .monospaced)
+      )
+      .fixedSize(horizontal: false, vertical: true)
+      if session.kind == .hole {
+        if session.replacesHoleFile {
+          Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
+            .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
+              horizontal: false, vertical: true)
+        }
+      } else if session.replacesSeed {
+        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
+          .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
+            horizontal: false, vertical: true)
+      }
+    }
+    GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(session.reviewStatusLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(session.hud.caption).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+    }
   }
 }
 

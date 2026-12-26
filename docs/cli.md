@@ -31,6 +31,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 
 | Command | Does | Recipe |
 |---|---|---|
+| `fit` | Opens Notched.app at the notch fit; exits 3 when no Notched.app is found, and names the command that builds it (macOS) | `notched fit` ([Build Notched](checking.md#build-notched)) |
 | `target` | Draws the frames a camera session photographs | Takes a session file: [`contributing-profiles.md`](contributing-profiles.md) |
 | `reduce` | Reduces observer trial logs or a camera session to a profile | Takes a session's logs: [`measuring.md`](measuring.md) |
 | `models` | Which catalogued Mac models have profiles and records | `notched models --markdown` |
