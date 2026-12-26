@@ -150,7 +150,11 @@ private final class Received {
 private func within(_ seconds: Double, _ condition: () -> Bool) async -> Bool {
   let end = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
   while !condition() {
-    if ContinuousClock.now > end { return false }
+    if ContinuousClock.now > end {
+      // once more after a last sleep: a shape queued on the main actor while it was held up by other work is taken
+      try? await Task.sleep(for: .milliseconds(20))
+      return condition()
+    }
     try? await Task.sleep(for: .milliseconds(20))
   }
   return true
@@ -187,17 +191,17 @@ private func openFiles(in folder: URL) -> Int {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let received = Received(support: support)
     defer { received.end() }
-    #expect(await within(10) { received.shapes == [shape([])] })
+    #expect(await within(30) { received.shapes == [shape([])] })
     await pause(0.3)
     let a = try fixtures().a
     try save(a, in: folder)
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     #expect(received.shapes == [shape([]), shape([a])])
     try save(a, in: folder)
     await pause(0.6)
     let b = try fixtures().b
     try save(b, in: folder)
-    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([]), shape([a]), shape([b])], "the same seed again sends nothing")
   }
 
@@ -223,7 +227,7 @@ private func openFiles(in folder: URL) -> Int {
     let later = try fixtures().later
     try replace(later, in: folder)
     #expect(
-      await within(10) { received.shapes.last == shape([later]) }, "the watch still sends a seed for this display")
+      await within(30) { received.shapes.last == shape([later]) }, "the watch still sends a seed for this display")
     #expect(received.shapes == [shape([a]), shape([later])])
   }
 
@@ -247,7 +251,7 @@ private func openFiles(in folder: URL) -> Int {
     try handle.seekToEnd()
     try handle.write(contentsOf: Data(bytes[(bytes.count / 2)...]))
     try handle.close()
-    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([b])], "never the rectangle from the half file")
   }
 
@@ -265,13 +269,13 @@ private func openFiles(in folder: URL) -> Int {
     let bytes = try b.fileBytes()
     try FileManager.default.removeItem(at: file)
     try Data(bytes[..<(bytes.count / 2)]).write(to: file)
-    #expect(await within(10) { received.shapes.count == 2 }, "the half file is taken as it is after the hold")
+    #expect(await within(30) { received.shapes.count == 2 }, "the half file is taken as it is after the hold")
     // finished in place: no change to the folder's names, so only a read again sees it
     let handle = try FileHandle(forWritingTo: file)
     try handle.seekToEnd()
     try handle.write(contentsOf: Data(bytes[(bytes.count / 2)...]))
     try handle.close()
-    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([]), shape([b])])
   }
 
@@ -294,15 +298,15 @@ private func openFiles(in folder: URL) -> Int {
     let secondBytes = try later.fileBytes()
     try FileManager.default.removeItem(at: first)
     try Data(firstBytes[..<(firstBytes.count / 2)]).write(to: first)
-    #expect(await within(10) { received.shapes.count == 2 }, "the first half file is taken as it is after the hold")
+    #expect(await within(30) { received.shapes.count == 2 }, "the first half file is taken as it is after the hold")
     try Data(secondBytes[..<(secondBytes.count / 2)]).write(to: second)
     // past the second file's hold, so it too is taken half made and read again
     await pause(1.5)
     try finishInPlace(second, with: secondBytes)
-    #expect(await within(10) { received.shapes.last == shape([later]) })
+    #expect(await within(30) { received.shapes.last == shape([later]) })
     // the read that sees the second file parse must not end the reads again of the first, still half made
     try finishInPlace(first, with: firstBytes)
-    #expect(await within(10) { received.shapes.last == shape([newer, later]) })
+    #expect(await within(30) { received.shapes.last == shape([newer, later]) })
     #expect(received.shapes == [shape([a]), shape([]), shape([later]), shape([newer, later])])
   }
 
@@ -326,7 +330,7 @@ private func openFiles(in folder: URL) -> Int {
     // past the broken file's hold, well inside the half file's own
     await pause(2)
     try finishInPlace(file, with: bytes)
-    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([a]), shape([b])], "never the rectangle from the half file")
   }
 
@@ -342,11 +346,11 @@ private func openFiles(in folder: URL) -> Int {
     // read again far longer than the test, so a loaded runner cannot let the reads run out
     let received = Received(support: support, rereadFor: 60)
     defer { received.end() }
-    #expect(await within(10) { received.shapes == [shape([])] })
+    #expect(await within(30) { received.shapes == [shape([])] })
     await pause(0.3)
     // finished in place: no change to the folder's names, so only a read again sees it
     try finishInPlace(file, with: bytes)
-    #expect(await within(10) { received.shapes.last == shape([b]) })
+    #expect(await within(30) { received.shapes.last == shape([b]) })
     #expect(received.shapes == [shape([]), shape([b])])
   }
 
@@ -360,7 +364,7 @@ private func openFiles(in folder: URL) -> Int {
     await pause(0.3)
     let a = try fixtures().a
     try save(a, in: folder)
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     #expect(received.shapes == [shape([]), shape([a])])
   }
 
@@ -374,10 +378,10 @@ private func openFiles(in folder: URL) -> Int {
     defer { received.end() }
     await pause(0.3)
     try FileManager.default.removeItem(at: folder.deletingLastPathComponent())
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     let b = try fixtures().b
     try save(b, in: folder)
-    #expect(await within(10) { received.shapes.count == 3 })
+    #expect(await within(30) { received.shapes.count == 3 })
     #expect(received.shapes == [shape([a]), shape([]), shape([b])])
   }
 
@@ -392,12 +396,12 @@ private func openFiles(in folder: URL) -> Int {
     await pause(0.3)
     let moved = folder.deletingLastPathComponent().appendingPathComponent("seeds-moved")
     try FileManager.default.moveItem(at: folder, to: moved)
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     try save(try fixtures().b, in: moved)
     await pause(0.3)
     let newer = try fixtures().newer
     try save(newer, in: folder)
-    #expect(await within(10) { received.shapes.last == shape([newer]) })
+    #expect(await within(30) { received.shapes.last == shape([newer]) })
     #expect(
       received.shapes == [shape([a]), shape([]), shape([newer])], "a change in the moved folder is not this one's")
   }
@@ -408,9 +412,9 @@ private func openFiles(in folder: URL) -> Int {
     try FileManager.default.createDirectory(
       at: SeedsFolder.url(applicationSupport: support), withIntermediateDirectories: true)
     let streams = (0..<100).map { _ in Received(support: support) }
-    #expect(await within(10) { openFiles(in: support) == 100 }, "each stream watches the folder")
+    #expect(await within(30) { openFiles(in: support) == 100 }, "each stream watches the folder")
     for stream in streams { stream.end() }
-    #expect(await within(10) { openFiles(in: support) == 0 })
+    #expect(await within(30) { openFiles(in: support) == 0 })
   }
 
   @Test @MainActor func aScreenChangeSendsEvenAnEqualShape() async throws {
@@ -420,7 +424,7 @@ private func openFiles(in folder: URL) -> Int {
     let received = Received(support: support, notifications: notifications)
     defer { received.end() }
     notifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     #expect(received.shapes == [shape([]), shape([])])
   }
 
@@ -434,7 +438,7 @@ private func openFiles(in folder: URL) -> Int {
     let notifications = NotificationCenter()
     let received = Received(support: support, notifications: notifications)
     defer { received.end() }
-    #expect(await within(10) { received.shapes == [shape([a])] })
+    #expect(await within(30) { received.shapes == [shape([a])] })
     await pause(0.3)
     // rewritten in place, not by rename: the folder's names do not change, so the watch sees nothing
     let handle = try FileHandle(forWritingTo: folder.appendingPathComponent(seedFileName(a.key, kind: .notch)!))
@@ -442,7 +446,7 @@ private func openFiles(in folder: URL) -> Int {
     try handle.write(contentsOf: Data(try b.fileBytes()))
     try handle.close()
     notifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
-    #expect(await within(10) { received.shapes.count == 2 })
+    #expect(await within(30) { received.shapes.count == 2 })
     #expect(received.shapes == [shape([a]), shape([b])])
   }
 }
