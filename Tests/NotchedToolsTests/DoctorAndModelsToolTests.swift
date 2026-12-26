@@ -46,7 +46,7 @@ private let nativeRecord = packageRoot.appendingPathComponent(
     #expect(r["structuredContent"]?["ok"] == .bool(false))
     #expect(r["structuredContent"]?["error"] == .string("no-profile"))
     #expect(r["structuredContent"]?["profile"] == .null)
-    #expect(r["structuredContent"]?["next"] == .string("Make a profile: docs/check-a-mac.md"))
+    #expect(r["structuredContent"]?["next"] == .string("Fit it by hand: notched fit"))
   }
 
   @Test func aMissingRecordIsAFileError() throws {
