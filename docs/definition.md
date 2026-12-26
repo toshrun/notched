@@ -253,7 +253,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `cutout-none-refused` | kind `none` in a profile of schema 0.2, 0.3, or 0.4, whatever else it states |
 | `corners-empty` | `panel.corners` that states no corner |
 | `square-corner-has-radius` | a square corner with a `radius`, `radiusY`, or `exponent` |
-| `corner-curve-unknown` | a corner whose `curve` is missing or not `circular`, `superellipse`, or `square` |
+| `corner-curve-unknown` | a corner that is not an object, or whose `curve` is missing, not a string, or not `circular`, `superellipse`, or `square` |
 | `corner-radius-too-large` | a corner radius above half the panel's width or height, or two corners on one edge together longer than the edge |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |

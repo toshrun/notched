@@ -287,26 +287,40 @@ private func cornerKindsSchemaProblems(_ p: Profile) -> [String] {
 }
 
 /// The names of the four corners in `panel.corners`.
-private let cornerNames = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+private let cornerNames = PanelCorners().named.map(\.name)
+
+/// `corners-empty`, for a document and a profile built in memory alike.
+private let cornersEmptyProblem =
+  "corners-empty: panel.corners states no corner; leave out the block, or state at least one corner"
+
+/// `square-corner-has-radius` for corner `name`, for a document and a profile built in memory alike.
+private func squareCornerHasRadiusProblem(_ name: String) -> String {
+  "square-corner-has-radius: corner \(name) is square and has a radius or exponent"
+}
 
 /// The corner rules read from a document the schema refused, which may not decode: a `corners` object that states no
 /// corner (`corners-empty`), a square corner with a radius or exponent (`square-corner-has-radius`), and a corner whose
-/// curve is missing or not circular, superellipse or square (`corner-curve-unknown`).
+/// curve is missing or not circular, superellipse or square, or that is not an object (`corner-curve-unknown`).
 private func cornerDocumentProblems(_ document: JSONValue) -> [String] {
   guard let corners = document["panel"]?["corners"]?.objectValue else { return [] }
   var out: [String] = []
   if !cornerNames.contains(where: { corners[$0] != nil }) {
-    out.append("corners-empty: panel.corners states no corner; leave out the block, or state at least one corner")
+    out.append(cornersEmptyProblem)
   }
   for name in cornerNames {
     guard let corner = corners[name] else { continue }
+    guard corner.objectValue != nil else {
+      out.append("corner-curve-unknown: corner \(name) is not an object, so it has no curve")
+      continue
+    }
     let curve = corner["curve"]?.stringValue
     if curve == "square" && (corner["radius"] != nil || corner["radiusY"] != nil || corner["exponent"] != nil) {
-      out.append("square-corner-has-radius: corner \(name) is square and has a radius or exponent")
+      out.append(squareCornerHasRadiusProblem(name))
     }
     if !["circular", "superellipse", "square"].contains(curve) {
-      out.append(
-        "corner-curve-unknown: corner \(name) has curve \(curve ?? "missing"), not circular, superellipse or square")
+      let found =
+        curve.map { "curve \($0)" } ?? (corner["curve"] == nil ? "curve missing" : "a curve that is not a string")
+      out.append("corner-curve-unknown: corner \(name) has \(found), not circular, superellipse or square")
     }
   }
   return out
@@ -361,11 +375,11 @@ private func cornerProblems(_ p: Profile) -> [String] {
   let h = Double(p.key.panelHeight)
   var out: [String] = []
   if c.isEmpty {
-    out.append("corners-empty: panel.corners states no corner; leave out the block, or state at least one corner")
+    out.append(cornersEmptyProblem)
   }
   for case (let name, let corner?) in c.named
   where corner.curve == .square && (corner.radius != 0 || corner.radiusY != nil) {
-    out.append("square-corner-has-radius: corner \(name) is square and has a radius or exponent")
+    out.append(squareCornerHasRadiusProblem(name))
   }
   /// How far `corner` reaches along the top or bottom edge and along the side edge.
   func reach(_ corner: PanelCorner?) -> (along: Double, side: Double) {

@@ -234,7 +234,8 @@ struct Show: ParsableCommand {
     }
     let e = p.error
     func f(_ d: Double?) -> String { d.map { String(format: "%.3f px", $0) } ?? "not measured" }
-    // only when the profile states corners, so the summary of an older profile is unchanged
+    // only when the profile states corners: a profile without them prints as before, and a schema 0.5 or 0.6 profile
+    // with corners gains this line
     let corners = p.panel?.corners.map { "\ncorners: \(cornersText($0))" } ?? ""
     print(
       """

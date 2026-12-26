@@ -1085,6 +1085,18 @@ extension RowMask {
       missing.problems.first
         == "corner-curve-unknown: corner topRight has curve missing, not circular, superellipse or square",
       "\(missing.problems)")
+    // a corner that is not an object, or a curve that is not a string, is not reported as a missing curve
+    let notObject = try squareCornersReport { $0["topRight"] = .string("square") }
+    #expect(notObject.profile == nil)
+    #expect(
+      notObject.problems.first == "corner-curve-unknown: corner topRight is not an object, so it has no curve",
+      "\(notObject.problems)")
+    let notString = try squareCornersReport { $0["topRight"] = .object(["curve": .number(4), "radius": .number(40)]) }
+    #expect(notString.profile == nil)
+    #expect(
+      notString.problems.first
+        == "corner-curve-unknown: corner topRight has a curve that is not a string, not circular, superellipse or square",
+      "\(notString.problems)")
   }
 
   /// A `corners` object that states no corner is refused by name, by the decoder, and in memory.
@@ -1138,6 +1150,32 @@ extension RowMask {
     // a profile built without a schema takes 0.7 only when it uses something new
     #expect(try syntheticCornersProfile().schema == "0.5")
     #expect(try syntheticSquareCornersProfile().schema == "0.7")
+  }
+
+  /// A profile built without a schema takes 0.7 for each thing only 0.7 allows, alone, and ahead of 0.6 for a
+  /// bezel-path measurement; four round corners with technology keep their older schema.
+  @Test func initTakesSchema07ForEachCornerKindAlone() throws {
+    let base = try syntheticCornersProfile()
+    let round = try #require(base.panel?.corners)
+    func make(_ technology: PanelTechnology?, _ corners: PanelCorners, _ method: MeasurementMethod = .handFit)
+      -> Profile
+    {
+      Profile(
+        id: "x", key: base.key, fingerprint: base.fingerprint, contour: base.contour, status: .seed, scope: .model,
+        measurements: [Measurement(method: method, version: "0.0.0", date: "2026-12-27", contributor: "test")],
+        panel: PanelConstruction(technology: technology, corners: corners))
+    }
+    var threeRound = round
+    threeRound.bottomRight = nil
+    var oneSquare = round
+    oneSquare.topLeft = .square
+    #expect(make(nil, round).schema == "0.7", "four round corners, no technology")
+    #expect(make(.oled, threeRound).schema == "0.7", "three round corners, one left out")
+    #expect(make(.oled, oneSquare).schema == "0.7", "one square corner")
+    #expect(make(.oled, oneSquare, .macosBezelPath).schema == "0.7", "a bezel-path measurement and a square corner")
+    // controls: four round corners with technology stay at 0.5, or 0.6 with a bezel-path measurement
+    #expect(make(.oled, round).schema == "0.5")
+    #expect(make(.oled, round, .macosBezelPath).schema == "0.6")
   }
 
   // MARK: radiusY: a superellipse corner stretched along the side edge
