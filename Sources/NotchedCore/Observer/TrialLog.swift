@@ -105,7 +105,9 @@ private func decodeDirection(_ v: JSONValue?) throws -> Vector<PanelPixels> {
   return Vector(dx: c, dy: s)
 }
 /// Stimulus values: vernier offsets in sixteenths of a pixel, matching levels in 64ths.
-private func value(_ x: Double, vernier: Bool) -> JSONValue { .integer(Int((x * (vernier ? 16 : 64)).rounded())) }
+private func value(_ x: Double, vernier: Bool) -> JSONValue { .integer(encodedValue(x, vernier: vernier)) }
+/// The integer a stimulus value is logged as.
+private func encodedValue(_ x: Double, vernier: Bool) -> Int { Int((x * (vernier ? 16 : 64)).rounded()) }
 
 extension SamplePoint {
   var json: JSONValue {
@@ -222,28 +224,58 @@ public struct TrialLog: Sendable {
   public let trials: [TrialRecord]
   /// The log's own bytes' digest: the evidence digest of anything reduced from it.
   public let digest: String
+  /// The file line of each trial, from 1: the header is line 1, and blank lines are counted.
+  let trialLines: [Int]
 
+  /// Reads a whole log, refusing any line that is not a session header or a well-formed trial.
   public static func parse(_ bytes: [UInt8]) throws -> TrialLog {
-    let lines = bytes.split(separator: 0x0a, omittingEmptySubsequences: true)
+    let lines = bytes.split(separator: 0x0a, omittingEmptySubsequences: false).enumerated().filter {
+      !$0.element.isEmpty
+    }
     guard let first = lines.first else { throw NotchedError(.file, "trial log: empty") }
-    let header = try SessionHeader.decode(try JSONValue.parse(first))
+    let header = try SessionHeader.decode(try JSONValue.parse(first.element))
     let vernier = Dictionary(uniqueKeysWithValues: header.plan.map { ($0.id, $0.task.isVernier) })
     var trials: [TrialRecord] = []
-    for line in lines.dropFirst() {
-      let v = try JSONValue.parse(line)
+    var trialLines: [Int] = []
+    for (index, line) in lines.dropFirst() {
+      let bad = NotchedError(.file, "trial log line \(index + 1): bad trial line")
+      guard let v = try? JSONValue.parse(line) else { throw bad }
       guard v["type"]?.stringValue == "trial" else { continue }
       guard let n = v["n"]?.intValue, let block = v["block"]?.intValue, let p = v["point"]?.stringValue,
         let isV = vernier[p], let xi = v["x"]?.intValue,
         let answer = v["answer"]?.stringValue.flatMap(Answer.init(rawValue:)), let ms = v["ms"]?.intValue,
         let aligned = v["aligned"]?.boolValue
-      else { throw NotchedError(.file, "trial log: bad trial line") }
+      else { throw bad }
       trials.append(
         TrialRecord(
           n: n, block: block, point: p, x: Double(xi) / (isV ? 16 : 64), answer: answer, milliseconds: ms,
           aligned: aligned))
+      trialLines.append(index + 1)
     }
-    return TrialLog(header: header, trials: trials, digest: SHA256.hash(bytes).prefixed)
+    return TrialLog(header: header, trials: trials, digest: SHA256.hash(bytes).prefixed, trialLines: trialLines)
   }
+
+  /// Reads a log up to its last whole line, one ending in a newline: a last line a crash cut short is dropped, even
+  /// when what remains of it parses. A damaged line before it is refused as `parse` refuses it.
+  public static func parseWholeLines(_ bytes: [UInt8]) throws -> TrialLogPrefix {
+    let byteCount = bytes.lastIndex(of: 0x0a).map { $0 + 1 } ?? 0
+    let whole = Array(bytes[..<byteCount])
+    let droppedLine = byteCount < bytes.count
+    if droppedLine && !whole.contains(where: { $0 != 0x0a }) {
+      throw NotchedError(.file, "trial log: the header line is cut short")
+    }
+    return TrialLogPrefix(log: try parse(whole), byteCount: byteCount, droppedLine: droppedLine)
+  }
+}
+
+/// A log read up to its last whole line.
+public struct TrialLogPrefix: Sendable {
+  /// The whole lines, with the digest of those bytes.
+  public let log: TrialLog
+  /// The length of the whole lines: the file is cut to this length before anything is appended.
+  public let byteCount: Int
+  /// A last line without its newline was dropped.
+  public let droppedLine: Bool
 }
 
 /// A session in progress: one staircase per sample point, and the log so far.
@@ -294,6 +326,31 @@ public struct ObserverRun: Sendable {
     schedule = order
   }
 
+  /// Carries on a session from its log. The run is made from the log's header as `init(header:)` makes it, then each
+  /// trial is replayed through the staircases, and must be the trial the run would ask: its `n`, `block`, `point`,
+  /// and `x` (compared as logged), checked in that order. Each replayed record keeps its logged answer, time, and
+  /// `aligned` flag, so `logBytes` gives back the log's bytes. No block counts as confirmed afterwards, so
+  /// alignment is asked for again (`needsAlignment`).
+  public init(continuing log: TrialLog) throws {
+    try self.init(header: log.header)
+    for (r, line) in zip(log.trials, log.trialLines) {
+      guard let t = next() else {
+        throw NotchedError(.file, "trial log line \(line): a trial after the session's last (\(totalTrials))")
+      }
+      func refuse(_ field: String, _ logged: String, _ asked: String) -> NotchedError {
+        NotchedError(.file, "trial log line \(line): \(field) is \(logged), the run asks \(asked)")
+      }
+      if r.n != position + 1 { throw refuse("n", "\(r.n)", "\(position + 1)") }
+      if r.block != t.block { throw refuse("block", "\(r.block)", "\(t.block)") }
+      if r.point != t.point.id { throw refuse("point", "\"\(r.point)\"", "\"\(t.point.id)\"") }
+      let vernier = t.point.task.isVernier
+      let logged = encodedValue(r.x, vernier: vernier)
+      let asked = encodedValue(t.x, vernier: vernier)
+      if logged != asked { throw refuse("x", "\(logged)", "\(asked)") }
+      record(r.answer, milliseconds: r.milliseconds, aligned: r.aligned)
+    }
+  }
+
   public var totalTrials: Int { schedule.count }
   public var completed: Int { position }
   public var currentBlock: Int { position < schedule.count ? schedule[position].block : header.blocks }
@@ -303,6 +360,9 @@ public struct ObserverRun: Sendable {
 
   /// Records that the observer confirmed alignment for the current block.
   public mutating func confirmAlignment() { aligned.insert(currentBlock) }
+
+  /// Trials remain and the current block's alignment has not been confirmed since the run was started or continued.
+  public var needsAlignment: Bool { position < schedule.count && !aligned.contains(currentBlock) }
 
   /// The next trial's point, stimulus value, and stimulus; nil when the session is complete.
   public mutating func next() -> (point: SamplePoint, x: Double, stimulus: Stimulus, block: Int)? {
@@ -317,11 +377,17 @@ public struct ObserverRun: Sendable {
   /// Records the answer to the trial `next` returned.
   public mutating func record(_ answer: Answer, milliseconds: Int) {
     guard let t = pending else { return }
+    record(answer, milliseconds: milliseconds, aligned: aligned.contains(t.block))
+  }
+
+  /// Records the answer to the pending trial with the `aligned` flag given.
+  private mutating func record(_ answer: Answer, milliseconds: Int, aligned isAligned: Bool) {
+    guard let t = pending else { return }
     if answer != .cantTell { staircases[t.point.id]!.record(x: t.x, positive: answer == .positive) }
     records.append(
       TrialRecord(
         n: position + 1, block: t.block, point: t.point.id, x: t.x, answer: answer, milliseconds: milliseconds,
-        aligned: aligned.contains(t.block)))
+        aligned: isAligned))
     position += 1
     pending = nil
   }

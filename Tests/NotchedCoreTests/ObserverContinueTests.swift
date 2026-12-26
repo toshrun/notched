@@ -1,0 +1,145 @@
+// Continuing an observer session from its trial log: the continued log is the uninterrupted one, a line cut short is
+// dropped, a trial the run would not ask is refused by field and line, and alignment is asked for again.
+import Foundation
+@_spi(Testing) import NotchedCore
+import Testing
+
+@Suite(.serialized) struct ObserverContinueTests {
+  /// A short session: two trials a point and two a calibration point.
+  static func smallHeader(seed: UInt64 = 1) throws -> SessionHeader {
+    var h = try ObserverRig.header(seed: seed)
+    h.trialsPerPoint = 2
+    h.calibrationTrials = 2
+    return h
+  }
+
+  static func session(_ header: SessionHeader, observerSeed: UInt64 = 1) throws -> ObserverRun {
+    var o = ObserverRig.observer(seed: observerSeed)
+    return try simulateSession(header: header, observer: &o)
+  }
+
+  /// The run's log cut after `k` trials, on a line boundary.
+  static func cut(_ run: ObserverRun, after k: Int) throws -> [UInt8] {
+    try run.headerLine() + run.records.prefix(k).flatMap { try run.line(for: $0) }
+  }
+
+  /// Answers the rest of `run` as `full` answered it, confirming alignment whenever the run asks for it.
+  static func finish(_ run: inout ObserverRun, as full: ObserverRun) {
+    while run.completed < run.totalTrials {
+      if run.needsAlignment { run.confirmAlignment() }
+      guard run.next() != nil else { return }
+      let r = full.records[run.completed]
+      run.record(r.answer, milliseconds: r.milliseconds)
+    }
+  }
+
+  /// The log with trial line `line` (from 1, the header is line 1) changed by `edit`.
+  static func editing(_ bytes: [UInt8], line: Int, _ edit: (inout [String: JSONValue]) -> Void) throws -> [UInt8] {
+    var lines = bytes.split(separator: 0x0a).map(Array.init)
+    guard case .object(var o) = try JSONValue.parse(lines[line - 1]) else { throw NotchedError(.file, "not a line") }
+    edit(&o)
+    lines[line - 1] = try JSONValue.object(o).canonicalCompact()
+    return lines.flatMap { $0 + [0x0a] }
+  }
+
+  @Test func continuedLogIsTheUninterruptedLog() throws {
+    let full = try Self.session(try Self.smallHeader())
+    let whole = try full.logBytes()
+    let firstBlock = full.records.filter { $0.block == 1 }.count
+    #expect(firstBlock > 1 && firstBlock < full.totalTrials)
+    for k in [0, 1, firstBlock, full.totalTrials - 1] {
+      let prefix = try TrialLog.parseWholeLines(try Self.cut(full, after: k))
+      var run = try ObserverRun(continuing: prefix.log)
+      #expect(run.completed == k)
+      Self.finish(&run, as: full)
+      #expect(try run.logBytes() == whole, "cut after \(k)")
+    }
+  }
+
+  @Test func cutLineIsDroppedAndReported() throws {
+    let full = try Self.session(try Self.smallHeader())
+    let kept = try Self.cut(full, after: 5)
+    let sixth = try full.line(for: full.records[5])
+    for tail in [Array(sixth.prefix(sixth.count / 2)), Array(sixth.dropLast())] {
+      let prefix = try TrialLog.parseWholeLines(kept + tail)
+      #expect(prefix.droppedLine)
+      #expect(prefix.byteCount == kept.count)
+      #expect(prefix.log.trials == Array(full.records.prefix(5)))
+      #expect(prefix.log.digest == SHA256.hash(kept).prefixed)
+      #expect(try ObserverRun(continuing: prefix.log).completed == 5)
+    }
+    let whole = try TrialLog.parseWholeLines(kept)
+    #expect(!whole.droppedLine && whole.byteCount == kept.count && whole.log.trials.count == 5)
+    let header = try full.headerLine()
+    #expect(throws: NotchedError(.file, "trial log: the header line is cut short")) {
+      _ = try TrialLog.parseWholeLines(Array(header.dropLast(10)))
+    }
+  }
+
+  @Test func mismatchIsRefusedByNameAndLine() throws {
+    let full = try Self.session(try Self.smallHeader())
+    let bytes = try full.logBytes()
+    // trial 6 is file line 7
+    let r = full.records[5]
+    let other = try #require(full.header.plan.first { $0.id != r.point && $0.task.isVernier })
+    let x = try #require(try JSONValue.parse(try full.line(for: r).dropLast())["x"]?.intValue)
+    let cases: [(edit: (inout [String: JSONValue]) -> Void, message: String)] = [
+      ({ $0["n"] = .integer(9) }, "trial log line 7: n is 9, the run asks 6"),
+      ({ $0["block"] = .integer(r.block + 1) }, "trial log line 7: block is \(r.block + 1), the run asks \(r.block)"),
+      ({ $0["point"] = .string(other.id) }, "trial log line 7: point is \"\(other.id)\", the run asks \"\(r.point)\""),
+      ({ $0["x"] = .integer(x + 1) }, "trial log line 7: x is \(x + 1), the run asks \(x)"),
+    ]
+    for c in cases {
+      let edited = try Self.editing(bytes, line: 7, c.edit)
+      #expect(throws: NotchedError(.file, c.message)) { _ = try ObserverRun(continuing: try TrialLog.parse(edited)) }
+    }
+    let extra = bytes + (try full.line(for: full.records[full.totalTrials - 1]))
+    #expect(
+      throws: NotchedError(
+        .file, "trial log line \(full.totalTrials + 2): a trial after the session's last (\(full.totalTrials))")
+    ) { _ = try ObserverRun(continuing: try TrialLog.parse(extra)) }
+    // a damaged line before the last is refused with its line, not taken for the cut
+    var lines = bytes.split(separator: 0x0a).map(Array.init)
+    lines[6] = Array(lines[6].prefix(10))
+    #expect(throws: NotchedError(.file, "trial log line 7: bad trial line")) {
+      _ = try TrialLog.parseWholeLines(lines.flatMap { $0 + [0x0a] })
+    }
+  }
+
+  @Test func finishedLogHasNothingLeft() throws {
+    let full = try Self.session(try Self.smallHeader())
+    var run = try ObserverRun(continuing: try TrialLog.parseWholeLines(try full.logBytes()).log)
+    #expect(run.completed == run.totalTrials && run.totalTrials == full.totalTrials)
+    #expect(!run.needsAlignment)
+    #expect(run.next() == nil)
+    #expect(try run.logBytes() == full.logBytes())
+  }
+
+  @Test func alignmentIsAskedAgain() throws {
+    let full = try Self.session(try Self.smallHeader())
+    let firstBlock = full.records.filter { $0.block == 1 }.count
+    var run = try ObserverRun(continuing: try TrialLog.parse(try Self.cut(full, after: firstBlock / 2)))
+    #expect(run.currentBlock == 1)
+    #expect(!run.records.isEmpty && run.records.allSatisfy(\.aligned))
+    #expect(run.needsAlignment)
+    _ = run.next()
+    run.record(.positive, milliseconds: 1000)
+    #expect(run.records.last?.aligned == false)
+    #expect(run.needsAlignment)
+    run.confirmAlignment()
+    #expect(!run.needsAlignment)
+    _ = run.next()
+    run.record(.positive, milliseconds: 1000)
+    #expect(run.records.last?.aligned == true)
+  }
+
+  @Test func reduceGivesTheSameProfile() throws {
+    let full = try Self.session(try ObserverRig.header(seed: 10), observerSeed: 11)
+    var run = try ObserverRun(continuing: try TrialLog.parse(try Self.cut(full, after: 1500)))
+    Self.finish(&run, as: full)
+    let a = try #require(try reduceObserverLogs([try TrialLog.parse(try full.logBytes())]).profile)
+    let b = try #require(try reduceObserverLogs([try TrialLog.parse(try run.logBytes())]).profile)
+    #expect(a.id == b.id && a.digest == b.digest)
+    #expect(try a.fileBytes() == b.fileBytes())
+  }
+}
