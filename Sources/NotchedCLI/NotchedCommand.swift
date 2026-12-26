@@ -24,6 +24,7 @@ struct NotchedCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "notched",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
+    discussion: "Start with `notched doctor`: it names this Mac's profile and the one command to run next.",
     version: Notched.version,
     subcommands: [Coverage.self],
     groupedSubcommands: [
@@ -32,9 +33,9 @@ struct NotchedCommand: ParsableCommand {
         subcommands: [
           Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Contribute.self, Export.self,
         ]),
-      CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
-      CommandGroup(name: "Measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
-      CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
+      CommandGroup(name: "Advanced: design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
+      CommandGroup(name: "Advanced: measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
+      CommandGroup(name: "Advanced: maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
     ])
 
   /// Runs the command; parse errors exit 2, failures 1. `--json` is read from the parsed options; a command line the

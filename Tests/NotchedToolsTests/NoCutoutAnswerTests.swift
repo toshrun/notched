@@ -51,7 +51,7 @@ private func record(notch: Bool) throws -> ReportedGeometry {
         record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
       #expect(report.cutout.kind == .noCutout && report.cutout.trust == "systemReported")
       #expect(report.exitStatus == 0)
-      #expect(!report.text.contains("Make a profile") && !report.goodFor.contains("not the real shape"))
+      #expect(!report.text.contains("Fit it by hand") && !report.goodFor.contains("not the real shape"))
       #expect(
         report.next == "Cut-out unknown: macOS reports none and the catalogue does not state it; nothing to profile.")
       #expect(report.cutout.isUnknown && report.json["cutout"]?["unknown"] == .bool(true))
@@ -67,7 +67,7 @@ private func record(notch: Bool) throws -> ReportedGeometry {
       let report = Operations.doctor(
         record: try record(notch: false), profiles: [], catalogue: catalogue(expected: expected))
       #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
-      #expect(report.next == "Make a profile: docs/check-a-mac.md")
+      #expect(report.next == "Fit it by hand: notched fit")
       #expect(report.goodFor.hasPrefix("No cut-out reported"))
       #expect(!report.goodFor.contains("rectangle") && !report.text.contains("falls back"))
       #expect(!report.cutout.hasNothingToProfile && !report.cutout.isUnknown)
@@ -118,7 +118,7 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     #expect(!stated.cutout.isUnknown && stated.json["cutout"]?["unknown"] == .bool(false))
     let missing = Operations.doctor(record: try record(notch: true), profiles: [], catalogue: catalogue(expected: nil))
     #expect(!missing.cutout.isUnknown && missing.json["cutout"]?["unknown"] == .bool(false))
-    #expect(missing.next.hasPrefix("Make a profile") && missing.exitStatus == 4)
+    #expect(missing.next.hasPrefix("Fit it by hand") && missing.exitStatus == 4)
   }
 
   @Test func theBundledCatalogueStatesTheM1AirHasNoCutout() throws {
