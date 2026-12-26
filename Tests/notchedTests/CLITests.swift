@@ -1724,6 +1724,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
+    "skills/notched/SKILL.md",
   ]
 
   /// The subcommand and flags of one `notched ...` command, up to a pipe or redirect.
@@ -1765,7 +1766,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
 
   /// The `--flag` words a help text declares: those at the start of an option row in its OPTIONS section, so a flag
   /// named only in prose, wrapped lines included, does not count.
-  private static func flags(in help: String) -> Set<String> {
+  static func flags(in help: String) -> Set<String> {
     var set = Set<String>()
     var inOptions = false
     for line in help.split(separator: "\n", omittingEmptySubsequences: false) {

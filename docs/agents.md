@@ -6,6 +6,12 @@ The command line is the vendor-neutral path: any tool that can run a program and
 
 Every result that comes from a profile carries its `status` and `authoritative` flag. Only `measured` or better may be presented as the real outline; a `seed` stays a seed through every operation.
 
+## Skill for coding agents
+
+[`skills/notched/SKILL.md`](../skills/notched/SKILL.md) tells a coding agent when to use Notched, how to get an outline through Swift, the command line, and MCP, what each trust label means, and that a seed is never presented as measured. A test fails when the skill names a command, option, or tool that no longer exists, or leaves a new command or tool out.
+
+Install it for Claude Code by linking the folder, from a clone: `mkdir -p ~/.claude/skills && ln -s "$PWD/skills/notched" ~/.claude/skills/notched`. For a project only, link it into the project's `.claude/skills` instead. Another agent reads the file as it is. The skill runs `notched`, which has to be on the `PATH` ([install](install.md)).
+
 ## Seeds
 
 NotchFit and Notched Measure save a hand fit or probe as a seed in `~/Library/Application Support/Notched/seeds`. The command line and the MCP server read that folder too, so after a save `doctor` lists the seed instead of saying `none published`.
