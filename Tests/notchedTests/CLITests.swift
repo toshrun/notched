@@ -1724,6 +1724,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
+    "skills/notched/SKILL.md",
   ]
 
   /// The subcommand and flags of one `notched ...` command, up to a pipe or redirect.
