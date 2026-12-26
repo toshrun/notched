@@ -327,7 +327,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   }
 
   /// The log's bytes with the header's `subpixels` key removed and its format named `format`.
-  private func logWithoutLayout(seed: UInt64, format: String) throws -> [UInt8] {
+  static func logWithoutLayout(seed: UInt64, format: String) throws -> [UInt8] {
     var o = ObserverRig.observer(seed: seed ^ 0xabcdef)
     let run = try simulateSession(header: try ObserverRig.header(seed: seed), observer: &o)
     let text = String(decoding: try run.logBytes(), as: UTF8.self)
@@ -344,7 +344,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   /// pixel.
   @Test(arguments: ["notched-observer-log/2", "notchatlas-observer-log/2"])
   func aLaterLogWithoutALayoutIsRefused(format: String) throws {
-    let bytes = try logWithoutLayout(seed: 1, format: format)
+    let bytes = try Self.logWithoutLayout(seed: 1, format: format)
     do {
       _ = try TrialLog.parse(bytes)
       Issue.record("a \(format) log without subpixels was read")
@@ -355,7 +355,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   }
 
   @Test func aFormatOneLogWithoutALayoutIsEvenlyLit() throws {
-    let log = try TrialLog.parse(try logWithoutLayout(seed: 1, format: "notchatlas-observer-log/1"))
+    let log = try TrialLog.parse(try Self.logWithoutLayout(seed: 1, format: "notchatlas-observer-log/1"))
     #expect(log.header.subpixels == .uniform)
   }
 
