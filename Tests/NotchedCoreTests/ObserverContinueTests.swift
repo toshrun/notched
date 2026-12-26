@@ -23,12 +23,12 @@ import Testing
     try run.headerLine() + run.records.prefix(k).flatMap { try run.line(for: $0) }
   }
 
-  /// Answers the rest of `run` as `full` answered it, confirming alignment whenever the run asks for it.
-  static func finish(_ run: inout ObserverRun, as full: ObserverRun) {
+  /// Answers the rest of `run` as `records` answer it, confirming alignment whenever the run asks for it.
+  static func finish(_ run: inout ObserverRun, as records: [TrialRecord]) {
     while run.completed < run.totalTrials {
       if run.needsAlignment { run.confirmAlignment() }
       guard run.next() != nil else { return }
-      let r = full.records[run.completed]
+      let r = records[run.completed]
       run.record(r.answer, milliseconds: r.milliseconds)
     }
   }
@@ -51,7 +51,7 @@ import Testing
       let prefix = try TrialLog.parseWholeLines(try Self.cut(full, after: k))
       var run = try ObserverRun(continuing: prefix.log)
       #expect(run.completed == k)
-      Self.finish(&run, as: full)
+      Self.finish(&run, as: full.records)
       #expect(try run.logBytes() == whole, "cut after \(k)")
     }
   }
@@ -90,6 +90,33 @@ import Testing
       ({ $0["x"] = .integer(x + 1) }, "trial log line 7: x is \(x + 1), the run asks \(x)"),
     ]
     for c in cases {
+      let edited = try Self.editing(bytes, line: 7, c.edit)
+      #expect(throws: NotchedError(.file, c.message)) { _ = try ObserverRun(continuing: try TrialLog.parse(edited)) }
+    }
+    // two wrong fields on one line: the one checked first (n, block, point, x) is named
+    let pairs: [(edit: (inout [String: JSONValue]) -> Void, message: String)] = [
+      (
+        {
+          $0["n"] = .integer(9)
+          $0["x"] = .integer(x + 1)
+        }, "trial log line 7: n is 9, the run asks 6"
+      ),
+      (
+        {
+          $0["block"] = .integer(r.block + 1)
+          $0["point"] = .string(other.id)
+        },
+        "trial log line 7: block is \(r.block + 1), the run asks \(r.block)"
+      ),
+      (
+        {
+          $0["point"] = .string(other.id)
+          $0["x"] = .integer(x + 1)
+        },
+        "trial log line 7: point is \"\(other.id)\", the run asks \"\(r.point)\""
+      ),
+    ]
+    for c in pairs {
       let edited = try Self.editing(bytes, line: 7, c.edit)
       #expect(throws: NotchedError(.file, c.message)) { _ = try ObserverRun(continuing: try TrialLog.parse(edited)) }
     }
@@ -145,6 +172,30 @@ import Testing
     }
   }
 
+  /// A format 1 log (lengths in sixteenths, no subpixel layout) replays and carries on, its geometry read in
+  /// sixteenths.
+  @Test func formatOneLogIsContinued() throws {
+    let bytes = try ObserverSessionTests.logWithoutLayout(seed: 1, format: "notchatlas-observer-log/1")
+    let log = try TrialLog.parse(bytes)
+    let replayed = try ObserverRun(continuing: log)
+    #expect(replayed.completed == log.trials.count && replayed.completed == replayed.totalTrials)
+    #expect(replayed.records == log.trials)
+    // the evenly lit pixel, read from the apertures: the run's header holds the weights to three decimals, as logged
+    let layout = replayed.header.subpixels
+    #expect(
+      layout.apertureWidth == 1 && layout.apertureHeight == 1 && layout.weights.allSatisfy { abs($0 - 1.0 / 3) < 1e-3 })
+    let lines = bytes.split(separator: 0x0a).map(Array.init)
+    let plan = try #require(try JSONValue.parse(lines[0])["plan"]?.arrayValue)
+    let points = try plan.map { p in try #require(p["point"]?.arrayValue).map { Double($0.intValue ?? -1) / 16 } }
+    #expect(replayed.header.plan.map { [$0.point.x, $0.point.y] } == points)
+    let k = log.trials.count / 2
+    let cut = try TrialLog.parseWholeLines(lines.prefix(1 + k).flatMap { $0 + [0x0a] })
+    var run = try ObserverRun(continuing: cut.log)
+    #expect(run.completed == k)
+    Self.finish(&run, as: log.trials)
+    #expect(run.records == log.trials)
+  }
+
   @Test func finishedLogHasNothingLeft() throws {
     let full = try Self.session(try Self.smallHeader())
     var run = try ObserverRun(continuing: try TrialLog.parseWholeLines(try full.logBytes()).log)
@@ -175,7 +226,7 @@ import Testing
   @Test func reduceGivesTheSameProfile() throws {
     let full = try Self.session(try ObserverRig.header(seed: 10), observerSeed: 11)
     var run = try ObserverRun(continuing: try TrialLog.parse(try Self.cut(full, after: 1500)))
-    Self.finish(&run, as: full)
+    Self.finish(&run, as: full.records)
     let a = try #require(try reduceObserverLogs([try TrialLog.parse(try full.logBytes())]).profile)
     let b = try #require(try reduceObserverLogs([try TrialLog.parse(try run.logBytes())]).profile)
     #expect(a.id == b.id && a.digest == b.digest)
