@@ -29,7 +29,9 @@ struct NotchedCommand: ParsableCommand {
     groupedSubcommands: [
       CommandGroup(
         name: "Everyday",
-        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+        subcommands: [
+          Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Contribute.self, Export.self,
+        ]),
       CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
@@ -311,7 +313,7 @@ struct Validate: ParsableCommand {
       if let p = report.profile { o.merge(statusJSON(p)) { a, _ in a } }
       items.append(.object(o))
       if !json {
-        print("\(path): " + (report.ok ? "valid, status \(report.profile!.status.rawValue)" : "invalid"))
+        print(report.ok ? Operations.validationLine(report.profile!, file: path) : "\(path): invalid")
         for problem in report.problems { print("  \(problem)") }
       }
     }
@@ -329,7 +331,11 @@ struct Report: ParsableCommand {
       file; standard output still gets the text or the JSON.
       """)
 
-  @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
+  @Flag(
+    help:
+      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file) and \"form\" (the form's address)."
+  )
+  var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
   @Flag(help: "Write the record to ID.json (or --out), say what it holds, and open the contribution form, pre-filled.")
   var contribute = false
@@ -338,8 +344,17 @@ struct Report: ParsableCommand {
   func run() throws {
     if noOpen && !contribute { throw NotchedError(.usage, "--no-open goes with --contribute") }
     let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    if contribute { try contributeRecord(record) }
-    if let out, !contribute { try writeOutput(try record.fileBytes(), to: out) }
+    if contribute {
+      let (file, form) = try contributeRecord(record)
+      if json {
+        printJSON(Operations.reportContributionJSON(record: record, file: file, form: form))
+      } else {
+        print(Operations.reportText(record))
+      }
+      if !noOpen { openForm(form) }
+      return
+    }
+    if let out { try writeOutput(try record.fileBytes(), to: out) }
     if json {
       printJSON(Operations.reportedGeometryJSON(record))
     } else {
@@ -349,27 +364,81 @@ struct Report: ParsableCommand {
 }
 
 extension Report {
-  /// `--contribute`: the record's file, the notice of what it holds, and the pre-filled form. Nothing is posted.
-  func contributeRecord(_ record: ReportedGeometry) throws {
+  /// `--contribute`: writes the record's file, says what it holds and where the form is, and returns the file's path
+  /// and the pre-filled form's address. Nothing is posted.
+  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: String) {
     let path = out ?? "\(record.id).json"
     try writeOutput(try record.fileBytes(), to: path)
     let url = try Operations.contributionURL(record: record, version: Notched.version)
-    var lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
-    #if os(macOS)
-      if !noOpen {
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = [url]
-        do {
-          try open.run()
-          open.waitUntilExit()
-          lines.append("opened the form in the default browser")
-        } catch {
-          lines.append("could not open a browser; open the address above")
-        }
-      }
-    #endif
+    let lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
     FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+    return (path, url)
+  }
+}
+
+/// Opens a pre-filled issue form in the default browser, which posts nothing, and says on standard error whether it
+/// opened. Outside macOS there is no opener: the address printed before is the way in.
+func openForm(_ address: String) {
+  #if os(macOS)
+    let open = Process()
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = [address]
+    var line = "could not open a browser; open the address above"
+    do {
+      try open.run()
+      open.waitUntilExit()
+      if open.terminationStatus == 0 { line = "opened the form in the default browser" }
+    } catch {}
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+  #endif
+}
+
+struct Contribute: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Validate a profile file, then open the \"Submit a profile\" form with its digest and validation filled in, and the display on the profile's own Mac.",
+    discussion: """
+      Posts nothing: the form opens in the browser, and nothing is sent until it is submitted there. A profile is too \
+      large for the form's address, so attach the file to the form (renamed to end in .txt, or zipped); the form gets \
+      the file's name, never its folder. The display is what `notched identify` prints for the profile's display \
+      alone (macOS), filled in only when a display of this Mac is the profile's; otherwise it is left for the person \
+      to fill in. An invalid profile opens nothing, and every problem is named. Outside macOS the address is printed, \
+      as with --no-open.
+      """)
+
+  @Argument(help: "The profile file.") var profile: String
+  @Flag(help: "Print the form's address instead of opening it.") var noOpen = false
+  @Flag(
+    help:
+      "Print JSON: {\"ok\": true, \"file\": ..., \"form\": ...}. The form's address has an identify field only when this Mac is the profile's; without it, fill in the Display field with `notched identify` run on the profile's Mac."
+  ) var json = false
+
+  func run() throws {
+    let name = URL(fileURLWithPath: profile).lastPathComponent
+    let c = try Operations.profileContribution(bytes: try readFile(profile), fileName: name, mac: thisMac())
+    let leftOut = c.displayLeftOut.map { [Operations.displayLeftOutNote(c.profile, $0)] } ?? []
+    if json {
+      printJSON(.object(["ok": .bool(true), "file": .string(profile), "form": .string(c.form)]))
+      for line in leftOut { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+    } else {
+      let lines =
+        [Operations.validationLine(c.profile, file: profile), "form: \(c.form)"] + leftOut + [
+          "next: attach \(profile) to the form (renamed to end in .txt, or zipped), choose the rung, and submit it; nothing is sent before then"
+        ]
+      print(lines.joined(separator: "\n"))
+    }
+    if !noOpen { openForm(c.form) }
+  }
+
+  /// This Mac's displays, each with its key and what `notched identify` prints for it, for the form's display field;
+  /// nil outside macOS or when no display is read.
+  private func thisMac() -> ContributingMac? {
+    #if canImport(NotchedMac)
+      let displays = MainActor.assumeIsolated { activeDisplayFacts() }
+      return Operations.contributingMac(displays, profiles: Operations.profiles(in: []))
+    #else
+      return nil
+    #endif
   }
 }
 
@@ -1344,6 +1413,7 @@ extension Show: JSONOutput {}
 extension Validate: JSONOutput {}
 extension Report: JSONOutput {}
 extension Compare: JSONOutput {}
+extension Contribute: JSONOutput {}
 extension Target: JSONOutput {}
 extension Reduce: JSONOutput {}
 extension Export: JSONOutput {}
