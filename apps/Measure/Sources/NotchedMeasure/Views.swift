@@ -165,6 +165,9 @@ struct MeasureTab: View {
           primary: RowButton(
             "Run probe", enabled: model.ready && model.seedKind != .hole && model.activity == .idle
           ) { model.startProbe() })
+        if let wait = model.probeWait {
+          Text(wait).font(Look.caption).foregroundStyle(Look.secondary)
+        }
       } header: {
         SectionTitle("Seed")
       }

@@ -137,6 +137,11 @@ struct DisplayPauseTests {
     #expect(panel.what == "The built-in display is now another panel, at the same 3024×1964 px.")
     #expect(panel.nextStep == "Go back to the panel this started on to carry on.")
     #expect(Self.changes[0].what == "The built-in display now runs at 3456×2234 px, not 3024×1964 px.")
+    // System Settings names sizes, not pixels; a runner starts only at the default size, so that is the way back
+    #expect(
+      Self.changes[0...1].map(\.nextStep)
+        == Array(
+          repeating: "Choose the default size in System Settings > Displays to carry on.", count: 2))
     // one title per cause: a mode or a scale, another panel with them, a colour profile
     #expect(
       (Self.changes + [panel, sameName]).map(\.title) == [
@@ -306,6 +311,73 @@ struct DisplayPauseTests {
       reader.reading?.space = srgb
       centre.post(name: NSScreen.colorSpaceDidChangeNotification, object: nil)
       #expect(model.space?.name == "sRGB IEC61966-2.1")
+    }
+  }
+
+  /// A1: a refused seed is named at launch and on Check again, and not on a screen change, which leaves a message
+  /// already showing, such as a stopped session's, in place.
+  @Test func aScreenChangeDoesNotNameARefusedSeedAgain() throws {
+    let reader = DisplayReader()
+    reader.reading = BuiltInReading(facts: Self.facts(), screen: nil, space: Self.p3)
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      // a hole in the notch's file: valid, and refused as the notch seed
+      let contour = ReportFixture.evenStart.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.5) }
+      var hole = try Profile(
+        id: "hole", key: Self.key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour,
+        status: .seed, scope: .device,
+        measurements: [Measurement(method: .probe, version: "0.1.0", date: "2026-11-07", contributor: "t")])
+      hole.cutout = .hole(.topEdge)
+      hole.schema = Profile.cutoutSchemaVersion
+      try Storage.saveSeed(try hole.sealed())
+      let model = AppModel(defaults: defaults, readDisplay: { reader.reading }, notifications: centre)
+      let refused = try #require(model.message, "the refusal is named at launch")
+      #expect(refused.hasPrefix("The saved seed is not used: ") && model.seed == nil)
+      let pending = "a message already showing"
+      model.message = pending
+      for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
+        centre.post(name: name, object: nil)
+        #expect(model.message == pending, "\(name.rawValue)")
+      }
+      // the lid closed and opened again: the same refusal, not named again
+      let held = reader.reading
+      reader.reading = nil
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      reader.reading = held
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(model.message == pending)
+      model.refresh()
+      #expect(model.message == refused, "Check again names it again")
+    }
+  }
+
+  /// A2: while a session runs or waits between blocks, the Seed section says why the probe is dimmed; not when idle,
+  /// and not when the display is the reason, which the Display section's problem line says.
+  @Test(.enabled(if: hasAScreen, "a ready display needs a screen"))
+  func theSeedSectionSaysWhyTheProbeWaitsForTheSession() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      #expect(model.probeWait == nil, "idle: the probe can start")
+      model.startSession()
+      #expect(model.activity == .measuring, "\(model.message ?? "")")
+      let wait = "Finish or stop the session to run a probe."
+      #expect(model.probeWait == wait)
+      model.activity = .betweenBlocks(next: 2)
+      #expect(model.probeWait == wait)
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(model.problem != nil && model.probeWait == nil, "the display's problem line gives the reason")
     }
   }
 
@@ -510,7 +582,8 @@ struct DisplayPauseTests {
       centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
       #expect(stage.card?.hasPrefix("PAUSED: THE DISPLAY MODE CHANGED") == true)
       #expect(
-        stage.card?.hasSuffix("Nothing is recorded.\n\nSet the display back to 3024×1964 px to carry on.\nEsc: close")
+        stage.card?.hasSuffix(
+          "Nothing is recorded.\n\nChoose the default size in System Settings > Displays to carry on.\nEsc: close")
           == true)
     }
   }

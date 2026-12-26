@@ -736,6 +736,7 @@ struct SnapshotTests {
 
   /// The Measure tab between blocks on this Mac's built-in display, as it is and after a change to a scaled mode,
   /// once the screen change has refreshed the Display section: Continue, then Continue dimmed with the reason under it.
+  /// As it is, with the display ready, the Seed section says why the probe waits: `probe-between-blocks`.
   @Test @MainActor func savesTheMeasureTabBetweenBlocks() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -763,6 +764,10 @@ struct SnapshotTests {
       let view = MeasureTab(model: model).measureLook()
       let size = CGSize(width: 760, height: 1040)
       try save(try #require(try render(view, size: size).cgImage), "between-blocks-before", in: folder)
+      // at the native mode the probe waits for the session, and the Seed section says so
+      if model.probeWait != nil {
+        try save(try #require(try render(view, size: size).cgImage), "probe-between-blocks", in: folder)
+      }
       reader.reading = scaled
       model.refresh()
       model.displayChange = DisplayChange.change(

@@ -60,6 +60,8 @@ final class AppModel {
   @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
   /// The built-in display as the probe, session or camera target running found it; nil when none runs.
   @ObservationIgnored private var runnerStart: DisplayState?
+  /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
+  @ObservationIgnored private var seedRefusal: String?
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
@@ -135,7 +137,13 @@ final class AppModel {
   /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.
   var alignment: Alignment { glass == .nanoTexture ? .fixed : .reflection }
 
-  func refresh() {
+  /// Reads the display and the saved seed again, and says why a saved seed is refused: at launch, on Check again, and
+  /// when the seed's kind changes.
+  func refresh() { refresh(repeatingRefusal: true) }
+
+  /// Reads the display and the saved seed again; says why a saved seed is refused when `repeatingRefusal`, or else only
+  /// when the refusal is not the one read last, so a screen change neither repeats it nor hides another message.
+  private func refresh(repeatingRefusal: Bool) {
     try? Storage.ensure()
     logs = Storage.sessionLogs()
     problem = nil
@@ -168,17 +176,29 @@ final class AppModel {
     }
     let read = Storage.readSeed(built.key, kind: seedKind)
     seed = read.seed
-    if let refusal = read.refusal {
+    let known = seedRefusal
+    seedRefusal = read.refusal
+    if let refusal = read.refusal, repeatingRefusal || refusal != known {
       message = "The saved seed is not used: \(refusal)."
     }
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
 
-  /// The screens changed: the Display section reads the display again, and a runner up follows the built-in display's
-  /// screen while there is one, stops while the display differs from the one it started on, and carries on once back.
+  /// Why Probe a file and Run probe are dimmed while a session runs or waits between blocks; nil when they are not, or
+  /// when the display or a hole seed dims them as well, which the Display section's problem line or the picker shows.
+  var probeWait: String? {
+    switch activity {
+    case .measuring, .betweenBlocks: ready && seedKind != .hole ? "Finish or stop the session to run a probe." : nil
+    case .idle, .probing, .showingTarget: nil
+    }
+  }
+
+  /// The screens changed: the Display section reads the display again, a refused seed is named again only when the
+  /// refusal is new, and a runner up follows the built-in display's screen while there is one, stops while the display
+  /// differs from the one it started on, and carries on once back.
   private func screensChanged() {
-    refresh()
+    refresh(repeatingRefusal: false)
     let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
     guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
     displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })

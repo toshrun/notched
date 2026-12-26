@@ -87,7 +87,8 @@ enum DisplayChange: Equatable {
     switch self {
     case .gone: "Open the lid to carry on."
     case .mode(let from, let to) where from == to: "Go back to the panel this started on to carry on."
-    case .mode(let from, _), .scale(let from, _): "Set the display back to \(from) to carry on."
+    // a probe, session or camera target starts only at the default size, so that is the size to go back to
+    case .mode, .scale: "Choose the default size in System Settings > Displays to carry on."
     case .profile(let from, let to) where from == to: "Set the colour profile back as it was to carry on."
     case .profile(let from, _): "Set the colour profile back to \(from) to carry on."
     }
