@@ -324,6 +324,27 @@ extension FitSession {
 
   // MARK: moving between corners
 
+  /// The four screen corners a session made with `screenOutline` on a panel of `panelWidth` × `panelHeight` px starts
+  /// from, in tracing order: each as the outline reports it (a corner it leaves out is square), or every one from a
+  /// typical shape when it is nil.
+  static func screenCornerStarts(
+    screenOutline: [ScreenCornerID: ScreenCornerOrigin]?, panelWidth: Int, panelHeight: Int
+  ) -> [ScreenCornerFit] {
+    ScreenCornerID.allCases.map { id in
+      let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
+      return ScreenCornerFit(id: id, start: reported.normalised(panelWidth: panelWidth, panelHeight: panelHeight))
+    }
+  }
+
+  /// Whether a session made with `screenOutline` on a panel of `panelWidth` × `panelHeight` px has a rounded screen
+  /// corner, so `start(at: .screenCorners)` can start it: false only when every corner is square.
+  public static func hasRoundedScreenCorner(
+    screenOutline: [ScreenCornerID: ScreenCornerOrigin]?, panelWidth: Int, panelHeight: Int
+  ) -> Bool {
+    screenCornerStarts(screenOutline: screenOutline, panelWidth: panelWidth, panelHeight: panelHeight)
+      .contains(where: \.isRounded)
+  }
+
   /// The first rounded corner after `id` in tracing order, or the first of all for nil.
   func roundedScreenCorner(after id: ScreenCornerID?) -> ScreenCornerID? {
     let all = ScreenCornerID.allCases

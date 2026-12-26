@@ -20,7 +20,7 @@ struct TokenTests {
   /// Every Swift file under the sources of both apps, as name and text.
   private static func sources() throws -> [(name: String, text: String)] {
     var found: [(String, String)] = []
-    for app in ["apps/NotchFit/Sources", "apps/Measure/Sources"] {
+    for app in ["apps/NotchedApp/Sources", "apps/Measure/Sources"] {
       let base = root.appendingPathComponent(app)
       let walker = try #require(FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil))
       for case let url as URL in walker where url.pathExtension == "swift" {
@@ -62,7 +62,7 @@ struct TokenTests {
   /// library lacks lives in vendor/Rigging, named in docs/design/rules.md.
   @Test func theRetiredTokenFilesStayGone() {
     for path in [
-      "docs/design/tokens.json", "scripts/gen-tokens.py", "apps/NotchFit/Sources/NotchFit/Tokens.generated.swift",
+      "docs/design/tokens.json", "scripts/gen-tokens.py", "apps/NotchedApp/Sources/NotchFit/Tokens.generated.swift",
       "apps/Measure/Sources/NotchedMeasure/Tokens.generated.swift",
     ] {
       #expect(!FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path), "\(path) is back")
@@ -107,7 +107,7 @@ struct TokenTests {
   /// The one material docs/design/rules.md names, file and line: the toast's backdrop blur, standing for the library
   /// glass's blur, with the library's glass over it.
   static let namedMaterial = (
-    file: "apps/NotchFit/Sources/NotchFit/FitViews.swift:",
+    file: "apps/NotchedApp/Sources/NotchFit/FitViews.swift:",
     line: ".background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))"
   )
 

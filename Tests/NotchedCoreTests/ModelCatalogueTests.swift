@@ -268,13 +268,41 @@ private func schemaFileText() throws -> String {
     return (lines.joined(separator: "\n"), cut)
   }
 
+  /// The text of a file with each of `snippets` cut out once, where it stands alone (no identifier character on either
+  /// side), and the snippets not found.
+  private func cuttingOut(snippets: [String], from text: String) -> (rest: String, missing: [String]) {
+    func isIdentifier(_ character: Character?) -> Bool {
+      character.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false
+    }
+    var rest = text
+    var missing: [String] = []
+    for snippet in snippets {
+      var found: Range<String.Index>?
+      var from = rest.startIndex
+      while let range = rest.range(of: snippet, range: from..<rest.endIndex) {
+        let before = range.lowerBound == rest.startIndex ? nil : rest[rest.index(before: range.lowerBound)]
+        let after = range.upperBound == rest.endIndex ? nil : rest[range.upperBound]
+        if !isIdentifier(before) && !isIdentifier(after) {
+          found = range
+          break
+        }
+        from = range.upperBound
+      }
+      if let found { rest.removeSubrange(found) } else { missing.append(snippet) }
+    }
+    return (rest, missing)
+  }
+
   /// Only the catalogue code, its bundle accessor, the coverage operation, the models and validate commands, and the
   /// models MCP tool name the catalogue types: no code that composites, selects, designs, or fits an outline reads a
   /// catalogue, so an expected kind cannot reach geometry. The three files that also hold export, design, compare, and
-  /// the other MCP tools are scanned with those declarations cut out, and the apps are scanned whole. One exception, by
-  /// decision (#82): a catalogue's `none` statement may answer that a screen has no cut-out (`noCutoutSources(for:)`),
-  /// which leaves the geometry empty, so the three files that carry that answer are listed, and they may never name
-  /// `expectedCutout`.
+  /// the other MCP tools are scanned with those declarations cut out, and the apps are scanned whole. Two exceptions,
+  /// by decision. A catalogue's `none` statement may answer that a screen has no cut-out
+  /// (`noCutoutSources(for:)`, #82), which leaves the geometry empty, so the three files that carry that answer are
+  /// listed, and they may never name `expectedCutout`. The Notched app's home screen shows the Mac's name from the
+  /// catalogue (#108), which is not geometry, so its three files each list the exact snippets that read the name: each
+  /// must be found and is cut out, and the rest, whole-line comments removed, names no catalogue type, no `catalogue`,
+  /// and no `expectedCutout`.
   @Test func catalogueStaysOutOfGeometry() throws {
     let words = ["ModelCatalogue", "BundledCatalogue", "ModelCoverage", "modelCoverage(", "modelCatalogue(bytes:"]
     let wholeFiles: Set<String> = ["NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift"]
@@ -287,6 +315,16 @@ private func schemaFileText() throws -> String {
     ]
     let noCutoutAnswer: Set<String> = [
       "Notched/ScreenShape.swift", "NotchedTools/Doctor.swift", "NotchedTools/Operations.swift",
+    ]
+    let nameOnly: [String: [String]] = [
+      "apps/NotchedApp/Sources/NotchedApp/Home.swift": [
+        "catalogue: ModelCatalogue?", "catalogue?.model(model)?.name", "catalogue: BundledCatalogue.catalogue",
+      ],
+      "apps/NotchedApp/Tests/NotchedAppTests/Fixtures.swift": ["catalogue: BundledCatalogue.catalogue"],
+      // the longest name, found by reading each model's name (decision 108.4)
+      "apps/NotchedApp/Tests/NotchedAppTests/HomeLayoutTests.swift": [
+        "BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier"
+      ],
     ]
     var scanned = 0
     var offenders: [String] = []
@@ -320,11 +358,31 @@ private func schemaFileText() throws -> String {
       FileManager.default.enumerator(
         at: apps, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))
     var appScanned = 0
+    var nameOnlyScanned: Set<String> = []
     for case let file as URL in appFiles where file.pathExtension == "swift" {
       appScanned += 1
-      scan(try String(contentsOf: file, encoding: .utf8), named: "apps/" + file.lastPathComponent)
+      let prefix = packageRoot.path + "/"
+      #expect(file.path.hasPrefix(prefix), "\(file.path) is outside the package")
+      let relative = String(file.path.dropFirst(prefix.count))
+      let text = try String(contentsOf: file, encoding: .utf8)
+      guard let snippets = nameOnly[relative] else {
+        scan(text, named: relative)
+        continue
+      }
+      nameOnlyScanned.insert(relative)
+      let code = text.components(separatedBy: "\n")
+        .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        .joined(separator: "\n")
+      let result = cuttingOut(snippets: snippets, from: code)
+      #expect(result.missing.isEmpty, "\(relative): an allowed name read was not found: \(result.missing)")
+      let readsCatalogue = result.rest.split { !($0.isLetter || $0.isNumber || $0 == "_") }.contains("catalogue")
+      #expect(!readsCatalogue, "\(relative) reads the catalogue for more than the Mac's name")
+      let readsKind = result.rest.contains("expectedCutout")
+      #expect(!readsKind, "\(relative) reads the expected kind")
+      scan(result.rest, named: relative)
     }
     #expect(appScanned > 10, "the scan found only \(appScanned) app files")
+    #expect(nameOnlyScanned == Set(nameOnly.keys), "files allowed the Mac's name were not found: \(nameOnlyScanned)")
     #expect(offenders.isEmpty, "\(offenders)")
   }
 }

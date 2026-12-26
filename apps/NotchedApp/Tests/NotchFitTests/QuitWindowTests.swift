@@ -80,11 +80,11 @@ private func middle(of button: CGRect) -> CGPoint { eventLocation(CGPoint(x: but
     settle(c) { c.model.buttonFrames.count == 2 }
     let buttons = c.model.buttonFrames
     try #require(buttons.count == 2, "the HUD card reports its two buttons: \(buttons)")
-    #expect(buttons[0].maxX < buttons[1].minX, "Start over lies left of Quit: \(buttons)")
+    #expect(buttons[0].maxX < buttons[1].minX, "Start over lies left of Home: \(buttons)")
     let top = c.layout.hudTop(bottom: s.shapeBottom)
     let room = CGRect(x: 0, y: top, width: FitLayout.width, height: FitLayout.height - top)
     #expect(buttons.allSatisfy { room.contains($0) }, "the buttons lie in the window, under the card's top: \(buttons)")
-    for (name, button) in zip(["Start over", "Quit"], buttons) {
+    for (name, button) in zip(["Start over", "Home"], buttons) {
       let press = try mouseEvent(.leftMouseDown, at: middle(of: button), in: c.window)
       let release = try mouseEvent(.leftMouseUp, at: middle(of: button), in: c.window)
       #expect(!c.handle(press), "\(name): the window took the press")
@@ -137,10 +137,10 @@ private func middle(of button: CGRect) -> CGPoint { eventLocation(CGPoint(x: but
     try #require(c.model.session.confirmingCancel, "Esc did not open the question")
     settle(c) { c.model.buttonFrames.count == 3 }
     let buttons = c.model.buttonFrames
-    try #require(buttons.count == 3, "the quit card draws Start over, Quit and Keep fitting: \(buttons)")
+    try #require(buttons.count == 3, "the quit card draws Start over, Home and Keep fitting: \(buttons)")
     #expect(
       buttons[0].maxX < buttons[1].minX && buttons[1].maxX < buttons[2].minX, "side by side, in order: \(buttons)")
-    for (name, button) in zip(["Start over", "Quit", "Keep fitting"], buttons) {
+    for (name, button) in zip(["Start over", "Home", "Keep fitting"], buttons) {
       let press = try mouseEvent(.leftMouseDown, at: middle(of: button), in: c.window)
       #expect(!c.handle(press), "\(name): the window took the press on the card's button")
     }

@@ -6,7 +6,7 @@ The commands assume `notched` is installed ([Install](install.md)) and are run f
 
 ## One-time setup
 
-NotchFit is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
+Notched is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
 Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
@@ -28,19 +28,26 @@ security delete-identity -c "Notched Development"
 
 Apps already built stay signed, and the next build needs a certificate again.
 
-### Build NotchFit
+### Build Notched
 
-Build NotchFit with the certificate's name:
+Build Notched with the certificate's name:
 
 ```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
 ```
 
 ```
-built build/NotchFit.app
+built build/Notched.app
 ```
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen that runs NotchFit's notch fit and screen corners. Open it at the home screen, or at the fit:
+
+```sh
+open apps/NotchedApp/build/Notched.app
+notched fit
+```
+
+`notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened, and brings it to the front: Notched starts the notch fit from its home screen, unless a step is running or the home screen names something to fix first. With no such app, it names the build command and exits 3.
 
 ### Build Notched Measure
 
@@ -91,14 +98,14 @@ A difference is expected and is not a fault. The command compares two different 
 
 Both checks draw on the screen, and neither changes a profile. NotchFit draws a one-pixel dotted outline just outside a fitted edge, so a dot that is hidden is behind the housing. NotchHalo draws a ring 6 to 14 px outside an outline, so the gap between the ring and the housing is 6 px where the outline matches the housing.
 
-Open the NotchFit built above, with seeds going to a temporary folder:
+Notched stays open at its home screen after a step, and `open` passes arguments only to an app it starts, so quit Notched (⌘Q) first. Then open a separate Notched, built above, with seeds going to a temporary folder, and press 1 on its home screen to run Notch outline:
 
 ```sh
 SEEDS=$(mktemp -d)
-open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
+open -n apps/NotchedApp/build/Notched.app --args --seeds "$SEEDS"
 ```
 
-It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Quit (Esc). Esc, or Quit, opens a card, "Quit without saving?", with Start over (R), Keep fitting (Return), and Quit (Esc): a second Esc quits with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
+The fit starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Home (Esc). Esc, or Home, opens a card, "Leave without saving?", with Start over (R), Keep fitting (Return), and Home (Esc): a second Esc leaves the fit for the home screen with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit Notched in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by leaving, quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -133,15 +140,15 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
-NotchFit fits only a notch macOS reports; for a Mac with none, [On a Mac with no notch](#on-a-mac-with-no-notch) gives what each tool says there and its exit status.
+Notched fits only a notch macOS reports; for a Mac with none, [On a Mac with no notch](#on-a-mac-with-no-notch) gives what each tool says there and its exit status.
 
-NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
+NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Quit the temporary Notched opened with `--seeds` above (⌘Q) first: `notched fit` brings a running Notched to the front, and that one saves into the temporary folder. Then open Notched at the fit, without `--seeds`:
 
 ```sh
-open apps/NotchFit/build/NotchFit.app
+notched fit
 ```
 
-NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
+Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Goal: every violet mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
 2. **Corners.** Goal: every violet mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.
@@ -186,9 +193,9 @@ When macOS reports no notch on the built-in display:
 | `notched identify` | The display's line without a reported rectangle, and under it `no cut-out (measured); nothing to profile` when the catalogue states the model has none, or `cut-out unknown (macOS reports none; no catalogue statement); nothing to profile` when it states nothing (on a Mac17,10 to Mac17,13, a line that it needs a profile; see below) | 0 |
 | `notched report` | `reported rectangle: none reported` | 0 |
 | `notched doctor` | `Profile: none needed: no cut-out`, or `Profile: none needed: cut-out unknown` | 0 (4 on a Mac17,10 to Mac17,13; see below) |
-| NotchFit | A card titled "No notch on this display": macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Return or Esc closes it | 0 |
+| Notched | A card titled "No notch on this display": macOS reports no safe area at the top of the built-in display, so there is no edge to fit. On the home screen Return or Esc quits, and from a step they go home | 0 |
 | NotchHalo | `NotchHalo: no built-in display with a notch is active` | 1 |
 
-With the lid closed, `notched report` and `notched doctor` print `notched: no built-in display is active` and exit 1, `notched identify` lists only the external displays and exits 0 (or prints `notched: no active displays` and exits 1 when none is active), NotchFit shows a card titled "No built-in display" and exits 0, and NotchHalo prints the same line as with no notch and exits 1.
+With the lid closed, `notched report` and `notched doctor` print `notched: no built-in display is active` and exit 1, `notched identify` lists only the external displays and exits 0 (or prints `notched: no active displays` and exits 1 when none is active), Notched stays open on the home screen with a card titled "No built-in display", where Esc quits with status 0 and opening the lid shows the steps, and NotchHalo prints the same line as with no notch and exits 1.
 
-With no notch and no profile, no profile is missing: there is no cut-out to profile. `notched doctor` exits 0, where a notched Mac with no profile exits 4. NotchFit looks at the display before it asks for a handle, so it asks nothing and saves no seed. NotchHalo exits 1 whether or not a profile or seed exists, because it needs a notch macOS reports before it uses any profile. The exception is a Mac17,10 to Mac17,13, for which the catalogue states a hole: when macOS reports none there, `notched identify` says `no cut-out reported by macOS, but the catalogue states one for Mac17,10; needs a profile. Make one: docs/check-a-mac.md` (for a Mac17,10) and `notched doctor` exits 4, while NotchFit still shows the no-notch card, as it fits only a cut-out macOS reports.
+With no notch and no profile, no profile is missing: there is no cut-out to profile. `notched doctor` exits 0, where a notched Mac with no profile exits 4. Notched looks at the display before it asks for a handle, so it asks nothing and saves no seed. NotchHalo exits 1 whether or not a profile or seed exists, because it needs a notch macOS reports before it uses any profile. The exception is a Mac17,10 to Mac17,13, for which the catalogue states a hole: when macOS reports none there, `notched identify` says `no cut-out reported by macOS, but the catalogue states one for Mac17,10; needs a profile. Make one: docs/check-a-mac.md` (for a Mac17,10) and `notched doctor` exits 4, while Notched still shows the no-notch card, as it fits only a cut-out macOS reports.

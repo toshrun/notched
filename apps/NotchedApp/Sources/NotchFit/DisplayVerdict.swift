@@ -3,7 +3,7 @@
 import NotchedCore
 import NotchedMac
 
-enum DisplayVerdict: Equatable {
+public enum DisplayVerdict: Equatable, Sendable {
   /// The built-in display reports a notch and runs at the panel's own size.
   case ready(DisplayFacts)
   /// No built-in display is active: a closed lid counts.
@@ -13,7 +13,7 @@ enum DisplayVerdict: Equatable {
   /// A scaled mode: a mirrored built-in display at another size counts too.
   case scaled(DisplayFacts)
 
-  init(displays: [DisplayFacts]) {
+  public init(displays: [DisplayFacts]) {
     guard let built = displays.first(where: \.isBuiltIn) else {
       self = .noBuiltInDisplay
       return

@@ -38,3 +38,11 @@ enum HandleStore {
     return nil
   }
 }
+
+/// The handle a save records: `override` remembered first when it is a valid handle, then the remembered handle or one
+/// the person types; nil when they decline.
+@MainActor
+public func contributorHandle(remembering override: String?) -> String? {
+  if let override, isValidHandle(override) { HandleStore.remember(override) }
+  return HandleStore.resolve()
+}
