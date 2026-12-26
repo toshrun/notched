@@ -8,7 +8,7 @@ private final class Marker {}
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 
-private func rootHelp() throws -> String {
+private func help(_ arguments: [String] = ["--help"]) throws -> String {
   #if os(macOS)
     let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
   #else
@@ -18,7 +18,7 @@ private func rootHelp() throws -> String {
   try #require(FileManager.default.isExecutableFile(atPath: url.path), "no notched at \(url.path)")
   let process = Process()
   process.executableURL = url
-  process.arguments = ["--help"]
+  process.arguments = arguments
   let out = Pipe()
   process.standardOutput = out
   try process.run()
@@ -67,14 +67,25 @@ func toolNames(inSkill skill: String) -> Set<String> {
   return names
 }
 
-/// Whether `notched NAME` appears in backticks, followed by a space, a backtick, or the end of the span.
+/// Whether a span `notched NAME` (alone or followed by arguments) appears in backticks.
 func namesCommand(_ name: String, inSkill skill: String) -> Bool {
   skill.contains("`notched \(name)`") || skill.contains("`notched \(name) ")
-    || skill.contains("`\(name)`") || skill.contains("`\(name)`,")
 }
 
-/// The Notched skill names real commands, options and tools (the options and `notched ...` commands it shows are
-/// checked with the guides in `GuideCommandTests`), and leaves no command or tool out.
+/// The options the skill names in backticks as `--option`, alone or with a value: the first word of each span that
+/// starts with `--`, without a `=VALUE`.
+func optionNames(inSkill skill: String) -> Set<String> {
+  var names = Set<String>()
+  let parts = skill.split(separator: "`", omittingEmptySubsequences: false)
+  for index in parts.indices.dropFirst().filter({ $0 % 2 == 1 && $0 < parts.count - 1 }) {
+    guard parts[index].hasPrefix("--"), let word = parts[index].split(separator: " ").first else { continue }
+    names.insert(String(word.prefix { $0 != "=" }))
+  }
+  return names
+}
+
+/// The Notched skill names real commands, options and tools, and leaves no command or tool out. Each `notched ...`
+/// span is also checked, with its options, by `GuideCommandTests`; the spans that hold only an option are checked here.
 @Suite struct SkillTests {
   private let skill: String
 
@@ -83,7 +94,7 @@ func namesCommand(_ name: String, inSkill skill: String) -> Bool {
   }
 
   @Test func namesEveryCommand() throws {
-    let commands = subcommandNames(inHelp: try rootHelp())
+    let commands = subcommandNames(inHelp: try help())
     #expect(commands.count >= 17, "only \(commands.count) commands found")
     for name in commands.sorted() {
       #expect(namesCommand(name, inSkill: skill), "the skill does not name the command `\(name)`")
@@ -97,6 +108,19 @@ func namesCommand(_ name: String, inSkill skill: String) -> Bool {
     #expect(real.subtracting(named).isEmpty, "the skill does not name the tool(s) \(real.subtracting(named).sorted())")
     #expect(
       named.subtracting(real).isEmpty, "the skill names no-longer-existing tool(s) \(named.subtracting(real).sorted())")
+  }
+
+  @Test func namesOnlyRealOptions() throws {
+    let root = try help()
+    var known = GuideCommandTests.flags(in: root)
+    for name in subcommandNames(inHelp: root) {
+      known.formUnion(GuideCommandTests.flags(in: try help(["help", name])))
+    }
+    let named = optionNames(inSkill: skill)
+    #expect(named.count >= 6, "only \(named.count) options found")
+    #expect(
+      named.subtracting(known).isEmpty,
+      "the skill names no-longer-existing option(s) \(named.subtracting(known).sorted())")
   }
 
   @Test func statesTheTrustRules() {
@@ -116,6 +140,11 @@ func namesCommand(_ name: String, inSkill skill: String) -> Bool {
     let doc = "### MCP\n\n- `get_x`: a.\n- `y`: b.\n\n## Next\n- `not_a_tool`: c.\n"
     #expect(toolNames(inSkill: doc) == ["get_x", "y"])
     #expect(!namesCommand("foo", inSkill: "`notched foobar`"))
+    #expect(!namesCommand("doctor", inSkill: "- `doctor`: start here."))
+    #expect(
+      optionNames(inSkill: "`--a`, `--b=PX` and `--c X` but not `notched d --e` or `--f`") == [
+        "--a", "--b", "--c", "--f",
+      ])
     #expect(namesCommand("foo", inSkill: "`notched foo --json`"))
   }
 }

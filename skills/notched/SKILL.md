@@ -35,7 +35,7 @@ Add `--json` for a document a program reads. Each command below prints the same 
 - `notched report --json`: what macOS reports, never the real outline (macOS).
 - `notched models --json`: which Mac models have profiles; documentary only.
 
-Other commands: `compare` sets a profile against a record, `validate` checks profile files, `contribute` opens the form that sends a profile, `design` is design work on the contour, `fit`, `target`, and `reduce` are for measuring, `release-assets` writes release files, `mcp` starts the server. `--profiles DIR` adds a folder of profiles; `--no-seeds` leaves seeds out.
+Other commands: `notched compare` sets a profile against a record, `notched validate` checks profile files, `notched contribute` opens the form that sends a profile, `notched design` is design work on the contour, `notched fit`, `notched target`, and `notched reduce` are for measuring, `notched release-assets` writes release files, `notched mcp` starts the server. `--profiles DIR` adds a folder of profiles; `--no-seeds` leaves seeds out.
 
 ### MCP
 
