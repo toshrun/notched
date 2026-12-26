@@ -61,10 +61,12 @@ enum DisplayChange: Equatable {
     "\(String(format: "%g", s.pointWidth))×\(String(format: "%g", s.pointHeight)) pt"
   }
 
+  /// The card's title, one per cause: a mode or a scale (another panel too), a colour profile, or no display.
   var title: String {
     switch self {
     case .gone: "PAUSED: NO BUILT-IN DISPLAY"
-    default: "PAUSED: THE DISPLAY CHANGED"
+    case .mode, .scale: "PAUSED: THE DISPLAY MODE CHANGED"
+    case .profile: "PAUSED: THE COLOUR PROFILE CHANGED"
     }
   }
 

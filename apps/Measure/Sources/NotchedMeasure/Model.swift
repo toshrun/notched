@@ -55,6 +55,9 @@ final class AppModel {
   @ObservationIgnored private let defaults: UserDefaults
   /// Reads the built-in display: macOS's, or a test's.
   @ObservationIgnored private let readDisplay: @MainActor () -> BuiltInReading?
+  /// Makes the stage a probe, session or camera target draws on, for its input, on the screen in its colour space: the
+  /// panel window, or a test's.
+  @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
   /// The built-in display as the probe, session or camera target running found it; nil when none runs.
   @ObservationIgnored private var runnerStart: DisplayState?
 
@@ -87,23 +90,28 @@ final class AppModel {
   private var sessionLog: URL?
 
   /// The model, reading the built-in display with `readDisplay` at launch and again each time `notifications` says the
-  /// screens changed.
+  /// screens or a screen's colour profile changed; its probe, sessions and camera targets draw on what `stage` makes.
   init(
     environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard,
-    readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default
+    readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default,
+    stage: @escaping @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage = {
+      PanelWindow(screen: $1, space: $2, input: $0)
+    }
   ) {
     probeKind = Self.probeKind(environment: environment)
     self.defaults = defaults
     self.readDisplay = readDisplay
+    makeStage = stage
     glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = defaults.string(forKey: "handle") ?? ""
     maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
     reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
     refresh()
-    _ = notifications.addObserver(
-      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.screensChanged() }
+    // a new colour profile posts only the second
+    for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
+      _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.screensChanged() }
+      }
     }
   }
 
@@ -220,7 +228,8 @@ final class AppModel {
     start.model = f.key.modelIdentifier
     activity = .probing
     runnerStart = DisplayState(f, space: space)
-    probeRunner = ProbeRunner(screen: screen, space: space, start: start, kind: probeKind) { [weak self] probe in
+    let stage: (PanelInput) -> Stage = { [makeStage] in makeStage($0, screen, space) }
+    probeRunner = ProbeRunner(start: start, kind: probeKind, stage: stage) { [weak self] probe in
       guard let self else { return }
       self.activity = .idle
       self.probeRunner = nil
@@ -279,11 +288,13 @@ final class AppModel {
       let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
       activity = .showingTarget
       runnerStart = DisplayState(f, space: space)
-      targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
-        self?.activity = .idle
-        self?.targetViewer = nil
-        self?.runnerEnded()
-      }
+      targetViewer = TargetViewer(
+        space: space, plan: plan, key: f.key,
+        done: { [weak self] in
+          self?.activity = .idle
+          self?.targetViewer = nil
+          self?.runnerEnded()
+        }, stage: { makeStage($0, screen, space) })
       targetViewer?.begin()
     } catch {
       activity = .idle
@@ -350,9 +361,8 @@ final class AppModel {
       estimate = nil
       runnerStart = DisplayState(f, space: space)
       taskRunner = TaskRunner(
-        screen: screen, space: space, log: log,
-        onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-        onFinished: { [weak self] failure in self?.sessionFinished(failure) })
+        log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
+        onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
       taskRunner?.beginBlock()
     } catch {
       activity = .idle

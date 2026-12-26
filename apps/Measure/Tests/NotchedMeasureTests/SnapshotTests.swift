@@ -815,8 +815,8 @@ struct StageCardSnapshotTests {
     #expect(CGImageDestinationFinalize(out))
   }
 
-  /// The cards a session shows when the display changes under picture 38: a new mode, then no built-in display, then
-  /// the display back as it was.
+  /// The cards a session shows when the display changes under picture 38: a new mode, a new colour profile, then no
+  /// built-in display, then the display back as it was.
   @Test @MainActor func savesTheDisplayCards() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -832,6 +832,8 @@ struct StageCardSnapshotTests {
       var cards: [(String, String)] = []
       runner.displayChanged(.mode(from: "3024×1964 px", to: "3456×2234 px"))
       cards.append(("display-changed", try #require(stage.card)))
+      runner.displayChanged(.profile(from: "Display P3", to: "sRGB IEC61966-2.1"))
+      cards.append(("display-profile", try #require(stage.card)))
       runner.displayChanged(.gone)
       cards.append(("display-gone", try #require(stage.card)))
       runner.displayBack(frame: CGRect(x: 0, y: 0, width: 1512, height: 982))

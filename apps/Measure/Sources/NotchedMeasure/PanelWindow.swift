@@ -56,6 +56,10 @@ protocol Stage: AnyObject {
   func showText(_ text: String)
   func showPointer(_ r: PixelRect?, color: CGColor)
   func setHint(_ hint: String, loud: Bool)
+  /// A camera target's frame over the whole panel, with `hint` on the bottom line unless `hintVisible` is false.
+  func showFrame(_ image: CGImage?, hint: String, hintVisible: Bool)
+  /// Shows or hides the hint line without touching the frame.
+  func setHintVisible(_ visible: Bool, hint: String)
   /// Moves the window to the screen's `frame`, which a change of the other displays can move.
   func place(frame: CGRect)
 }

@@ -15,9 +15,14 @@ final class RecordingStage: Stage {
     case ring(String)
     case hint(String)
     case placed(CGRect)
+    /// A camera target's frame, by its hint line, which names it.
+    case frame(String)
+    case hintVisible(Bool)
   }
 
   private(set) var drawn: [Drawn] = []
+  /// The runner the stage was made for, to press its keys as the window would.
+  weak var input: PanelInput?
 
   func show() { drawn.append(.shown) }
   func close() { drawn.append(.closed) }
@@ -30,6 +35,8 @@ final class RecordingStage: Stage {
   func showPointer(_ r: PixelRect?, color: CGColor) {}
   func setHint(_ hint: String, loud: Bool) { drawn.append(.hint(hint)) }
   func place(frame: CGRect) { drawn.append(.placed(frame)) }
+  func showFrame(_ image: CGImage?, hint: String, hintVisible: Bool) { drawn.append(.frame(hint)) }
+  func setHintVisible(_ visible: Bool, hint: String) { drawn.append(.hintVisible(visible)) }
 
   /// The text of the last card drawn, when the last thing drawn is a card.
   var card: String? {
@@ -97,7 +104,7 @@ struct DisplayPauseTests {
       let (runner, sink, _) = try sessionAtFirstTrial(on: stage)
       runner.displayChanged(change)
       let card = try #require(stage.card)
-      #expect(card.hasPrefix("PAUSED: THE DISPLAY CHANGED\n\n\(change.what)\n"), "\(card)")
+      #expect(card.hasPrefix("\(change.title)\n\n\(change.what)\n"), "\(card)")
       #expect(card.contains("Picture 1 was not answered; it comes again."))
       #expect(card.hasSuffix("\(change.nextStep)\nQ: stop here"))
       #expect(!card.contains("Return"), "Return carries on only once the display is back")
@@ -130,7 +137,12 @@ struct DisplayPauseTests {
     #expect(panel.what == "The built-in display is now another panel, at the same 3024×1964 px.")
     #expect(panel.nextStep == "Go back to the panel this started on to carry on.")
     #expect(Self.changes[0].what == "The built-in display now runs at 3456×2234 px, not 3024×1964 px.")
-    #expect(Self.changes.map(\.title) == Array(repeating: "PAUSED: THE DISPLAY CHANGED", count: 3))
+    // one title per cause: a mode or a scale, another panel with them, a colour profile
+    #expect(
+      (Self.changes + [panel, sameName]).map(\.title) == [
+        "PAUSED: THE DISPLAY MODE CHANGED", "PAUSED: THE DISPLAY MODE CHANGED", "PAUSED: THE COLOUR PROFILE CHANGED",
+        "PAUSED: THE DISPLAY MODE CHANGED", "PAUSED: THE COLOUR PROFILE CHANGED",
+      ])
   }
 
   /// AC2: no key answers while the card shows, Return included, until the display is back.
@@ -155,7 +167,7 @@ struct DisplayPauseTests {
       panelHeight: 1964, radius: 16)
     let stage = RecordingStage()
     var left: [Probe?] = []
-    let runner = ProbeRunner(start: start, done: { left.append($0) }, stage: { _ in stage })
+    let runner = ProbeRunner(start: start, stage: { _ in stage }, done: { left.append($0) })
     runner.begin()
     runner.key(.right)
     runner.key(.right)
@@ -277,4 +289,228 @@ struct DisplayPauseTests {
       #expect(model.facts == facts && model.problem == nil)
     }
   }
+
+  /// F1: a new colour profile posts only `NSScreen.colorSpaceDidChangeNotification`; the model reads the display again
+  /// on it as on any screen change.
+  @Test func aColourProfileChangeIsReadAsAScreenChange() throws {
+    let reader = DisplayReader()
+    reader.reading = BuiltInReading(facts: Self.facts(), screen: nil, space: Self.p3)
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let model = AppModel(defaults: defaults, readDisplay: { reader.reading }, notifications: centre)
+      #expect(model.space?.name == "Display P3")
+      let srgb = LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.sRGB)!, name: "sRGB IEC61966-2.1")
+      reader.reading?.space = srgb
+      centre.post(name: NSScreen.colorSpaceDidChangeNotification, object: nil)
+      #expect(model.space?.name == "sRGB IEC61966-2.1")
+    }
+  }
+
+  /// A model reading `reader`, told of screen changes on `centre`, its runners drawing on `stage`, with a notch seed
+  /// saved for the display, a handle and a glass: ready to start a session or a probe. Runs inside a storage root.
+  private func readyModel(
+    reader: DisplayReader, centre: NotificationCenter, stage: RecordingStage, defaults: UserDefaults
+  ) throws -> AppModel {
+    // a notch with round corners and shoulders, which a session's sample plan can place its points on
+    let contour = ReportFixture.evenStart.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.5) }
+    try Storage.saveSeed(
+      try Profile(
+        id: "seed", key: Self.key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour,
+        status: .seed, scope: .device,
+        measurements: [Measurement(method: .probe, version: "0.1.0", date: "2026-11-07", contributor: "t")]
+      ).sealed())
+    let model = AppModel(
+      defaults: defaults, readDisplay: { reader.reading }, notifications: centre,
+      stage: { input, _, _ in
+        stage.input = input
+        return stage
+      })
+    model.handle = "t1"
+    model.glass = .glossy
+    try #require(model.ready && model.seed != nil, "\(model.problem ?? "no seed")")
+    return model
+  }
+
+  /// The built-in display read at the panel's own mode on this Mac's first screen, and the same in a larger mode.
+  private func readings() throws -> (native: BuiltInReading, larger: BuiltInReading) {
+    let screen = try #require(NSScreen.screens.first)
+    return (
+      BuiltInReading(facts: Self.facts(), screen: screen, space: Self.p3),
+      BuiltInReading(facts: Self.facts(framebuffer: (3456, 2234), points: (1728, 1117)), screen: screen, space: Self.p3)
+    )
+  }
+
+  /// The answers in the one session log: its lines after the header.
+  private func answersInTheLog() throws -> Int {
+    let url = try #require(Storage.sessionLogs().first)
+    return try Data(contentsOf: url).filter { $0 == UInt8(ascii: "\n") }.count - 1
+  }
+
+  /// F2: the model passes a screen change to the session it started: the card at once, no answer from any key, the
+  /// change named on the model for Continue; once back, Return, alignment and the same picture.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aScreenChangeReachesTheSessionThroughTheModel() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      model.startSession()
+      let input = try #require(stage.input, "the session draws on the model's stage: \(model.message ?? "")")
+      for _ in 1...4 { input.key(.enter) }
+      let interrupted = try #require(stage.stimulus)
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      let change = DisplayChange.mode(from: "3024×1964 px", to: "3456×2234 px")
+      #expect(model.displayChange == change)
+      #expect(stage.card?.hasPrefix("PAUSED: THE DISPLAY MODE CHANGED\n\n\(change.what)\n") == true)
+      for key: RunnerKey in [.left, .right, .up, .down, .space, .enter] { input.key(key) }
+      #expect(try answersInTheLog() == 0)
+      reader.reading = native
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(model.displayChange == nil)
+      #expect(stage.card?.contains("Return: carry on") == true)
+      for _ in 1...3 { input.key(.enter) }
+      #expect(stage.stimulus == interrupted)
+      input.key(.space)
+      #expect(try answersInTheLog() == 1)
+    }
+  }
+
+  /// F2: the model passes a screen change to the probe it started; once back, Return draws the probe's screen again.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aScreenChangeReachesTheProbeThroughTheModel() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      model.startProbe()
+      let input = try #require(stage.input, "the probe draws on the model's stage")
+      let intro = try #require(stage.card)
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(stage.card?.hasPrefix("PAUSED: THE DISPLAY MODE CHANGED") == true)
+      #expect(stage.card?.hasSuffix("Esc: leave without saving") == true)
+      reader.reading = native
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(stage.card?.contains("Return: carry on") == true)
+      input.key(.enter)
+      #expect(stage.card == intro)
+    }
+  }
+
+  /// A camera target's photometry plan around the notch seed: the edge frame, the dark frame, then the phases.
+  private func targetPlanAroundTheSeed() throws -> TargetPlan {
+    try targetPlan(
+      TargetSpec(method: .photometry, key: Self.key, start: "start.json"),
+      start: try notchSeedProfile(key: Self.key, id: "start"))
+  }
+
+  /// F2: the model passes a screen change to the camera target it opened.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aScreenChangeReachesTheCameraTargetThroughTheModel() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.display.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try readyModel(reader: reader, centre: centre, stage: stage, defaults: defaults)
+      let start = try notchSeedProfile(key: Self.key, id: "start")
+      let folder = Storage.sessions.deletingLastPathComponent().appendingPathComponent("camera")
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try Data(try start.fileBytes()).write(to: folder.appendingPathComponent("start.json"))
+      let session = JSONValue.object([
+        "method": .string("photometry"), "key": start.json["key"]!, "fingerprint": start.json["fingerprint"]!,
+        "start": .string("start.json"),
+      ])
+      let url = folder.appendingPathComponent("session.json")
+      try Data(try session.canonicalPretty()).write(to: url)
+      model.showCameraTarget(url)
+      guard case .frame = stage.drawn.last else {
+        Issue.record("no frame: \(model.message ?? "")")
+        return
+      }
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(stage.card?.hasPrefix("PAUSED: THE DISPLAY MODE CHANGED") == true)
+      #expect(
+        stage.card?.hasSuffix("Nothing is recorded.\n\nSet the display back to 3024×1964 px to carry on.\nEsc: close")
+          == true)
+    }
+  }
+
+  /// F3: on the camera target's card only Esc works; once the display is back, Return draws the same frame again.
+  @Test func keysOnTheCameraTargetsCardDoNothingButEscAndReturnRedraws() throws {
+    let plan = try targetPlanAroundTheSeed()
+    let stage = RecordingStage()
+    var closed = 0
+    let viewer = TargetViewer(space: Self.p3, plan: plan, key: Self.key, done: { closed += 1 }, stage: { _ in stage })
+    viewer.begin()
+    viewer.key(.right)
+    var state = TargetViewerState(names: plan.frames.map(\.name))
+    _ = state.handle(.right)
+    #expect(stage.drawn.last == .frame(state.hint))
+    viewer.displayChanged(.profile(from: "Display P3", to: "sRGB IEC61966-2.1"))
+    let card = try #require(stage.card)
+    #expect(card.hasPrefix("PAUSED: THE COLOUR PROFILE CHANGED") && card.hasSuffix("Esc: close"))
+    let drawn = stage.drawn.count
+    for key: RunnerKey in [.right, .left, .character("h"), .enter, .space] { viewer.key(key) }
+    #expect(stage.drawn.count == drawn && closed == 0, "only Esc works on the card")
+    viewer.displayBack(frame: Self.frame)
+    #expect(stage.card?.contains("Return: carry on") == true)
+    viewer.key(.enter)
+    #expect(stage.drawn.last == .frame(state.hint), "the same frame again")
+    viewer.key(.escape)
+    #expect(closed == 1)
+  }
+
+  /// F4: a change on the card of a new kind of picture shows that card again after alignment, so the picture never
+  /// shows without it.
+  @Test func aChangeOnANewKindsCardShowsTheCardAgain() throws {
+    try withTemporaryStorageRoot {
+      let (log, sink) = try flakySessionLog(failOn: 10_000)
+      let stage = RecordingStage()
+      let runner = TaskRunner(log: log, onBlockEnd: { _ in }, onFinished: { _ in }, stage: { _ in stage })
+      runner.beginBlock()
+      for _ in 1...3 { runner.key(.enter) }
+      let card = try #require(stage.card)
+      try #require(card.hasPrefix("NEW KIND OF PICTURE"))
+      runner.displayChanged(Self.changes[1])
+      runner.displayBack(frame: Self.frame)
+      #expect(stage.card?.contains("Picture 1 was not answered") == false, "no picture was up")
+      for _ in 1...3 { runner.key(.enter) }
+      #expect(stage.card == card, "the card again, after \"Close one eye\" and the ring")
+      runner.key(.enter)
+      #expect(stage.stimulus != nil && sink.calls == 0)
+    }
+  }
 }
+
+/// A display reading a test sets, read by the model in place of macOS's.
+@MainActor final class DisplayReader {
+  var reading: BuiltInReading?
+}
+
+/// Whether this Mac has a display: a runner the model starts needs a real `NSScreen`, which a headless machine lacks.
+private let hasAScreen: Bool = {
+  var count: UInt32 = 0
+  return CGGetActiveDisplayList(0, nil, &count) == .success && count > 0
+}()

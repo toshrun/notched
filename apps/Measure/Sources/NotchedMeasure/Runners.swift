@@ -29,17 +29,10 @@ final class ProbeRunner: PanelInput, DisplayHolding {
   /// The display change the probe stopped on, and whether the display is back; nil while the probe draws.
   private var held: (change: DisplayChange, back: Bool)?
 
-  convenience init(
-    screen: NSScreen, space: LinearDisplaySpace, start: RowMask, kind: CutoutKind = .notch,
-    done: @escaping @MainActor (Probe?) -> Void
-  ) {
-    self.init(start: start, kind: kind, done: done) { PanelWindow(screen: screen, space: space, input: $0) }
-  }
-
   /// A probe drawn on the stage `stage` makes for it.
   init(
-    start: RowMask, kind: CutoutKind = .notch, done: @escaping @MainActor (Probe?) -> Void,
-    stage: (PanelInput) -> NotchedMeasure.Stage
+    start: RowMask, kind: CutoutKind = .notch, stage: (PanelInput) -> NotchedMeasure.Stage,
+    done: @escaping @MainActor (Probe?) -> Void
   ) {
     self.start = start
     self.kind = kind
@@ -270,16 +263,6 @@ final class TaskRunner: PanelInput, DisplayHolding {
   let onBlockEnd: @MainActor (Int) -> Void
   /// Called when the session ends: with the failure when it stopped on an answer that could not be saved.
   let onFinished: @MainActor (WriteFailure?) -> Void
-
-  convenience init(
-    screen: NSScreen, space: LinearDisplaySpace, log: SessionLog,
-    onBlockEnd: @escaping @MainActor (Int) -> Void,
-    onFinished: @escaping @MainActor (WriteFailure?) -> Void
-  ) {
-    self.init(log: log, onBlockEnd: onBlockEnd, onFinished: onFinished) {
-      PanelWindow(screen: screen, space: space, input: $0)
-    }
-  }
 
   /// A session drawn on the stage `stage` makes for it.
   init(
@@ -525,11 +508,14 @@ final class TaskRunner: PanelInput, DisplayHolding {
   }
 
   /// Return once the display is back: the card of an answer still unsaved, the end of a block or session the last
-  /// answer completed, or else alignment again, then the trial the change interrupted, unanswered.
+  /// answer completed, or else alignment again, then the trial the change interrupted, unanswered, after its kind's
+  /// card again when the change came on that card.
   private func resume() {
     let from = held?.from
     held = nil
     if from == .unsaved { return showUnsaved() }
+    // the card of a new kind of picture comes again after alignment, so the picture never shows undescribed
+    if from == .card, let t = current { introduced.remove(question(for: t.point, hole: isHole)) }
     if !endIfDone() { closeEye() }
   }
 

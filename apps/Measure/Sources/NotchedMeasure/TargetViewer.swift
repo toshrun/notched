@@ -92,21 +92,25 @@ final class TargetViewer: PanelInput, DisplayHolding {
   private let plan: TargetPlan
   private let width: Int
   private let height: Int
-  private var panel: PanelWindow!
+  /// The screen's colour space the frames are drawn in.
+  private let space: LinearDisplaySpace
+  private var panel: Stage!
   private let done: @MainActor () -> Void
   /// The display change the viewer stopped on, and whether the display is back; nil while it shows frames.
   private var held: (change: DisplayChange, back: Bool)?
 
+  /// A viewer drawing in `space` on the stage `stage` makes for it.
   init(
-    screen: NSScreen, space: LinearDisplaySpace, plan: TargetPlan, key: ProfileKey,
-    done: @escaping @MainActor () -> Void
+    space: LinearDisplaySpace, plan: TargetPlan, key: ProfileKey, done: @escaping @MainActor () -> Void,
+    stage: (PanelInput) -> Stage
   ) {
     self.plan = plan
+    self.space = space
     width = key.panelWidth
     height = key.panelHeight
     state = TargetViewerState(names: plan.frames.map(\.name))
     self.done = done
-    panel = PanelWindow(screen: screen, space: space, input: self)
+    panel = stage(self)
   }
 
   func begin() {
@@ -118,7 +122,7 @@ final class TargetViewer: PanelInput, DisplayHolding {
     let frame = plan.frames[state.index]
     let levels = targetLevels(frame, plan: plan, panelWidth: width, panelHeight: height)
     panel.showFrame(
-      targetImage(levels: levels, width: width, height: height, space: panel.space), hint: state.hint,
+      targetImage(levels: levels, width: width, height: height, space: space), hint: state.hint,
       hintVisible: state.hintVisible)
   }
 
