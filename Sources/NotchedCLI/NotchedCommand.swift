@@ -754,6 +754,7 @@ struct Export: ParsableCommand {
   @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
   var profiles: [String] = []
+  @OptionGroup var seeds: SeedOptions
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
     help:
@@ -769,7 +770,7 @@ struct Export: ParsableCommand {
     if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
       throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
     }
-    let p = try chosenProfile(profile, id: id, directories: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directories: profiles, json: json, seeds: seeds)
     switch format {
     case .coverage, .coveragePNG:
       var m: DisplayMode?
@@ -1018,6 +1019,7 @@ struct ValidateShape: ParsableCommand {
   @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
   var profiles: [String] = []
+  @OptionGroup var seeds: SeedOptions
   @Option(help: "An SVG file whose first path is the shape.") var shape: String?
   @Option(help: "SVG path data.") var path: String?
   @Option(help: "A picture of the shape (macOS): the outline of its ink is the shape.") var image: String?
@@ -1036,7 +1038,7 @@ struct ValidateShape: ParsableCommand {
   func run() throws {
     // first, so that --image gives the same answer on Linux whatever else is wrong
     if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
-    let p = try chosenProfile(profile, id: id, directories: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directories: profiles, json: json, seeds: seeds)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
@@ -1107,6 +1109,7 @@ struct Design: ParsableCommand {
   @Option(help: "A profile id, even when a file of that name exists; instead of PROFILE.") var id: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones. May be repeated.")
   var profiles: [String] = []
+  @OptionGroup var seeds: SeedOptions
   @Option(help: "Offsets in px, comma separated; negative shrinks.") var offsets = "-4,4,8,16,32"
   @Option(help: "A ring between two offsets: INNER,OUTER.") var ring: String?
   @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
@@ -1126,7 +1129,7 @@ struct Design: ParsableCommand {
   }
 
   func run() throws {
-    let p = try chosenProfile(profile, id: id, directories: profiles, json: json)
+    let p = try chosenProfile(profile, id: id, directories: profiles, json: json, seeds: seeds)
     let c = try NotchContour(profile: p)
     let distances = try numbers(offsets, "offsets")
     let polygon = try c.offsets(distances, method: .polygon)

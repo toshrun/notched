@@ -17,7 +17,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `contribute` | Validates a profile, then opens the "Submit a profile" form with its digest and validation filled in, and the display when this Mac is the profile's; posts nothing | `notched contribute vectors/profile-synthetic-seed.json --no-open` |
 | `export` | Writes the outline as SVG, SVG path data, or points, or a coverage raster | `notched export vectors/profile-synthetic-seed.json --format svg-path --offset 8` |
 
-`PROFILE` is a profile id that `identify` lists, or a file path, on `compare`, `show`, `export`, `design`, and `validate-shape`; leave it out for this Mac's best profile, which the command names on standard error ([details](agents.md#profile-id-or-file-path)).
+`PROFILE` is a profile id that `identify` lists, or a file path, on `compare`, `show`, `export`, `design`, and `validate-shape`; a seed's id works too, read from the seeds folder unless `--no-seeds` is given (`--seeds DIR` reads `DIR` instead; both together exit 2); leave it out for this Mac's best profile, which the command names on standard error ([details](agents.md#profile-id-or-file-path)).
 
 ## Design
 
