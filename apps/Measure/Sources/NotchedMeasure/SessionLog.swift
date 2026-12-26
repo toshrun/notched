@@ -71,13 +71,19 @@ struct SessionLog {
     return nil
   }
 
-  /// The pause card: it says the answers are saved only when the last write reached the file.
-  var pauseText: String {
-    let saved =
-      lastWriteSaved
+  /// What the pause cards say of the answers: saved only when the last write reached the file.
+  var savedLine: String {
+    lastWriteSaved
       ? "Your answers are saved."
       : "Answer \(run.completed + 1) is not saved: \(failure?.reason ?? "")."
-    return "PAUSED\n\n\(saved)\n\nReturn: carry on\nQ: stop here"
+  }
+
+  /// The pause card.
+  var pauseText: String { "PAUSED\n\n\(savedLine)\n\nReturn: carry on\nQ: stop here" }
+
+  /// What the display card says is safe: the answers, and, when a picture was up, that it comes again.
+  func heldSafeLine(pictureUp: Bool) -> String {
+    savedLine + (pictureUp ? " Picture \(run.completed + 1) was not answered; it comes again." : "")
   }
 
   /// The card after an answer could not be written: which file and why, what is on disk, whether Try again failed
