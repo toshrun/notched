@@ -200,9 +200,7 @@ public struct DoctorReport: Equatable, Sendable {
       profile.map(Operations.profileLine)
       ?? (cutout.isKnownNone
         ? "none needed: no cut-out"
-        : cutout.statedKind != nil
-          ? "none published for \(key.modelIdentifier)"
-          : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
+        : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
         "Profile: \(profileLine)",
