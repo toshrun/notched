@@ -162,6 +162,19 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     }
   }
 
+  /// A catalogue that states a hole for the model, and macOS reporting a rectangle: the outline, trust, and kind are
+  /// those of no catalogue. The stated kind shapes nothing.
+  @Test func aStatedHoleChangesNothingOfTheOutlineOfAReportedRectangle() {
+    let plain = ScreenShape(
+      key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true, catalogue: nil)
+    let stated = ScreenShape(
+      key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true, catalogue: catalogue(.hole))
+    #expect(stated.cutout == .notch && stated.trust == .systemReported)
+    #expect(stated.cutout == plain.cutout && stated.trust == plain.trust && stated.safeAreaTop == plain.safeAreaTop)
+    #expect(stated.cutoutOutline() == plain.cutoutOutline() && !stated.cutoutOutline().isEmpty)
+    #expect(stated.cutoutRect == plain.cutoutRect)
+  }
+
   @Test func aReportedNotchBeatsTheCatalogueAndHasASafeArea() {
     let shape = ScreenShape(
       key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true,

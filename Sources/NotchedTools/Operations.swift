@@ -298,6 +298,9 @@ public enum Operations {
         } else if matches.isEmpty && cutout.reportsNoneButStatesOne {
           line +=
             "\n  no cut-out reported by macOS, but the catalogue states one for \(k.modelIdentifier); needs a profile. Make one: docs/check-a-mac.md"
+        } else if matches.isEmpty && cutout.statedKind != nil {
+          line +=
+            "\n  cut-out kind unknown: a source describes a hole (\(cutout.statedSourcesText)) and a hole fit is the next step. Make one: docs/check-a-mac.md"
         } else if matches.isEmpty {
           line +=
             "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"

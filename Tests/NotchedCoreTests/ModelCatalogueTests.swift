@@ -313,9 +313,9 @@ private func schemaFileText() throws -> String {
       ],
       "NotchedTools/MCPServer.swift": [("name: \"models\",", "      }),")],
     ]
-    let noCutoutAnswer: Set<String> = [
-      "Notched/ScreenShape.swift", "NotchedTools/Doctor.swift", "NotchedTools/Operations.swift",
-    ]
+    let noCutoutAnswer: Set<String> = ["Notched/ScreenShape.swift", "NotchedTools/Operations.swift"]
+    // reads the stated kind (`expectedCutout`) to say it in words; nothing shapes an outline from it
+    let statedKindAnswer: Set<String> = ["NotchedTools/Doctor.swift"]
     let nameOnly: [String: [String]] = [
       "apps/NotchedApp/Sources/NotchedApp/Home.swift": [
         "catalogue: ModelCatalogue?", "catalogue?.model(model)?.name", "catalogue: BundledCatalogue.catalogue",
@@ -342,6 +342,10 @@ private func schemaFileText() throws -> String {
         let result = cuttingOut(declarations, from: text)
         #expect(result.cut == declarations.count, "\(relative): a declaration to cut out was not found")
         text = result.rest
+      }
+      if statedKindAnswer.contains(relative) {
+        scanned += 1
+        continue
       }
       if noCutoutAnswer.contains(relative) {
         // allowed to read the catalogue for a no-cut-out statement only

@@ -9,11 +9,16 @@ import NotchedProfiles
 /// What a display's cut-out is and how far to trust the answer, from the profile that applies and the model catalogue.
 /// One rule for `doctor` and `identify`, so the command line and the MCP server say the same.
 public struct CutoutAnswer: Equatable, Sendable {
-  public let kind: CutoutKind
+  /// The cut-out's kind; nil, written `unknown`, when macOS reports a rectangle, no profile matches, and a source
+  /// describes a hole, so the kind of what macOS reports is unknown (see `statedKind`).
+  public let kind: CutoutKind?
   /// A profile's status, `measured` for a model stated to have no cut-out, else `systemReported`.
   public let trust: String
-  /// The catalogue's sources for a no-cut-out answer; empty otherwise.
+  /// The catalogue's sources for a no-cut-out answer or for `statedKind`; empty otherwise.
   public let sources: [String]
+  /// The kind a source states when it differs from what macOS reports and no profile settles it: a hole, where macOS
+  /// reports a rectangle. Nil otherwise. Read from the catalogue to say so, never to shape an outline.
+  public let statedKind: CutoutKind?
   /// Whether the display is the Mac's own. An external display never has a catalogue row to state its cut-out, so none
   /// is ever unknown.
   private let isBuiltIn: Bool
@@ -28,10 +33,17 @@ public struct CutoutAnswer: Equatable, Sendable {
   ) {
     self.isBuiltIn = isBuiltIn
     isStated = profile != nil || catalogue?.statesCutout(for: key.modelIdentifier) == true
+    let expected = catalogue?.model(key.modelIdentifier)?.expectedCutout
+    let holeStated = profile == nil && isBuiltIn && reportsCutout && expected?.kind == .hole
+    statedKind = holeStated ? .hole : nil
     if let profile, reportsCutout || profile.resolvedCutout.kind == .noCutout {
       kind = profile.resolvedCutout.kind
       trust = profile.resolvedCutout.kind == .noCutout ? "measured" : profile.status.rawValue
       sources = []
+    } else if holeStated {
+      kind = nil
+      trust = "systemReported"
+      sources = expected?.sources ?? []
     } else if reportsCutout {
       kind = .notch
       trust = "systemReported"
@@ -45,6 +57,11 @@ public struct CutoutAnswer: Equatable, Sendable {
       trust = "systemReported"
       sources = []
     }
+  }
+
+  /// The sources named in one line: `a`, `a and b`, `a, b and c`.
+  var statedSourcesText: String {
+    sources.count < 2 ? sources.joined() : sources.dropLast().joined(separator: ", ") + " and " + sources.last!
   }
 
   /// A model stated to have no cut-out: nothing to profile, so no profile is missing.
@@ -62,11 +79,15 @@ public struct CutoutAnswer: Equatable, Sendable {
   /// Not the same as a missing profile, which a Mac with a known cut-out lacks, and never true of an external display.
   public var isUnknown: Bool { isBuiltIn && !isStated && kind == .noCutout && trust == "systemReported" }
 
+  /// `{"kind", "trust", "sources", "unknown"}`, and `"statedKind"` when a source states a kind that macOS's rectangle
+  /// leaves unknown. `kind` reads `unknown` then, and `sources` are the ones that state `statedKind`.
   public var json: JSONValue {
-    .object([
-      "kind": .string(kind.rawValue), "trust": .string(trust), "sources": .array(sources.map(JSONValue.string)),
-      "unknown": .bool(isUnknown),
-    ])
+    var fields: [String: JSONValue] = [
+      "kind": .string(kind?.rawValue ?? "unknown"), "trust": .string(trust),
+      "sources": .array(sources.map(JSONValue.string)), "unknown": .bool(isUnknown),
+    ]
+    if let statedKind { fields["statedKind"] = .string(statedKind.rawValue) }
+    return .object(fields)
   }
 }
 
@@ -119,6 +140,10 @@ public struct DoctorReport: Equatable, Sendable {
     if cutout.isKnownNone {
       return "No cut-out: the top edge is plain, the safe area under it is 0, and nothing needs measuring."
     }
+    if profile == nil && cutout.statedKind != nil {
+      return
+        "Cut-out kind unknown: macOS reports a rectangle, which is not the real shape; the outline is that rectangle and nothing here is measured."
+    }
     if profile == nil && cutout.isUnknown {
       return
         "Cut-out unknown: macOS reports none and no profile or catalogue row states it; the outline is the plain top edge macOS reports."
@@ -149,6 +174,10 @@ public struct DoctorReport: Equatable, Sendable {
   /// The one next step.
   public var next: String {
     if cutout.isKnownNone { return "Nothing: place content from the top edge, with no special case." }
+    if profile == nil && cutout.statedKind != nil {
+      return
+        "A source describes a hole (\(cutout.statedSourcesText)) and a hole fit is the next step: notched fit"
+    }
     if profile == nil && cutout.isUnknown {
       return "Cut-out unknown: macOS reports none and the catalogue does not state it; nothing to profile."
     }
@@ -171,7 +200,9 @@ public struct DoctorReport: Equatable, Sendable {
       profile.map(Operations.profileLine)
       ?? (cutout.isKnownNone
         ? "none needed: no cut-out"
-        : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
+        : cutout.statedKind != nil
+          ? "none published for \(key.modelIdentifier)"
+          : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
         "Profile: \(profileLine)",
@@ -259,7 +290,7 @@ public struct DoctorReport: Equatable, Sendable {
   }
 
   /// `{"ok": true, "model", "panel", "os", "reportedRectangle", "cutout", "safeAreaTop", "profile", "goodFor", "next"}`,
-  /// where `cutout` is `{"kind", "trust", "sources", "unknown"}` (`unknown` apart from a missing profile), and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
+  /// where `cutout` is `{"kind", "trust", "sources", "unknown"}` (`unknown` apart from a missing profile; `kind` is `unknown` and `statedKind` is added when a source states a hole and macOS reports a rectangle), and `"outline"` after `safeAreaTop` when a read of the display outline was tried.
   /// With no profile for a display with a cut-out, `"ok"` is false and `"error"` (`no-profile`) and `"message"` are added.
   public var json: JSONValue {
     func rect(_ r: Rect<PanelPixels>) -> JSONValue {
