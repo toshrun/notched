@@ -327,25 +327,12 @@ public struct ScreenShape: Sendable, Equatable {
     let h = panel.height
     let c = corners
     var loop: [Point<PanelPixels>] = []
-    /// Appends the curve of `corner` at `origin` (the panel corner), bending towards `dx` and `dy` (each 1 or -1, the
-    /// inward directions), in increasing or decreasing parameter order.
-    func arc(_ corner: PanelCorner?, at origin: Point<PanelPixels>, dx: Double, dy: Double, increasing: Bool) {
-      // a square corner and one nobody measured are the panel corner itself
-      guard let corner, corner.curve != .square else {
-        loop.append(origin)
-        return
-      }
-      let r = corner.radius
-      let ry = corner.verticalRadius
-      let curve = increasing ? quarterCurve(corner) : quarterCurve(corner).reversed()
-      for u in curve { loop.append(Point(x: origin.x + dx * r * (1 - u.c), y: origin.y + dy * ry * (1 - u.s))) }
-    }
     // top-left, from the left edge to the top edge
-    arc(c?.topLeft, at: Point(x: 0, y: 0), dx: 1, dy: 1, increasing: true)
+    loop += cornerPoints(c?.topLeft, at: Point(x: 0, y: 0), dx: 1, dy: 1, increasing: true)
     loop += topEdgeNotch()
-    arc(c?.topRight, at: Point(x: w, y: 0), dx: -1, dy: 1, increasing: false)
-    arc(c?.bottomRight, at: Point(x: w, y: h), dx: -1, dy: -1, increasing: true)
-    arc(c?.bottomLeft, at: Point(x: 0, y: h), dx: 1, dy: -1, increasing: false)
+    loop += cornerPoints(c?.topRight, at: Point(x: w, y: 0), dx: -1, dy: 1, increasing: false)
+    loop += cornerPoints(c?.bottomRight, at: Point(x: w, y: h), dx: -1, dy: -1, increasing: true)
+    loop += cornerPoints(c?.bottomLeft, at: Point(x: 0, y: h), dx: 1, dy: -1, increasing: false)
     return loop
   }
 
@@ -407,39 +394,6 @@ public struct ScreenShape: Sendable, Equatable {
     }
     return bytes
   }
-}
-
-/// The most a corner arc's vertices are apart, in panel pixels.
-private let maximumCornerSpacing = 0.25
-
-/// The unit quarter curve `c^n + s^n = 1` of `corner` (n = 2 for a circular corner) as `(c, s)` pairs, from `(1, 0)` to
-/// `(0, 1)`, with vertices at most `maximumCornerSpacing` panel pixels apart once scaled by the radius. Empty for a
-/// square corner, which has no curve.
-private func quarterCurve(_ corner: PanelCorner) -> [(c: Double, s: Double)] {
-  let exponent: Double
-  switch corner.curve {
-  case .circular: exponent = 2
-  case .superellipse(let n): exponent = n
-  case .square: return []
-  }
-  let power = 2 / exponent
-  func sample(_ count: Int) -> [(c: Double, s: Double)] {
-    (0...count).map { i in
-      let t = Double.pi / 2 * Double(i) / Double(count)
-      return (c: i == count ? 0 : pow(cos(t), power), s: i == 0 ? 0 : pow(sin(t), power))
-    }
-  }
-  let reach = max(corner.radius, corner.verticalRadius)
-  var count = max(8, Int((Double.pi / 2 * reach / maximumCornerSpacing).rounded(.up)))
-  var points = sample(count)
-  // the parameter is not arc length for a superellipse: refine until every gap fits
-  while count < 1 << 16 {
-    let widest = zip(points, points.dropFirst()).map { a, b in hypot(a.c - b.c, a.s - b.s) }.max() ?? 0
-    if widest * reach <= maximumCornerSpacing { break }
-    count *= 2
-    points = sample(count)
-  }
-  return points
 }
 
 /// The notch of a clockwise `contour` that runs along the top edge, as the vertices to put between the top edge's two
