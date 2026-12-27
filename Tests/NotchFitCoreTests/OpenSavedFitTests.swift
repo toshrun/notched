@@ -9,7 +9,7 @@ import Testing
 /// Opening a seed NotchFit wrote gives back the fit it was saved with, within the time limits of decision 175.4: 1 s
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
 /// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
-/// keeps the 1 s limit (decision 175.10). For a contour no fit draws, the search this issue changed is timed, not the
+/// has 25 ms, half its time before (decision 175.16). For a contour no fit draws, the search this issue changed is timed, not the
 /// whole open, which the two-radius model fit takes (decisions 175.12 and 175.14).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
@@ -144,7 +144,8 @@ import Testing
     #expect(reading.fit?.sides == .mirrored && !reading.unreadableApart)
   }
 
-  /// The schema 0.6 vector, a seed saved from Apple's real display outline (version 0.3.0): 0.05 s before.
+  /// The schema 0.6 vector, a seed saved from Apple's real display outline (version 0.3.0): 0.049 s before, about
+  /// 2.5 ms now, so the limit of 25 ms fails the old code (decision 175.16).
   @Test func aSeedFromTheDisplayOutlineOpensAsSaved() throws {
     let seed = try vector("vectors/schema-0.6/profile-bezel-path-mac17-2.json")
     #expect(seed.measurements.first?.version == outlineFitVersion)
@@ -153,7 +154,7 @@ import Testing
       osBuild: BezelPathFixture.osBuild
     ).get()
     let expected = HandFit.start(outline: outline, panelWidth: 3024, panelHeight: 1964)
-    let limit = Duration.seconds(1)
+    let limit = Duration.milliseconds(25)
     let (reading, time) = open(seed, limit: limit)
     let back = try #require(reading.fit)
     #expect(back == expected)

@@ -431,9 +431,12 @@ public struct HandFit: Equatable, Sendable {
   /// saved mirrored skips the search for sides apart, which cannot succeed on it.
   public static func start(reading seed: Profile) -> (fit: HandFit?, unreadableApart: Bool) {
     if wasSavedMirrored(seed) { return (mirroredFit(from: seed) ?? mirroredStart(from: seed), false) }
+    // a fit saved from the display outline comes back with its exponents: the outline's search ends with round
+    // shoulders and either sides, so it reads every seed the search for sides apart reads, and that search is skipped
+    if wasSavedFromOutline(seed) {
+      return outlineFit(from: seed).map { ($0, false) } ?? (mirroredStart(from: seed), true)
+    }
     if let apart = apart(from: seed) { return (apart, false) }
-    // a fit with superellipse shoulders, saved from the display outline, comes back with its exponents
-    if wasSavedFromOutline(seed), let exact = outlineFit(from: seed) { return (exact, false) }
     return (mirroredStart(from: seed), wasSavedApart(seed))
   }
 
@@ -489,7 +492,8 @@ public struct HandFit: Equatable, Sendable {
   /// shoulder arcs alone, so the search does not multiply it into the corners'.
   static func outlineFit(from seed: Profile) -> HandFit? {
     // only the first squareness whose arc lies on the contour gets the corner search: it is the shoulder's own
-    if let n = (21...80).lazy.map({ Double($0) / 10 }).first(where: { shoulderIsPlausible(of: seed, exponent: $0) }),
+    let plausible = shoulderPlausibility(of: seed)
+    if let n = (21...80).lazy.map({ Double($0) / 10 }).first(where: plausible),
       let fit = apart(from: seed, shoulderExponent: n, accepting: .either)
     {
       return fit
@@ -503,30 +507,33 @@ public struct HandFit: Equatable, Sendable {
     apart(from: seed, shoulderExponent: roundExponent, accepting: .mirrored)
   }
 
-  /// Whether some shoulder of squareness `exponent` has its whole arc on the seed's contour, on the right side. Without
-  /// it the corner search in `apart(from:)` cannot succeed, and it is far cheaper than that search.
-  private static func shoulderIsPlausible(of seed: Profile, exponent: Double) -> Bool {
+  /// Whether some shoulder of a given squareness has its whole arc on the seed's contour, on the right side. Without it
+  /// the corner search in `apart(from:)` cannot succeed, and it is far cheaper than that search. The contour is read
+  /// once, for every squareness tried.
+  private static func shoulderPlausibility(of seed: Profile) -> (Double) -> Bool {
     let tolerance = 0.0011
     let points = seed.contour.map { (x: $0.x, y: $0.y) }
     guard let depth = points.map(\.y).max(), depth >= 1, depth <= Double(seed.key.panelHeight),
       abs(depth - depth.rounded()) < tolerance, let topRight = points.filter({ $0.y < tolerance }).map(\.x).max()
-    else { return false }
+    else { return { _ in false } }
     let centre = Double(seed.key.panelWidth) / 2
     let vertices = Set(points.map { [Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())] })
-    for shoulder in 1...max(1, Int(depth / 2)) {
+    // the shoulders whose edge is a whole pixel from the centre and a vertex: they do not depend on the squareness
+    let shoulders = (1...max(1, Int(depth / 2))).filter { shoulder in
       let edge = topRight - Double(shoulder)
-      guard abs(edge - centre - (edge - centre).rounded()) < tolerance,
-        vertices.contains([Int((edge * 1000).rounded()), shoulder * 1000])
-      else { continue }
-      let arc = NotchShape(
-        centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
-        exponent: roundExponent, shoulderExponent: exponent
-      ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
-      if arc.allSatisfy({ vertices.contains([Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())]) }) {
-        return true
+      return abs(edge - centre - (edge - centre).rounded()) < tolerance
+        && vertices.contains([Int((edge * 1000).rounded()), shoulder * 1000])
+    }
+    return { exponent in
+      shoulders.contains { shoulder in
+        let edge = topRight - Double(shoulder)
+        let arc = NotchShape(
+          centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
+          exponent: roundExponent, shoulderExponent: exponent
+        ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
+        return arc.allSatisfy { vertices.contains([Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())]) }
       }
     }
-    return false
   }
 
   /// The fit whose sides are apart that drew the seed's contour, or nil.
@@ -675,21 +682,11 @@ public struct HandFit: Equatable, Sendable {
         && drawn(v, side, exponent: exponent)
     }
 
-    /// The readings of one side that lie on the contour at squareness `exponent`, in reading order. Readings with the
-    /// same edge and x radius share one end on the bottom, so it is tested once for them.
+    /// The readings of one side that lie on the contour at squareness `exponent`, in reading order. Each reading's end
+    /// on the bottom is tested on its own: the test's fallback compares the end with the point before it, which moves
+    /// with the y radius through the arc's step count.
     func candidates(_ side: Side, exponent: Double) -> [NotchShape.Side] {
-      var out: [NotchShape.Side] = []
-      var end: (halfWidth: Double, cornerX: Double, onBottom: Bool)?
-      for v in side == .right ? rightReadings : leftReadings {
-        if v.cornerX > 0 {
-          if end?.halfWidth != v.halfWidth || end?.cornerX != v.cornerX {
-            end = (v.halfWidth, v.cornerX, endsOnBottom(v, side, exponent: exponent))
-          }
-          guard end?.onBottom == true else { continue }
-        }
-        if arcOnContour(v, side, exponent: exponent) && drawn(v, side, exponent: exponent) { out.append(v) }
-      }
-      return out
+      (side == .right ? rightReadings : leftReadings).filter { fits($0, side, exponent: exponent) }
     }
 
     /// The pairs of sides to try at squareness `exponent`, left side first, in the order the search tries them.
