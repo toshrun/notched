@@ -237,6 +237,9 @@ private typealias Generation = (family: String, year: Int?)
 
 /// The generation of each catalogued model, by name prefix; the year is the year the model was released.
 private let pinnedGenerations: [(prefix: String, generation: Generation)] = [
+  // generations no model has, so a bad case can reach a year outside a source's range
+  ("MacBook Pro 14-inch (2020, unreleased)", ("MacBook Pro 14-inch", 2020)),
+  ("MacBook Neo (2027, unreleased)", ("MacBook Neo", 2027)),
   ("MacBook Air (M1, 2020)", ("M1 MacBook Air (2020)", 2020)),
   ("MacBook Air 13-inch M2", ("MacBook Air 13-inch", 2022)), ("MacBook Air 13-inch M3", ("MacBook Air 13-inch", 2024)),
   ("MacBook Air 13-inch M4", ("MacBook Air 13-inch", 2025)), ("MacBook Air 13-inch M5", ("MacBook Air 13-inch", 2026)),
@@ -406,8 +409,8 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(uncoveredCutoutCitations(catalogue).isEmpty, "\(uncoveredCutoutCitations(catalogue))")
     #expect(catalogue.models.filter { $0.expectedCutout != nil }.count == 39)
-    // each source cited for a model it does not cover: another size, an earlier year, another kind,
-    // no pinned generation
+    // each source cited for a model it does not cover: another size, another generation, a year before the source's
+    // range or after its end, another kind, no pinned generation
     func model(_ name: String, _ kind: CutoutKind, _ id: String) -> ModelCatalogue.Model {
       ModelCatalogue.Model(
         modelIdentifier: name, name: name, identifierSources: [], expectedCutout: .init(kind: kind, sources: [id]))
@@ -431,10 +434,23 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
         model("MacBook Neo (A18 Pro)", .notch, neo),
         model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .hole, pro),
         model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .notch, pro),
+        model("MacBook Pro 14-inch (2020, unreleased)", .notch, pro),
+        model("MacBook Neo (2027, unreleased)", .noCutout, neo),
         model("Unlisted Mac", .notch, air15),
       ])
     #expect(
       uncoveredCutoutCitations(bad).map { String($0.split(separator: ":")[0]) } == bad.models.map(\.modelIdentifier))
+    // a source whose `supports` omits the year its range starts at covers no model, though family, kind, and year match
+    let unyeared = ModelCatalogue(
+      sources: catalogue.sources.map { source in
+        source.id == air15
+          ? .init(
+            id: source.id, publisher: source.publisher, title: source.title, dated: source.dated, read: source.read,
+            supports: "the MacBook Air 15-inch and later has a notch", url: source.url, quote: source.quote)
+          : source
+      },
+      models: [model("MacBook Air 15-inch M5", .notch, air15)])
+    #expect(uncoveredCutoutCitations(unyeared).count == 1)
     // and each is covered where it should be
     let good = ModelCatalogue(
       sources: catalogue.sources,
