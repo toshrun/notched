@@ -314,7 +314,8 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
   "notchdude-air-15-later": ("https://www.notchdude.com/blog/which-macbooks-have-a-notch.html", nil),
   "notchdude-pro-14-16-later": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    "The 14-inch and 16-inch MacBook Pro models from 2021 onward do."
+    "No. The 13-inch MacBook Pro, including the M1 and M2 versions, has no notch. "
+      + "The 14-inch and 16-inch MacBook Pro models from 2021 onward do."
   ),
   "notchdude-which-macbooks": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",

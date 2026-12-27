@@ -2,7 +2,7 @@
 
 Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:e107a8f9f47252d899df8c3e68767a8f53a8e7c71c98fe31a62b8c3cab6d4af6`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:7bbfb666145c6526971d582bcc1e837ce2456affa6ca199bfa1b1eda501bd0d2`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ None.
 32. Macworld, Touchscreen MacBook Pro guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated Updated Nov 10, 2026. Read 2026-11-29. <https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html>.
 33. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the MacBook Air 13-inch from the M2 (2022) and later has a notch. Dated 2 October 2026. Read 2026-12-27. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>.
 34. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the MacBook Air 15-inch (2023 and later) has a notch. Dated 2 October 2026. Read 2026-12-27. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>.
-35. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the mini-LED MacBook Pro 14-inch and MacBook Pro 16-inch from 2021 onward (M1 Pro or M1 Max onward) have a notch; the PROLED models are cited separately. Dated 2 October 2026. Read 2026-12-27. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>. Quote: “The 14-inch and 16-inch MacBook Pro models from 2021 onward do.”.
+35. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the mini-LED MacBook Pro 14-inch and MacBook Pro 16-inch from 2021 onward (M1 Pro or M1 Max onward) have a notch; the PROLED models are cited separately. Dated 2 October 2026. Read 2026-12-27. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>. Quote: “No. The 13-inch MacBook Pro, including the M1 and M2 versions, has no notch. The 14-inch and 16-inch MacBook Pro models from 2021 onward do.”.
 36. NotchDude, Which MacBooks have a notch, and do notch apps work on external monitors?. Cited for: the M1 MacBook Air (2020) has no notch. Dated 2 October 2026. Read 2026-12-27. <https://www.notchdude.com/blog/which-macbooks-have-a-notch.html>. Quote: “The M1 MacBook Air (2020) has a flat top bezel.”.
 37. Six Colors, Six Colors review. Cited for: the cutout of the PROLED MacBook Pro (14-inch and 16-inch) is a small hole; the island is drawn. Dated November 5, 2026 6:00 AM PT. Read 2026-11-29. <https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/>. Quote: “is now a small circular cut-out from the display.”.
 
