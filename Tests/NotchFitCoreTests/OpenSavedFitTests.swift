@@ -14,14 +14,23 @@ import Testing
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
 
-  /// Runs `body` up to three times: its result, and the shortest time a run took. It stops at the first run under
-  /// `limit`, or at the first over five times it, so a slow run is not repeated.
+  /// The processor time the calling thread has used. Time spent waiting for a core, which the rest of a parallel test
+  /// run makes long and uneven, is left out (decision 175.20).
+  private func threadTime() -> Duration {
+    var t = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+    return .seconds(t.tv_sec) + .nanoseconds(t.tv_nsec)
+  }
+
+  /// Runs `body` up to three times: its result, and the least processor time a run took on this thread. It stops at
+  /// the first run under `limit`, or at the first over five times it, so a slow run is not repeated.
   private func timed<T>(limit: Duration, _ body: () -> T) -> (value: T, time: Duration) {
-    let clock = ContinuousClock()
     var value: T?
     var best: Duration?
     for _ in 0..<3 {
-      let time = clock.measure { value = body() }
+      let start = threadTime()
+      value = body()
+      let time = threadTime() - start
       best = min(best ?? time, time)
       if time < limit || time > limit * 5 { break }
     }
