@@ -96,6 +96,30 @@ private func scratch() throws -> URL {
     #expect(try runCLI(["show", seedVector]).stdout.contains("not authoritative"))
   }
 
+  /// `show` prints each corner's kind on one line, and only for a profile that states corners; `--json` carries them
+  /// in `panel.corners`, a square corner as curve `square` and a corner nobody measured left out.
+  @Test func showPrintsEachCornersKind() throws {
+    let open = packageRoot.appendingPathComponent("vectors/schema-0.7/profile-synthetic-open-corners.json").path
+    let text = try runCLI(["show", open])
+    #expect(text.status == 0, "\(text.stderr)")
+    #expect(
+      text.stdout.contains(
+        "\ncorners: top left circular R 40.000 px; top right circular R 40.000 px; bottom left square; bottom right not measured\n"
+      ), "\(text.stdout)")
+    let rounded = packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-corners.json").path
+    #expect(
+      try runCLI(["show", rounded]).stdout.contains(
+        "corners: top left circular R 40.000 px; top right circular R 40.000 px; bottom left superellipse R 56.000 px, n 4.000; bottom right superellipse R 56.000 px, n 4.000\n"
+      ))
+    #expect(!(try runCLI(["show", seedVector]).stdout.contains("corners:")))
+    let json = try JSONValue.parse(try runCLI(["show", open, "--json"]).stdout)
+    let corners = try #require(json["panel"]?["corners"]?.objectValue)
+    #expect(corners.keys.sorted() == ["bottomLeft", "topLeft", "topRight"])
+    #expect(corners["bottomLeft"] == .object(["curve": .string("square")]))
+    #expect(corners["topLeft"] == .object(["curve": .string("circular"), "radius": .number(40)]))
+    #expect(json["panel"]?["technology"] == nil)
+  }
+
   @Test func tamperedProfileFailsValidation() throws {
     let dir = try scratch()
     var text = try String(contentsOfFile: seedVector, encoding: .utf8)

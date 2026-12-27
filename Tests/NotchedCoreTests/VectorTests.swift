@@ -336,7 +336,7 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
   @Test func cornersProfile() throws {
     let p = try syntheticCornersProfile()
     try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-corners.json")
-    #expect(p.schema == "0.5" && p.status == .seed && p.panel?.corners?.bottomLeft.radius == 56)
+    #expect(p.schema == "0.5" && p.status == .seed && p.panel?.corners?.bottomLeft?.radius == 56)
     try check(
       "schema-0.5/profile-synthetic-corners.expected.json",
       try derivedVector(
@@ -388,11 +388,139 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(report.problems.first?.hasPrefix("bezel-path-needs-schema-0.6: ") == true, "\(report.problems)")
   }
 
+  /// Round top corners, square bottom ones and no panel technology, in schema 0.7: valid, and written with exactly the
+  /// corners it states.
+  @Test func squareCornersProfileVector() throws {
+    let p = try syntheticSquareCornersProfile()
+    try checkProfileVector(p, folder: "schema-0.7", name: "profile-synthetic-square-corners.json")
+    #expect(p.schema == "0.7" && p.status == .seed && p.panel?.technology == nil)
+    #expect(p.panel?.corners?.bottomLeft == .square && p.panel?.corners?.bottomRight == .square)
+    let panel = try #require(p.json["panel"])
+    #expect(panel["technology"] == nil && panel["corners"]?["bottomLeft"] == .object(["curve": .string("square")]))
+  }
+
+  /// A refusal vector: the same document stated as schema 0.5, which has neither a square corner nor a panel without
+  /// technology. Validation refuses it by both names, before the schema's own violations, and the file is not a
+  /// profile.
+  @Test func squareCornersProfileIsRefusedInSchema05() throws {
+    var p = try syntheticSquareCornersProfile()
+    p.schema = "0.5"
+    p = try p.sealed()
+    let url = vectorDir.appendingPathComponent("schema-0.5/profile-synthetic-square-corners.json")
+    let bytes = try p.fileBytes()
+    if writing { try Data(bytes).write(to: url) }
+    let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing refusal vector"))
+    #expect(stored == bytes)
+    let report = try validateProfile(bytes: stored)
+    #expect(report.profile == nil)
+    #expect(report.problems.count > 2 && report.problems.dropFirst(2).allSatisfy { $0.hasPrefix("/") })
+    #expect(report.problems.first?.hasPrefix("square-corner-needs-schema-0.7: ") == true, "\(report.problems)")
+    #expect(
+      report.problems.dropFirst().first?.hasPrefix("panel-without-technology-needs-schema-0.7: ") == true,
+      "\(report.problems)")
+  }
+
+  /// One corner of each state in schema 0.7: two round, one square, one left out. Valid, and its derived geometry, as
+  /// every profile's, comes from the contour alone.
+  @Test func openCornersProfileVector() throws {
+    let p = try syntheticOpenCornersProfile()
+    try checkProfileVector(p, folder: "schema-0.7", name: "profile-synthetic-open-corners.json")
+    #expect(p.schema == "0.7" && p.panel?.corners?.bottomRight == nil && p.panel?.corners?.bottomLeft == .square)
+    #expect(p.json["panel"]?["corners"]?.objectValue?.keys.sorted() == ["bottomLeft", "topLeft", "topRight"])
+    try check(
+      "schema-0.7/profile-synthetic-open-corners.expected.json",
+      try derivedVector(
+        p, file: "schema-0.7/profile-synthetic-open-corners.json",
+        modes: [
+          DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+          DisplayMode(width: 1800, height: 1169),
+        ]))
+  }
+
+  /// Every profile that existed before schema 0.7, the vectors and the published one, keeps its bytes and its digest,
+  /// as at 2a553e8, and validates (or is refused by the name it was refused by).
+  @Test(
+    arguments: [
+      (
+        "vectors/profile-synthetic-seed.json", "a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7",
+        "54058c90c26d05f0750a8468f7d04780dc81d80f2abb8b1b0fe3b601bf42d422", nil
+      ),
+      (
+        "vectors/schema-0.2/profile-synthetic-seed.json",
+        "887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966",
+        "ad2584e9d04789a3f1ba8e303796384ecf5d7dc8a20d58fc872ab2eaf639323f", nil
+      ),
+      (
+        "vectors/schema-0.4/profile-synthetic-hole.json",
+        "b0b8ff752174cbfb49e710a7e9ab45c7128e1220454734b1db2ae70d15e57d62",
+        "16a30f914d18ff8d0488464d5cfa1f31ea106cbca7c00ab5827e975bc1370033", nil
+      ),
+      (
+        "vectors/schema-0.4/profile-synthetic-none.json",
+        "859650beb69e7538337ca5c536871208054e0adc68454acb49ef37b752773805",
+        "90a16e54a20559153283191166969be8018d0ded25e18ca049011f25bb9ecf52", "cutout-none-refused"
+      ),
+      (
+        "vectors/schema-0.5/profile-bezel-path-mac17-2.json",
+        "db2373bbe0158c848e950df8c46c1c697f298cc5b1fa3b98cffcc3dfbe8e1750",
+        "2bec7590911edb2675e55323f42a058378f8d338039f1f19a0ed1b5da52dc9d1", "bezel-path-needs-schema-0.6"
+      ),
+      (
+        "vectors/schema-0.5/profile-synthetic-corners.json",
+        "a552ea17eda58c0a412366d321e2beadacd6ddf70fbdbeed2274dff824b2174a",
+        "1e7954a7b86ec9c94ade8c4a67b5dd1cf3ccb07012e9651ab26817c572c8545c", nil
+      ),
+      (
+        "vectors/schema-0.5/profile-synthetic-hole-punch.json",
+        "ea30510aaec0180092a24dd2d33b03614ec40d6edba3ecc1a1f66bbf66ed4994",
+        "e704ef4cef7d542960eaa25b451070f0ef5ee5f345d11ae0351db82876fdf97a", nil
+      ),
+      (
+        "vectors/schema-0.5/profile-synthetic-island.json",
+        "08e25edf5f5d9924062826d51bd26e6da0dcc0d47bbe048376dbe80da5ebc2b0",
+        "3a9d2198ce50c0c25fedf02a6382bf5256f3d9d71d7e1948401ca4a33a89aa9d", nil
+      ),
+      (
+        "vectors/schema-0.5/profile-synthetic-none.json",
+        "a7d973e3cdc87d02059c7ac536c337301bb2c80f2ab512e176babf6ae9f1d324",
+        "043bfbb0092a52f306ebb7afc38ee9e91b74ff3d8acd8499a322fa73b0fef1a8", nil
+      ),
+      (
+        "vectors/schema-0.6/profile-bezel-path-mac17-2.json",
+        "cd100ad41dc9c574a4f72f9346fb4d3bb2e186e9bf09430d3c33eb45987b8994",
+        "8e9b5c82181f0cc88211fffa078e76c0db929bdac1bcf8c28ec05015c285954a", nil
+      ),
+      (
+        "Sources/NotchedProfiles/Profiles/Mac17,2-3024x1964-hand-fit-2026-11-07.json",
+        "918ee227f52b712b134eaf2068759fe2e27347c20a4c086152ee7c104ec67813",
+        "1c2bc644f77e62301f8fc732b9578ee7893abe8c4771877f9806059c32f49a83", nil
+      ),
+    ] as [(String, String, String, String?)])
+  func existingProfilesKeepTheirDigests(path: String, digest: String, fileSHA256: String, refusal: String?) throws {
+    let stored = [UInt8](try Data(contentsOf: packageRoot.appendingPathComponent(path)))
+    #expect(SHA256.hash(stored).hex == fileSHA256, "\(path): the file's bytes changed")
+    let document = try JSONValue.parse(stored)
+    #expect(document["digest"] == .string("sha256:" + digest))
+    let report = try validateProfile(document)
+    if let refusal {
+      #expect(report.problems.first?.hasPrefix(refusal + ": ") == true, "\(path): \(report.problems)")
+    } else {
+      #expect(report.problems == [], "\(path)")
+    }
+    // decoded and written again, the profile gives the same bytes and hashes to the same digest
+    let p = try Profile.decode(document)
+    #expect(try p.fileBytes() == stored)
+    #expect(try p.computedDigest() == "sha256:" + digest)
+  }
+
   /// Every profile vector, in every folder, validates (the none vector is refused by name) and none claims measured
   /// or better.
   @Test func everyVectorProfileValidates() throws {
     let names = try #require(FileManager.default.enumerator(atPath: vectorDir.path)).compactMap { $0 as? String }
-      .filter { ($0 as NSString).lastPathComponent.hasPrefix("profile-") && !$0.contains(".expected.") }
+      .filter {
+        ($0 as NSString).lastPathComponent.hasPrefix("profile-") && !$0.contains(".expected.")
+          && !$0.contains(".outline.")
+      }
     #expect(names.contains("schema-0.2/profile-synthetic-seed.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-hole.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
@@ -402,12 +530,18 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.5/profile-synthetic-hole-punch.json"))
     #expect(names.contains("schema-0.5/profile-bezel-path-mac17-2.json"))
     #expect(names.contains("schema-0.6/profile-bezel-path-mac17-2.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-square-corners.json"))
+    #expect(names.contains("schema-0.7/profile-synthetic-square-corners.json"))
+    #expect(names.contains("schema-0.7/profile-synthetic-open-corners.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {
         #expect(report.problems.map { String($0.prefix(19)) } == ["cutout-none-refused"], "\(name)")
       } else if name == "schema-0.5/profile-bezel-path-mac17-2.json" {
         #expect(report.problems.first?.hasPrefix("bezel-path-needs-schema-0.6: ") == true, "\(name)")
+        continue
+      } else if name == "schema-0.5/profile-synthetic-square-corners.json" {
+        #expect(report.problems.first?.hasPrefix("square-corner-needs-schema-0.7: ") == true, "\(name)")
         continue
       } else {
         #expect(report.problems == [], "\(name)")

@@ -674,7 +674,7 @@ extension RowMask {
       let r = try validateProfile(bytes: try p.fileBytes())
       #expect(r.problems == [] && r.profile == p && p.schema == "0.5", "\(p.id): \(r.problems)")
     }
-    #expect(Profile.supportedSchemaVersions == ["0.2", "0.3", "0.4", "0.5", "0.6"])
+    #expect(Profile.supportedSchemaVersions == ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"])
   }
 
   // MARK: schema 0.6: the display outline macOS reports
@@ -1004,9 +1004,10 @@ extension RowMask {
         $0["panel"] = .object(panel)
       }
     }
+    // schema 0.5 states all four; leaving one out needs schema 0.7
     let missing = try edit { $0["bottomRight"] = nil }
     #expect(
-      missing.profile == nil && missing.problems.contains { $0.hasPrefix("/panel/corners") }, "\(missing.problems)")
+      missing.profile == nil && named(missing.problems, "unmeasured-corner-needs-schema-0.7"), "\(missing.problems)")
     let extra = try edit { $0["middle"] = .object(["curve": .string("circular"), "radius": .number(5)]) }
     #expect(extra.profile == nil && !extra.ok)
     let empty = try edit { $0 = [:] }
@@ -1032,25 +1033,170 @@ extension RowMask {
     #expect(try problems(try syntheticCornersProfile()) == [])
   }
 
+  // MARK: schema 0.7: square and unmeasured corners, a panel without technology
+
+  /// The square-corners profile's document with the corners edited, validated.
+  private func squareCornersReport(_ change: @escaping (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+    try report(try syntheticSquareCornersProfile()) {
+      var panel = $0["panel"]!.objectValue!
+      var corners = panel["corners"]!.objectValue!
+      change(&corners)
+      panel["corners"] = .object(corners)
+      $0["panel"] = .object(panel)
+    }
+  }
+
+  /// A square corner with a radius, a radiusY or an exponent is refused by one name, ahead of the schema's violation.
+  @Test func aSquareCornerWithARadiusIsRefusedByName() throws {
+    for (label, extra) in [
+      ("radius", ["radius": JSONValue.number(5)]), ("radiusY", ["radiusY": .number(5)]),
+      ("exponent", ["exponent": .number(4)]),
+    ] {
+      let r = try squareCornersReport {
+        $0["bottomLeft"] = .object(["curve": .string("square")].merging(extra) { $1 })
+      }
+      #expect(r.profile == nil, "\(label)")
+      #expect(
+        r.problems.first == "square-corner-has-radius: corner bottomLeft is square and has a radius or exponent",
+        "\(label): \(r.problems)")
+      #expect(r.problems.contains { $0.hasPrefix("/panel/corners/bottomLeft") }, "\(label): \(r.problems)")
+    }
+    // a bare square corner is fine
+    #expect(try squareCornersReport { $0["bottomLeft"] = .object(["curve": .string("square")]) }.problems == [])
+    // in memory, where no schema runs, the same name
+    var p = try syntheticSquareCornersProfile()
+    p.panel?.corners?.bottomLeft = PanelCorner(curve: .square, radius: 5)
+    #expect(named(semanticProblems(p), "square-corner-has-radius"))
+  }
+
+  /// A corner whose curve is not circular, superellipse or square, or that has no curve, is refused by name.
+  @Test func aCornerOfUnknownCurveIsRefusedByName() throws {
+    let squircle = try squareCornersReport {
+      $0["topLeft"] = .object(["curve": .string("squircle"), "radius": .number(40)])
+    }
+    #expect(squircle.profile == nil)
+    #expect(
+      squircle.problems.first
+        == "corner-curve-unknown: corner topLeft has curve squircle, not circular, superellipse or square",
+      "\(squircle.problems)")
+    let missing = try squareCornersReport { $0["topRight"] = .object(["radius": .number(40)]) }
+    #expect(missing.profile == nil)
+    #expect(
+      missing.problems.first
+        == "corner-curve-unknown: corner topRight has curve missing, not circular, superellipse or square",
+      "\(missing.problems)")
+    // a corner that is not an object, or a curve that is not a string, is not reported as a missing curve
+    let notObject = try squareCornersReport { $0["topRight"] = .string("square") }
+    #expect(notObject.profile == nil)
+    #expect(
+      notObject.problems.first == "corner-curve-unknown: corner topRight is not an object, so it has no curve",
+      "\(notObject.problems)")
+    let notString = try squareCornersReport { $0["topRight"] = .object(["curve": .number(4), "radius": .number(40)]) }
+    #expect(notString.profile == nil)
+    #expect(
+      notString.problems.first
+        == "corner-curve-unknown: corner topRight has a curve that is not a string, not circular, superellipse or square",
+      "\(notString.problems)")
+  }
+
+  /// A `corners` object that states no corner is refused by name, by the decoder, and in memory.
+  @Test func cornersWithNoCornerAreRefusedByName() throws {
+    let r = try squareCornersReport { $0 = [:] }
+    #expect(r.profile == nil)
+    #expect(
+      r.problems.first
+        == "corners-empty: panel.corners states no corner; leave out the block, or state at least one corner",
+      "\(r.problems)")
+    var doc = try #require(try syntheticSquareCornersProfile().json.objectValue)
+    doc["panel"] = .object(["technology": .string("oled"), "corners": .object([:])])
+    #expect(throws: NotchedError.self) { try Profile.decode(.object(doc)) }
+    var p = try syntheticSquareCornersProfile()
+    p.panel?.corners = PanelCorners()
+    #expect(named(semanticProblems(p), "corners-empty"))
+    #expect(throws: NotchedError.self) { try p.sealed() }
+  }
+
+  /// A panel that states neither technology nor corners is refused by the decoder as by the schema, so a
+  /// `PanelConstruction()` built in memory is never written.
+  @Test func anEmptyPanelIsRefused() throws {
+    var doc = try #require(try syntheticSquareCornersProfile().json.objectValue)
+    doc["panel"] = .object([:])
+    #expect(throws: NotchedError.self) { try Profile.decode(.object(doc)) }
+    #expect(try validateProfile(.object(doc)).problems.contains { $0.hasPrefix("/panel") })
+    var p = try syntheticSquareCornersProfile()
+    p.panel = PanelConstruction()
+    #expect(throws: NotchedError.self) { try p.sealed() }
+  }
+
+  /// What only schema 0.7 allows, in a profile written as 0.5 or 0.6: each named, and the same profile as 0.7 valid.
+  @Test func cornerKindsNeedSchema07() throws {
+    var open = try syntheticCornersProfile()
+    open.panel?.corners?.bottomRight = nil
+    let openNames = try validateProfile(open.json).problems
+    #expect(openNames.first?.hasPrefix("unmeasured-corner-needs-schema-0.7: ") == true, "\(openNames)")
+    var square = try syntheticCornersProfile()
+    square.schema = "0.6"
+    square.panel?.corners?.topLeft = .square
+    let squareNames = try validateProfile(square.json).problems
+    #expect(squareNames.first?.hasPrefix("square-corner-needs-schema-0.7: ") == true, "\(squareNames)")
+    var bare = try syntheticCornersProfile()
+    bare.panel?.technology = nil
+    let bareNames = try validateProfile(bare.json).problems
+    #expect(bareNames.first?.hasPrefix("panel-without-technology-needs-schema-0.7: ") == true, "\(bareNames)")
+    for var p in [open, square, bare] {
+      p.schema = Profile.cornerKindsSchemaVersion
+      #expect(try validateProfile(bytes: try p.sealed().fileBytes()).problems == [], "\(p.panel as Any)")
+    }
+    // a profile built without a schema takes 0.7 only when it uses something new
+    #expect(try syntheticCornersProfile().schema == "0.5")
+    #expect(try syntheticSquareCornersProfile().schema == "0.7")
+  }
+
+  /// A profile built without a schema takes 0.7 for each thing only 0.7 allows, alone, and ahead of 0.6 for a
+  /// bezel-path measurement; four round corners with technology keep their older schema.
+  @Test func initTakesSchema07ForEachCornerKindAlone() throws {
+    let base = try syntheticCornersProfile()
+    let round = try #require(base.panel?.corners)
+    func make(_ technology: PanelTechnology?, _ corners: PanelCorners, _ method: MeasurementMethod = .handFit)
+      -> Profile
+    {
+      Profile(
+        id: "x", key: base.key, fingerprint: base.fingerprint, contour: base.contour, status: .seed, scope: .model,
+        measurements: [Measurement(method: method, version: "0.0.0", date: "2026-12-27", contributor: "test")],
+        panel: PanelConstruction(technology: technology, corners: corners))
+    }
+    var threeRound = round
+    threeRound.bottomRight = nil
+    var oneSquare = round
+    oneSquare.topLeft = .square
+    #expect(make(nil, round).schema == "0.7", "four round corners, no technology")
+    #expect(make(.oled, threeRound).schema == "0.7", "three round corners, one left out")
+    #expect(make(.oled, oneSquare).schema == "0.7", "one square corner")
+    #expect(make(.oled, oneSquare, .macosBezelPath).schema == "0.7", "a bezel-path measurement and a square corner")
+    // controls: four round corners with technology stay at 0.5, or 0.6 with a bezel-path measurement
+    #expect(make(.oled, round).schema == "0.5")
+    #expect(make(.oled, round, .macosBezelPath).schema == "0.6")
+  }
+
   // MARK: radiusY: a superellipse corner stretched along the side edge
 
   @Test func radiusYRoundTripsAndIsWrittenOnlyWhenStated() throws {
     let plain = try syntheticCornersProfile()
-    #expect(plain.panel?.corners?.bottomLeft.radiusY == nil)
+    #expect(plain.panel?.corners?.bottomLeft?.radiusY == nil)
     #expect(plain.json["panel"]?["corners"]?["bottomLeft"]?["radiusY"] == nil)
     var stretched = plain
     stretched.panel?.corners?.bottomLeft = .superellipse(radius: 80, radiusY: 64, exponent: 4)
     stretched = try stretched.sealed()
     let back = try Profile.decode(try JSONValue.parse(try stretched.fileBytes()))
     #expect(back == stretched)
-    #expect(back.panel?.corners?.bottomLeft.radiusY == 64 && back.panel?.corners?.bottomLeft.verticalRadius == 64)
+    #expect(back.panel?.corners?.bottomLeft?.radiusY == 64 && back.panel?.corners?.bottomLeft?.verticalRadius == 64)
     #expect(try back.fileBytes() == stretched.fileBytes())
     #expect(stretched.json["panel"]?["corners"]?["bottomLeft"]?["radiusY"] == .number(64))
     #expect(try problems(stretched) == [])
     #expect(try validateProfile(bytes: try stretched.fileBytes()).profile == stretched)
     #expect(stretched.digest != plain.digest)
     // absent means equal to radius, and a profile written before radiusY reads unchanged
-    #expect(plain.panel?.corners?.bottomLeft.verticalRadius == 56)
+    #expect(plain.panel?.corners?.bottomLeft?.verticalRadius == 56)
     #expect(try validateProfile(bytes: try plain.fileBytes()).profile == plain)
   }
 
@@ -1159,11 +1305,11 @@ extension RowMask {
 
   @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
     let plain = try syntheticProfile()
-    for v in ["0.2", "0.3", "0.4", "0.5", "0.6"] {
+    for v in ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"] {
       let r = try report(plain) { $0["schema"] = .string(v) }
       #expect(!r.problems.contains { $0.hasPrefix("/schema") }, "\(v): \(r.problems)")
     }
-    let bad = try report(plain) { $0["schema"] = .string("0.7") }
+    let bad = try report(plain) { $0["schema"] = .string("0.8") }
     #expect(bad.problems.contains { $0.hasPrefix("/schema") })
   }
 

@@ -27,6 +27,11 @@ private func binary() throws -> URL {
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 private let seedVector = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
+/// A schema 0.7 profile: a square corner, a corner left out, and no technology.
+private let openCornersVector = packageRoot.appendingPathComponent(
+  "vectors/schema-0.7/profile-synthetic-open-corners.json"
+)
+.path
 private let outlinePicture = packageRoot.appendingPathComponent("vectors/shape-outline-synthetic.png").path
 private let vectors = packageRoot.appendingPathComponent("vectors").path
 private let nativeRecord = packageRoot.appendingPathComponent(
@@ -101,10 +106,11 @@ private func expectSame(
 
   init() throws { profile = try Operations.loadProfile(seedVector) }
 
-  @Test func getProfileIsShow() throws {
+  @Test(arguments: [seedVector, openCornersVector])
+  func getProfileIsShow(file: String) throws {
     try expectSame(
-      Operations.describe(profile), cli: ["show", seedVector, "--json"], tool: "get_profile",
-      arguments: #"{"profile":"\#(seedVector)"}"#)
+      Operations.describe(try Operations.loadProfile(file)), cli: ["show", file, "--json"], tool: "get_profile",
+      arguments: #"{"profile":"\#(file)"}"#)
   }
 
   @Test(arguments: [nil, "3024x1964", "1512x982"] as [String?])
