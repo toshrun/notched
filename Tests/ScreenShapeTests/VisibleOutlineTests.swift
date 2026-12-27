@@ -34,6 +34,21 @@ private func cut(radius r: Double, exponent n: Double) -> Double {
 
 private let fullArea = 1512.0 * 982
 
+private let writing = ProcessInfo.processInfo.environment["NOTCHED_WRITE_VECTORS"] == "1"
+
+/// Compares `generated` with the vector at `path` under `vectors/`, or writes it there with NOTCHED_WRITE_VECTORS=1
+/// (review the diff before keeping it).
+private func checkVector(_ path: String, _ generated: JSONValue) throws {
+  let url = packageRoot.appendingPathComponent("vectors/" + path)
+  let bytes = try generated.canonicalPretty()
+  if writing {
+    try Data(bytes).write(to: url)
+    return
+  }
+  let stored = try #require(FileManager.default.contents(atPath: url.path), "missing \(path)")
+  #expect([UInt8](stored) == bytes, "\(path) differs from this implementation")
+}
+
 @Suite struct VisibleOutlineTests {
   /// The corners profile: a notch at x 664 pt, circular 20 pt corners on top, superellipse 28 pt (n = 4) below.
   func cornered() throws -> ScreenShape {
@@ -190,6 +205,54 @@ private let fullArea = 1512.0 * 982
           CGPoint(x: 0, y: 0), CGPoint(x: 1512, y: 0), CGPoint(x: 1512, y: 982), CGPoint(x: 0, y: 982),
         ]
       ])
+  }
+
+  /// The open-corners profile (schema 0.7): circular 20 pt corners on top, a square bottom-left corner, and the
+  /// bottom-right one left out. The outline matches its vector, both bottom corners are the panel's own, and the shape
+  /// names the one nobody measured.
+  @Test func squareAndUnmeasuredCornersMatchTheirVector() throws {
+    let p = try vector("schema-0.7/profile-synthetic-open-corners.json")
+    let shape = ScreenShape(
+      key: p.key, geometry: geometry, reportedNotch: p.fingerprint.reportedNotch, profiles: [p], allowSeed: true)
+    #expect(shape.unmeasuredCorners == [.bottomRight])
+    let loops = shape.visibleOutline()
+    let loop = try #require(loops.first)
+    #expect(loops.count == 1 && area(loop) > 0)
+    #expect(loop.contains(CGPoint(x: 0, y: 982)) && loop.contains(CGPoint(x: 1512, y: 982)))
+    #expect(!loop.contains(CGPoint(x: 0, y: 0)) && !loop.contains(CGPoint(x: 1512, y: 0)))
+    let notch = abs(try #require(shape.cutoutOutline().first.map(area)))
+    #expect(abs(area(loop) - (fullArea - 2 * cut(radius: 20, exponent: 2) - notch)) < 0.5)
+    let point = { (q: CGPoint) in JSONValue.array([.number(Double(q.x)), .number(Double(q.y))]) }
+    try checkVector(
+      "schema-0.7/profile-synthetic-open-corners.outline.json",
+      .object([
+        "geometry": .object([
+          "panelWidth": .integer(geometry.panelWidth), "panelHeight": .integer(geometry.panelHeight),
+          "pointWidth": .number(geometry.pointWidth), "pointHeight": .number(geometry.pointHeight),
+        ]),
+        "loops": .array(loops.map { .array($0.map(point)) }),
+        "unmeasuredCorners": .array(
+          ScreenShape.Corner.allCases.filter(shape.unmeasuredCorners.contains).map { .string($0.rawValue) }),
+      ]))
+  }
+
+  /// A shape with no profile, or a profile with no corners, has all four corners unmeasured; a stated square corner is
+  /// not one of them.
+  @Test func unmeasuredCornersAreThoseNobodyStated() throws {
+    let plain = try vector("profile-synthetic-seed.json")
+    let all = Set(ScreenShape.Corner.allCases)
+    let seed = ScreenShape(
+      key: plain.key, geometry: geometry, reportedNotch: reported, profiles: [plain], allowSeed: true)
+    #expect(seed.unmeasuredCorners == all)
+    let reportedOnly = ScreenShape(
+      key: plain.key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true)
+    #expect(reportedOnly.unmeasuredCorners == all)
+    #expect(try cornered().unmeasuredCorners == [])
+    let square = try vector("schema-0.7/profile-synthetic-square-corners.json")
+    let squared = ScreenShape(
+      key: square.key, geometry: geometry, reportedNotch: square.fingerprint.reportedNotch, profiles: [square],
+      allowSeed: true)
+    #expect(squared.unmeasuredCorners == [])
   }
 
   @Test func aPublishedModelHasAVisibleOutlineWithSquareCorners() throws {

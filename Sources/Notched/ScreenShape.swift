@@ -19,6 +19,11 @@ public struct ScreenShape: Sendable, Equatable {
     case none, notch, hole
   }
 
+  /// One of the panel's four outer corners.
+  public enum Corner: String, Sendable, CaseIterable, Hashable {
+    case topLeft, topRight, bottomRight, bottomLeft
+  }
+
   /// How far the outline can be trusted. Ordered: `systemReported` < `seed` < `measured`, and among measurements the
   /// smaller error is the more trusted.
   public enum Trust: Sendable, Equatable, Comparable {
@@ -59,6 +64,21 @@ public struct ScreenShape: Sendable, Equatable {
   /// The panel's outer corners from the profile in use, hand-fit and covered by no error; nil gives square corners, as
   /// for the reported rectangle.
   let corners: PanelCorners?
+
+  /// The corners nobody measured: those the profile in use leaves out, or all four when it states no corners, as for
+  /// the reported rectangle. `visibleOutline()` draws them square.
+  public var unmeasuredCorners: Set<Corner> {
+    guard let corners else { return Set(Corner.allCases) }
+    func stated(_ corner: Corner) -> PanelCorner? {
+      switch corner {
+      case .topLeft: corners.topLeft
+      case .topRight: corners.topRight
+      case .bottomRight: corners.bottomRight
+      case .bottomLeft: corners.bottomLeft
+      }
+    }
+    return Set(Corner.allCases.filter { stated($0) == nil })
+  }
 
   enum Outline: Sendable, Equatable {
     case profile(Profile)
@@ -277,8 +297,9 @@ public struct ScreenShape: Sendable, Equatable {
   }
 
   /// The visible area as closed polygons in points, from the screen's top-left, y down: the panel rectangle with its
-  /// four corners rounded as the profile states them (square without a profile or corners, and for the reported
-  /// rectangle), and a notch, or a hole on the top edge, cut out of it. One clockwise loop (positive area in y down,
+  /// four corners rounded as the profile states them (square where it states a square corner or leaves one out,
+  /// without a profile or corners, and for the reported rectangle; `unmeasuredCorners` names the corners nobody
+  /// measured), and a notch, or a hole on the top edge, cut out of it. One clockwise loop (positive area in y down,
   /// as `cutoutOutline`); a hole inside the panel adds a second loop, counterclockwise, so the nonzero and even-odd
   /// rules both leave it out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most
   /// 0.25 panel pixels apart. Corner values are hand-fit: `trust` does not cover them.
@@ -309,7 +330,8 @@ public struct ScreenShape: Sendable, Equatable {
     /// Appends the curve of `corner` at `origin` (the panel corner), bending towards `dx` and `dy` (each 1 or -1, the
     /// inward directions), in increasing or decreasing parameter order.
     func arc(_ corner: PanelCorner?, at origin: Point<PanelPixels>, dx: Double, dy: Double, increasing: Bool) {
-      guard let corner else {
+      // a square corner and one nobody measured are the panel corner itself
+      guard let corner, corner.curve != .square else {
         loop.append(origin)
         return
       }
@@ -391,12 +413,14 @@ public struct ScreenShape: Sendable, Equatable {
 private let maximumCornerSpacing = 0.25
 
 /// The unit quarter curve `c^n + s^n = 1` of `corner` (n = 2 for a circular corner) as `(c, s)` pairs, from `(1, 0)` to
-/// `(0, 1)`, with vertices at most `maximumCornerSpacing` panel pixels apart once scaled by the radius.
+/// `(0, 1)`, with vertices at most `maximumCornerSpacing` panel pixels apart once scaled by the radius. Empty for a
+/// square corner, which has no curve.
 private func quarterCurve(_ corner: PanelCorner) -> [(c: Double, s: Double)] {
   let exponent: Double
   switch corner.curve {
   case .circular: exponent = 2
   case .superellipse(let n): exponent = n
+  case .square: return []
   }
   let power = 2 / exponent
   func sample(_ count: Int) -> [(c: Double, s: Double)] {

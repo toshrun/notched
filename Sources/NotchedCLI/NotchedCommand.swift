@@ -235,12 +235,15 @@ struct Show: ParsableCommand {
     }
     let e = p.error
     func f(_ d: Double?) -> String { d.map { String(format: "%.3f px", $0) } ?? "not measured" }
+    // only when the profile states corners: a profile without them prints as before, and a schema 0.5 or 0.6 profile
+    // with corners gains this line
+    let corners = p.panel?.corners.map { "\ncorners: \(cornersText($0))" } ?? ""
     print(
       """
       \(p.id)  \(p.digest)
       status: \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative: never presented as the real outline)")
       key: \(p.key.modelIdentifier), panel \(p.key.panelWidth)×\(p.key.panelHeight), vendor \(p.key.displayVendor), product \(p.key.displayProduct)
-      contour: \(p.contour.count) vertices, area \(String(format: "%.3f", signedArea(p.polygon))) px²
+      contour: \(p.contour.count) vertices, area \(String(format: "%.3f", signedArea(p.polygon))) px²\(corners)
       error (95th percentile): straight \(f(e.contourMax95Straight)), corner \(f(e.contourMax95Corner)), coverage RMS \(e.coverageRMS.map { String(format: "%.3f", $0) } ?? "not measured")
       parallax: \(p.parallax.map { String(format: "d %.3f ± %.3f mm", $0.d, $0.sigma) } ?? "not measured")
       alignment: \(p.alignment.rawValue)
@@ -259,6 +262,27 @@ struct Show: ParsableCommand {
       print("may corroborate: \(o.canCorroborate ? "yes" : "no")")
     }
   }
+}
+
+/// The four corners as `show` prints them, each with its kind: such as `top left circular R 40.000 px; top right
+/// superellipse R 56.000 × 36.000 px, n 4.000; bottom left square; bottom right not measured`.
+private func cornersText(_ corners: PanelCorners) -> String {
+  func kind(_ corner: PanelCorner?) -> String {
+    guard let corner else { return "not measured" }
+    switch corner.curve {
+    case .square: return "square"
+    case .circular: return String(format: "circular R %.3f px", corner.radius)
+    case .superellipse(let n):
+      let radii =
+        corner.radiusY.map { String(format: "%.3f × %.3f", corner.radius, $0) } ?? String(format: "%.3f", corner.radius)
+      return "superellipse R \(radii) px, " + String(format: "n %.3f", n)
+    }
+  }
+  let named: [(String, PanelCorner?)] = [
+    ("top left", corners.topLeft), ("top right", corners.topRight), ("bottom left", corners.bottomLeft),
+    ("bottom right", corners.bottomRight),
+  ]
+  return named.map { "\($0.0) \(kind($0.1))" }.joined(separator: "; ")
 }
 
 struct Validate: ParsableCommand {
