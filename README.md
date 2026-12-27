@@ -38,7 +38,7 @@ import Notched
 }
 ```
 
-On a screen without a notch the path is empty. `ScreenShape.changes` reports display and mode changes. [Swift guide](docs/swift.md).
+On a screen without a notch the path is empty. `ScreenShape.changes` reports display and mode changes, and a newly saved seed that changes the answer. [Swift guide](docs/swift.md).
 
 Notched needs no Screen Recording permission and makes no network requests.
 
