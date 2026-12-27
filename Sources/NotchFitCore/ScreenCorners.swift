@@ -222,7 +222,17 @@ extension FitSession {
 
   /// Whether Return on the active corner asks first: a corner with no macOS outline to start from that was never
   /// adjusted is still the typical shape, nobody's measurement.
-  var returnAsksBeforeFitting: Bool { screenOutline == nil && screenCorner(activeScreenCorner).nudge == 0 }
+  var returnAsksBeforeFitting: Bool {
+    let c = screenCorner(activeScreenCorner)
+    return screenOutline == nil && c.nudge == 0 && c.decision != .confirmed
+  }
+
+  /// Whether `c` still stands where macOS reports it: no nudge, on the start the outline gives (a corner restored from
+  /// a saved seed starts on its saved shape, which is its own).
+  private func isFromMacOS(_ c: ScreenCornerFit) -> Bool {
+    guard let outline = screenOutline, c.nudge == 0 else { return false }
+    return outline[c.id].map { $0.normalised(panelWidth: fit.panelWidth, panelHeight: fit.panelHeight) } == c.start
+  }
 
   /// The state of a corner as its chip and the Review row say it.
   public func screenCornerState(_ id: ScreenCornerID) -> ScreenCornerState {
@@ -231,7 +241,7 @@ extension FitSession {
     if stage == .screenCorners, id == activeScreenCorner { return .fitting }
     switch c.decision {
     case .notMeasured: return .notMeasured
-    case .confirmed: return c.nudge == 0 && screenOutline != nil ? .fromMacOS : .fitted
+    case .confirmed: return isFromMacOS(c) ? .fromMacOS : .fitted
     case .pending:
       let nextPending = ScreenCornerID.allCases.drop { $0 != activeScreenCorner }.dropFirst().first {
         screenCorner($0).isRounded && screenCorner($0).decision == .pending
@@ -344,6 +354,65 @@ extension FitSession {
   ) -> Bool {
     screenCornerStarts(screenOutline: screenOutline, panelWidth: panelWidth, panelHeight: panelHeight)
       .contains(where: \.isRounded)
+  }
+
+  /// The panel corners a saved fit states, or nil when no corner was confirmed, so a session that touched none writes
+  /// what it always wrote. A confirmed corner is written with its curve and radius to the thousandth of a pixel; a
+  /// corner macOS reports as square is `square`; one left unmeasured, or never reached, is left out. No technology:
+  /// a hand fit does not know it.
+  var savedPanel: PanelConstruction? {
+    guard screenCorners.contains(where: { $0.decision == .confirmed }) else { return nil }
+    func stated(_ id: ScreenCornerID) -> PanelCorner? {
+      let c = screenCorner(id)
+      switch c.decision {
+      case .notMeasured: return nil
+      case .pending: return c.start == .square ? .square : nil
+      case .confirmed:
+        guard let shape = screenCornerShape(id) else { return .square }
+        return PanelCorner(curve: shape.curve, radius: thousandths(shape.radius))
+      }
+    }
+    return PanelConstruction(
+      corners: PanelCorners(
+        topLeft: stated(.topLeft), topRight: stated(.topRight), bottomLeft: stated(.bottomLeft),
+        bottomRight: stated(.bottomRight)))
+  }
+
+  /// `starts` with the corners a saved seed states put back as they were: a stated corner is confirmed on its saved
+  /// curve and radius (a nudge from the start macOS reports when that has the same curve, else a start of its own), a
+  /// square one is square, and one the seed leaves out is not measured. A seed with no `corners` changes nothing.
+  static func restoring(
+    _ saved: PanelCorners?, to starts: [ScreenCornerFit], screenOutline: [ScreenCornerID: ScreenCornerOrigin]?,
+    panelWidth: Int, panelHeight: Int
+  ) -> [ScreenCornerFit] {
+    guard let saved else { return starts }
+    let stated: [ScreenCornerID: PanelCorner?] = [
+      .topLeft: saved.topLeft, .topRight: saved.topRight, .bottomLeft: saved.bottomLeft,
+      .bottomRight: saved.bottomRight,
+    ]
+    return starts.map { c in
+      guard let corner = stated[c.id] ?? nil else {
+        var out = c
+        out.decision = .notMeasured
+        return out
+      }
+      if corner.curve == .square {
+        return ScreenCornerFit(id: c.id, start: .square)
+      }
+      var out = ScreenCornerFit(
+        id: c.id,
+        start: ScreenCornerOrigin.reported(corner).normalised(panelWidth: panelWidth, panelHeight: panelHeight))
+      out.decision = .confirmed
+      // against the outline's own start when it has this curve, so the nudge reads as it was set
+      if screenOutline != nil, case .reported(let from) = c.start, from.curve == corner.curve,
+        case .reported(let saved) = out.start
+      {
+        out = ScreenCornerFit(id: c.id, start: c.start)
+        out.decision = .confirmed
+        out.nudge = (saved.radius - from.radius) * diagonalPerRadius(exponent: from.exponent)
+      }
+      return out
+    }
   }
 
   /// The first rounded corner after `id` in tracing order, or the first of all for nil.
