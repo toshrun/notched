@@ -6,6 +6,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ## Unreleased (0.5.0)
 
+### Changed
+
+- **The macOS outline reader is its own product, `NotchedOutline` (#180).** `readScreenOutline` moves from `NotchedMac` to `NotchedOutline`, so a build of `Notched` or `NotchedMac` holds no use of the private `NSScreen.bezelPath`; `notched`, `notched-mcp`, and the Notched app depend on it. A caller of `readScreenOutline` adds `import NotchedOutline`. `OutlineFailure.description` for `noPath` and `notBezierPath` no longer names the selector; `doctor` prints the same lines as before.
+
 ### Added
 
 - **The record of a visual check (#177).** `visual-check-1` (`schema/visual-check.schema.json`, `VisualCheck`, `validateVisualCheck`): what one person saw at each segment of a profile's outline drawn over the display, `fits`, `does-not-fit` (with an optional `misfit`), or `not-checked`. It names the profile by id and digest, holds no serial number, host name, path, or real name, and never changes a profile's status. `notched validate` accepts one and names `glow-not-for-judging`, `segment-duplicate`, and `digest-mismatch`; with `--profiles DIR` it also names `profile-mismatch`, `profile-not-found`, and `segment-not-in-profile` (a segment the cut-out cannot have, or a corner marked `fits` or `does-not-fit` that `panel.corners` leaves out). A record is named `<profile-id>.<date>.<handle>.check.json`, and a second of the same name takes a number, so none is replaced. New vectors under `vectors/visual-check-1/`.

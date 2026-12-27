@@ -186,7 +186,7 @@ public struct DoctorReport: Equatable, Sendable {
     guard let outline else { return [] }
     switch outline {
     case .failure(let why):
-      return ["Outline: not read (\(why)); the start values fall back to the reported rectangle"]
+      return ["Outline: not read (\(Self.reason(why))); the start values fall back to the reported rectangle"]
     case .success(let o):
       func one(_ piece: OutlinePiece) -> String {
         let name = piece.name.rawValue.replacingOccurrences(of: " corner", with: "")
@@ -208,6 +208,16 @@ public struct DoctorReport: Equatable, Sendable {
     }
   }
 
+  /// Why no outline was read, naming the selector macOS answers to; `OutlineFailure.description` leaves it out, so
+  /// that no product an app links holds its name.
+  static func reason(_ failure: OutlineFailure) -> String {
+    switch failure {
+    case .noPath: "the screen has no bezelPath"
+    case .notBezierPath: "bezelPath is not an NSBezierPath"
+    default: failure.description
+    }
+  }
+
   static func fixed(_ v: Double, _ places: Int) -> String { String(format: "%.\(places)f", v) }
   /// A signed offset to a tenth; one that rounds to nothing is `0.0`, never `-0.0`.
   static func signed(_ v: Double) -> String { (v * 10).rounded() == 0 ? "0.0" : String(format: "%+.1f", v) }
@@ -223,7 +233,7 @@ public struct DoctorReport: Equatable, Sendable {
   var outlineJSON: JSONValue {
     switch outline {
     case nil: return .null
-    case .failure(let why): return .object(["read": .bool(false), "reason": .string(why.description)])
+    case .failure(let why): return .object(["read": .bool(false), "reason": .string(Self.reason(why))])
     case .success(let o):
       func shape(_ s: OutlineShape) -> JSONValue {
         switch s {

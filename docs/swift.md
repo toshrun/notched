@@ -57,6 +57,7 @@ let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.heig
 | `NotchedProfiles` | macOS, Linux | The published profiles and the model catalogue |
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit |
 | `NotchedMac` | macOS | Display identification, what macOS reports, and the deprecated `Notch` |
+| `NotchedOutline` | macOS | `readScreenOutline`: the display outline macOS reports, read through `NSScreen.bezelPath`, a private selector; no other product links it |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 
 Notched is 0.x: a minor release may break callers, and the [changelog](../CHANGELOG.md) lists each break. The supported surface is the command line and MCP contracts and, from 0.5.0, `ScreenShape`; the other products carry no promise. Adding the package also resolves `swift-argument-parser`, which only the command line links.

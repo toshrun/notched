@@ -8,6 +8,7 @@ import NotchFitCore
 import NotchedCore
 import NotchedDesign
 import NotchedMac
+import NotchedOutline
 import Rigging
 import SwiftUI
 

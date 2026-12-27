@@ -15,6 +15,7 @@ let package = Package(
         .product(name: "NotchedCore", package: "notched"),
         .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
+        .product(name: "NotchedOutline", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
         .product(name: "Rigging", package: "Rigging"),
       ]),
