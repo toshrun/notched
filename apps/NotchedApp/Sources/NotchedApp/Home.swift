@@ -67,9 +67,9 @@ struct StepRow: Equatable, Sendable {
 struct HomeState: Equatable, Sendable {
   /// Where this Mac's outline comes from.
   enum Source: Equatable, Sendable {
-    /// A profile published with Notched, by its id. It wins over a seed, as `Notch.builtIn` has it.
+    /// A profile published with Notched, by its id. It wins over a seed only when more trusted than it (`measured` or better), as `Notch.builtIn` has it.
     case published(String)
-    /// A seed saved on this Mac, with no published profile.
+    /// A seed saved on this Mac, with no published profile more trusted than it.
     case seed
     /// Neither: only the rectangle macOS reports.
     case neither
@@ -143,7 +143,7 @@ struct HomeState: Equatable, Sendable {
     detail = detailParts.joined(separator: " · ")
     if let display {
       let profile = mostTrusted(published, for: display.key)
-      if let profile, seed.map({ profile.status >= $0.status }) ?? true {
+      if let profile, seed.map({ profile.status > $0.status }) ?? true {
         source = .published(profile.id)
         trust = profile.status
       } else if let seed {

@@ -86,6 +86,12 @@ public struct DoctorReport: Equatable, Sendable {
   /// The display outline macOS reports, or why it could not be read; nil when no read was tried (a record file, or a
   /// platform without macOS), which leaves the report as it was.
   public let outline: Result<ScreenOutline, OutlineFailure>?
+  /// Why `profile` was used when it is a person's own seed: it answers before a published `seed`; nil otherwise.
+  public let why: String?
+
+  /// What the report says when `profile` is the person's own seed.
+  public static let ownSeedWhy =
+    "your own seed from the seeds folder, which answers before a published seed; a published measured profile would win over it"
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
   /// display with no cut-out, which has no profile to find.
@@ -93,14 +99,16 @@ public struct DoctorReport: Equatable, Sendable {
 
   public init(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
-    outline: Result<ScreenOutline, OutlineFailure>? = nil
+    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: [Profile] = []
   ) {
     self.outline = outline
     key = record.key
     osVersion = record.os.version
     osBuild = record.os.build
     reportedRectangle = record.cutoutRectangle
-    profile = mostTrusted(profiles, for: record.key)
+    let chosen = mostTrusted(profiles, for: record.key)
+    profile = chosen
+    why = chosen.flatMap { c in seeds.contains { $0.digest == c.digest } ? Self.ownSeedWhy : nil }
     cutout = CutoutAnswer(
       key: record.key, reportsCutout: record.cutoutRectangle != nil, profile: profile, catalogue: catalogue)
     safeAreaTop = record.safeAreaInsets.top
@@ -164,7 +172,7 @@ public struct DoctorReport: Equatable, Sendable {
     }
   }
 
-  /// The plain-words report, four lines.
+  /// The plain-words report, four lines, and a `Why:` line after `Profile:` when the profile is the person's own seed.
   public var text: String {
     let panel = "\(key.modelIdentifier), panel \(key.panelWidth)×\(key.panelHeight), macOS \(osVersion) (\(osBuild))"
     let profileLine =
@@ -174,7 +182,8 @@ public struct DoctorReport: Equatable, Sendable {
         : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
-        "Profile: \(profileLine)",
+        "Profile: \(profileLine)"
+      ] + (why.map { ["Why: \($0)"] } ?? []) + [
         "Good for: \(goodFor)",
         "Next: \(next)",
       ]).joined(separator: "\n")
@@ -291,6 +300,7 @@ public struct DoctorReport: Equatable, Sendable {
       "goodFor": .string(goodFor),
       "next": .string(next),
     ]
+    if let why { fields["why"] = .string(why) }
     if outline != nil { fields["outline"] = outlineJSON }
     // the report stays whole; the failure's own keys say what the exit status says
     if let failure = noProfileFailure { fields.merge(failure.json.objectValue!) { _, new in new } }
@@ -330,8 +340,10 @@ extension Operations {
   /// The report for `record` against `profiles` (published ones and the folders').
   public static func doctor(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
-    outline: Result<ScreenOutline, OutlineFailure>? = nil
+    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: SeedSource = .off
   ) -> DoctorReport {
-    DoctorReport(record: record, profiles: profiles, catalogue: catalogue, outline: outline)
+    // `profiles` already holds the seeds; a second read only tells which of them are the person's own, so it is quiet
+    DoctorReport(
+      record: record, profiles: profiles, catalogue: catalogue, outline: outline, seeds: seeds.load(report: { _ in }))
   }
 }

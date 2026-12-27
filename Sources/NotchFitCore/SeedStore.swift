@@ -76,9 +76,9 @@ public enum SavedSeedNote {
   public static func doctorProfile(id: String) -> String { "\(id): \(doctorStatus)" }
   /// The `Next:` line's content.
   public static let doctorNext = "Measure it properly: docs/measuring.md"
-  /// The sentence the saved message adds. A published profile at seed or better for the display is listed instead.
+  /// The sentence the saved message adds. A published profile at measured or better for the display is listed instead.
   public static let text =
-    "Unless a published profile for this display is a seed or better, notched doctor now lists it as \(doctorStatus), exits 0, and says Next: \(doctorNext)"
+    "Unless a published profile for this display is measured or better, notched doctor now lists it as \(doctorStatus), exits 0, and says Next: \(doctorNext)"
 }
 
 /// The screen corners a new session puts back: the seed's `panel.corners` when a seed file exists (nil when it states

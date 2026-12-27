@@ -8,6 +8,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Changed
 
+- **A person's own seed answers before a published seed (#198).** A seed in the seeds folder now wins over a published profile at `seed` for the same display, in `ScreenShape`, `Notch.builtIn`, the command line, the MCP tools, and the Notched app's home screen; a published `measured` or better still wins over any seed, and `--no-seeds` or `allowSeed: false` gives the published one. `doctor` adds a `Why:` line, and a `why` key in `--json`, when it used your own seed.
 - **The macOS outline reader is its own product, `NotchedOutline` (#180).** `readScreenOutline` moves from `NotchedMac` to `NotchedOutline`, so a build of `Notched` or `NotchedMac` holds no use of the private `NSScreen.bezelPath`; `notched`, `notched-mcp`, and the Notched app depend on it. A caller of `readScreenOutline` adds `import NotchedOutline`. `OutlineFailure.description` for `noPath` and `notBezierPath` no longer names the selector; `doctor` prints the same lines as before.
 
 ### Added

@@ -287,7 +287,7 @@ public struct MCPServer: Sendable {
         return Operations.doctor(
           record: input.record,
           profiles: Operations.profiles(in: s.profileDirectories, published: s.publishedProfiles, seeds: s.seeds),
-          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline
+          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline, seeds: s.seeds
         ).json
       }),
     Tool(
