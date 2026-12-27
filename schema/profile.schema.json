@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/toshrun/notched/schema/profile.schema.json",
   "title": "Notched display cut-out profile",
-  "description": "Schema 0.6. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
+  "description": "Schema 0.7. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "id", "key", "fingerprint", "definition", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
@@ -20,27 +20,51 @@
     {
       "description": "cutout and panel need schema 0.4 or later.",
       "anyOf": [
-        { "properties": { "schema": { "enum": ["0.4", "0.5", "0.6"] } } },
+        { "properties": { "schema": { "enum": ["0.4", "0.5", "0.6", "0.7"] } } },
         { "properties": { "cutout": false, "panel": false } }
       ]
     },
     {
       "description": "panel.corners needs schema 0.5.",
       "anyOf": [
-        { "properties": { "schema": { "enum": ["0.5", "0.6"] } } },
+        { "properties": { "schema": { "enum": ["0.5", "0.6", "0.7"] } } },
         { "properties": { "panel": { "properties": { "corners": false } } } }
       ]
     },
     {
       "description": "A macos-bezel-path measurement needs schema 0.6.",
       "anyOf": [
-        { "properties": { "schema": { "const": "0.6" } } },
+        { "properties": { "schema": { "enum": ["0.6", "0.7"] } } },
         { "properties": { "measurements": { "items": { "properties": { "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching", "hand-fit"] } } } } } }
+      ]
+    },
+    {
+      "description": "A square corner, a corner left out of panel.corners, and a panel without technology need schema 0.7.",
+      "anyOf": [
+        { "properties": { "schema": { "const": "0.7" } } },
+        {
+          "properties": {
+            "panel": {
+              "required": ["technology"],
+              "properties": {
+                "corners": {
+                  "required": ["topLeft", "topRight", "bottomLeft", "bottomRight"],
+                  "properties": {
+                    "topLeft": { "properties": { "curve": { "enum": ["circular", "superellipse"] } } },
+                    "topRight": { "properties": { "curve": { "enum": ["circular", "superellipse"] } } },
+                    "bottomLeft": { "properties": { "curve": { "enum": ["circular", "superellipse"] } } },
+                    "bottomRight": { "properties": { "curve": { "enum": ["circular", "superellipse"] } } }
+                  }
+                }
+              }
+            }
+          }
+        }
       ]
     }
   ],
   "properties": {
-    "schema": { "enum": ["0.2", "0.3", "0.4", "0.5", "0.6"] },
+    "schema": { "enum": ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"] },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },
     "key": { "$ref": "#/$defs/key" },
     "fingerprint": { "$ref": "#/$defs/fingerprint" },
@@ -116,10 +140,13 @@
       ]
     },
     "panel": {
-      "description": "How the panel is built. Schema 0.4; corners from schema 0.5.",
+      "description": "How the panel is built: technology, corners, or both. Schema 0.4; corners from schema 0.5; corners without technology from schema 0.7.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["technology"],
+      "anyOf": [
+        { "required": ["technology"] },
+        { "required": ["corners"] }
+      ],
       "properties": {
         "technology": { "enum": ["lcd", "mini-led-lcd", "oled"] },
         "subpixelLayout": { "$ref": "#/$defs/subpixelLayout" },
@@ -127,10 +154,15 @@
       }
     },
     "corners": {
-      "description": "The panel's four outer corners, in panel pixels. Hand-fit values carry no error of their own. Schema 0.5.",
+      "description": "The panel's outer corners, in panel pixels. Hand-fit values carry no error of their own. Schema 0.5, all four; from schema 0.7 a corner nobody measured is left out, and at least one is stated.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["topLeft", "topRight", "bottomLeft", "bottomRight"],
+      "anyOf": [
+        { "required": ["topLeft"] },
+        { "required": ["topRight"] },
+        { "required": ["bottomLeft"] },
+        { "required": ["bottomRight"] }
+      ],
       "properties": {
         "topLeft": { "$ref": "#/$defs/corner" },
         "topRight": { "$ref": "#/$defs/corner" },
@@ -139,8 +171,19 @@
       }
     },
     "corner": {
-      "description": "One corner's curve and its radius in panel pixels. circular: a quarter circle. superellipse: |x/r|^n + |y/ry|^n = 1 with exponent n, 2 < n <= 8, where radius r reaches along the top or bottom edge and the optional radiusY ry along the side edge (absent means equal to radius).",
+      "description": "One corner's curve and its radius in panel pixels. circular: a quarter circle. superellipse: |x/r|^n + |y/ry|^n = 1 with exponent n, 2 < n <= 8, where radius r reaches along the top or bottom edge and the optional radiusY ry along the side edge (absent means equal to radius). square: the two edges meet at a point, with no radius; schema 0.7.",
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["curve"],
+          "properties": {
+            "curve": { "const": "square" },
+            "radius": false,
+            "radiusY": false,
+            "exponent": false
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,

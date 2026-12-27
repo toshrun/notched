@@ -132,10 +132,11 @@ public struct CornerChip: Equatable, Sendable {
 }
 
 extension PanelCorner {
-  /// The exponent of the curve: 2 for a circle.
+  /// The exponent of the curve: 2 for a circle. 2 for a square corner too, which no screen corner fit reaches: a square
+  /// start is `ScreenCornerOrigin.square`.
   var exponent: Double {
     switch curve {
-    case .circular: 2
+    case .circular, .square: 2
     case .superellipse(let n): n
     }
   }

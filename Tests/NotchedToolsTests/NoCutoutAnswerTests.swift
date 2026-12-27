@@ -139,6 +139,32 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     #expect(report.exitStatus == 0)
   }
 
+  /// A listed Mac whose display reports no cut-out (injected facts): one Air and one Pro, the answer is the stated
+  /// notch with a missing profile, never "unknown".
+  @Test func theBundledCatalogueStatesTheNotchOfAnAirAndAPro() throws {
+    let macs: [(id: String, width: Int, height: Int)] = [("Mac14,2", 2560, 1664), ("Mac14,5", 3024, 1964)]
+    for mac in macs {
+      let key = ProfileKey(
+        modelIdentifier: mac.id, panelWidth: mac.width, panelHeight: mac.height, displayVendor: 1552,
+        displayProduct: 41000)
+      let inputs = ReportedInputs(
+        key: key, osVersion: "0.0", osBuild: "0A0", framebufferWidth: mac.width, framebufferHeight: mac.height,
+        pointWidth: Double(mac.width / 2), pointHeight: Double(mac.height / 2), backingScale: 2, refreshRate: 60,
+        screenFrame: Rect(x: 0, y: 0, width: Double(mac.width / 2), height: Double(mac.height / 2)),
+        visibleFrame: Rect(x: 0, y: 0, width: Double(mac.width / 2), height: Double(mac.height / 2) - 32),
+        safeAreaInsets: ReportedGeometry.Insets(top: 0, left: 0, bottom: 0, right: 0),
+        auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+      let report = Operations.doctor(
+        record: try ReportedGeometry(inputs, libraryVersion: "0.5.0"), profiles: [],
+        catalogue: BundledCatalogue.catalogue)
+      #expect(!report.cutout.isUnknown, "\(mac.id)")
+      #expect(report.json["cutout"]?["unknown"] == .bool(false), "\(mac.id)")
+      #expect(!report.text.lowercased().contains("unknown"), "\(mac.id): \(report.text)")
+      #expect(!report.goodFor.lowercased().contains("unknown") && !report.next.lowercased().contains("unknown"))
+      #expect(report.exitStatus == DoctorReport.noProfileExitStatus, "\(mac.id)")
+    }
+  }
+
   @Test func aReportedCutoutIsNeverOverruledByTheCatalogue() throws {
     let report = Operations.doctor(
       record: try record(notch: true), profiles: [], catalogue: catalogue(expected: .noCutout))
