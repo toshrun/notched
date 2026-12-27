@@ -4467,6 +4467,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-13-m2-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac14,2",
         "name": "MacBook Air 13-inch M2",
@@ -4477,6 +4481,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-13-m2-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac15,12",
         "name": "MacBook Air 13-inch M3",
@@ -4487,6 +4495,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-13-m2-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac16,12",
         "name": "MacBook Air 13-inch M4",
@@ -4497,6 +4509,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-13-m2-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac17,3",
         "name": "MacBook Air 13-inch M5",
@@ -4507,6 +4523,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-15-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac14,15",
         "name": "MacBook Air 15-inch M2",
@@ -4517,6 +4537,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-15-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac15,13",
         "name": "MacBook Air 15-inch M3",
@@ -4527,6 +4551,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-15-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac16,13",
         "name": "MacBook Air 15-inch M4",
@@ -4537,6 +4565,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-air-15-later"]
+        },
         "identifierSources": ["apple-support-102869"],
         "modelIdentifier": "Mac17,4",
         "name": "MacBook Air 15-inch M5",
@@ -4547,6 +4579,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "MacBookPro18,3",
         "name": "MacBook Pro 14-inch M1 Pro or M1 Max",
@@ -4557,6 +4593,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "MacBookPro18,4",
         "name": "MacBook Pro 14-inch M1 Pro or M1 Max",
@@ -4567,6 +4607,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "MacBookPro18,1",
         "name": "MacBook Pro 16-inch M1 Pro or M1 Max",
@@ -4577,6 +4621,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "MacBookPro18,2",
         "name": "MacBook Pro 16-inch M1 Pro or M1 Max",
@@ -4587,6 +4635,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac14,5",
         "name": "MacBook Pro 14-inch M2 Pro or M2 Max",
@@ -4597,6 +4649,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac14,9",
         "name": "MacBook Pro 14-inch M2 Pro or M2 Max",
@@ -4607,6 +4663,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac14,6",
         "name": "MacBook Pro 16-inch M2 Pro or M2 Max",
@@ -4617,6 +4677,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac14,10",
         "name": "MacBook Pro 16-inch M2 Pro or M2 Max",
@@ -4627,6 +4691,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,3",
         "name": "MacBook Pro 14-inch M3",
@@ -4637,6 +4705,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,6",
         "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
@@ -4647,6 +4719,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,8",
         "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
@@ -4657,6 +4733,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,10",
         "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
@@ -4667,6 +4747,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,7",
         "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
@@ -4677,6 +4761,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,9",
         "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
@@ -4687,6 +4775,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac15,11",
         "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
@@ -4697,6 +4789,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,1",
         "name": "MacBook Pro 14-inch M4",
@@ -4707,6 +4803,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,6",
         "name": "MacBook Pro 14-inch M4 Pro or M4 Max",
@@ -4717,6 +4817,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,8",
         "name": "MacBook Pro 14-inch M4 Pro or M4 Max",
@@ -4727,6 +4831,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,7",
         "name": "MacBook Pro 16-inch M4 Pro or M4 Max",
@@ -4737,6 +4845,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,5",
         "name": "MacBook Pro 16-inch M4 Pro or M4 Max",
@@ -4747,6 +4859,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,2",
         "name": "MacBook Pro 14-inch M5 (mini-LED)",
@@ -4757,6 +4873,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,7",
         "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
@@ -4767,6 +4887,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,9",
         "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
@@ -4777,6 +4901,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,6",
         "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
@@ -4787,6 +4915,10 @@ let embeddedCatalogueText = #"""
         }
       },
       {
+        "expectedCutout": {
+          "kind": "notch",
+          "sources": ["notchdude-pro-14-16-later"]
+        },
         "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,8",
         "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
@@ -4907,8 +5039,11 @@ let embeddedCatalogueText = #"""
       {"dated": "Thursday October 29, 2026 8:58 AM PDT", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide", "url": "https://www.macrumors.com/guide/macbook-pro-mini-led-vs-oled/"},
       {"dated": "Nov 9, 2026", "id": "macworld-16-review", "publisher": "Macworld", "quote": "16.3-inch tandem OLED; 3472-by-2266 native resolution at 254 pixels per inch", "read": "2026-11-29", "supports": "16-inch PROLED native resolution", "title": "16-inch MacBook Pro with PROLED XDR Display review: Simply irresistible", "url": "https://www.macworld.com/article/3279129/touchscreen-macbook-pro-proled-display-review.html"},
       {"dated": "Updated Nov 10, 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide", "url": "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html"},
-      {"dated": "2 October 2026", "id": "notchdude-which-macbooks", "publisher": "NotchDude", "quote": "The M1 MacBook Air (2020) has a flat top bezel.", "read": "2026-12-23", "supports": "the M1 MacBook Air (2020) has no notch", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
-      {"dated": "November 5, 2026 6:00 AM PT", "id": "sixcolors-review", "publisher": "Six Colors", "quote": "is now a small circular cut-out from the display.", "read": "2026-11-29", "supports": "the cutout is a small hole; the island is drawn", "title": "Six Colors review", "url": "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/"}
+      {"dated": "2 October 2026", "id": "notchdude-air-13-m2-later", "publisher": "NotchDude", "read": "2026-12-27", "supports": "the MacBook Air 13-inch from the M2 (2022) and later has a notch", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
+      {"dated": "2 October 2026", "id": "notchdude-air-15-later", "publisher": "NotchDude", "read": "2026-12-27", "supports": "the MacBook Air 15-inch (2023 and later) has a notch", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
+      {"dated": "2 October 2026", "id": "notchdude-pro-14-16-later", "publisher": "NotchDude", "quote": "No. The 13-inch MacBook Pro, including the M1 and M2 versions, has no notch. The 14-inch and 16-inch MacBook Pro models from 2021 onward do.", "read": "2026-12-27", "supports": "the mini-LED MacBook Pro 14-inch and MacBook Pro 16-inch from 2021 onward (M1 Pro or M1 Max onward) have a notch; the PROLED models are cited separately", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
+      {"dated": "2 October 2026", "id": "notchdude-which-macbooks", "publisher": "NotchDude", "quote": "The M1 MacBook Air (2020) has a flat top bezel.", "read": "2026-12-27", "supports": "the M1 MacBook Air (2020) has no notch", "title": "Which MacBooks have a notch, and do notch apps work on external monitors?", "url": "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html"},
+      {"dated": "November 5, 2026 6:00 AM PT", "id": "sixcolors-review", "publisher": "Six Colors", "quote": "is now a small circular cut-out from the display.", "read": "2026-11-29", "supports": "the cutout of the PROLED MacBook Pro (14-inch and 16-inch) is a small hole; the island is drawn", "title": "Six Colors review", "url": "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/"}
     ]
   }
   """#
