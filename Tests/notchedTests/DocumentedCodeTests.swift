@@ -222,6 +222,14 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
     #expect(listed == codes, "agents.md lists \(listed.sorted()); the code has \(codes.sorted())")
   }
 
+  @Test func theCompareFailureTextIsWhatComparePrints() throws {
+    let agents = try document("docs/agents.md")
+    #expect(
+      agents.contains("`no profile file or id NAME among the published profiles`"),
+      "agents.md must give the text Operations.profile(withID:) prints for a missing profile")
+    #expect(!agents.contains("`no directories`"), "agents.md says `no directories`; the code prints no such text")
+  }
+
   @Test func theModelCountIsTheCatalogue() throws {
     let catalogue = try JSONValue.parse(
       Array(try document("Sources/NotchedProfiles/Catalogue/models.json").utf8))
