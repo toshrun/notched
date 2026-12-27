@@ -137,7 +137,7 @@ Corner values read from the display outline macOS reports (`NSScreen.bezelPath`)
 
 The model catalogue lists Mac models with what cited sources say about each. It is documentary: nothing that composites, selects, designs, or fits an outline reads it, and a profile's cut-out kind never comes from it. A test scans the sources to keep it that way.
 
-The inclusion rule: a model is listed when a cited source gives its identifier. A listed model is not necessarily notched, and a notched model is not necessarily listed. `MacBookAir10,1` is listed with its expected kind `not sourced`, and the 14-inch and 16-inch MacBook Pro models of 2021 to 2024 are not catalogued.
+The inclusion rule: a model is listed when a cited source gives its identifier. A listed model is not necessarily notched, and a notched model is not necessarily listed. `MacBookAir10,1` is listed with its expected kind `none`, and the 14-inch and 16-inch MacBook Pro models of 2021 to 2024 are listed, among them `MacBookPro18,3`, `MacBookPro18,1`, `Mac14,5`, `Mac14,6`, `Mac15,3`, `Mac15,7`, `Mac16,1`, and `Mac16,7`.
 
 The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/NotchedProfiles/Catalogue/models.json), schema `model-catalogue/1` ([`schema/model-catalogue.schema.json`](../schema/model-catalogue.schema.json)). It ships with the published profiles, as `BundledCatalogue`, and is released under CC0-1.0. `notched validate` accepts it.
 
