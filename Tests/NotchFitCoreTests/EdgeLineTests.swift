@@ -167,7 +167,8 @@ private func components(_ image: EdgeLineImage, atLeast level: UInt8 = 1) -> Int
     #expect(a.alpha == b.alpha)
     #expect(a == b)
     let g = try edgeLineGlow(profile, mode: native(profile))
-    #expect(g.alpha == (try edgeLineGlow(profile, mode: native(profile))).alpha)
+    let gAgain = try edgeLineGlow(profile, mode: native(profile))
+    #expect(g.alpha == gAgain.alpha)
   }
 
   @Test func straightEdgesAreOnePixelThick() throws {
