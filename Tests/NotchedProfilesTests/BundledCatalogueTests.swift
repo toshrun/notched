@@ -152,7 +152,7 @@ private let pinnedRows: [Pinned] = [
 
 /// The sources as pinned: id, title, `dated` as the page prints it (nil where the page prints no date), and the day
 /// read. The Apple technical-specifications pages first cited are pinned with the day they were first read, 2026-11-28;
-/// the 2021 to 2024 MacBook Pro pages and the M5 pages were read on 2026-12-05; every other source on 2026-11-29.
+/// the 2021 to 2024 MacBook Pro pages and the M5 pages were read on 2026-12-05; every other source on 2026-11-29, except the five NotchDude entries, one page read again on 2026-12-27.
 private let pinnedSources: [(id: String, title: String, dated: String?, read: String)] = [
   ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 14, 2026", "2026-11-29"),
   ("apple-support-108052", "Identify your MacBook Pro model (108052)", "November 05, 2026", "2026-11-29"),
@@ -225,31 +225,72 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
   ),
   (
     "notchdude-which-macbooks", "Which MacBooks have a notch, and do notch apps work on external monitors?",
-    "2 October 2026", "2026-12-23"
+    "2 October 2026", "2026-12-27"
   ),
   ("sixcolors-review", "Six Colors review", "November 5, 2026 6:00 AM PT", "2026-11-29"),
 ]
 
-/// The words a source's `supports` must carry for it to be cited for a model's cut-out: the model's generation, as the
-/// source names it. Nil for a model with no pinned generation, so a source cited for it is uncovered.
-private func generationPhrase(forModelNamed name: String) -> String? {
-  if name.contains("PROLED") { return "PROLED MacBook Pro" }
-  let phrases = [
-    ("MacBook Air (M1, 2020)", "M1 MacBook Air (2020)"), ("MacBook Air 13-inch", "MacBook Air 13-inch"),
-    ("MacBook Air 15-inch", "MacBook Air 15-inch"), ("MacBook Pro 14-inch", "MacBook Pro 14-inch"),
-    ("MacBook Pro 16-inch", "MacBook Pro 16-inch"), ("MacBook Neo", "MacBook Neo"),
-  ]
-  return phrases.first { name.hasPrefix($0.0) }?.1
+/// What a model needs a cut-out source to name: the family as the source writes it, and the release year (nil where
+/// the source names no year).
+private typealias Generation = (family: String, year: Int?)
+
+/// The generation of each catalogued model, by name prefix; the year is the year the model was released.
+private let pinnedGenerations: [(prefix: String, generation: Generation)] = [
+  ("MacBook Air (M1, 2020)", ("M1 MacBook Air (2020)", 2020)),
+  ("MacBook Air 13-inch M2", ("MacBook Air 13-inch", 2022)), ("MacBook Air 13-inch M3", ("MacBook Air 13-inch", 2024)),
+  ("MacBook Air 13-inch M4", ("MacBook Air 13-inch", 2025)), ("MacBook Air 13-inch M5", ("MacBook Air 13-inch", 2026)),
+  ("MacBook Air 15-inch M2", ("MacBook Air 15-inch", 2023)), ("MacBook Air 15-inch M3", ("MacBook Air 15-inch", 2024)),
+  ("MacBook Air 15-inch M4", ("MacBook Air 15-inch", 2025)), ("MacBook Air 15-inch M5", ("MacBook Air 15-inch", 2026)),
+  ("MacBook Pro 14-inch M1", ("MacBook Pro 14-inch", 2021)), ("MacBook Pro 16-inch M1", ("MacBook Pro 16-inch", 2021)),
+  ("MacBook Pro 14-inch M2", ("MacBook Pro 14-inch", 2023)), ("MacBook Pro 16-inch M2", ("MacBook Pro 16-inch", 2023)),
+  ("MacBook Pro 14-inch M3", ("MacBook Pro 14-inch", 2023)), ("MacBook Pro 16-inch M3", ("MacBook Pro 16-inch", 2023)),
+  ("MacBook Pro 14-inch M4", ("MacBook Pro 14-inch", 2024)), ("MacBook Pro 16-inch M4", ("MacBook Pro 16-inch", 2024)),
+  ("MacBook Pro 14-inch M5 (", ("MacBook Pro 14-inch", 2025)),
+  ("MacBook Pro 14-inch M5 Pro", ("MacBook Pro 14-inch", 2026)),
+  ("MacBook Pro 16-inch M5", ("MacBook Pro 16-inch", 2026)), ("MacBook Neo", ("MacBook Neo", 2026)),
+]
+
+private func generation(ofModelNamed name: String) -> Generation? {
+  if name.contains("PROLED") { return ("PROLED MacBook Pro", nil) }
+  return pinnedGenerations.first { name.hasPrefix($0.prefix) }?.generation
 }
 
-/// The cut-out citations whose source's `supports` does not name the model's generation, as `identifier: source`.
+/// What a cut-out source states, as pinned: the kind, and the years it covers (nil where it names none; a nil
+/// `through` is an open range, "and later" or "onward").
+private let pinnedCutoutCoverage: [String: (kind: CutoutKind, from: Int?, through: Int?)] = [
+  "notchdude-air-13-m2-later": (.notch, 2022, nil), "notchdude-air-15-later": (.notch, 2023, nil),
+  "notchdude-pro-14-16-later": (.notch, 2021, nil), "notchdude-neo-no-notch": (.noCutout, 2026, 2026),
+  "notchdude-which-macbooks": (.noCutout, 2020, 2020), "sixcolors-review": (.hole, nil, nil),
+]
+
+/// The kind a `supports` text states.
+private func statedKind(_ supports: String) -> CutoutKind? {
+  if supports.contains("no notch") { return .noCutout }
+  if supports.contains("small hole") { return .hole }
+  if supports.contains("notch") { return .notch }
+  return nil
+}
+
+/// Whether the source's `supports` names the model's generation and year, and the model's kind is the kind the source
+/// states.
+private func cutoutSource(_ supports: String, pinnedFor id: String, covers model: ModelCatalogue.Model) -> Bool {
+  guard let cited = model.expectedCutout, let pin = pinnedCutoutCoverage[id],
+    let generation = generation(ofModelNamed: model.name), supports.contains(generation.family),
+    pin.kind == cited.kind, statedKind(supports) == cited.kind
+  else { return false }
+  guard let from = pin.from else { return true }
+  guard let year = generation.year, year >= from, supports.contains(String(from)) else { return false }
+  if let through = pin.through { return year <= through && supports.contains(String(through)) }
+  return supports.contains("and later") || supports.contains("onward")
+}
+
+/// The cut-out citations whose source does not name the model's generation, year, and kind, as `identifier: source`.
 private func uncoveredCutoutCitations(_ catalogue: ModelCatalogue) -> [String] {
   catalogue.models.flatMap { model -> [String] in
     guard let cited = model.expectedCutout else { return [] }
-    let phrase = generationPhrase(forModelNamed: model.name)
     return cited.sources.filter { id in
-      guard let phrase, let supports = catalogue.source(id)?.supports else { return true }
-      return !supports.contains(phrase)
+      guard let supports = catalogue.source(id)?.supports else { return true }
+      return !cutoutSource(supports, pinnedFor: id, covers: model)
     }.map { "\(model.modelIdentifier): \($0)" }
   }
 }
@@ -270,15 +311,15 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
   ),
   "notchdude-air-13-m2-later": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    "The notch arrived on the MacBook Air with the M2 model in 2022."
+    "MacBook Air 13-inch (M2, 2022 and later) Yes"
   ),
   "notchdude-air-15-later": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    nil
+    "MacBook Air 15-inch (2023 and later) Yes"
   ),
   "notchdude-neo-no-notch": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    nil
+    "MacBook Neo (A18 Pro, 2026) No"
   ),
   "notchdude-pro-14-16-later": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
@@ -364,24 +405,44 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(uncoveredCutoutCitations(catalogue).isEmpty, "\(uncoveredCutoutCitations(catalogue))")
     #expect(catalogue.models.filter { $0.expectedCutout != nil }.count == 39)
-    // the same source cited for a Pro it does not name, a Neo it does not name, and a model with no pinned generation
-    let air15 = try #require(catalogue.source("notchdude-air-15-later"))
-    let models = [
+    // each source cited for a model it does not cover: another size, an earlier year, another kind, no pinned generation
+    func model(_ name: String, _ kind: CutoutKind, _ id: String) -> ModelCatalogue.Model {
       ModelCatalogue.Model(
-        modelIdentifier: "A,1", name: "MacBook Pro 14-inch M1 Pro or M1 Max", identifierSources: [],
-        expectedCutout: .init(kind: .notch, sources: [air15.id])),
-      ModelCatalogue.Model(
-        modelIdentifier: "A,2", name: "MacBook Neo (A18 Pro)", identifierSources: [],
-        expectedCutout: .init(kind: .notch, sources: [air15.id])),
-      ModelCatalogue.Model(
-        modelIdentifier: "A,3", name: "MacBook Air 15-inch M2", identifierSources: [],
-        expectedCutout: .init(kind: .notch, sources: [air15.id])),
-      ModelCatalogue.Model(
-        modelIdentifier: "A,4", name: "Unlisted Mac", identifierSources: [],
-        expectedCutout: .init(kind: .notch, sources: [air15.id])),
-    ]
-    let bad = ModelCatalogue(sources: [air15], models: models)
-    #expect(uncoveredCutoutCitations(bad) == ["A,1: \(air15.id)", "A,2: \(air15.id)", "A,4: \(air15.id)"])
+        modelIdentifier: name, name: name, identifierSources: [], expectedCutout: .init(kind: kind, sources: [id]))
+    }
+    let air13 = "notchdude-air-13-m2-later"
+    let air15 = "notchdude-air-15-later"
+    let m1Air = "notchdude-which-macbooks"
+    let neo = "notchdude-neo-no-notch"
+    let pro = "notchdude-pro-14-16-later"
+    let bad = ModelCatalogue(
+      sources: catalogue.sources,
+      models: [
+        model("MacBook Pro 14-inch M1 Pro or M1 Max", .notch, air15),
+        model("MacBook Neo (A18 Pro)", .notch, air15),
+        model("MacBook Air 15-inch M2", .notch, air13),
+        model("MacBook Air 13-inch M1", .notch, air13),
+        model("MacBook Air (M1, 2020)", .notch, air13),
+        model("MacBook Air 13-inch M2", .notch, neo),
+        model("MacBook Air 13-inch M2", .noCutout, air13),
+        model("MacBook Air 13-inch M5", .notch, m1Air),
+        model("MacBook Neo (A18 Pro)", .notch, neo),
+        model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .hole, pro),
+        model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .notch, pro),
+        model("Unlisted Mac", .notch, air15),
+      ])
+    #expect(
+      uncoveredCutoutCitations(bad).map { String($0.split(separator: ":")[0]) } == bad.models.map(\.modelIdentifier))
+    // and each is covered where it should be
+    let good = ModelCatalogue(
+      sources: catalogue.sources,
+      models: [
+        model("MacBook Air 13-inch M3", .notch, air13), model("MacBook Air 15-inch M5", .notch, air15),
+        model("MacBook Air (M1, 2020)", .noCutout, m1Air), model("MacBook Neo (A18 Pro)", .noCutout, neo),
+        model("MacBook Pro 16-inch M4 Pro or M4 Max", .notch, pro),
+        model("MacBook Pro 16-inch PROLED, M5 Pro or M5 Max", .hole, "sixcolors-review"),
+      ])
+    #expect(uncoveredCutoutCitations(good).isEmpty, "\(uncoveredCutoutCitations(good))")
   }
 
   /// The resource bundle holds exactly the tracked file.
