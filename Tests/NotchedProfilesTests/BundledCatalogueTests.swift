@@ -146,8 +146,7 @@ private let pinnedRows: [Pinned] = [
     identifier: "Mac17,12", identifierSource: pro,
     panel: ([3472, 2266], ["apple-support-148302", "macworld-16-review"]), kind: (.hole, ["sixcolors-review"])),
   Pinned(
-    identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]),
-    kind: (.noCutout, ["notchdude-neo-no-notch"])),
+    identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]), kind: nil),
 ]
 
 /// The sources as pinned: id, title, `dated` as the page prints it (nil where the page prints no date), and the day
@@ -217,10 +216,6 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
     "2 October 2026", "2026-12-27"
   ),
   (
-    "notchdude-neo-no-notch", "Which MacBooks have a notch, and do notch apps work on external monitors?",
-    "2 October 2026", "2026-12-27"
-  ),
-  (
     "notchdude-pro-14-16-later", "Which MacBooks have a notch, and do notch apps work on external monitors?",
     "2 October 2026", "2026-12-27"
   ),
@@ -239,7 +234,6 @@ private typealias Generation = (family: String, year: Int?)
 private let pinnedGenerations: [(prefix: String, generation: Generation)] = [
   // generations no model has, so a bad case can reach a year outside a source's range
   ("MacBook Pro 14-inch (2020, unreleased)", ("MacBook Pro 14-inch", 2020)),
-  ("MacBook Neo (2027, unreleased)", ("MacBook Neo", 2027)),
   ("MacBook Air (M1, 2020)", ("M1 MacBook Air (2020)", 2020)),
   ("MacBook Air 13-inch M2", ("MacBook Air 13-inch", 2022)), ("MacBook Air 13-inch M3", ("MacBook Air 13-inch", 2024)),
   ("MacBook Air 13-inch M4", ("MacBook Air 13-inch", 2025)), ("MacBook Air 13-inch M5", ("MacBook Air 13-inch", 2026)),
@@ -251,7 +245,7 @@ private let pinnedGenerations: [(prefix: String, generation: Generation)] = [
   ("MacBook Pro 14-inch M4", ("MacBook Pro 14-inch", 2024)), ("MacBook Pro 16-inch M4", ("MacBook Pro 16-inch", 2024)),
   ("MacBook Pro 14-inch M5 (", ("MacBook Pro 14-inch", 2025)),
   ("MacBook Pro 14-inch M5 Pro", ("MacBook Pro 14-inch", 2026)),
-  ("MacBook Pro 16-inch M5", ("MacBook Pro 16-inch", 2026)), ("MacBook Neo", ("MacBook Neo", 2026)),
+  ("MacBook Pro 16-inch M5", ("MacBook Pro 16-inch", 2026)),
 ]
 
 private func generation(ofModelNamed name: String) -> Generation? {
@@ -263,8 +257,10 @@ private func generation(ofModelNamed name: String) -> Generation? {
 /// `through` is an open range, "and later" or "onward").
 private let pinnedCutoutCoverage: [String: (kind: CutoutKind, from: Int?, through: Int?)] = [
   "notchdude-air-13-m2-later": (.notch, 2022, nil), "notchdude-air-15-later": (.notch, 2023, nil),
-  "notchdude-pro-14-16-later": (.notch, 2021, nil), "notchdude-neo-no-notch": (.noCutout, 2026, 2026),
+  "notchdude-pro-14-16-later": (.notch, 2021, nil),
   "notchdude-which-macbooks": (.noCutout, 2020, 2020), "sixcolors-review": (.hole, nil, nil),
+  // synthetic: no catalogue source has a closed range of two years, so the end-year check is reached only through it
+  "synthetic-closed-range": (.notch, 2022, 2024),
 ]
 
 /// The kind a `supports` text states.
@@ -313,18 +309,9 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
   "macworld-touchscreen-guide": (
     "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html", nil
   ),
-  "notchdude-air-13-m2-later": (
-    "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    "MacBook Air 13-inch (M2, 2022 and later) Yes"
-  ),
-  "notchdude-air-15-later": (
-    "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    "MacBook Air 15-inch (2023 and later) Yes"
-  ),
-  "notchdude-neo-no-notch": (
-    "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
-    "MacBook Neo (A18 Pro, 2026) No"
-  ),
+  // table rows: their cells are not one run of the page's text
+  "notchdude-air-13-m2-later": ("https://www.notchdude.com/blog/which-macbooks-have-a-notch.html", nil),
+  "notchdude-air-15-later": ("https://www.notchdude.com/blog/which-macbooks-have-a-notch.html", nil),
   "notchdude-pro-14-16-later": (
     "https://www.notchdude.com/blog/which-macbooks-have-a-notch.html",
     "The 14-inch and 16-inch MacBook Pro models from 2021 onward do."
@@ -408,7 +395,7 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
   @Test func everyCutoutCitationNamesTheGenerationItCovers() throws {
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(uncoveredCutoutCitations(catalogue).isEmpty, "\(uncoveredCutoutCitations(catalogue))")
-    #expect(catalogue.models.filter { $0.expectedCutout != nil }.count == 39)
+    #expect(catalogue.models.filter { $0.expectedCutout != nil }.count == 38)
     // each source cited for a model it does not cover: another size, another generation, a year before the source's
     // range or after its end, another kind, no pinned generation
     func model(_ name: String, _ kind: CutoutKind, _ id: String) -> ModelCatalogue.Model {
@@ -418,7 +405,6 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
     let air13 = "notchdude-air-13-m2-later"
     let air15 = "notchdude-air-15-later"
     let m1Air = "notchdude-which-macbooks"
-    let neo = "notchdude-neo-no-notch"
     let pro = "notchdude-pro-14-16-later"
     let bad = ModelCatalogue(
       sources: catalogue.sources,
@@ -428,14 +414,11 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
         model("MacBook Air 15-inch M2", .notch, air13),
         model("MacBook Air 13-inch M1", .notch, air13),
         model("MacBook Air (M1, 2020)", .notch, air13),
-        model("MacBook Air 13-inch M2", .notch, neo),
         model("MacBook Air 13-inch M2", .noCutout, air13),
         model("MacBook Air 13-inch M5", .notch, m1Air),
-        model("MacBook Neo (A18 Pro)", .notch, neo),
         model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .hole, pro),
         model("MacBook Pro 14-inch PROLED, M5 Pro or M5 Max", .notch, pro),
         model("MacBook Pro 14-inch (2020, unreleased)", .notch, pro),
-        model("MacBook Neo (2027, unreleased)", .noCutout, neo),
         model("Unlisted Mac", .notch, air15),
       ])
     #expect(
@@ -451,12 +434,25 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
       },
       models: [model("MacBook Air 15-inch M5", .notch, air15)])
     #expect(uncoveredCutoutCitations(unyeared).count == 1)
+    // a closed range whose `supports` omits the year it ends at covers no model of that year, though the start year,
+    // family, and kind match
+    func closed(_ supports: String) -> ModelCatalogue {
+      ModelCatalogue(
+        sources: [
+          .init(
+            id: "synthetic-closed-range", publisher: "Synthetic", title: "Synthetic", dated: nil, read: "2026-12-27",
+            supports: supports, url: "https://example.com/", quote: nil)
+        ],
+        models: [model("MacBook Air 13-inch M3", .notch, "synthetic-closed-range")])
+    }
+    #expect(uncoveredCutoutCitations(closed("the MacBook Air 13-inch from 2022 has a notch")).count == 1)
+    #expect(uncoveredCutoutCitations(closed("the MacBook Air 13-inch from 2022 to 2024 has a notch")).isEmpty)
     // and each is covered where it should be
     let good = ModelCatalogue(
       sources: catalogue.sources,
       models: [
         model("MacBook Air 13-inch M3", .notch, air13), model("MacBook Air 15-inch M5", .notch, air15),
-        model("MacBook Air (M1, 2020)", .noCutout, m1Air), model("MacBook Neo (A18 Pro)", .noCutout, neo),
+        model("MacBook Air (M1, 2020)", .noCutout, m1Air),
         model("MacBook Pro 16-inch M4 Pro or M4 Max", .notch, pro),
         model("MacBook Pro 16-inch PROLED, M5 Pro or M5 Max", .hole, "sixcolors-review"),
       ])
