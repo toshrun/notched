@@ -8,6 +8,7 @@ import NotchedProfiles
 
 #if canImport(NotchedMac)
   import NotchedMac
+  import NotchedOutline
 #endif
 
 public enum Operations {
