@@ -130,7 +130,8 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     for (name, record, profile, alone, against) in vectors {
       try writeVector(record, name)
       let stored = try vectorBytes(name)
-      #expect(stored == (try record.fileBytes()), "\(name) differs from this implementation")
+      let written = try record.fileBytes()
+      #expect(stored == written, "\(name) differs from this implementation")
       let report = validateVisualCheck(bytes: stored)
       if let alone {
         #expect(report.problems.count == 1 && report.problems[0].hasPrefix(alone), "\(name): \(report.problems)")
@@ -210,7 +211,8 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
       #expect(report.problems.count == 1 && named(report.problems, "glow-not-for-judging"), "\(report.problems)")
     }
     // a glow record that marks nothing, or marks no segment at all, is valid
-    #expect(validateVisualCheck(try makeCheck(of: seed, style: .glow, segments: []).json).ok)
+    let glowJSON = try makeCheck(of: seed, style: .glow, segments: []).json
+    #expect(validateVisualCheck(glowJSON).ok)
     // the same marks in a crisp record are valid
     #expect(
       validateVisualCheck(try makeCheck(of: seed, segments: [VisualCheckEntry(segment: .topEdge, result: .fits)]).json)
@@ -289,7 +291,8 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     let refused = stored.problems(against: notch)
     #expect(refused.count == 1 && named(refused, "segment-not-in-profile"), "\(refused)")
     #expect(try found(.cutoutRing, in: notch).count == 1)
-    #expect(named(try found(.cutoutRing, in: notch), "segment-not-in-profile"))
+    let ringProblems = try found(.cutoutRing, in: notch)
+    #expect(named(ringProblems, "segment-not-in-profile"))
     for segment in [VisualCheckSegment.shoulderLeft, .shoulderRight, .cutoutSideLeft, .cutoutSideRight, .cutoutBottom] {
       #expect(try found(segment, in: hole).count == 1, "\(segment) in a hole")
       #expect(try found(segment, in: none).count == 1, "\(segment) with no cut-out")
@@ -494,7 +497,8 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     let digest = profile.digest
     let bytes = try profile.fileBytes()
 
-    let record = try makeCheck(of: profile, segments: [VisualCheckEntry(segment: .topEdge, result: .fits)])  // creating
+    // creating a check leaves the profile as it was
+    let record = try makeCheck(of: profile, segments: [VisualCheckEntry(segment: .topEdge, result: .fits)])
     let encoded = try record.fileBytes()  // encoding
     let report = validateVisualCheck(bytes: encoded)  // validating
     #expect(report.ok)
