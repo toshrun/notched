@@ -128,7 +128,7 @@ extension ReportedInputs {
 
 /// The NSScreen showing display `id`.
 @MainActor
-func screen(for id: CGDirectDisplayID) -> NSScreen? {
+package func screen(for id: CGDirectDisplayID) -> NSScreen? {
   NSScreen.screens.first {
     ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
   }
@@ -144,7 +144,7 @@ func operatingSystemVersion() -> String {
 }
 
 /// The OS build, such as `25B78`: `kern.osversion`.
-func operatingSystemBuild() -> String { sysctlString("kern.osversion") ?? "unknown" }
+package func operatingSystemBuild() -> String { sysctlString("kern.osversion") ?? "unknown" }
 
 func sysctlString(_ name: String) -> String? {
   var size = 0

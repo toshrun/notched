@@ -46,8 +46,8 @@ public enum OutlineFailure: Error, Equatable, Sendable, CustomStringConvertible 
 
   public var description: String {
     switch self {
-    case .noPath: "the screen has no bezelPath"
-    case .notBezierPath: "bezelPath is not an NSBezierPath"
+    case .noPath: "the screen has no outline path"
+    case .notBezierPath: "the outline path is not an NSBezierPath"
     case .unequalScales(let x, let y):
       "the path's bounds scale the frame by \(x) across and \(y) down, which differ by more than \(BezelNormalisation.scaleTolerance)"
     case .notClosed: "the path is not one closed outline"

@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 import NotchedCore
 import NotchedDesign
+import NotchedMac
 import ObjectiveC
 
 /// The outline of `display`, read from its screen. `noPath` when the screen is gone or has no `bezelPath`.
