@@ -172,6 +172,52 @@ private func expectSame(
     #expect(tight["within"] != loose["within"])
   }
 
+  /// A seeds folder holding the synthetic seed; the id `synthetic-seed` is found only there.
+  private func withSeedsFolder(_ body: (String) throws -> Void) throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("parity-seeds-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.copyItem(
+      atPath: seedVector, toPath: dir.appendingPathComponent("Test1,1-3024x1964.json").path)
+    try body(dir.path)
+  }
+
+  /// `export` and `validate-shape` find a seed by id with `--seeds DIR`, as the tools do: a command that drops its seed
+  /// options fails here, since the id is then unknown to it.
+  @Test func getCoverageIsExportCoverageBySeedID() throws {
+    try withSeedsFolder { dir in
+      try expectSame(
+        Operations.coverage(profile, mode: nil),
+        cli: ["export", "synthetic-seed", "--format", "coverage", "--seeds", dir],
+        tool: "get_coverage", arguments: #"{"profile":"synthetic-seed"}"#, sameBytes: false, seeds: .folder(dir))
+    }
+  }
+
+  @Test(arguments: Operations.PathFormat.allCases)
+  func exportPathIsExportBySeedID(format: Operations.PathFormat) throws {
+    try withSeedsFolder { dir in
+      try expectSame(
+        Operations.path(profile, format: format, offset: 4),
+        cli: ["export", "synthetic-seed", "--format", format.rawValue, "--offset=4.0", "--json", "--seeds", dir],
+        tool: "export_path", arguments: #"{"profile":"synthetic-seed","format":"\#(format.rawValue)","offset":4.0}"#,
+        seeds: .folder(dir))
+    }
+  }
+
+  @Test func validateShapeIsValidateShapeBySeedID() throws {
+    let shape = "M1328 0 L1696 0 L1696 64 L1328 64 Z"
+    try withSeedsFolder { dir in
+      try expectSame(
+        try Operations.validateShape(profile, shape: shape, tolerance: 9.0),
+        cli: ["validate-shape", "synthetic-seed", "--path", shape, "--tolerance", "9.0", "--json", "--seeds", dir],
+        tool: "validate_shape",
+        arguments: #"{"profile":"synthetic-seed","svg_or_path":"\#(shape)","tolerance":9.0}"#,
+        seeds: .folder(dir))
+    }
+  }
+
+  // `design` has no tool; its seed options are checked in SeedCommandTests and ProfileCommandsTakeSeedOptionsTests.
+
   /// A framebuffer at half the panel's size: the same outline is half as large in `framebuffer-px`, so the space and the
   /// geometry change the document. `transform --display` has no case here: it needs a live display id, which no
   /// deterministic test has.
