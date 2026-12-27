@@ -153,14 +153,9 @@ public struct NotchShape: Equatable, Sendable {
       Point(x: centre, y: 0), Point(x: right + shoulder, y: 0),
     ]
     func arc(cx: Double, cy: Double, rx: Double, ry: Double, exponent: Double, from a0: Double, to a1: Double) {
-      let length = max(rx, ry) * abs(a1 - a0)
-      let n = max(1, Int((length / step).rounded(.up)))
+      let n = Self.arcSteps(rx: rx, ry: ry, from: a0, to: a1, step: step)
       for k in 0...n {
-        let a = a0 + (a1 - a0) * Double(k) / Double(n)
-        raw.append(
-          Point(
-            x: cx + rx * pow(abs(cos(a)), 2 / exponent) * (cos(a) < 0 ? -1 : 1),
-            y: cy + ry * pow(abs(sin(a)), 2 / exponent) * (sin(a) < 0 ? -1 : 1)))
+        raw.append(Self.arcPoint(cx: cx, cy: cy, rx: rx, ry: ry, exponent: exponent, from: a0, to: a1, k: k, of: n))
       }
     }
     if shoulder > 0 {
@@ -184,6 +179,24 @@ public struct NotchShape: Equatable, Sendable {
     }
     raw.append(Point(x: centre, y: depth))
     return densified(deduplicated(raw), step: step)
+  }
+
+  /// How many steps `rightHalf(step:)` divides an arc of radii `rx` and `ry` from angle `a0` to `a1` into: enough that
+  /// its points are about `step` apart, and at least one.
+  static func arcSteps(rx: Double, ry: Double, from a0: Double, to a1: Double, step: Double) -> Int {
+    let length = max(rx, ry) * abs(a1 - a0)
+    return max(1, Int((length / step).rounded(.up)))
+  }
+
+  /// Point `k` of the `n` steps of a superellipse arc of squareness `exponent` about (`cx`, `cy`), from angle `a0` to
+  /// `a1`: the point `rightHalf(step:)` draws there, bit for bit.
+  static func arcPoint(
+    cx: Double, cy: Double, rx: Double, ry: Double, exponent: Double, from a0: Double, to a1: Double, k: Int, of n: Int
+  ) -> Point<PanelPixels> {
+    let a = a0 + (a1 - a0) * Double(k) / Double(n)
+    return Point(
+      x: cx + rx * pow(abs(cos(a)), 2 / exponent) * (cos(a) < 0 ? -1 : 1),
+      y: cy + ry * pow(abs(sin(a)), 2 / exponent) * (sin(a) < 0 ? -1 : 1))
   }
 
   /// The right half of the outline for ordering, 0.25 px apart.
