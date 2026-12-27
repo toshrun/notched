@@ -77,7 +77,7 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
 targets += [
   .target(name: "Notched", dependencies: umbrellaDependencies),
   .testTarget(
-    name: "ScreenShapeTests", dependencies: ["Notched", "NotchedCore", "NotchedProfiles"],
+    name: "ScreenShapeTests", dependencies: ["Notched", "NotchedCore", "NotchFitCore", "NotchedProfiles"],
     path: "Tests/ScreenShapeTests"),
   .target(name: "NotchedTools", dependencies: toolsDependencies),
   // the `notched` command; a module named notched would share its build folder with Notched on a case-insensitive disk
