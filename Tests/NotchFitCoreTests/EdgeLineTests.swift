@@ -6,8 +6,26 @@ import NotchFitCore
 import NotchedCore
 import Testing
 
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
+  import Glibc
+#endif
+
 private let writing = ProcessInfo.processInfo.environment["NOTCHED_WRITE_VECTORS"] == "1"
 private let vectorDir = packageRoot.appendingPathComponent("vectors")
+
+/// The CPU time the calling thread has used, in seconds: unlike the wall clock, other suites running in parallel on a
+/// loaded machine do not add to it. The edge line spawns no work of its own, so its cost is all on the calling thread.
+private func threadCPUSeconds() -> Double {
+  var ts = timespec()
+  #if canImport(Glibc)
+    clock_gettime(clockid_t(CLOCK_THREAD_CPUTIME_ID), &ts)
+  #else
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)
+  #endif
+  return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9
+}
 
 /// Whether this is a release build: timing is judged only there.
 #if DEBUG
@@ -569,15 +587,14 @@ private func components(_ image: EdgeLineImage, atLeast level: UInt8 = 1) -> Int
         bottomLeft: .superellipse(radius: 56, exponent: 4), bottomRight: .superellipse(radius: 56, exponent: 4)))
     profile = try profile.sealed()
     let mode = native(profile)
-    let clock = ContinuousClock()
     var image = try edgeLine(profile, mode: mode)  // warm-up
-    var best = Duration.seconds(1_000)
+    var best = Double.infinity
     for _ in 0..<3 {
-      let start = clock.now
+      let start = threadCPUSeconds()
       image = try edgeLine(profile, mode: mode)
-      best = min(best, clock.now - start)
+      best = min(best, threadCPUSeconds() - start)
     }
-    #expect(best < .seconds(1), "best of 3: \(best)")
+    #expect(best < 1, "best of 3: \(best) s of thread CPU time")
     #expect(image.width == 3456 && image.height == 2234)
     #expect(components(image) == 1)
   }
