@@ -6,6 +6,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ## Unreleased (0.5.0)
 
+### Changed
+
+- **The macOS outline reader is its own product, `NotchedOutline` (#180).** `readScreenOutline` moves from `NotchedMac` to `NotchedOutline`, so a build of `Notched` or `NotchedMac` holds no use of the private `NSScreen.bezelPath`; `notched`, `notched-mcp`, and the Notched app depend on it. A caller of `readScreenOutline` adds `import NotchedOutline`. `OutlineFailure.description` for `noPath` and `notBezierPath` no longer names the selector; `doctor` prints the same lines as before.
+
 ### Added
 
 - **A hand fit saves the screen corners a person fits (#178).** A notch or hole fit that confirmed a screen corner writes `panel.corners` (schema 0.7, no `technology`): the curve and radius of each confirmed corner, `square` for one macOS reports square, and nothing for one left unmeasured or never reached. Reopening the seed shows them as saved; a seed with no corners starts them from the macOS outline as before, and a fit that confirmed none writes the same bytes.

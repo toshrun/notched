@@ -60,6 +60,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 
 ## Rules
 
+- `Notched` uses public API only. The private `NSScreen.bezelPath` is read in `NotchedOutline`, which `Notched` and `NotchedMac` do not depend on; the command line, the MCP server, and the Notched app do.
 - Never returns `nil` for a real screen. The floor is the rectangle macOS reports, with `trust: .systemReported`.
 - `trust` comes with every value, so a seed can never be shown as a measurement.
 - Points out, pixels only for screenshot calls. No typed pixel spaces in the surface.

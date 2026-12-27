@@ -2,6 +2,7 @@ import AppKit
 import NotchedCore
 import NotchedDesign
 import NotchedMac
+import NotchedOutline
 import NotchedTestSupport
 import Testing
 
