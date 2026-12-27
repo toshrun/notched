@@ -6,6 +6,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ## Unreleased (0.5.0)
 
+### Changed
+
+- **The macOS outline reader is its own product, `NotchedOutline` (#180).** `readScreenOutline` moves from `NotchedMac` to `NotchedOutline`, so a build of `Notched` or `NotchedMac` holds no use of the private `NSScreen.bezelPath`; `notched`, `notched-mcp`, and the Notched app depend on it. A caller of `readScreenOutline` adds `import NotchedOutline`. `OutlineFailure.description` for `noPath` and `notBezierPath` no longer names the selector; `doctor` prints the same lines as before.
+
 ### Added
 
 - **The edge line of a profile (#176).** `edgeLine` and `edgeLineGlow` in `NotchFitCore` draw a line one panel pixel wide on the last visible pixels of the panel, by exact area: the panel less its corners and the cut-out, each stretch named (`EdgeSegmentName`). A corner left out is drawn square and named in `unmeasuredCorners`; a stated square corner is not. A scaled mode is refused with the mode in the message (`edgeLineModeProblem`). The corner curve is the one `ScreenShape.visibleOutline()` draws. New vectors under `vectors/edge-line-1/`.
