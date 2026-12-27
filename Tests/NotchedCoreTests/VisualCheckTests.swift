@@ -152,6 +152,32 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     #expect(try Profile.decode(JSONValue.parse([UInt8](profileFile))).digest == crisp.profileDigest)
   }
 
+  /// A segment the schema does not name is refused by the schema; the record is sealed, so nothing else is wrong.
+  @Test func aSegmentTheSchemaDoesNotNameIsRefused() throws {
+    let seed = try syntheticProfile(id: "synthetic-seed")
+    let sealed = try makeCheck(of: seed, segments: [VisualCheckEntry(segment: .topEdge, result: .fits)])
+    guard case .object(var o) = sealed.json else { throw NotchedError(.file, "not an object") }
+    o["segments"] = .array([
+      .object(["segment": .string("top-edge"), "result": .string("fits")]),
+      .object(["segment": .string("cutout-middle"), "result": .string("fits")]),
+    ])
+    o["digest"] = nil
+    o["digest"] = .string(SHA256.hash(try JSONValue.object(o).canonicalCompact()).prefixed)
+    let bytes = try JSONValue.object(o).canonicalPretty()
+    let name = "record-synthetic-unknown-segment.json"
+    if writingChecks {
+      try FileManager.default.createDirectory(at: checkVectorDir, withIntermediateDirectories: true)
+      try Data(bytes).write(to: checkVectorDir.appendingPathComponent(name))
+    }
+    #expect(try vectorBytes(name) == bytes, "\(name) differs from this implementation")
+    let report = validateVisualCheck(bytes: bytes)
+    #expect(
+      report.record == nil && report.problems.count >= 1 && report.problems.allSatisfy { $0.hasPrefix("/") },
+      "\(report.problems)")
+    #expect(
+      report.problems.contains { $0.contains("cutout-middle") || $0.contains("segments/1") }, "\(report.problems)")
+  }
+
   @Test func aHolesRingCanBeMarkedAndANotchRecordHasNone() throws {
     let seed = try syntheticProfile()
     #expect(!allSegments.contains(.cutoutRing) && VisualCheckSegment.allCases.contains(.cutoutRing))
@@ -170,7 +196,8 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
       names == [
         "record-synthetic-crisp.json", "record-synthetic-duplicate.json", "record-synthetic-glow-marked.json",
         "record-synthetic-glow.json", "record-synthetic-misfit-on-fit.json", "record-synthetic-ring-on-notch.json",
-        "record-synthetic-unmeasured-corner.json", "record-synthetic-wrong-digest.json",
+        "record-synthetic-unknown-segment.json", "record-synthetic-unmeasured-corner.json",
+        "record-synthetic-wrong-digest.json",
       ])
   }
 
@@ -371,8 +398,7 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var saved: [String] = []
     for n in 1...4 {
-      let url = VisualCheckFolder.freeURL(for: record, in: folder)
-      try Data("record \(n)".utf8).write(to: url)
+      let url = try VisualCheckFolder.save(Data("record \(n)".utf8), for: record, in: folder)
       saved.append(url.lastPathComponent)
     }
     #expect(
@@ -383,6 +409,45 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     for (n, name) in saved.enumerated() {
       #expect(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) == "record \(n + 1)")
     }
+  }
+
+  /// A name taken after `freeURL` looked is skipped, not written over, and saves that run at once each keep their own
+  /// file.
+  @Test func aSaveNeverWritesOverAFileEvenWhenSavesRaceOrTheNameWasTaken() throws {
+    let record = try makeCheck(of: try syntheticProfile(id: "synthetic-seed"))
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("race-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // the name `freeURL` suggests is taken before the write
+    let suggested = VisualCheckFolder.freeURL(for: record, in: folder)
+    try Data("earlier".utf8).write(to: suggested)
+    let saved = try VisualCheckFolder.save(Data("later".utf8), for: record, in: folder)
+    #expect(saved.lastPathComponent == VisualCheckFolder.fileName(for: record, copy: 2))
+    #expect(try String(contentsOf: suggested, encoding: .utf8) == "earlier")
+    // many saves at once
+    final class Box: @unchecked Sendable {
+      let lock = NSLock()
+      var urls: [URL] = []
+      var failures = 0
+    }
+    let box = Box()
+    DispatchQueue.concurrentPerform(iterations: 40) { n in
+      do {
+        let url = try VisualCheckFolder.save(Data("racer \(n)".utf8), for: record, in: folder)
+        box.lock.lock()
+        box.urls.append(url)
+        box.lock.unlock()
+      } catch {
+        box.lock.lock()
+        box.failures += 1
+        box.lock.unlock()
+      }
+    }
+    #expect(box.failures == 0 && Set(box.urls).count == 40)
+    let contents = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    #expect(contents.count == 42, "\(contents.count)")
+    let texts = try box.urls.map { try String(contentsOf: $0, encoding: .utf8) }
+    #expect(Set(texts) == Set((0..<40).map { "racer \($0)" }))
   }
 
   /// No field of the schema holds free text: each string is a pattern, an enum, or a constant, so a serial number, host

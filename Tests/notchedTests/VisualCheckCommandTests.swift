@@ -68,6 +68,7 @@ private func problems(_ arguments: [String]) throws -> (status: Int32, problems:
       ("record-synthetic-glow-marked.json", "glow-not-for-judging: "),
       ("record-synthetic-duplicate.json", "segment-duplicate: "),
       ("record-synthetic-misfit-on-fit.json", "/"),
+      ("record-synthetic-unknown-segment.json", "/"),
     ]
     for (name, prefix) in cases {
       let r = try problems([check(name)])
@@ -104,6 +105,18 @@ private func problems(_ arguments: [String]) throws -> (status: Int32, problems:
     #expect(other.problems.count == 1 && other.problems[0].hasPrefix("profile-not-found: "), "\(other)")
   }
 
+  @Test func validateNamesAProfilesFolderThatIsMissingOrNotAFolder() throws {
+    let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-" + UUID().uuidString).path
+    let missingRun = try notched(["validate", check("record-synthetic-crisp.json"), "--profiles", missing])
+    #expect(missingRun.status != 0 && missingRun.stderr.contains(missing), "\(missingRun)")
+    #expect(!missingRun.stdout.contains("profile-not-found") && !missingRun.stderr.contains("profile-not-found"))
+    // a file is not a folder
+    let file = check("record-synthetic-glow.json")
+    let fileRun = try notched(["validate", check("record-synthetic-crisp.json"), "--profiles", file])
+    #expect(fileRun.status != 0 && fileRun.stderr.contains(file), "\(fileRun)")
+    #expect(!fileRun.stdout.contains("profile-not-found") && !fileRun.stderr.contains("profile-not-found"))
+  }
+
   /// A record beside a profile changes nothing that `show` and `doctor` say of it.
   @Test func aRecordChangesNeitherShowNorDoctor() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("with-record-" + UUID().uuidString)
@@ -111,7 +124,7 @@ private func problems(_ arguments: [String]) throws -> (status: Int32, problems:
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.copyItem(atPath: seedVector, toPath: folder.appendingPathComponent("seed.json").path)
     func report() throws -> [String] {
-      let show = try notched(["show", seedVector, "--json"])
+      let show = try notched(["show", folder.appendingPathComponent("seed.json").path, "--json"])
       let doctor = try notched(["doctor", "--record", nativeRecord, "--profiles", folder.path, "--no-seeds", "--json"])
       #expect(show.status == 0 && doctor.status == 0, "\(show.stderr) \(doctor.stderr)")
       return [show.stdout, doctor.stdout]

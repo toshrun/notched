@@ -17,13 +17,32 @@ public enum VisualCheckFolder {
   }
 
   /// The file a record is saved to in `folder`: its own name, or with the first number (`.2`, `.3`, ...) that names no
-  /// file there. A record is never written over an earlier one.
+  /// file there. The name is a suggestion only: a file can appear before it is written, so a save goes through
+  /// `save(_:for:in:)`, which never writes over a file.
   public static func freeURL(for record: VisualCheck, in folder: URL) -> URL {
     var copy = 1
     while true {
       let url = folder.appendingPathComponent(fileName(for: record, copy: copy))
       if !FileManager.default.fileExists(atPath: url.path) { return url }
       copy += 1
+    }
+  }
+
+  /// Writes `bytes` to a new file for `record` in `folder`, under its own name or the first numbered name no file has,
+  /// and returns the file. The write creates the file only when none exists, so a record is never written over an
+  /// earlier one, however many saves run at once; a name taken between the check and the write is skipped.
+  /// - Throws: the write's error when the folder cannot be written; a name that exists is never an error.
+  @discardableResult
+  public static func save(_ bytes: Data, for record: VisualCheck, in folder: URL) throws -> URL {
+    var copy = 1
+    while true {
+      let url = folder.appendingPathComponent(fileName(for: record, copy: copy))
+      do {
+        try bytes.write(to: url, options: .withoutOverwriting)
+        return url
+      } catch let error as CocoaError where error.code == .fileWriteFileExists {
+        copy += 1
+      }
     }
   }
 }

@@ -58,13 +58,23 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
       ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [seed], allowSeed: true)
     }
     let before = shape()
+    let outlineBefore = before.visibleOutline()
     for result in VisualCheckResult.allCases {
       _ = try VisualCheck(
         of: seed, mode: .init(framebufferWidth: 3024, framebufferHeight: 1964, native: true, scale: 2), osBuild: "0A0",
         handle: "test", date: "2026-11-03", style: .crisp,
         segments: [VisualCheckEntry(segment: .topEdge, result: result)])
     }
+    // a record that marks every segment as not fitting
+    _ = try VisualCheck(
+      of: seed, mode: .init(framebufferWidth: 3024, framebufferHeight: 1964, native: true, scale: 2), osBuild: "0A0",
+      handle: "test", date: "2026-11-03", style: .crisp,
+      segments: VisualCheckSegment.allCases.filter { $0 != .cutoutRing }.map {
+        VisualCheckEntry(segment: $0, result: .doesNotFit)
+      })
     let after = shape()
+    #expect(
+      after.visibleOutline() == outlineBefore && before.visibleOutline() == outlineBefore && !outlineBefore.isEmpty)
     #expect(after.trust == before.trust && after.profileID == before.profileID)
     #expect(after.profileDigest == before.profileDigest && after.profileDigest == seed.digest)
     #expect(after.cutout == before.cutout && after.unmeasuredCorners == before.unmeasuredCorners)

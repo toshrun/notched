@@ -4,7 +4,7 @@
 public let visualCheckSchemaText = #"""
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/iamramtin/notched/schema/visual-check.schema.json",
+    "$id": "https://github.com/toshrun/notched/schema/visual-check.schema.json",
     "title": "Notched visual-check record",
     "description": "What one person saw when a profile's outline was drawn over the real display: per segment, whether the drawn edge fits the housing. A record is an opinion about a profile, never a measurement: it names the profile by id and digest, never changes it, and never raises its status. style crisp is judged; style glow is not for judging, and the rule glow-not-for-judging, which `notched validate` reports by name, refuses a glow record that marks any segment. See docs/definition.md.",
     "type": "object",

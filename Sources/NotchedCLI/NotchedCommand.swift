@@ -299,6 +299,13 @@ struct Validate: ParsableCommand {
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
+    if let directory = profilesDirectory {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory) else {
+        throw NotchedError(.file, "--profiles \(directory) does not exist")
+      }
+      guard isDirectory.boolValue else { throw NotchedError(.file, "--profiles \(directory) is a file, not a folder") }
+    }
     var items: [JSONValue] = []
     var allOK = true
     for path in profiles {
