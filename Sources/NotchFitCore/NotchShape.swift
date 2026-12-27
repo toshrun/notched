@@ -173,7 +173,8 @@ public struct NotchShape: Equatable, Sendable {
       }
     }
     if cornerX > 0, cornerY > 0 {
-      arc(cx: right - cornerX, cy: depth - cornerY, rx: cornerX, ry: cornerY, exponent: exponent, from: 0, to: .pi / 2)
+      let corner = lowerCornerArc(step: step)
+      for k in 0...corner.steps { raw.append(corner.point(k)) }
     } else {
       raw.append(Point(x: right, y: depth))
     }
@@ -197,6 +198,15 @@ public struct NotchShape: Equatable, Sendable {
     return Point(
       x: cx + rx * pow(abs(cos(a)), 2 / exponent) * (cos(a) < 0 ? -1 : 1),
       y: cy + ry * pow(abs(sin(a)), 2 / exponent) * (sin(a) < 0 ? -1 : 1))
+  }
+
+  /// The right lower corner's arc as `rightHalf(step:)` draws it: its step count, and point `k` of those steps.
+  func lowerCornerArc(step: Double) -> (steps: Int, point: (Int) -> Point<PanelPixels>) {
+    let (cx, cy, rx, ry, exponent) = (right - cornerX, depth - cornerY, cornerX, cornerY, exponent)
+    let n = Self.arcSteps(rx: rx, ry: ry, from: 0, to: .pi / 2, step: step)
+    return (
+      n, { Self.arcPoint(cx: cx, cy: cy, rx: rx, ry: ry, exponent: exponent, from: 0, to: .pi / 2, k: $0, of: n) }
+    )
   }
 
   /// The right half of the outline for ordering, 0.25 px apart.

@@ -499,7 +499,7 @@ public struct HandFit: Equatable, Sendable {
 
   /// The fit with mirrored sides and round shoulders that drew a seed saved mirrored (measurement version
   /// `notchFitVersion`), or nil: the search of `apart(from:)` for two equal sides.
-  private static func mirroredFit(from seed: Profile) -> HandFit? {
+  static func mirroredFit(from seed: Profile) -> HandFit? {
     apart(from: seed, shoulderExponent: roundExponent, accepting: .mirrored)
   }
 
@@ -603,17 +603,10 @@ public struct HandFit: Equatable, Sendable {
 
     /// Point `k` of the side's lower-corner arc and the arc's step count, as `drawn` draws them.
     func cornerArc(_ v: NotchShape.Side, exponent: Double) -> (steps: Int, point: (Int) -> Point<PanelPixels>) {
-      let right = centre + v.halfWidth
-      let cx = right - v.cornerX
-      let cy = depth - v.cornerY
-      let n = NotchShape.arcSteps(rx: v.cornerX, ry: v.cornerY, from: 0, to: .pi / 2, step: 0.2)
-      return (
-        n,
-        {
-          NotchShape.arcPoint(
-            cx: cx, cy: cy, rx: v.cornerX, ry: v.cornerY, exponent: exponent, from: 0, to: .pi / 2, k: $0, of: n)
-        }
-      )
+      NotchShape(
+        centre: centre, halfWidth: v.halfWidth, depth: depth, cornerX: v.cornerX, cornerY: v.cornerY,
+        exponent: exponent
+      ).lowerCornerArc(step: 0.2)
     }
 
     /// Whether the side's lower corner ends on a vertex of the bottom. The arc's last point is computed, not taken as
@@ -649,7 +642,8 @@ public struct HandFit: Equatable, Sendable {
     }
 
     /// What each side could be, at any squareness: the shoulder ends at a vertex on the edge, and the corner's arc
-    /// starts at a vertex on the edge and ends on the bottom.
+    /// starts at a vertex on the edge. Where the arc ends on the bottom depends on the squareness, so `candidates`
+    /// tests that.
     func readings(_ side: Side) -> [NotchShape.Side] {
       var out: [NotchShape.Side] = []
       for shoulder in 0...Int(depth / 2) {

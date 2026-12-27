@@ -1,29 +1,37 @@
 import Foundation
-import NotchFitCore
 import NotchedCore
 import NotchedDesign
 import NotchedTestSupport
 import Testing
 
+@testable import NotchFitCore
+
 /// Opening a seed NotchFit wrote gives back the fit it was saved with, within the time limits of decision 175.4: 1 s
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
-/// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline, and a contour no fit draws, opened in under 2 s before too and keep the
-/// 1 s limit (decision 175.10), but for the synthetic seed under its own measurement (decision 175.12).
+/// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
+/// keeps the 1 s limit (decision 175.10). For a contour no fit draws, the search this issue changed is timed, not the
+/// whole open, which the two-radius model fit takes (decisions 175.12 and 175.14).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
 
-  /// Opens `seed` as NotchFit does, up to three times: the reading, and the shortest time an open took. It stops at
-  /// the first open under `limit`, or at the first over five times it, so a slow open is not repeated.
-  private func open(_ seed: Profile, limit: Duration) -> (reading: Reading, time: Duration) {
+  /// Runs `body` up to three times: its result, and the shortest time a run took. It stops at the first run under
+  /// `limit`, or at the first over five times it, so a slow run is not repeated.
+  private func timed<T>(limit: Duration, _ body: () -> T) -> (value: T, time: Duration) {
     let clock = ContinuousClock()
-    var reading: Reading = (nil, false)
+    var value: T?
     var best: Duration?
     for _ in 0..<3 {
-      let time = clock.measure { reading = HandFit.start(reading: seed) }
+      let time = clock.measure { value = body() }
       best = min(best ?? time, time)
       if time < limit || time > limit * 5 { break }
     }
-    return (reading, best!)
+    return (value!, best!)
+  }
+
+  /// Opens `seed` as NotchFit does, timed as `timed(limit:_:)` times it.
+  private func open(_ seed: Profile, limit: Duration) -> (reading: Reading, time: Duration) {
+    let (reading, time) = timed(limit: limit) { HandFit.start(reading: seed) }
+    return (reading, time)
   }
 
   /// Fails when `time` is not under `limit`, in a release build only: a debug build runs the search about 100 times
@@ -120,7 +128,7 @@ import Testing
   }
 
   /// A file that says its sides are mirrored is not searched for sides apart, even when its contour has them: it starts
-  /// from the two-radius model, and is not flagged unreadable (decision 175.2).
+  /// from the two-radius model, mirrored, and is not flagged unreadable (decision 175.2). Before, it read back apart.
   @Test func aSeedLabelledMirroredIsNotReadAsApart() throws {
     var f = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 188, depth: 64)
     f.split()
@@ -130,8 +138,10 @@ import Testing
     var seed = try saved(f)
     #expect(HandFit.start(reading: seed).fit == f)
     seed.measurements = [Measurement(method: .handFit, version: notchFitVersion, date: "2026-11-07", contributor: "x")]
+    seed = try seed.sealed()
     let reading = HandFit.start(reading: seed)
-    #expect(reading.fit?.sides != .apart && reading.fit != f && !reading.unreadableApart)
+    #expect(reading.fit == fit(halfWidth: 200, depth: 64, corner: 18, shoulder: 1))
+    #expect(reading.fit?.sides == .mirrored && !reading.unreadableApart)
   }
 
   /// The schema 0.6 vector, a seed saved from Apple's real display outline (version 0.3.0): 0.05 s before.
@@ -154,23 +164,33 @@ import Testing
 
   // MARK: a contour no fit draws
 
-  /// The synthetic seed, which no fit draws, under each version a seed can carry: the answer before, the two-radius
-  /// start for its own row-mask measurement and nil for a hand fit's, flagged unreadable only when the version says its
-  /// sides were apart. Before, these opened in 1.32, 0.93, 0.92, and 1.65 s.
+  /// The synthetic seed, which no fit draws, under each version a seed can carry, sealed as a file holds it: the answer
+  /// before, its two-radius start, flagged unreadable only when the version says its sides were apart. The search the
+  /// version leads to must fail within the limit, a quarter of its time before or 30 times its time now: the search
+  /// for sides apart (0.0.0, 0.85 s before), the mirrored search (0.1.0, where the search for sides apart took 0.85 s
+  /// before), and `isUnreadableApart` (0.2.0 and 0.3.0, 0.76 and 0.73 s before). The whole open, 1.27 to 2.09 s before
+  /// and about 0.42 s now, is the two-radius model fit, outside #175, and not timed (decision 175.12).
   @Test(arguments: [
-    ("0.0.0", fit(halfWidth: 184, depth: 64, corner: 20, shoulder: 0), false), (notchFitVersion, nil, false),
-    (handFitVersion, nil, true), (outlineFitVersion, nil, true),
+    ("0.0.0", false, Duration.milliseconds(290)), (notchFitVersion, false, .milliseconds(210)),
+    (handFitVersion, true, .milliseconds(290)), (outlineFitVersion, true, .milliseconds(280)),
   ])
-  func aContourNoFitDrawsStartsFromTheModel(_ version: String, _ start: HandFit?, _ unreadableApart: Bool) throws {
+  func aContourNoFitDrawsStartsFromTheModel(_ version: String, _ unreadableApart: Bool, _ limit: Duration) throws {
     var seed = try syntheticSeed()
     if version != "0.0.0" {
       seed.measurements = [Measurement(method: .handFit, version: version, date: "2026-11-07", contributor: "x")]
+      seed = try seed.sealed()
     }
-    let limit = Duration.seconds(1)
-    let (reading, time) = open(seed, limit: limit)
-    #expect(reading.fit == start)
+    let reading = HandFit.start(reading: seed)
+    #expect(reading.fit == fit(halfWidth: 184, depth: 64, corner: 20, shoulder: 0))
     #expect(reading.unreadableApart == unreadableApart)
-    // 0.0.0 is not a seed NotchFit writes; its time is the two-radius model fit, outside #175 (decision 175.12)
-    if version != "0.0.0" { expectQuick(time, under: limit, "no fit draws, \(version)") }
+    let (found, time) = timed(limit: limit) {
+      switch version {
+      case notchFitVersion: HandFit.mirroredFit(from: seed) != nil
+      case handFitVersion, outlineFitVersion: !HandFit.isUnreadableApart(seed)
+      default: HandFit.apart(from: seed) != nil
+      }
+    }
+    #expect(!found)
+    expectQuick(time, under: limit, "search of a contour no fit draws, \(version)")
   }
 }
