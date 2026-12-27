@@ -152,7 +152,8 @@ private let pinnedRows: [Pinned] = [
 
 /// The sources as pinned: id, title, `dated` as the page prints it (nil where the page prints no date), and the day
 /// read. The Apple technical-specifications pages first cited are pinned with the day they were first read, 2026-11-28;
-/// the 2021 to 2024 MacBook Pro pages and the M5 pages were read on 2026-12-05; every other source on 2026-11-29, except the five NotchDude entries, one page read again on 2026-12-27.
+/// the 2021 to 2024 MacBook Pro pages and the M5 pages were read on 2026-12-05; every other source on 2026-11-29,
+/// except the five NotchDude entries, one page read again on 2026-12-27.
 private let pinnedSources: [(id: String, title: String, dated: String?, read: String)] = [
   ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 14, 2026", "2026-11-29"),
   ("apple-support-108052", "Identify your MacBook Pro model (108052)", "November 05, 2026", "2026-11-29"),
@@ -405,7 +406,8 @@ private let pinnedAddresses: [String: (url: String, quote: String?)] = [
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(uncoveredCutoutCitations(catalogue).isEmpty, "\(uncoveredCutoutCitations(catalogue))")
     #expect(catalogue.models.filter { $0.expectedCutout != nil }.count == 39)
-    // each source cited for a model it does not cover: another size, an earlier year, another kind, no pinned generation
+    // each source cited for a model it does not cover: another size, an earlier year, another kind,
+    // no pinned generation
     func model(_ name: String, _ kind: CutoutKind, _ id: String) -> ModelCatalogue.Model {
       ModelCatalogue.Model(
         modelIdentifier: name, name: name, identifierSources: [], expectedCutout: .init(kind: kind, sources: [id]))
