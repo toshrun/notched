@@ -10,16 +10,22 @@ public struct MCPTool: Equatable, Sendable {
   public let summary: String
   /// The tool's input schema.
   public let input: JSONValue
+  /// Whether the tool only reads, advertised as the `readOnlyHint` annotation.
+  public let readOnly: Bool
 
-  public init(name: String, summary: String, input: JSONValue) {
+  public init(name: String, summary: String, input: JSONValue, readOnly: Bool) {
     self.name = name
     self.summary = summary
     self.input = input
+    self.readOnly = readOnly
   }
 
   /// The tool as tools/list describes it.
   public var description: JSONValue {
-    .object(["name": .string(name), "description": .string(summary), "inputSchema": input])
+    .object([
+      "name": .string(name), "description": .string(summary), "inputSchema": input,
+      "annotations": .object(["readOnlyHint": .bool(readOnly)]),
+    ])
   }
 }
 
