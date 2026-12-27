@@ -52,21 +52,54 @@
       activeDisplayFacts().first(where: \.isBuiltIn).map { ScreenShape(facts: $0, allowSeed: true) }
     }
 
-    /// The built-in display's shape now, and again after every change to the screens (a mode change, a display
-    /// connected or disconnected). Nothing is sent while no built-in display is active.
+    /// The built-in display's shape now, again after every change to the screens (a mode change, a display connected
+    /// or disconnected), even when it is equal, and again after a change to the seeds folder when the answer differs
+    /// from the last one sent. A seed file newly not parsing holds the answer up to 1 s from when it is first seen, so a
+    /// seed still being written is not sent half made; a file still not parsing then, or not parsing when the stream
+    /// starts, is read again each second for up to 10 s. A screen change reads the folder again; a file rewritten in
+    /// place under the same name, not by rename, is otherwise not seen. The watch ends when the task reading the stream
+    /// ends or is cancelled. Nothing is sent while no built-in display is active.
     @MainActor
     public static var changes: AsyncStream<ScreenShape> {
+      changes(seedsFolder: defaultSeedsFolder(), notifications: .default) { seeds in
+        activeDisplayFacts().first(where: \.isBuiltIn).map {
+          ScreenShape(facts: $0, allowSeed: true, seeds: seeds, published: BundledProfiles.all)
+        }
+      }
+    }
+
+    /// `changes` with the seeds folder, the notification center that posts screen changes, and the shape for a list
+    /// of seeds given: nil when there is no shape to send. A file newly not parsing holds the answer up to `hold`
+    /// seconds from when it is first seen, then is read again every `rereadEvery` seconds for up to `rereadFor` seconds
+    /// while it still does not; a file not parsing at the start is read again the same way, with no hold.
+    @MainActor
+    static func changes(
+      seedsFolder: URL, notifications: NotificationCenter, hold: Double = 1, rereadEvery: Double = 1,
+      rereadFor: Double = 10, shape: @escaping @MainActor ([Profile]) -> ScreenShape?
+    ) -> AsyncStream<ScreenShape> {
       AsyncStream { continuation in
-        if let shape = builtIn { continuation.yield(shape) }
+        let start = SeedsFolder.read(seedsFolder)
+        let sender = ShapeSender(shape: shape, continuation: continuation, seeds: start.seeds)
+        let queue = DispatchQueue(label: "Notched.ScreenShape.changes")
+        let reader = SeedsFolderReader(
+          folder: seedsFolder, queue: queue, accepted: start,
+          timing: .init(hold: hold, rereadEvery: rereadEvery, rereadFor: rereadFor)
+        ) { seeds, evenWhenEqual in
+          DispatchQueue.main.async { MainActor.assumeIsolated { sender.send(seeds, evenWhenEqual: evenWhenEqual) } }
+        }
+        let watch = SeedsFolderWatch(folder: seedsFolder, queue: queue) { reader.folderChanged() }
         let observer = ObserverToken(
-          NotificationCenter.default.addObserver(
+          notifications.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
           ) { _ in
-            MainActor.assumeIsolated {
-              if let shape = builtIn { continuation.yield(shape) }
-            }
+            reader.screenChanged()
           })
-        continuation.onTermination = { _ in NotificationCenter.default.removeObserver(observer.token) }
+        continuation.onTermination = { _ in
+          watch.cancel()
+          reader.end()
+          notifications.removeObserver(observer.token)
+          DispatchQueue.main.async { MainActor.assumeIsolated { sender.end() } }
+        }
       }
     }
 
@@ -171,9 +204,141 @@
 
   /// The current notch seeds of Notched Measure and NotchFit, as `Notch.currentSeeds(in: Notch.seedsFolder)` reads them.
   private func currentNotchSeeds() -> [Profile] {
+    SeedsFolder.read(defaultSeedsFolder()).seeds
+  }
+
+  /// The seeds folder under this user's Application Support, moved from its legacy place first when only that exists.
+  private func defaultSeedsFolder() -> URL {
     let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     _ = try? SeedsFolder.migrate(applicationSupport: support)
-    let folder = SeedsFolder.url(applicationSupport: support)
-    return SeedsFolder.read(folder).seeds
+    return SeedsFolder.url(applicationSupport: support)
+  }
+
+  /// What `ScreenShape.changes` has sent, on the main actor.
+  @MainActor
+  private final class ShapeSender {
+    private let shape: @MainActor ([Profile]) -> ScreenShape?
+    private let continuation: AsyncStream<ScreenShape>.Continuation
+    private var lastSent: ScreenShape?
+    private var ended = false
+
+    /// Sends the shape for `seeds`, the folder's as it is at the start.
+    init(
+      shape: @escaping @MainActor ([Profile]) -> ScreenShape?, continuation: AsyncStream<ScreenShape>.Continuation,
+      seeds: [Profile]
+    ) {
+      self.shape = shape
+      self.continuation = continuation
+      send(seeds, evenWhenEqual: true)
+    }
+
+    /// Sends the shape for `seeds` when it differs from the last one sent, or with `evenWhenEqual` in any case.
+    func send(_ seeds: [Profile], evenWhenEqual: Bool) {
+      guard !ended, let shape = shape(seeds), evenWhenEqual || shape != lastSent else { return }
+      lastSent = shape
+      continuation.yield(shape)
+    }
+
+    func end() { ended = true }
+  }
+
+  /// How long `SeedsFolderReader` waits on a file that does not parse, in seconds.
+  private struct SeedsFolderTiming {
+    /// How long a read is held after it first skips a new file, each file on its own clock.
+    var hold: Double
+    /// How often a file still skipped after the hold is read again.
+    var rereadEvery: Double
+    /// How long after the hold a file still skipped is read again.
+    var rereadFor: Double
+  }
+
+  /// Reads the seeds folder on `queue` after it changes or the screens change, and passes the seeds of each read it
+  /// accepts to `send`, with whether to send even an equal shape. A folder change is read 100 ms later, so a burst of
+  /// changes is read once. A read that skips a file the last accepted read did not is held, and read again every
+  /// 250 ms until every such file parses or has been seen for the hold, then accepted as it is, so a seed still being
+  /// written is not taken half made. A file still skipped then, or skipped by the read at the start, is read again
+  /// every `rereadEvery` for up to `rereadFor`, since finishing it in place changes nothing the watch sees. All state
+  /// lives on `queue`.
+  private final class SeedsFolderReader: @unchecked Sendable {
+    private let folder: URL
+    private let queue: DispatchQueue
+    private let timing: SeedsFolderTiming
+    private let send: @Sendable (_ seeds: [Profile], _ evenWhenEqual: Bool) -> Void
+    private var accepted: SeedsFolder.Read
+    /// The files skipped that the last accepted read did not skip, each with when its own hold ends.
+    private var holding: [String: DispatchTime] = [:]
+    /// The files accepted while skipped, after the hold or at the start, each with when its own reads again end: read
+    /// again until it parses, is gone, or its time ends.
+    private var rereading: [String: DispatchTime] = [:]
+    private var pending: DispatchWorkItem?
+    private var ended = false
+
+    init(
+      folder: URL, queue: DispatchQueue, accepted: SeedsFolder.Read, timing: SeedsFolderTiming,
+      send: @escaping @Sendable (_ seeds: [Profile], _ evenWhenEqual: Bool) -> Void
+    ) {
+      self.folder = folder
+      self.queue = queue
+      self.accepted = accepted
+      self.timing = timing
+      self.send = send
+      let now = DispatchTime.now()
+      rereading = Dictionary(accepted.skipped.map { ($0, now + timing.rereadFor) }) { first, _ in first }
+      if !rereading.isEmpty {
+        queue.async { if self.pending == nil { self.read(after: timing.rereadEvery) } }
+      }
+    }
+
+    /// Called on `queue` when the folder changed.
+    func folderChanged() {
+      read(after: 0.1)
+    }
+
+    /// Reads the folder afresh and sends its shape even when equal: the screens changed. While a new file is held,
+    /// the seeds last accepted are sent instead.
+    func screenChanged() {
+      queue.async { self.read(screenChanged: true) }
+    }
+
+    /// Stops reading: nothing is passed on after it.
+    func end() {
+      queue.async {
+        self.ended = true
+        self.pending?.cancel()
+        self.pending = nil
+      }
+    }
+
+    private func read(after seconds: Double) {
+      guard !ended else { return }
+      pending?.cancel()
+      let item = DispatchWorkItem { [weak self] in
+        self?.pending = nil
+        self?.read(screenChanged: false)
+      }
+      pending = item
+      queue.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    private func read(screenChanged: Bool) {
+      guard !ended else { return }
+      let read = SeedsFolder.read(folder)
+      let now = DispatchTime.now()
+      let skipped = Set(read.skipped)
+      let fresh = skipped.subtracting(accepted.skipped)
+      holding = fresh.reduce(into: [:]) { ends, name in ends[name] = holding[name] ?? now + timing.hold }
+      if holding.values.contains(where: { now < $0 }) {
+        if screenChanged { send(accepted.seeds, true) }
+        if pending == nil { self.read(after: 0.25) }
+        return
+      }
+      holding = [:]
+      let changed = read != accepted
+      accepted = read
+      if changed || screenChanged { send(read.seeds, screenChanged) }
+      for name in fresh { rereading[name] = now + timing.rereadFor }
+      rereading = rereading.filter { skipped.contains($0.key) && now < $0.value }
+      if !rereading.isEmpty, pending == nil { self.read(after: timing.rereadEvery) }
+    }
   }
 #endif
