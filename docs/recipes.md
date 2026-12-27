@@ -161,7 +161,7 @@ notched models --markdown
 
 Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:34657366c967f976b3c68588594a2f85b488d048eacfaf6f53cd623279c15eca`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:3124b0a5dda0c8c293d39e35a9c364eac13730ba090b71a0fcb70433cbfc2fe4`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
