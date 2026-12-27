@@ -161,7 +161,7 @@ Notched asks once for a handle, which it remembers in its preferences, the domai
 The seed goes to `<model>-<width>x<height>.json` in the seeds folder. A seed already there is kept as `<model>-<width>x<height>.previous.json`, and NotchFit asks before replacing it. To undo, delete the new file, and move `.previous.json` back to its name if a seed was replaced. For a Mac15,13:
 
 ```sh
-rm ~/Library/Application\ Support/Notched\ Measure/seeds/Mac15,13-2880x1864.json
+rm ~/Library/Application\ Support/Notched/seeds/Mac15,13-2880x1864.json
 ```
 
 NotchHalo reads that folder by default, so `swift run -c release --package-path Examples NotchHalo --allow-seed` draws the ring from the new seed. Check the file with `notched validate` and `notched show`, then repeat the checks above. The published seed for a Mac17,2 reads like this:
