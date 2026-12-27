@@ -91,7 +91,7 @@ public struct DoctorReport: Equatable, Sendable {
 
   /// What the report says when `profile` is the person's own seed.
   public static let ownSeedWhy =
-    "your own seed from the seeds folder, which answers before a published seed; a published measured profile would win over it"
+    "your own seed from the seeds folder, which answers before a published seed and yields only to a published measured profile"
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
   /// display with no cut-out, which has no profile to find.
@@ -340,10 +340,9 @@ extension Operations {
   /// The report for `record` against `profiles` (published ones and the folders').
   public static func doctor(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
-    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: SeedSource = .off
+    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: [Profile] = []
   ) -> DoctorReport {
-    // `profiles` already holds the seeds; a second read only tells which of them are the person's own, so it is quiet
-    DoctorReport(
-      record: record, profiles: profiles, catalogue: catalogue, outline: outline, seeds: seeds.load(report: { _ in }))
+    // `profiles` already holds `seeds`, read once by the caller; they tell which profiles are the person's own
+    DoctorReport(record: record, profiles: profiles, catalogue: catalogue, outline: outline, seeds: seeds)
   }
 }

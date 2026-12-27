@@ -38,6 +38,23 @@ private let nativeRecord = packageRoot.appendingPathComponent(
     #expect(r["structuredContent"]?["profile"]?["id"] == .string("synthetic-seed"))
   }
 
+  /// The tool reads the seeds folder and says why it used the person's own seed, as `notched doctor` does.
+  @Test func doctorSaysWhyItUsedAnOwnSeed() throws {
+    let dir = try seedFolder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var s = MCPServer(profileDirectories: [], publishedProfiles: [], seeds: .folder(dir.path))
+    _ = try call(&s, #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#)
+    let r = try #require(try tool(&s, "doctor", #"{"record":"\#(nativeRecord)"}"#)["result"])
+    #expect(r["structuredContent"]?["profile"]?["id"] == .string("synthetic-seed"))
+    #expect(r["structuredContent"]?["why"] == .string(DoctorReport.ownSeedWhy), "\(r)")
+    var off = MCPServer(profileDirectories: [seedVectorFolder()], publishedProfiles: [], seeds: .off)
+    _ = try call(&off, #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#)
+    let plain = try #require(try tool(&off, "doctor", #"{"record":"\#(nativeRecord)"}"#)["result"])
+    #expect(plain["structuredContent"]?["why"] == nil, "a profile from a directory is not an own seed")
+  }
+
+  private func seedVectorFolder() -> String { packageRoot.appendingPathComponent("vectors").path }
+
   /// The command line exits 4 when no profile matches; the tool returns the report, not an error.
   @Test func noMatchingProfileIsAResultNotAnError() throws {
     var s = try started([])

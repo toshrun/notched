@@ -97,7 +97,8 @@ public struct Notch: Sendable {
   ///
   /// With `allowSeed`, the seeds in `seedsFolder` join the profiles, and the most trusted seed gives the outline when
   /// no measured profile exists. The newest seed wins among seeds, a seed wins over a published `seed`, and a published
-  /// profile at `measured` or better wins over them. `allowSeed` defaults to `SeedsFolder.answersByDefault`, as in `ScreenShape` and the tools.
+  /// profile at `measured` or better wins over them. `allowSeed` defaults to `SeedsFolder.answersByDefault`, as in
+  /// `ScreenShape` and the tools.
   @MainActor
   public static func builtIn(
     extraProfiles: URL? = nil, allowSeed: Bool = SeedsFolder.answersByDefault, seedsFolder: URL? = nil

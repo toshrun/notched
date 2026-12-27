@@ -242,19 +242,19 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
     try write(own, as: "Test1,1-3024x1964.json", in: dir)
-    let source = SeedSource.folder(dir.path)
+    let loaded = SeedSource.folder(dir.path).load()
     let used = Operations.doctor(
-      record: record, profiles: Operations.profiles(in: [], published: [published], seeds: source), seeds: source)
+      record: record, profiles: Operations.profiles(in: [], published: [published], ownSeeds: loaded), seeds: loaded)
     #expect(used.profile?.id == "own-seed")
     #expect(used.text.contains("Why: \(DoctorReport.ownSeedWhy)"), "\(used.text)")
     #expect(used.json.objectValue?["why"] == .string(DoctorReport.ownSeedWhy))
     let off = Operations.doctor(
-      record: record, profiles: Operations.profiles(in: [], published: [published], seeds: .off), seeds: .off)
+      record: record, profiles: Operations.profiles(in: [], published: [published], ownSeeds: []), seeds: [])
     #expect(off.profile?.id == "published-seed")
     #expect(!off.text.contains("Why:") && off.json.objectValue?["why"] == nil)
     let measured = try variant(id: "published-measured", date: "2026-01-01", status: .measured)
     let beaten = Operations.doctor(
-      record: record, profiles: Operations.profiles(in: [], published: [measured], seeds: source), seeds: source)
+      record: record, profiles: Operations.profiles(in: [], published: [measured], ownSeeds: loaded), seeds: loaded)
     #expect(beaten.profile?.id == "published-measured" && beaten.why == nil)
   }
 }

@@ -31,8 +31,8 @@ private func facts() -> DisplayFacts {
     fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), geometry: geometry)
 }
 
-/// `ScreenShape` and `Notch` combine published profiles and seeds by the one rule: a saved seed answers before a published
-/// `seed`, and a published profile at `measured` or better wins over it, whatever its date.
+/// `ScreenShape` and `Notch` combine published profiles and seeds by the one rule: a saved seed answers
+/// before a published `seed`, and a published profile at `measured` or better wins over it, whatever its date.
 @Suite struct SeedPrecedenceTests {
   @Test @MainActor func screenShapeAnswersWithTheSavedSeedBeforeAPublishedSeed() throws {
     let published = try seed(id: "published-seed", date: "2026-01-01")

@@ -209,10 +209,10 @@ struct Doctor: ParsableCommand {
 
   func run() throws {
     let input = try Operations.doctorInput(record: record)
-    let source = try seeds.source()
+    let own = try seeds.source().load()
     let report = Operations.doctor(
-      record: input.record, profiles: Operations.profiles(in: profiles, seeds: source),
-      catalogue: try Operations.catalogue(atPath: catalogue), outline: input.outline, seeds: source)
+      record: input.record, profiles: Operations.profiles(in: profiles, ownSeeds: own),
+      catalogue: try Operations.catalogue(atPath: catalogue), outline: input.outline, seeds: own)
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
   }

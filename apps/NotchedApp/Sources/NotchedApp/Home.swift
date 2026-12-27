@@ -67,7 +67,8 @@ struct StepRow: Equatable, Sendable {
 struct HomeState: Equatable, Sendable {
   /// Where this Mac's outline comes from.
   enum Source: Equatable, Sendable {
-    /// A profile published with Notched, by its id. It wins over a seed only when more trusted than it (`measured` or better), as `Notch.builtIn` has it.
+    /// A profile published with Notched, by its id. It wins over a seed only when more trusted than it (`measured` or
+    /// better), as `Notch.builtIn` has it.
     case published(String)
     /// A seed saved on this Mac, with no published profile more trusted than it.
     case seed
@@ -108,7 +109,7 @@ struct HomeState: Equatable, Sendable {
   var sourceLine: String {
     switch source {
     case .published: "Profile published with Notched"
-    case .seed: "A seed saved on this Mac. No profile is published for this display."
+    case .seed: "A seed saved on this Mac. It answers before a published hand fit."
     case .neither: "No profile or seed yet: only the rectangle macOS reports."
     case nil: "No built-in display, so no outline to name."
     }
