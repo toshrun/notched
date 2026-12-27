@@ -40,7 +40,10 @@ public enum VisualCheckFolder {
       do {
         try bytes.write(to: url, options: .withoutOverwriting)
         return url
-      } catch let error as CocoaError where error.code == .fileWriteFileExists {
+      } catch {
+        // The error code for an existing file differs between Foundation on macOS and on Linux, so the file's presence
+        // decides: a name that exists is skipped, any other failure is the caller's.
+        guard FileManager.default.fileExists(atPath: url.path) else { throw error }
         copy += 1
       }
     }

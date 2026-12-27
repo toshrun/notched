@@ -304,7 +304,9 @@ struct Validate: ParsableCommand {
       guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory) else {
         throw NotchedError(.file, "--profiles \(directory) does not exist")
       }
-      guard isDirectory.boolValue else { throw NotchedError(.file, "--profiles \(directory) is a file, not a folder") }
+      guard isDirectory.boolValue else {
+        throw NotchedError(.file, "--profiles \(directory) is a file, not a folder")
+      }
     }
     var items: [JSONValue] = []
     var allOK = true
