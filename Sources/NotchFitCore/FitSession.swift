@@ -87,6 +87,8 @@ public struct FitSession: Equatable, Sendable {
   public private(set) var blinking = false
   /// The outline macOS reports for the panel's screen corners, normalised; nil when it reports none.
   public let screenOutline: [ScreenCornerID: ScreenCornerOrigin]?
+  /// The corners the saved seed states, put back by `init` and again by `startOver`; nil when it states none.
+  private let savedCorners: PanelCorners?
   /// The four screen corners in tracing order, each with its start, nudge and decision.
   ///
   /// Saved by `profile` when the person confirmed one; a seed that states corners puts them back (`savedCorners`).
@@ -121,6 +123,7 @@ public struct FitSession: Equatable, Sendable {
     savedCorners: PanelCorners? = nil
   ) {
     self.screenOutline = screenOutline
+    self.savedCorners = savedCorners
     screenCorners = Self.screenCornerStarts(
       screenOutline: screenOutline, panelWidth: start.panelWidth, panelHeight: start.panelHeight)
     screenCorners = Self.restoring(
@@ -277,8 +280,12 @@ public struct FitSession: Equatable, Sendable {
     confirmingCancel = false
     confirmingReplace = false
     blinking = false
-    // each screen corner made again from its own start, as `init` makes it
-    screenCorners = screenCorners.map { ScreenCornerFit(id: $0.id, start: $0.start) }
+    // each screen corner made again as `init` makes it: from its start, with the saved corners put back
+    screenCorners = Self.restoring(
+      savedCorners,
+      to: Self.screenCornerStarts(
+        screenOutline: screenOutline, panelWidth: fit.panelWidth, panelHeight: fit.panelHeight),
+      screenOutline: screenOutline, panelWidth: fit.panelWidth, panelHeight: fit.panelHeight)
     activeScreenCorner = .topLeft
     confirmingNotMeasured = false
     startedScreenCornersAlone = false

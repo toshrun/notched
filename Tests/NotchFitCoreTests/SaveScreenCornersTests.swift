@@ -126,6 +126,43 @@ private func reread(_ p: Profile) throws -> Profile {
   }
 }
 
+extension SaveScreenCornersTests {
+  /// The app reads no outline when a seed exists: a saved corner starts on its saved shape, already fitted.
+  @Test func reopeningWithNoOutlineStartsEachCornerOnItsSavedShape() throws {
+    var s = session()
+    fitToReview(&s)
+    let corners = try #require(try save(s).panel?.corners)
+    var reopened = session(outline: nil, saved: corners)
+    for id in [ScreenCornerID.topLeft, .topRight] {
+      let was = try #require(s.screenCornerShape(id))
+      let now = try #require(reopened.screenCornerShape(id))
+      #expect(abs(was.radius - now.radius) <= 0.001 && was.curve == now.curve)
+      #expect(reopened.screenCornerState(id) == .fitted)
+    }
+    #expect(reopened.screenCornerState(.bottomLeft) == .square)
+    // Return on a saved corner confirms it; it never offers to leave it unmeasured
+    reopened.start(at: .screenCorners)
+    _ = reopened.press(.lock)
+    #expect(!reopened.confirmingNotMeasured && reopened.activeScreenCorner == .topRight)
+    // starting over brings the saved corners back, and saving again keeps them
+    _ = reopened.press(.startOver)
+    // run alone, the run begins again on the first corner, which is the one being fitted
+    #expect(reopened.screenCornerState(.topLeft) == .fitting && reopened.screenCornerState(.topRight) == .fitted)
+    lockToReview(&reopened)
+    #expect(try save(reopened).panel?.corners == corners)
+  }
+
+  @Test func aSeedWithNoCornersLeavesTheHoleFilesOutOfIt() throws {
+    var s = session()
+    fitToReview(&s)
+    let withCorners = try save(s)
+    let older = try save(session(outline: nil, saved: nil))
+    #expect(savedScreenCorners(seed: older, holeFile: withCorners) == nil)
+    #expect(savedScreenCorners(seed: nil, holeFile: withCorners) == withCorners.panel?.corners)
+    #expect(savedScreenCorners(seed: withCorners, holeFile: older) == withCorners.panel?.corners)
+  }
+}
+
 extension Double {
   fileprivate func rounded(toPlaces places: Int) -> Double {
     let f = pow(10, Double(places))

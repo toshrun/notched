@@ -80,3 +80,9 @@ public enum SavedSeedNote {
   public static let text =
     "Unless a published profile for this display is a seed or better, notched doctor now lists it as \(doctorStatus), exits 0, and says Next: \(doctorNext)"
 }
+
+/// The screen corners a new session puts back: the seed's `panel.corners` when a seed file exists (nil when it states
+/// none, so an older seed starts them as before), else the hole file's.
+public func savedScreenCorners(seed: Profile?, holeFile: Profile?) -> PanelCorners? {
+  seed == nil ? holeFile?.panel?.corners : seed?.panel?.corners
+}
