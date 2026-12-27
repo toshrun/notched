@@ -1,6 +1,6 @@
 # Definition
 
-For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `panel.corners` and makes a cut-out of kind `none` valid; 0.6 adds the `macos-bezel-path` method. Profiles that need none of these stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4, one that uses `panel.corners` or kind `none` in schema 0.5, and one with a `macos-bezel-path` measurement in schema 0.6.
+For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `panel.corners` and makes a cut-out of kind `none` valid; 0.6 adds the `macos-bezel-path` method; 0.7 lets `panel.corners` state a square corner and leave out a corner nobody measured, and lets `panel` state corners without `technology`. Profiles that need none of these stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4, one that uses `panel.corners` or kind `none` in schema 0.5, one with a `macos-bezel-path` measurement in schema 0.6, and one with a square corner, a corner left out, or a panel without technology in schema 0.7.
 
 ## Coordinates
 
@@ -116,14 +116,14 @@ The kind names the shape of the opening and the attachment says where it lies; t
 
 ## Panel
 
-Schema 0.4's optional `panel` states how the panel is built:
+Schema 0.4's optional `panel` states how the panel is built. It states `technology`, `corners`, or both; an empty `panel` is refused.
 
-- `technology`: `lcd`, `mini-led-lcd`, or `oled`.
+- `technology`: `lcd`, `mini-led-lcd`, or `oled`. Required through schema 0.6; from schema 0.7 a panel that states `corners` may leave it out, as a hand fit of the corners does not know it (`panel-without-technology-needs-schema-0.7` in schema 0.4 to 0.6).
 - `subpixelLayout`, optional: `name`, a lowercase name such as `rgb-stripe`, and `verification`.
   - `none`: the layout is stated and not checked, and there is no `photoDigest`.
   - `photo`: the layout was checked against a photo of the panel, and `photoDigest` is the photo's SHA-256 (`sha256:` and 64 hex digits). The photo stays outside the repository.
 
-- `corners`, optional, schema 0.5: the panel's four outer corners, `topLeft`, `topRight`, `bottomLeft`, and `bottomRight`, all four stated. Each is `{"curve": "circular", "radius": R}` or `{"curve": "superellipse", "radius": R, "exponent": N}` with an optional `"radiusY": Y`, with `R` and `Y` in panel pixels greater than 0 and `N` greater than 2 and at most 8; a circular corner has no `exponent` and no `radiusY`. A superellipse corner is `|x/R|^N + |y/Y|^N = 1` in the quarter between its two edges: `R` reaches along the top or bottom edge, `Y` along the side edge, and an absent `radiusY` means `Y = R`, so a profile written without it reads unchanged. A stated `radiusY` equal to `radius` is kept as written: it draws the same corner and has its own bytes and digest. The corner reaches at most half the panel's width along the top or bottom edge and half its height along the side edge, and two corners on one edge together at most that edge's length (`corner-radius-too-large`).
+- `corners`, optional, schema 0.5: the panel's outer corners, `topLeft`, `topRight`, `bottomLeft`, and `bottomRight`. Schema 0.5 and 0.6 state all four; from schema 0.7 a corner nobody measured is left out (`unmeasured-corner-needs-schema-0.7` in schema 0.5 and 0.6), and at least one corner is stated (`corners-empty`). Each is `{"curve": "square"}` (schema 0.7: the two edges meet at a point, with no `radius`, `radiusY`, or `exponent`; `square-corner-has-radius`, and `square-corner-needs-schema-0.7` in schema 0.5 and 0.6), `{"curve": "circular", "radius": R}`, or `{"curve": "superellipse", "radius": R, "exponent": N}` with an optional `"radiusY": Y`, with `R` and `Y` in panel pixels greater than 0 and `N` greater than 2 and at most 8; a circular corner has no `exponent` and no `radiusY`. A superellipse corner is `|x/R|^N + |y/Y|^N = 1` in the quarter between its two edges: `R` reaches along the top or bottom edge, `Y` along the side edge, and an absent `radiusY` means `Y = R`, so a profile written without it reads unchanged. A stated `radiusY` equal to `radius` is kept as written: it draws the same corner and has its own bytes and digest. The corner reaches at most half the panel's width along the top or bottom edge and half its height along the side edge, and two corners on one edge together at most that edge's length (`corner-radius-too-large`); a square corner and one left out reach 0. Any other curve is refused (`corner-curve-unknown`). A drawing of the screen, such as `ScreenShape.visibleOutline()`, draws a corner left out square, as it draws every corner of a profile with no `corners`, and names it as not measured.
 
 Corners carry no error of their own. They are hand-fit values until a measured corner method exists: `error` and `status` do not cover them, whatever the profile's status, and a consumer treats them as `seed`. The validator does not refuse a corner on a profile above `seed`.
 
@@ -233,7 +233,7 @@ A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or fol
 
 ## Problems the schema cannot express
 
-The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or later, `panel.corners` only in schema 0.5 or later, and the `macos-bezel-path` method only in schema 0.6. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
+The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or later, `panel.corners` only in schema 0.5 or later, the `macos-bezel-path` method only in schema 0.6 or later, and a square corner, a corner left out of `panel.corners`, and a `panel` without `technology` only in schema 0.7. It also requires a `panel` to state `technology` or `corners`, `corners` to state at least one corner, and each corner's curve to be `circular`, `superellipse`, or `square`, with no radius on a square one; the corner problems below are named from the document itself, even when it does not decode. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
 
 Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
 
@@ -243,11 +243,17 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
 | `corners-need-schema-0.5` | `panel.corners` in a profile of schema 0.2, 0.3, or 0.4 |
 | `bezel-path-needs-schema-0.6` | a `macos-bezel-path` measurement in a profile of schema 0.5 or earlier |
+| `square-corner-needs-schema-0.7` | a square corner in a profile of schema 0.5 or 0.6 |
+| `unmeasured-corner-needs-schema-0.7` | `panel.corners` without one of its four corners in a profile of schema 0.5 or 0.6 |
+| `panel-without-technology-needs-schema-0.7` | a `panel` without `technology` in a profile of schema 0.4, 0.5, or 0.6 |
 | `bezel-path-alone-is-reported` | a profile whose only measurement is `macos-bezel-path`, with a status other than `reported` |
 | `bezel-path-fits-missing` | a `macos-bezel-path` measurement with no `fits` (in a profile built in memory; a document fails the schema) |
 | `fits-need-bezel-path` | `fits` on a measurement of any other method (in a profile built in memory; a document fails the schema) |
 | `bezel-path-fit-invalid` | a piece of `fits` with a deviation below 0 or not finite, a radius not above 0, an exponent outside 2 < n <= 8, or a square piece with a radius (in a profile built in memory; a document fails the schema) |
 | `cutout-none-refused` | kind `none` in a profile of schema 0.2, 0.3, or 0.4, whatever else it states |
+| `corners-empty` | `panel.corners` that states no corner |
+| `square-corner-has-radius` | a square corner with a `radius`, `radiusY`, or `exponent` |
+| `corner-curve-unknown` | a corner that is not an object, or whose `curve` is missing, not a string, or not `circular`, `superellipse`, or `square` |
 | `corner-radius-too-large` | a corner radius above half the panel's width or height, or two corners on one edge together longer than the edge |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |
@@ -332,7 +338,7 @@ Profiles are stored in a canonical JSON form, so the same profile always has the
 - Three-decimal output is the IEEE 754 binary64 product `x × 1000`, computed in binary64 and rounded half away from zero to an integer m, then written as m / 1000 with three decimal places. Negative zero is written as `0.000`. Rounding the product, not the decimal value of x, matters at ties: 1.0005 is stored as 1.000499999999999989…, but its product rounds to exactly 1000.5, so it is written `1.001`; 2.675 is stored as 2.674999999999999822…, its product rounds to exactly 2675, and it is written `2.675`.
 - Outside a profile, in JSON with no schema, the text decides: a number without a fraction or exponent is an integer.
 - Strings escape only `"`, `\`, and control characters (as `\b`, `\f`, `\n`, `\r`, `\t`, or `\u00XX`).
-- `cutout` and `panel` are written only when the profile has them, and `photoDigest` only when `verification` is `photo`. `contour` is written for every profile except a `none` cut-out with no contour. `corners` is written only when stated, with `exponent` only for a `superellipse` and `radiusY` only when stated.
+- `cutout` and `panel` are written only when the profile has them, and `photoDigest` only when `verification` is `photo`. `contour` is written for every profile except a `none` cut-out with no contour. `corners` is written only when stated, with only the corners it states, `radius` for every corner but a square one, `exponent` only for a `superellipse`, and `radiusY` only when stated. `technology` is written only when stated.
 - Files are pretty-printed: two-space indentation, one key per line, and any array or object holding only scalars on one line.
 
 `digest` is `sha256:` followed by the SHA-256 of the compact form (no whitespace) of the profile without its `digest` field. `vectors/` holds cases for checking another implementation.
