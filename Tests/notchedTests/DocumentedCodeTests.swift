@@ -84,6 +84,49 @@ func namedWithoutJSON(in text: String) -> Set<String> {
   return Set(backticked(text[range.upperBound...].prefix { $0 != "." }))
 }
 
+/// The folder each `Application Support/…/seeds` path in `text` names, such as `Notched/seeds`, with a shell escape
+/// (`\ `) read as a space. A line that says releases up to 0.4 used a folder is history and is skipped; a path that
+/// names the old `Notched Measure/seeds` folder without `Application Support` is found too, and so is a line about
+/// seeds that gives the bare `Application Support/Notched Measure` folder as where they go.
+func seedsFolders(in text: String) -> [String] {
+  let regex = try! NSRegularExpression(
+    pattern: #"(?:Application(?:\\ | )Support/)?(Notched(?:\\ | )Measure|Notched)/seeds\b"#)
+  let bare = try! NSRegularExpression(pattern: #"Application(?:\\ | )Support/Notched(?:\\ | )Measure(?![/\w\\])"#)
+  var found: [String] = []
+  for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.contains("up to 0.4") {
+    let string = String(line)
+    if line.contains("seeds"), bare.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) != nil {
+      found.append("Notched Measure")
+    }
+    for match in regex.matches(in: string, range: NSRange(string.startIndex..., in: string)) {
+      guard let range = Range(match.range(at: 1), in: string) else { continue }
+      found.append(string[range].replacingOccurrences(of: "\\ ", with: " ") + "/seeds")
+    }
+  }
+  return found
+}
+
+/// What the model catalogue paragraph of `docs/definition.md` claims: the identifier each "`ID` is listed with its
+/// expected kind `KIND`" names, every identifier it backticks, and whether the 14-inch and 16-inch MacBook Pro models
+/// of 2021 to 2024 are said to be listed or not catalogued.
+func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: [String], proListed: Bool?) {
+  guard let start = text.range(of: "The inclusion rule:") else { return ([:], [], nil) }
+  let paragraph = text[start.lowerBound...].prefix { $0 != "\n" }
+  var kinds: [String: String] = [:]
+  let regex = try! NSRegularExpression(pattern: #"`([^`]+)` is listed with its expected kind `([^`]+)`"#)
+  let string = String(paragraph)
+  for match in regex.matches(in: string, range: NSRange(string.startIndex..., in: string)) {
+    if let id = Range(match.range(at: 1), in: string), let kind = Range(match.range(at: 2), in: string) {
+      kinds[String(string[id])] = String(string[kind])
+    }
+  }
+  let identifiers = backticked(paragraph).filter { $0.contains(",") || $0.hasPrefix("Mac") }
+  let proListed: Bool? =
+    string.contains("MacBook Pro models of 2021 to 2024 are not catalogued")
+    ? false : (string.contains("MacBook Pro models of 2021 to 2024 are listed") ? true : nil)
+  return (kinds, identifiers, proListed)
+}
+
 /// The docs say what the code does: the command table, the options, the exit statuses, the model count, and the list
 /// of MCP tools. Each check names the drift it finds.
 @Suite struct DocumentedCodeTests {
@@ -193,6 +236,64 @@ func namedWithoutJSON(in text: String) -> Set<String> {
       }
     }
     #expect(seen >= 4, "only \(seen) model counts found")
+  }
+
+  @Test func noPageGivesASeedsFolderOtherThanSeedsFolders() throws {
+    let current = SeedsFolder.url(applicationSupport: URL(fileURLWithPath: "/support")).path.dropFirst(
+      "/support/".count)
+    var seen = 0
+    for path in try Self.guides() + ["CONTRIBUTING.md"] {
+      for folder in seedsFolders(in: try document(path)) {
+        seen += 1
+        #expect(folder == String(current), "\(path) gives \(folder); SeedsFolder's is \(current)")
+      }
+    }
+    #expect(seen >= 6, "only \(seen) seeds paths found")
+  }
+
+  @Test func theCatalogueClaimsOfDefinitionAreTheCatalogue() throws {
+    let catalogue = try JSONValue.parse(
+      Array(try document("Sources/NotchedProfiles/Catalogue/models.json").utf8))
+    let models = try #require(catalogue["models"]?.arrayValue)
+    var byID: [String: JSONValue] = [:]
+    for model in models { if let id = model["modelIdentifier"]?.stringValue { byID[id] = model } }
+    let claims = catalogueClaims(in: try document("docs/definition.md"))
+    #expect(!claims.kinds.isEmpty, "no expected-kind claim found")
+    for (id, kind) in claims.kinds {
+      let real = byID[id]?["expectedCutout"]?["kind"]?.stringValue ?? "not sourced"
+      #expect(byID[id] != nil, "definition.md lists \(id); the catalogue does not")
+      #expect(kind == real, "definition.md gives \(id) the expected kind \(kind); the catalogue has \(real)")
+    }
+    for id in claims.identifiers {
+      #expect(byID[id] != nil, "definition.md names \(id), which the catalogue lacks")
+    }
+    let pro = models.compactMap { $0["name"]?.stringValue }.filter {
+      $0.hasPrefix("MacBook Pro 14-inch") || $0.hasPrefix("MacBook Pro 16-inch")
+    }
+    let listed = try #require(claims.proListed, "no claim about the 14-inch and 16-inch MacBook Pro models")
+    #expect(
+      listed == !pro.isEmpty,
+      "definition.md says the MacBook Pro models are \(listed ? "listed" : "not catalogued"); the catalogue has \(pro.count)"
+    )
+  }
+
+  @Test func theSeedsAndCatalogueHelpersCatchDrift() {
+    #expect(
+      seedsFolders(
+        in:
+          "`~/Library/Application Support/Notched/seeds` and rm ~/Library/Application\\ Support/Notched\\ Measure/seeds/x\n"
+          + "Notched Measure/seeds up to 0.4\nstill `Notched Measure/seeds` here\n"
+          + "schema 0.4 seeds in `Notched Measure/seeds`\n"
+          + "saves seeds under `~/Library/Application Support/Notched Measure`, not sessions\n"
+          + "`Application Support/Notched Measure/sessions` and seeds")
+        == [
+          "Notched/seeds", "Notched Measure/seeds", "Notched Measure/seeds", "Notched Measure/seeds", "Notched Measure",
+        ])
+    let text =
+      "The inclusion rule: x. `A1,1` is listed with its expected kind `none`, and the 14-inch and 16-inch MacBook Pro models of 2021 to 2024 are not catalogued.\nmore `Zed`"
+    let claims = catalogueClaims(in: text)
+    #expect(claims.kinds == ["A1,1": "none"] && claims.proListed == false)
+    #expect(catalogueClaims(in: text.replacingOccurrences(of: "not catalogued", with: "listed")).proListed == true)
   }
 
   @Test func theToolListsAreTheServers() throws {

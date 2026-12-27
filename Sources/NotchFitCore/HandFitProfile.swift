@@ -1,4 +1,5 @@
-// The saved result: a hand fit as a seed profile, schema 0.3, or 0.6 when it started from the display outline.
+// The saved result: a hand fit as a seed profile, schema 0.3, 0.6 when it started from the display outline, or 0.7 when
+// it states screen corners.
 import Foundation
 import NotchedCore
 import NotchedDesign
@@ -20,8 +21,10 @@ extension HandFit {
   ///   - date: YYYY-MM-DD.
   ///   - contributor: the contributor's handle.
   ///   - outline: where the outline the fit started from was read, or nil when it started from anything else.
+  ///   - panel: the screen corners the person set, or nil for none; stating any makes the profile schema 0.7.
   public func profile(
-    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, outline: ScreenOutline.Source? = nil
+    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, outline: ScreenOutline.Source? = nil,
+    panel: PanelConstruction? = nil
   ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
@@ -33,21 +36,23 @@ extension HandFit {
     let version = fromOutline ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion)
     return try handFitProfile(
       contour: shape.contour(), cutout: nil, idSuffix: "", version: version, key: key, fingerprint: fingerprint,
-      date: date, contributor: contributor, outline: outline)
+      date: date, contributor: contributor, outline: outline, panel: panel)
   }
 }
 
 extension HoleFit {
   /// A sealed seed profile for this hole: schema 0.4 with `cutout` hole and attachment interior, otherwise as a notch
   /// fit's: status `seed`, scope `device`, one `hand-fit` measurement of version `handFitVersion`.
-  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+  public func profile(
+    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, panel: PanelConstruction? = nil
+  ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
     return try handFitProfile(
       contour: outline(), cutout: .hole(.interior), idSuffix: "-hole", version: handFitVersion, key: key,
-      fingerprint: fingerprint, date: date, contributor: contributor)
+      fingerprint: fingerprint, date: date, contributor: contributor, panel: panel)
   }
 }
 
@@ -56,7 +61,7 @@ extension HoleFit {
 private func handFitProfile(
   contour: [Point<PanelPixels>], cutout: Cutout?, idSuffix: String, version: String, key: ProfileKey,
   fingerprint: Fingerprint,
-  date: String, contributor: String, outline: ScreenOutline.Source? = nil
+  date: String, contributor: String, outline: ScreenOutline.Source? = nil, panel: PanelConstruction? = nil
 ) throws -> Profile {
   var measurements = [Measurement(method: .handFit, version: version, date: date, contributor: contributor)]
   if let outline {
@@ -70,7 +75,7 @@ private func handFitProfile(
     fingerprint: fingerprint,
     contour: contour.map { ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil) }, status: .seed,
     scope: .device,
-    measurements: measurements, cutout: cutout
+    measurements: measurements, cutout: cutout, panel: panel
   ).sealed()
 }
 

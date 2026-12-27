@@ -1,6 +1,6 @@
 # Contributing profiles and records
 
-For someone who wants to add a record or a profile to Notched, from a one-command record to a camera session. Notched takes two kinds of data. A reported record is what macOS reports about one display, written by one command. A profile is the measured outline of a display's cut-out. A record never raises a profile's status. Both are released under CC0-1.0 (see `LICENSE-DATA`), except that the "Submit a profile" form states that a profile sent through it is given under CC BY 4.0.
+For someone who wants to add a record or a profile to Notched, from a one-command record to a camera session. Notched takes two kinds of data. A reported record is what macOS reports about one display, written by one command. A profile is the measured outline of a display's cut-out. A record never raises a profile's status. Both are released under CC BY 4.0 (see `LICENSE-DATA`; credit: [README](../README.md#licence)).
 
 A profile is published when it reaches status `measured` or better and passes `notched validate`; a seed may stand in for a display that has none (see Seed profiles). Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and seed or better. Published records live in `records/`.
 
@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign Notched, which runs it ([Build Notched](checking.md#build-notched)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). Every NotchFit card carries Start over (R) and Home (Esc); ⌘Q quits, with nothing saved. NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign Notched, which runs it ([Build Notched](checking.md#build-notched)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). Every NotchFit card carries Start over (R) and Home (Esc); ⌘Q quits, with nothing saved. NotchFit asks once for a handle and saves the seed as `<model>-<width>x<height>.json` in `~/Library/Application Support/Notched/seeds`, or a hole fit as `<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json

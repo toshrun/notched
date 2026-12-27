@@ -1,4 +1,5 @@
 import Foundation
+import NotchFitCore
 import Notched
 import NotchedCore
 import Testing
@@ -259,5 +260,32 @@ private func checkVector(_ path: String, _ generated: JSONValue) throws {
     let shape = try #require(ScreenShape.model(identifier: "Mac17,2").shape)
     let loop = try #require(shape.visibleOutline().first)
     #expect(loop.contains(CGPoint(x: 0, y: 0)) && area(loop) > 0 && area(loop) < fullArea)
+  }
+
+  /// A fit that confirmed round top corners and met square bottom ones, saved and shown: the shape holds those corners.
+  @Test func aSavedHandFitDrawsTheCornersThePersonSet() throws {
+    let outline: [ScreenCornerID: ScreenCornerOrigin] = [
+      .topLeft: .reported(.circular(radius: 60)), .topRight: .reported(.circular(radius: 60)),
+      .bottomRight: .square, .bottomLeft: .square,
+    ]
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2)
+    var session = FitSession(
+      reported: Rect(x: 1328, y: 0, width: 368, height: 64), start: start, replacesSeed: false, screenOutline: outline)
+    for _ in 0..<20 where session.stage != .review {
+      if session.stage == .screenCorners { _ = session.press(.right) }
+      _ = session.press(.lock)
+    }
+    let key = ProfileKey(
+      modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230)
+    let seed = try session.profile(
+      key: key, fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2),
+      date: "2026-12-27", contributor: "tester")
+    let shape = ScreenShape(
+      key: key, geometry: geometry, reportedNotch: seed.fingerprint.reportedNotch, profiles: [seed], allowSeed: true)
+    #expect(shape.unmeasuredCorners.isEmpty)
+    let loop = try #require(shape.visibleOutline().first)
+    #expect(loop.contains(CGPoint(x: 0, y: 982)) && loop.contains(CGPoint(x: 1512, y: 982)))
+    #expect(!loop.contains(CGPoint(x: 0, y: 0)) && !loop.contains(CGPoint(x: 1512, y: 0)))
   }
 }
