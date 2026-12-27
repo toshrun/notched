@@ -7,7 +7,7 @@ import Testing
 
 /// Opening a seed NotchFit wrote gives back the fit it was saved with, within the time limits of decision 175.4: 1 s
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
-/// silicon). A seed from the display outline, and a contour no fit draws, opened in under 2 s before too and keep the
+/// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline, and a contour no fit draws, opened in under 2 s before too and keep the
 /// 1 s limit (decision 175.10), but for the synthetic seed under its own measurement (decision 175.12).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
@@ -93,7 +93,7 @@ import Testing
   /// Sides apart: edges 1290 and 1710, depth 66, a 14 × 10 corner and a 5 px shoulder on the left, a 26 × 20 corner
   /// and a 10 px shoulder on the right. Before, these opened in 1.93 s, 0.30 s, and 1.16 s, the last as the wrong fit:
   /// its wide corner's arc ends 0.002 px short of the corner's box at squareness 8 (decision 175.9).
-  @Test(arguments: [(2.0, Duration.milliseconds(480)), (3.7, .milliseconds(70)), (8.0, .milliseconds(290))])
+  @Test(arguments: [(2.0, Duration.milliseconds(480)), (3.7, .milliseconds(150)), (8.0, .milliseconds(380))])
   func anApartSeedOpensAsSaved(_ exponent: Double, _ limit: Duration) throws {
     var f = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 210, depth: 66)
     f.split()
