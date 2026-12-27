@@ -13,7 +13,7 @@ public struct MCPTool: Equatable, Sendable {
   /// Whether the tool only reads, advertised as the `readOnlyHint` annotation.
   public let readOnly: Bool
 
-  public init(name: String, summary: String, input: JSONValue, readOnly: Bool = true) {
+  public init(name: String, summary: String, input: JSONValue, readOnly: Bool) {
     self.name = name
     self.summary = summary
     self.input = input

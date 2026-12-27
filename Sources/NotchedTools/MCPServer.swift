@@ -61,7 +61,7 @@ public struct MCPServer: Sendable {
     let input: JSONValue
     let run: @Sendable (ToolArguments, MCPServer) throws -> JSONValue
 
-    var mcp: MCPTool { MCPTool(name: name, summary: summary, input: input) }
+    var mcp: MCPTool { MCPTool(name: name, summary: summary, input: input, readOnly: true) }
   }
 
   static func schema(_ properties: [String: JSONValue], required: [String] = []) -> JSONValue {
