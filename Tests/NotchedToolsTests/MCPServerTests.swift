@@ -55,6 +55,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(r["id"]?.stringValue == "a")
     for t in r["result"]?["tools"]?.arrayValue ?? [] {
       #expect(t["inputSchema"]?["type"]?.stringValue == "object")
+      #expect(t["annotations"]?["readOnlyHint"] == .bool(true), "\(t["name"]?.stringValue ?? "?") is read-only")
       let description = t["description"]?.stringValue ?? ""
       #expect(description.count > 20)
     }
