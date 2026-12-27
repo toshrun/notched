@@ -156,7 +156,8 @@ public final class AppController {
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
           within: region),
       replacesHoleFile: holeSeedFileExists(display.key, in: seeds),
-      screenOutline: outline.map { ScreenCornerOrigin.corners(of: $0) })
+      screenOutline: outline.map { ScreenCornerOrigin.corners(of: $0) },
+      savedCorners: (existing?.panel?.corners ?? existingHoleSeed(display.key, in: seeds)?.panel?.corners))
     // a stage the session cannot start at, such as Screen corners on a screen whose every corner is square, opens no
     // fit: back home, nothing written
     guard session.start(at: stage) else {

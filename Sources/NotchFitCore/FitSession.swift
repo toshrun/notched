@@ -89,8 +89,7 @@ public struct FitSession: Equatable, Sendable {
   public let screenOutline: [ScreenCornerID: ScreenCornerOrigin]?
   /// The four screen corners in tracing order, each with its start, nudge and decision.
   ///
-  /// Not saved: a profile carries no screen corners yet, so saving writes the same file with or without them
-  /// (persisting them belongs to #109).
+  /// Saved by `profile` when the person confirmed one; a seed that states corners puts them back (`savedCorners`).
   public internal(set) var screenCorners: [ScreenCornerFit]
   /// The screen corner the keys move in the Screen corners stage.
   public internal(set) var activeScreenCorner = ScreenCornerID.topLeft
@@ -114,14 +113,19 @@ public struct FitSession: Equatable, Sendable {
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
   ///   - screenOutline: the screen corners macOS reports, or nil for none: each corner then starts from a typical shape.
+  ///   - savedCorners: the `panel.corners` of the saved seed, or nil when it states none: they are put back as saved.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
     startedFromSeed: Bool = false, outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
-    replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    savedCorners: PanelCorners? = nil
   ) {
     self.screenOutline = screenOutline
     screenCorners = Self.screenCornerStarts(
       screenOutline: screenOutline, panelWidth: start.panelWidth, panelHeight: start.panelHeight)
+    screenCorners = Self.restoring(
+      savedCorners, to: screenCorners, screenOutline: screenOutline, panelWidth: start.panelWidth,
+      panelHeight: start.panelHeight)
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
     self.outlineSource = outlineSource
@@ -493,10 +497,12 @@ public struct FitSession: Equatable, Sendable {
   /// The profile of what is being fitted: a notch seed, or a hole file's.
   public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
     if kind == .hole {
-      return try hole.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+      return try hole.profile(
+        key: key, fingerprint: fingerprint, date: date, contributor: contributor, panel: savedPanel)
     }
     return try fit.profile(
-      key: key, fingerprint: fingerprint, date: date, contributor: contributor, outline: outlineSource)
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor, outline: outlineSource,
+      panel: savedPanel)
   }
 
   /// The picture over the panel for what is being fitted.
