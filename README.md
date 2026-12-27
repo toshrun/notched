@@ -58,4 +58,12 @@ Notched needs no Screen Recording permission and makes no network requests.
 
 ## Licence
 
-Code: Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, the model catalogue, and test vectors: CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)). The catalogue quotes short passages of Apple Support pages for citation; quoted text stays Apple's.
+Code: Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, the model catalogue, and test vectors: CC BY 4.0 ([`LICENSE-DATA`](LICENSE-DATA)). The catalogue quotes short passages of Apple Support pages for citation; quoted text stays Apple's.
+
+Credit line to copy:
+
+```
+Display data from Notched (https://github.com/toshrun/notched), CC BY 4.0
+```
+
+An app that ships the profiles puts that line in its acknowledgements. Everything published before this change, 0.4.0 and earlier included, stays CC0-1.0.
