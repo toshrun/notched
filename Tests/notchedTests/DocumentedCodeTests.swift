@@ -86,13 +86,18 @@ func namedWithoutJSON(in text: String) -> Set<String> {
 
 /// The folder each `Application Support/…/seeds` path in `text` names, such as `Notched/seeds`, with a shell escape
 /// (`\ `) read as a space. A line that says releases up to 0.4 used a folder is history and is skipped; a path that
-/// names the old `Notched Measure/seeds` folder without `Application Support` is found too.
+/// names the old `Notched Measure/seeds` folder without `Application Support` is found too, and so is a line about
+/// seeds that gives the bare `Application Support/Notched Measure` folder as where they go.
 func seedsFolders(in text: String) -> [String] {
   let regex = try! NSRegularExpression(
     pattern: #"(?:Application(?:\\ | )Support/)?(Notched(?:\\ | )Measure|Notched)/seeds\b"#)
+  let bare = try! NSRegularExpression(pattern: #"Application(?:\\ | )Support/Notched(?:\\ | )Measure(?![/\w\\])"#)
   var found: [String] = []
-  for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.contains("0.4") {
+  for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.contains("up to 0.4") {
     let string = String(line)
+    if line.contains("seeds"), bare.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) != nil {
+      found.append("Notched Measure")
+    }
     for match in regex.matches(in: string, range: NSRange(string.startIndex..., in: string)) {
       guard let range = Range(match.range(at: 1), in: string) else { continue }
       found.append(string[range].replacingOccurrences(of: "\\ ", with: " ") + "/seeds")
@@ -277,8 +282,13 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
       seedsFolders(
         in:
           "`~/Library/Application Support/Notched/seeds` and rm ~/Library/Application\\ Support/Notched\\ Measure/seeds/x\n"
-          + "Notched Measure/seeds up to 0.4\nstill `Notched Measure/seeds` here")
-        == ["Notched/seeds", "Notched Measure/seeds", "Notched Measure/seeds"])
+          + "Notched Measure/seeds up to 0.4\nstill `Notched Measure/seeds` here\n"
+          + "schema 0.4 seeds in `Notched Measure/seeds`\n"
+          + "saves seeds under `~/Library/Application Support/Notched Measure`, not sessions\n"
+          + "`Application Support/Notched Measure/sessions` and seeds")
+        == [
+          "Notched/seeds", "Notched Measure/seeds", "Notched Measure/seeds", "Notched Measure/seeds", "Notched Measure",
+        ])
     let text =
       "The inclusion rule: x. `A1,1` is listed with its expected kind `none`, and the 14-inch and 16-inch MacBook Pro models of 2021 to 2024 are not catalogued.\nmore `Zed`"
     let claims = catalogueClaims(in: text)
