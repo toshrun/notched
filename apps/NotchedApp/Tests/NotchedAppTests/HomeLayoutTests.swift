@@ -175,7 +175,29 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   @Test func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
     #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners"])
+    #expect(ToastCard.closeLabel == "Close")
     #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners"])
+  }
+
+  /// A step whose button is long makes the row too wide for 448 pt: the card is wider by exactly the row and its
+  /// padding, and the buttons stay on one row, the last still ending at the padding.
+  @Test @MainActor func aWideRowWidensTheCardAndStaysOnOneRow() throws {
+    let state = home(.ready(display()))
+    let long = { (step: HomeStep) in step.buttonTitle + " with a much longer name" }
+    let card = HomeCard(state: state, buttonTitle: long)
+    let width = NSHostingView(rootView: card).fittingSize.width
+    #expect(width > HomeCard.width, "the card is \(width) pt")
+    let found = frames(of: card)
+    let buttons = found.filter { if case .button = $0.key { true } else { false } }.map(\.value)
+    #expect(buttons.count == 2)
+    #expect(Set(buttons.map { $0.midY.rounded() }).count == 1, "the buttons wrapped")
+    let first = try #require(buttons.min { $0.minX < $1.minX })
+    let last = try #require(buttons.max { $0.maxX < $1.maxX })
+    // the measured row is rounded up to a whole point
+    #expect(
+      first.minX >= NotchCard.padding && first.minX < NotchCard.padding + 1.01,
+      "the row fills the card: starts \(first.minX) pt in")
+    #expect(abs(last.maxX - (width - NotchCard.padding)) < 0.01)
   }
 
   @Test func aRowTooWideForTheCardWidensItAndAFittingOneLeavesIt() {

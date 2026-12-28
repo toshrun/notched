@@ -194,6 +194,8 @@ struct SavedToast: Equatable {
 
 /// A toast: a card at the bottom right of the display, a tag, the detail, a note, and its actions at the right.
 struct ToastCard: View {
+  /// What VoiceOver reads for the x.
+  static let closeLabel = "Close"
   let toast: SavedToast
   var openMeasure: () -> Void = {}
   var showInFinder: () -> Void = {}
@@ -223,6 +225,6 @@ struct ToastCard: View {
     }
     .foregroundStyle(Palette.paper)
     .glassCard(width: Self.width)
-    .cardClose(inset: RiggingNotched.Space.s4, label: "Close", help: "Close", action: close)
+    .cardClose(inset: RiggingNotched.Space.s4, label: Self.closeLabel, help: "Close", action: close)
   }
 }

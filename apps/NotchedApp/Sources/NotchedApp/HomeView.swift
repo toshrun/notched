@@ -75,6 +75,8 @@ private struct HomeButtons: View {
   let content: HomeState.Content
   let run: (HomeStep) -> Void
   let openSettings: () -> Void
+  /// The words on a step's button.
+  var title: (HomeStep) -> String = \.buttonTitle
 
   var isEmpty: Bool {
     switch content {
@@ -84,17 +86,23 @@ private struct HomeButtons: View {
   }
 
   /// The width the buttons take side by side, with the gaps between.
-  @MainActor var rowWidth: Double { NSHostingView(rootView: self).fittingSize.width }
+  @MainActor var rowWidth: Double { NSHostingView(rootView: buttons).fittingSize.width }
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 0) {
       Spacer(minLength: 0)
+      buttons
+    }
+  }
+
+  private var buttons: some View {
+    HStack(spacing: 8) {
       switch content {
       case .steps(_, let rows):
         // the whole fit is the first thing to run, so its button is the primary, and the last
         ForEach(rows.reversed(), id: \.step) { row in
           KeyedButton(
-            title: row.step.buttonTitle, key: row.step.key, primary: row.step == .notchOutline,
+            title: title(row.step), key: row.step.key, primary: row.step == .notchOutline,
             works: row.unavailableReason == nil, label: row.step.buttonLabel
           ) { run(row.step) }
         }
@@ -115,16 +123,20 @@ struct HomeCard: View {
   var openSettings: () -> Void
   /// This card's width: `Self.width`, or wider when its row of buttons does not fit in it. Measured once, here.
   let cardWidth: Double
+  /// The words on a step's button: a step whose button is longer widens the card, as a step added later can.
+  let buttonTitle: (HomeStep) -> String
 
   @MainActor init(
     state: HomeState, run: @escaping (HomeStep) -> Void = { _ in }, quit: @escaping () -> Void = {},
-    openSettings: @escaping () -> Void = {}
+    openSettings: @escaping () -> Void = {}, buttonTitle: @escaping (HomeStep) -> String = \.buttonTitle
   ) {
+    self.buttonTitle = buttonTitle
     self.state = state
     self.run = run
     self.quit = quit
     self.openSettings = openSettings
-    cardWidth = Self.width(forButtons: HomeButtons(content: state.content, run: { _ in }, openSettings: {}).rowWidth)
+    cardWidth = Self.width(
+      forButtons: HomeButtons(content: state.content, run: { _ in }, openSettings: {}, title: buttonTitle).rowWidth)
   }
 
   /// The card's width, while its row of buttons fits in it; a row that no longer fits makes the card wider.
@@ -136,7 +148,7 @@ struct HomeCard: View {
   private let clearOfTheX = CardCloseButton.side + CardCloseButton.clearance
 
   var body: some View {
-    let buttons = HomeButtons(content: state.content, run: run, openSettings: openSettings)
+    let buttons = HomeButtons(content: state.content, run: run, openSettings: openSettings, title: buttonTitle)
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       VStack(alignment: .leading, spacing: 3) {
         // the x is at the top right: the title keeps clear of it
