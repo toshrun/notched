@@ -105,7 +105,8 @@ public final class AppController {
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
-  /// notch fit, `.screenCorners` for its screen corners alone (`FitSession.start(at:)`). A stage the fit cannot start
+  /// notch fit, `.screenCorners` for its screen corners alone (`FitSession.start(at:)`), `.place` for the hole fit alone,
+  /// on a display that reports no rectangle (`DisplayVerdict.holeStated`, or `.noNotch` where the person says so). A stage the fit cannot start
   /// at opens nothing and leaves (`onLeave`), with nothing written.
   public func start(display: DisplayFacts, at stage: Stage = .box) {
     begin(display, at: stage)
@@ -120,7 +121,12 @@ public final class AppController {
     }
     guard let notchPoints = display.fingerprint.reportedNotch, let toPanel = display.geometry.panelToPoints.inverse
     else {
-      show(.noNotch)
+      // no rectangle reported: only the hole fit runs, when it is asked for (`Stage.place`)
+      if stage == .place, display.geometry.isNative {
+        beginHoleOnly(display, handle: handle)
+      } else {
+        show(.noNotch)
+      }
       return
     }
     let reported = toPanel.apply(notchPoints)
@@ -173,6 +179,31 @@ public final class AppController {
         "\(display.name) · \(display.key.modelIdentifier) · \(Int(g.pointWidth)) × \(Int(g.pointHeight)) pt (default size)",
       seedPath: (url.path as NSString).abbreviatingWithTildeInPath,
       previousName: previousURL(of: url).lastPathComponent,
+      holePath: (holeURL.path as NSString).abbreviatingWithTildeInPath,
+      holePreviousName: previousURL(of: holeURL).lastPathComponent)
+    let controller = FitWindowController(display: display, model: FitModel(session: session, review: context))
+    controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
+    controller.onClose = { [weak self] in self?.leaveFit() }
+    fit = controller
+    if showsWindows { controller.show() }
+  }
+
+  /// Starts the hole fit alone, on a display macOS reports no rectangle for: from the hole file saved before, if any,
+  /// else a circle centred near the top. It never reads or replaces the display's seed.
+  private func beginHoleOnly(_ display: DisplayFacts, handle: String) {
+    let region = FitLayout(geometry: display.geometry).holeRegion
+    let hole =
+      existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
+      ?? HoleFit.startWithoutRectangle(
+        panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, within: region)
+    let session = FitSession(holeOnly: hole, replacesHoleFile: holeSeedFileExists(display.key, in: seeds))
+    let holeURL = holeSeedURL(display.key, in: seeds)
+    let g = display.geometry
+    let context = ReviewContext(
+      display:
+        "\(display.name) · \(display.key.modelIdentifier) · \(Int(g.pointWidth)) × \(Int(g.pointHeight)) pt (default size)",
+      seedPath: (seedURL(display.key, in: seeds).path as NSString).abbreviatingWithTildeInPath,
+      previousName: previousURL(of: seedURL(display.key, in: seeds)).lastPathComponent,
       holePath: (holeURL.path as NSString).abbreviatingWithTildeInPath,
       holePreviousName: previousURL(of: holeURL).lastPathComponent)
     let controller = FitWindowController(display: display, model: FitModel(session: session, review: context))
