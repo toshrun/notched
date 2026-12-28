@@ -56,12 +56,17 @@ public struct ScreenShape: Sendable, Equatable {
   public var unmeasuredCorners: Set<Corner> { get }   // corners nobody measured, drawn square by visibleOutline()
 }
 extension ScreenShape { public var swiftUIShape: some Shape { get } }
+
+// in NotchedOutline, for an app that asks for the outline macOS reports (private API, see Rules)
+.product(name: "NotchedOutline", package: "notched")
+extension ScreenShape { public static func withSystemOutline(for screen: NSScreen, allowSeed: Bool = true) -> ScreenShape }
 ```
 
 ## Rules
 
 - `Notched` uses public API only. The private `NSScreen.bezelPath` is read in `NotchedOutline`, which `Notched` and `NotchedMac` do not depend on; the command line, the MCP server, and the Notched app do.
 - Never returns `nil` for a real screen. The floor is the rectangle macOS reports, with `trust: .systemReported`.
+- The outline macOS reports is used only when an app asks: `ScreenShape.withSystemOutline(for:)` in `NotchedOutline` (decision 13). **It rests on private API.** `NSScreen.bezelPath` is not documented by Apple, may change or go away in any macOS release, and an app that links `NotchedOutline` carries the selector's name; whether App Review accepts that is not verified. `Notched` never uses it by default.
 - `trust` comes with every value, so a seed can never be shown as a measurement.
 - Points out, pixels only for screenshot calls. No typed pixel spaces in the surface.
 - No `NotchedError` in signatures. The call cannot fail. `model(identifier:)` returns a `ModelAnswer` that tells an unknown identifier (`.unknownModel`) from a catalogued model with no profile (`.noProfile`, or `.cutoutUnknown` when nobody has recorded its cut-out). `model(_:)` returns the shape or `nil` and is deprecated.
@@ -83,6 +88,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 | 10 | An outset that cannot be made | Empty geometry, never an error: the calls cannot fail |
 | 11 | A hole | A published (or, with `allowSeed`, seed) profile of cut-out kind `hole` is the screen's shape whether or not macOS reports a notch rectangle: `cutout` is `hole`, and every call above works on it. A hole on the top edge (attachment `top-edge`) is merged into the top edge in `visibleOutline()` and gives `safeAreaTop` its bottom; a hole inside the panel is a second, counterclockwise loop, and `safeAreaTop` is 0. A notch profile is used only when macOS reports a notch. The hole seeds that NotchFit and Notched Measure's probe both write to the shared `.hole.json` file are never read, so on a Mac they do not change the shape. NotchFit cannot load a top-edge seed, and each app's save replaces the other's, keeping one previous copy. No published profile is a hole yet; the tests use the synthetic vectors |
 | 12 | When `changes` sends | Once at the start; after every screen change, even when the shape is equal; and after a change to the seeds folder (`Application Support/Notched/seeds`) when the answer differs from the last one sent. A seed file newly not parsing holds the answer up to 1 s from when it is first seen, so a seed still being written is not sent half made; a file that still does not parse then, or does not parse when the stream starts, is read again each second for up to 10 s. A screen change reads the folder again; beyond those reads, a file rewritten in place under the same name, not by rename, is seen at the next screen change and not before. The watch works before the folder exists and follows it when it is deleted, moved, or made again, and it ends when the task reading the stream ends or is cancelled |
+| 13 | The outline macOS reports | Offered, not used by default (#199). `ScreenShape.withSystemOutline(for:allowSeed:)` in `NotchedOutline` answers as `init(for:allowSeed:)` with one more step between a profile and the rectangle. The order: a measured profile; a seed, with `allowSeed` (a published seed before one in the seeds folder, as today); the outline macOS reports, on a display that reports a notch, its notch drawn from the path and its four screen corners from the outline's fit, `trust: .systemReported`, no `profileID`; the rectangle. Where the outline is missing, does not read, or was read for another panel size, the answer equals `init(for:allowSeed:)`'s. `trust` does not cover the outline's corners, as decision 7 says for every corner |
 
 ## Migration
 

@@ -15,9 +15,18 @@
     /// `cutout == .none`.
     @MainActor
     public init(for screen: NSScreen, allowSeed: Bool = SeedsFolder.answersByDefault) {
+      self.init(for: screen, allowSeed: allowSeed) { _ in nil }
+    }
+
+    /// `init(for:allowSeed:)`, with the outline macOS reports for the screen's display from `systemOutline`, used
+    /// where no profile is (see `init(key:geometry:reportedNotch:profiles:allowSeed:catalogue:systemOutline:)`).
+    @MainActor
+    package init(for screen: NSScreen, allowSeed: Bool, systemOutline: (DisplayFacts) -> ScreenOutline?) {
       let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
       if let facts = activeDisplayFacts().first(where: { $0.displayID == number?.uint32Value }) {
-        self.init(facts: facts, allowSeed: allowSeed)
+        self.init(
+          facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [],
+          published: BundledProfiles.all, systemOutline: systemOutline(facts))
       } else {
         let scale = screen.backingScaleFactor
         let width = Int((screen.frame.width * scale).rounded())
@@ -39,11 +48,14 @@
         facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [], published: BundledProfiles.all)
     }
 
-    /// The shape from `seeds` and `published` as given: a published profile at `seed` or better wins over a seed.
-    init(facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile]) {
+    /// The shape from `seeds` and `published` as given: a published profile at `seed` or better wins over a seed. With
+    /// neither, `systemOutline` comes before the reported rectangle.
+    package init(
+      facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile], systemOutline: ScreenOutline? = nil
+    ) {
       self.init(
         key: facts.key, geometry: facts.geometry, reportedNotch: facts.fingerprint.reportedNotch,
-        profiles: addingSeeds(seeds, to: published), allowSeed: allowSeed)
+        profiles: addingSeeds(seeds, to: published), allowSeed: allowSeed, systemOutline: systemOutline)
     }
 
     /// The shape of the built-in display, seeds allowed; nil only when no built-in display is active.
