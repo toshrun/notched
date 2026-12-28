@@ -86,6 +86,12 @@ public struct DoctorReport: Equatable, Sendable {
   /// The display outline macOS reports, or why it could not be read; nil when no read was tried (a record file, or a
   /// platform without macOS), which leaves the report as it was.
   public let outline: Result<ScreenOutline, OutlineFailure>?
+  /// Why `profile` was used when it is a person's own seed: it answers before a published `seed`; nil otherwise.
+  public let why: String?
+
+  /// What the report says when `profile` is the person's own seed.
+  public static let ownSeedWhy =
+    "your own seed from the seeds folder, which answers before a published seed and yields only to a published measured profile"
 
   /// The exit status of a command line that reports a Mac with no matching profile; 0 when one matches, and for a
   /// display with no cut-out, which has no profile to find.
@@ -93,14 +99,16 @@ public struct DoctorReport: Equatable, Sendable {
 
   public init(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
-    outline: Result<ScreenOutline, OutlineFailure>? = nil
+    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: [Profile] = []
   ) {
     self.outline = outline
     key = record.key
     osVersion = record.os.version
     osBuild = record.os.build
     reportedRectangle = record.cutoutRectangle
-    profile = mostTrusted(profiles, for: record.key)
+    let chosen = mostTrusted(profiles, for: record.key)
+    profile = chosen
+    why = chosen.flatMap { c in seeds.contains { $0.digest == c.digest } ? Self.ownSeedWhy : nil }
     cutout = CutoutAnswer(
       key: record.key, reportsCutout: record.cutoutRectangle != nil, profile: profile, catalogue: catalogue)
     safeAreaTop = record.safeAreaInsets.top
@@ -164,7 +172,7 @@ public struct DoctorReport: Equatable, Sendable {
     }
   }
 
-  /// The plain-words report, four lines.
+  /// The plain-words report, four lines, and a `Why:` line after `Profile:` when the profile is the person's own seed.
   public var text: String {
     let panel = "\(key.modelIdentifier), panel \(key.panelWidth)×\(key.panelHeight), macOS \(osVersion) (\(osBuild))"
     let profileLine =
@@ -174,7 +182,8 @@ public struct DoctorReport: Equatable, Sendable {
         : cutout.isUnknown ? "none needed: cut-out unknown" : "none published for \(key.modelIdentifier)")
     return
       (["This Mac: \(panel)"] + outlineLines + [
-        "Profile: \(profileLine)",
+        "Profile: \(profileLine)"
+      ] + (why.map { ["Why: \($0)"] } ?? []) + [
         "Good for: \(goodFor)",
         "Next: \(next)",
       ]).joined(separator: "\n")
@@ -186,7 +195,7 @@ public struct DoctorReport: Equatable, Sendable {
     guard let outline else { return [] }
     switch outline {
     case .failure(let why):
-      return ["Outline: not read (\(why)); the start values fall back to the reported rectangle"]
+      return ["Outline: not read (\(Self.reason(why))); the start values fall back to the reported rectangle"]
     case .success(let o):
       func one(_ piece: OutlinePiece) -> String {
         let name = piece.name.rawValue.replacingOccurrences(of: " corner", with: "")
@@ -208,6 +217,16 @@ public struct DoctorReport: Equatable, Sendable {
     }
   }
 
+  /// Why no outline was read, naming the selector macOS answers to; `OutlineFailure.description` leaves it out, so
+  /// that no product an app links holds its name.
+  static func reason(_ failure: OutlineFailure) -> String {
+    switch failure {
+    case .noPath: "the screen has no bezelPath"
+    case .notBezierPath: "bezelPath is not an NSBezierPath"
+    default: failure.description
+    }
+  }
+
   static func fixed(_ v: Double, _ places: Int) -> String { String(format: "%.\(places)f", v) }
   /// A signed offset to a tenth; one that rounds to nothing is `0.0`, never `-0.0`.
   static func signed(_ v: Double) -> String { (v * 10).rounded() == 0 ? "0.0" : String(format: "%+.1f", v) }
@@ -223,7 +242,7 @@ public struct DoctorReport: Equatable, Sendable {
   var outlineJSON: JSONValue {
     switch outline {
     case nil: return .null
-    case .failure(let why): return .object(["read": .bool(false), "reason": .string(why.description)])
+    case .failure(let why): return .object(["read": .bool(false), "reason": .string(Self.reason(why))])
     case .success(let o):
       func shape(_ s: OutlineShape) -> JSONValue {
         switch s {
@@ -281,6 +300,7 @@ public struct DoctorReport: Equatable, Sendable {
       "goodFor": .string(goodFor),
       "next": .string(next),
     ]
+    if let why { fields["why"] = .string(why) }
     if outline != nil { fields["outline"] = outlineJSON }
     // the report stays whole; the failure's own keys say what the exit status says
     if let failure = noProfileFailure { fields.merge(failure.json.objectValue!) { _, new in new } }
@@ -320,8 +340,9 @@ extension Operations {
   /// The report for `record` against `profiles` (published ones and the folders').
   public static func doctor(
     record: ReportedGeometry, profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue,
-    outline: Result<ScreenOutline, OutlineFailure>? = nil
+    outline: Result<ScreenOutline, OutlineFailure>? = nil, seeds: [Profile] = []
   ) -> DoctorReport {
-    DoctorReport(record: record, profiles: profiles, catalogue: catalogue, outline: outline)
+    // `profiles` already holds `seeds`, read once by the caller; they tell which profiles are the person's own
+    DoctorReport(record: record, profiles: profiles, catalogue: catalogue, outline: outline, seeds: seeds)
   }
 }

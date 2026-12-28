@@ -23,6 +23,17 @@ private func scratch() throws -> URL {
   return dir
 }
 
+private func testRecord(key: ProfileKey) throws -> ReportedGeometry {
+  try ReportedGeometry(
+    ReportedInputs(
+      key: key, osVersion: "0.0", osBuild: "0A0", framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+      pointHeight: 982, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: 1512, height: 982),
+      visibleFrame: Rect(x: 0, y: 0, width: 1512, height: 950),
+      safeAreaInsets: ReportedGeometry.Insets(top: 32, left: 0, bottom: 0, right: 0),
+      auxiliaryTopLeftArea: Rect(x: 0, y: 950, width: 664, height: 32),
+      auxiliaryTopRightArea: Rect(x: 848, y: 950, width: 664, height: 32)), libraryVersion: "0.5.0")
+}
+
 private func write(_ p: Profile, as name: String, in dir: URL) throws {
   try Data(try p.fileBytes()).write(to: dir.appendingPathComponent(name))
 }
@@ -45,14 +56,14 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     }
   }
 
-  @Test func anIDFindsASeedAPublishedProfileOutranksForItsDisplay() throws {
+  @Test func anIDFindsASeedAMeasuredProfileOutranksForItsDisplay() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
     try write(try variant(id: "saved-seed", date: "2026-12-01"), as: "Test1,1-3024x1964.json", in: dir)
-    let published = try variant(id: "published-seed", date: "2026-01-01")
+    let published = try variant(id: "published-measured", date: "2026-01-01", status: .measured)
     // the display's profiles leave the saved seed out; its id still finds it
     #expect(
-      Operations.profiles(in: [], published: [published], seeds: .folder(dir.path)).map(\.id) == ["published-seed"])
+      Operations.profiles(in: [], published: [published], seeds: .folder(dir.path)).map(\.id) == ["published-measured"])
     #expect(
       try Operations.resolveProfile("saved-seed", directories: [], published: [published], seeds: .folder(dir.path)).id
         == "saved-seed")
@@ -141,15 +152,34 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     #expect(SeedsFolder.read(dir) == SeedsFolder.Read())
   }
 
-  @Test func aPublishedProfileWinsOverASeedOfAnyDate() throws {
+  /// The one rule, for each published status and with and without an own seed: the winner's id.
+  @Test(arguments: [
+    (ProfileStatus.reported, true, "own"), (.reported, false, "published"),
+    (.seed, true, "own"), (.seed, false, "published"),
+    (.measured, true, "published"), (.measured, false, "published"),
+    (.corroborated, true, "published"), (.corroborated, false, "published"),
+    (.validated, true, "published"), (.validated, false, "published"),
+  ])
+  func theWinnerForEachPublishedStatus(status: ProfileStatus, withOwnSeed: Bool, winner: String) throws {
+    // the own seed is newer than the published profile, and also older, since a date never decides it
+    for ownDate in ["2026-12-01", "2025-01-01"] {
+      let published = try variant(id: "published", date: "2026-01-01", status: status)
+      let own = try variant(id: "own", date: ownDate)
+      let all = addingSeeds(withOwnSeed ? [own] : [], to: [published])
+      #expect(mostTrusted(all, for: published.key)?.id == winner, "\(status) own seed \(withOwnSeed) \(ownDate)")
+    }
+  }
+
+  @Test func aPublishedSeedIsDroppedOnlyForTheDisplayOfAnOwnSeed() throws {
     let published = try variant(id: "published-seed", date: "2026-01-01")
-    let newer = try variant(id: "saved-seed", date: "2026-12-01")
-    let all = addingSeeds([newer], to: [published])
-    #expect(all.map(\.id) == ["published-seed"], "a seed no published profile outranks is the only one added")
-    #expect(mostTrusted(all, for: published.key)?.id == "published-seed")
+    var other = try loadProfile(atPath: seedVector)
+    other.key.displayProduct += 1
+    other.id = "own-other"
+    #expect(addingSeeds([try other.sealed()], to: [published]).map(\.id) == ["published-seed", "own-other"])
+    let own = try variant(id: "own", date: "2026-12-01")
+    #expect(addingSeeds([own], to: [published]).map(\.id) == ["own"])
     let measured = try variant(id: "published-measured", date: "2026-01-01", status: .measured)
-    #expect(addingSeeds([newer], to: [measured]).map(\.id) == ["published-measured"])
-    #expect(mostTrusted(addingSeeds([newer], to: [measured]), for: measured.key)?.id == "published-measured")
+    #expect(addingSeeds([own], to: [measured]).map(\.id) == ["published-measured"])
   }
 
   @Test func aSeedStillAnswersWhereNothingPublishedOutranksIt() throws {
@@ -193,14 +223,7 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
   @Test func notchFitSavedMessageSaysWhatDoctorPrints() throws {
     let key = try loadProfile(atPath: seedVector).key
     let seed = try variant(id: "saved-seed", date: "2026-12-01")
-    let record = try ReportedGeometry(
-      ReportedInputs(
-        key: key, osVersion: "0.0", osBuild: "0A0", framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
-        pointHeight: 982, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: 1512, height: 982),
-        visibleFrame: Rect(x: 0, y: 0, width: 1512, height: 950),
-        safeAreaInsets: ReportedGeometry.Insets(top: 32, left: 0, bottom: 0, right: 0),
-        auxiliaryTopLeftArea: Rect(x: 0, y: 950, width: 664, height: 32),
-        auxiliaryTopRightArea: Rect(x: 848, y: 950, width: 664, height: 32)), libraryVersion: "0.5.0")
+    let record = try testRecord(key: key)
     let report = Operations.doctor(record: record, profiles: [seed])
     #expect(report.exitStatus == 0)
     #expect(report.text.contains("Profile: \(SavedSeedNote.doctorProfile(id: "saved-seed"))"), "\(report.text)")
@@ -208,5 +231,30 @@ private func write(_ p: Profile, as name: String, in dir: URL) throws {
     #expect(SavedSeedNote.text.contains(SavedSeedNote.doctorStatus))
     #expect(!SavedSeedNote.text.contains("<") && !SavedSeedNote.text.contains("`"))
     #expect(SavedSeedNote.text.contains(SavedSeedNote.doctorNext))
+  }
+
+  /// `doctor` says why it used a person's own seed, and says nothing extra for any other profile.
+  @Test func doctorSaysWhyItUsedAnOwnSeed() throws {
+    let key = try loadProfile(atPath: seedVector).key
+    let own = try variant(id: "own-seed", date: "2026-12-01")
+    let published = try variant(id: "published-seed", date: "2026-01-01")
+    let record = try testRecord(key: key)
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try write(own, as: "Test1,1-3024x1964.json", in: dir)
+    let loaded = SeedSource.folder(dir.path).load()
+    let used = Operations.doctor(
+      record: record, profiles: Operations.profiles(in: [], published: [published], ownSeeds: loaded), seeds: loaded)
+    #expect(used.profile?.id == "own-seed")
+    #expect(used.text.contains("Why: \(DoctorReport.ownSeedWhy)"), "\(used.text)")
+    #expect(used.json.objectValue?["why"] == .string(DoctorReport.ownSeedWhy))
+    let off = Operations.doctor(
+      record: record, profiles: Operations.profiles(in: [], published: [published], ownSeeds: []), seeds: [])
+    #expect(off.profile?.id == "published-seed")
+    #expect(!off.text.contains("Why:") && off.json.objectValue?["why"] == nil)
+    let measured = try variant(id: "published-measured", date: "2026-01-01", status: .measured)
+    let beaten = Operations.doctor(
+      record: record, profiles: Operations.profiles(in: [], published: [measured], ownSeeds: loaded), seeds: loaded)
+    #expect(beaten.profile?.id == "published-measured" && beaten.why == nil)
   }
 }

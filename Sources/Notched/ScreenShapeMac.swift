@@ -39,7 +39,8 @@
         facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [], published: BundledProfiles.all)
     }
 
-    /// The shape from `seeds` and `published` as given: a published profile at `seed` or better wins over a seed.
+    /// The shape from `seeds` and `published` as given: a seed wins over a published `seed`, and a published
+    /// profile at `measured` or better wins over a seed.
     init(facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile]) {
       self.init(
         key: facts.key, geometry: facts.geometry, reportedNotch: facts.fingerprint.reportedNotch,

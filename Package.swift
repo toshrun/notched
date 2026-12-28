@@ -53,23 +53,29 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
 #if os(macOS)
   products += [
     .library(name: "NotchedMac", targets: ["NotchedMac"]),
+    .library(name: "NotchedOutline", targets: ["NotchedOutline"]),
     .library(name: "NotchedSwiftUI", targets: ["NotchedSwiftUI"]),
     .library(name: "NotchedAppKit", targets: ["NotchedAppKit"]),
   ]
   targets += [
     .target(name: "NotchedMac", dependencies: ["NotchedCore", "NotchedDesign", "NotchedProfiles"]),
+    // reads `NSScreen.bezelPath`, a private selector: its own target so that `Notched` and `NotchedMac` never carry it
+    .target(name: "NotchedOutline", dependencies: ["NotchedCore", "NotchedDesign", "NotchedMac"]),
     .target(name: "NotchedSwiftUI", dependencies: ["NotchedCore", "NotchedDesign"]),
     .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
     .testTarget(
       name: "NotchedMacTests",
       dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedTestSupport"]),
     .testTarget(
+      name: "NotchedOutlineTests",
+      dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedOutline", "NotchedTestSupport"]),
+    .testTarget(
       name: "NotchedSwiftUITests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedSwiftUI"]),
     .testTarget(
       name: "NotchedAppKitTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedAppKit"]),
   ]
   cliDependencies.append("NotchedMac")
-  toolsDependencies.append("NotchedMac")
+  toolsDependencies += ["NotchedMac", "NotchedOutline"]
   toolsTestDependencies.append("NotchedMac")
   umbrellaDependencies.append("NotchedMac")
 #endif
