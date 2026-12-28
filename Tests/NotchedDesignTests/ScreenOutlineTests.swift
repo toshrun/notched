@@ -1,8 +1,9 @@
 import Foundation
 import NotchedCore
-import NotchedDesign
 import NotchedTestSupport
 import Testing
+
+@testable import NotchedDesign
 
 /// The display outline: normalised to the frame, split by geometry, each piece fitted, from a Mac17,2's path (Apple's
 /// element dump, see BezelPathFixture.swift).
@@ -349,5 +350,45 @@ import Testing
       return
     }
     #expect(r < o.topLeft.extent, "the superellipse leaves the runs inside the piece's own extent")
+  }
+
+  // MARK: the notch contour
+
+  /// The notch as the path draws it: every vertex off the top edge on Apple's path, clockwise, spaced as a profile's
+  /// contour, and as deep and as wide as the pieces say.
+  @Test func theNotchContourFollowsThePath() throws {
+    let o = try Self.outline()
+    let c = o.notchContour
+    #expect(c.count > 1000)
+    for p in c where p.y > 0.25 {
+      let d = BezelPathFixture.distanceToPath(x: p.x / 2, y: p.y / 2)
+      #expect(d < 0.01, "(\(p.x), \(p.y)) px is \(d) pt off the path")
+    }
+    let pairs = zip(c, c.dropFirst() + c.prefix(1))
+    #expect(pairs.allSatisfy { a, b in hypot(b.x - a.x, b.y - a.y) <= 0.25 + 1e-9 })
+    #expect(pairs.reduce(0.0) { $0 + $1.0.x * $1.1.y - $1.1.x * $1.0.y } > 0, "clockwise in y down")
+    #expect(abs((c.map(\.y).max() ?? 0) - o.notchDepth) < 0.01)
+    #expect(c.allSatisfy { $0.y >= -1e-9 })
+    // the top edge's run spans the notch and most of both shoulders, which stay within 0.25 px of the edge for a few
+    // px inside their fitted extent
+    let top = c.filter { $0.y == 0 }.map(\.x)
+    let left = o.notchLeft - o.leftShoulder.extent
+    let right = o.notchRight + o.rightShoulder.extent
+    #expect((left...left + 8).contains(top.min() ?? 0))
+    #expect((right - 8...right).contains(top.max() ?? 0))
+  }
+
+  /// An outline whose top edge has no opening has no notch to give.
+  @Test func anOutlineWithoutANotchHasNoNotchContour() {
+    let w = 3024.0
+    let h = 1964.0
+    func v(_ x: Double, _ y: Double) -> ScreenOutline.Vec { ScreenOutline.Vec(x: x, y: y) }
+    let runs = [
+      ScreenOutline.Run(isCurve: false, points: [v(0, 0), v(w, 0)]),
+      ScreenOutline.Run(isCurve: false, points: [v(w, 0), v(w, h)]),
+      ScreenOutline.Run(isCurve: false, points: [v(w, h), v(0, h)]),
+      ScreenOutline.Run(isCurve: false, points: [v(0, h), v(0, 0)]),
+    ]
+    #expect(throws: OutlineFailure.missingPiece("notch")) { try ScreenOutline.notchContour(of: runs, panelWidth: w) }
   }
 }

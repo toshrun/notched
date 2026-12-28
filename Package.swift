@@ -60,7 +60,7 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
   targets += [
     .target(name: "NotchedMac", dependencies: ["NotchedCore", "NotchedDesign", "NotchedProfiles"]),
     // reads `NSScreen.bezelPath`, a private selector: its own target so that `Notched` and `NotchedMac` never carry it
-    .target(name: "NotchedOutline", dependencies: ["NotchedCore", "NotchedDesign", "NotchedMac"]),
+    .target(name: "NotchedOutline", dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac"]),
     .target(name: "NotchedSwiftUI", dependencies: ["NotchedCore", "NotchedDesign"]),
     .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
     .testTarget(
@@ -68,7 +68,10 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
       dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedTestSupport"]),
     .testTarget(
       name: "NotchedOutlineTests",
-      dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedOutline", "NotchedTestSupport"]),
+      dependencies: [
+        "Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedOutline", "NotchedProfiles",
+        "NotchedTestSupport",
+      ]),
     .testTarget(
       name: "NotchedSwiftUITests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedSwiftUI"]),
     .testTarget(
