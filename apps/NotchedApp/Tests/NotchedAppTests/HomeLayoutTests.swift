@@ -172,7 +172,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
 
   /// What VoiceOver reads: the x says "Quit Notched", and each step's button says the step it runs. SwiftUI builds its
   /// accessibility tree only for a running assistive client, so a unit test reads the labels the views are given.
-  @Test func theLabelsNameWhatEachButtonDoes() {
+  @Test @MainActor func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
     #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners"])
     #expect(ToastCard.closeLabel == "Close")
@@ -200,7 +200,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(abs(last.maxX - (width - NotchCard.padding)) < 0.01)
   }
 
-  @Test func aRowTooWideForTheCardWidensItAndAFittingOneLeavesIt() {
+  @Test @MainActor func aRowTooWideForTheCardWidensItAndAFittingOneLeavesIt() {
     #expect(HomeCard.width(forButtons: 300) == HomeCard.width)
     #expect(HomeCard.width(forButtons: 500) == 500 + 2 * NotchCard.padding)
   }
