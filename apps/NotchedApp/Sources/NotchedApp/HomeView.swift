@@ -69,8 +69,8 @@ private struct StepRowView: View {
   }
 }
 
-/// The home screen's buttons, on one row at the bottom right, the primary rightmost: a step's own, the last step's
-/// rightmost, and Displays settings where the display is scaled. No row with none.
+/// The home screen's buttons, on one row at the bottom right, the primary rightmost: a step's own, the first step's
+/// (Fit outline, the primary) rightmost, and Displays settings where the display is scaled. No row with none.
 private struct HomeButtons: View {
   let content: HomeState.Content
   let run: (HomeStep) -> Void
@@ -110,11 +110,27 @@ private struct HomeButtons: View {
 
 struct HomeCard: View {
   let state: HomeState
-  var run: (HomeStep) -> Void = { _ in }
-  var quit: () -> Void = {}
-  var openSettings: () -> Void = {}
+  var run: (HomeStep) -> Void
+  var quit: () -> Void
+  var openSettings: () -> Void
+  /// This card's width: `Self.width`, or wider when its row of buttons does not fit in it. Measured once, here.
+  let cardWidth: Double
+
+  @MainActor init(
+    state: HomeState, run: @escaping (HomeStep) -> Void = { _ in }, quit: @escaping () -> Void = {},
+    openSettings: @escaping () -> Void = {}
+  ) {
+    self.state = state
+    self.run = run
+    self.quit = quit
+    self.openSettings = openSettings
+    cardWidth = Self.width(forButtons: HomeButtons(content: state.content, run: { _ in }, openSettings: {}).rowWidth)
+  }
+
   /// The card's width, while its row of buttons fits in it; a row that no longer fits makes the card wider.
   static let width = 448.0
+  /// What VoiceOver reads for the x.
+  static let quitLabel = "Quit Notched"
   /// The card's width for a row of buttons `buttons` wide: `width`, or wider when the row does not fit in it.
   static func width(forButtons buttons: Double) -> Double { max(width, buttons + 2 * NotchCard.padding) }
   private let clearOfTheX = CardCloseButton.side + CardCloseButton.clearance
@@ -161,8 +177,8 @@ struct HomeCard: View {
       if !buttons.isEmpty { buttons.padding(.top, RiggingNotched.Space.s1) }
     }
     .foregroundStyle(Palette.paper)
-    .fitCard(width: Self.width(forButtons: buttons.rowWidth))
-    .cardClose(inset: NotchCard.padding, label: "Quit Notched", help: "Quit Notched (esc)", action: quit)
+    .fitCard(width: cardWidth)
+    .cardClose(inset: NotchCard.padding, label: Self.quitLabel, help: "Quit Notched (esc)", action: quit)
   }
 }
 
