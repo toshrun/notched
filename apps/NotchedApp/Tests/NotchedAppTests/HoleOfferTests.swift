@@ -9,46 +9,30 @@ import Testing
 @testable import NotchFit
 @testable import NotchedApp
 
-/// A 16-inch built-in display at its default size, keyed `model`, with or without a reported rectangle: simulated
-/// facts, as no such Mac has been tested.
-private func facts(model: String, rectangle: Bool, scaled: Bool = false) -> DisplayFacts {
-  let geometry = DisplayGeometry(
-    panelWidth: 3472, panelHeight: 2266, framebufferWidth: scaled ? 3840 : 3472,
-    framebufferHeight: scaled ? 2506 : 2266,
-    pointWidth: scaled ? 1920 : 1736, pointHeight: scaled ? 1253 : 1133)
-  return DisplayFacts(
-    displayID: 0x7fff_ff02, isMain: true, isBuiltIn: true, name: "Built-in Liquid Retina XDR Display",
-    key: ProfileKey(
-      modelIdentifier: model, panelWidth: 3472, panelHeight: 2266, displayVendor: 1552, displayProduct: 1),
-    fingerprint: Fingerprint(
-      reportedNotch: rectangle ? Rect(x: 770, y: 0, width: 196, height: 32) : nil, scale: geometry.scale),
-    geometry: geometry)
-}
-
 /// What the catalogue says of Mac17,10 and not of MacBookAir10,1, as the app's own lookup answers it.
 private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier == "Mac17,10" }
 
 @Suite struct HoleVerdictTests {
   @Test func aStatedHoleWithNoRectangleReachesTheHoleFit() {
-    let d = facts(model: "Mac17,10", rectangle: false)
+    let d = holeFacts(model: "Mac17,10", rectangle: false)
     #expect(DisplayVerdict(displays: [d], statesHole: statesHole) == .holeStated(d))
   }
 
   @Test func aStatedHoleWithARectangleIsReadyAsBefore() {
-    let d = facts(model: "Mac17,10", rectangle: true)
+    let d = holeFacts(model: "Mac17,10", rectangle: true)
     #expect(DisplayVerdict(displays: [d], statesHole: statesHole) == .ready(d))
   }
 
   @Test func aMacWithNoStatedHoleReadsAsBefore() {
-    let air = facts(model: "MacBookAir10,1", rectangle: false)
+    let air = holeFacts(model: "MacBookAir10,1", rectangle: false)
     #expect(DisplayVerdict(displays: [air], statesHole: statesHole) == .noNotch(air))
     #expect(DisplayVerdict(displays: [air]) == .noNotch(air))
-    let notch = facts(model: "Mac17,2", rectangle: true)
+    let notch = holeFacts(model: "Mac17,2", rectangle: true)
     #expect(DisplayVerdict(displays: [notch], statesHole: statesHole) == .ready(notch))
   }
 
   @Test func aStatedHoleOnAScaledDisplayIsScaled() {
-    let d = facts(model: "Mac17,10", rectangle: false, scaled: true)
+    let d = holeFacts(model: "Mac17,10", rectangle: false, scaled: true)
     #expect(DisplayVerdict(displays: [d], statesHole: statesHole) == .scaled(d))
   }
 }
@@ -65,7 +49,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let app = controller(folder)
-    app.start(display: facts(model: "Mac17,10", rectangle: false), at: .place)
+    app.start(display: holeFacts(model: "Mac17,10", rectangle: false), at: .place)
     let session = try #require(app.fit).model.session
     #expect(session.kind == .hole && session.stage == .place)
     #expect(session.hole.left + session.hole.width / 2 == 3472 / 2)
@@ -82,7 +66,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let app = controller(folder)
-    app.start(display: facts(model: "Mac17,10", rectangle: true), at: .box)
+    app.start(display: holeFacts(model: "Mac17,10", rectangle: true), at: .box)
     var session = try #require(app.fit).model.session
     #expect(session.kind == .notch)
     _ = session.press(.mode)
@@ -93,7 +77,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
   @Test @MainActor func theHoleGoesToItsOwnFileAndNeverReplacesTheSeed() throws {
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let d = facts(model: "Mac17,10", rectangle: false)
+    let d = holeFacts(model: "Mac17,10", rectangle: false)
     let seedURL = seedURL(d.key, in: folder)
     let before = Data("a seed saved before".utf8)
     try before.write(to: seedURL)
@@ -115,7 +99,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     let app = controller(folder)
     var leaves = 0
     app.onLeave = { leaves += 1 }
-    app.start(display: facts(model: "Mac17,10", rectangle: true), at: .place)
+    app.start(display: holeFacts(model: "Mac17,10", rectangle: true), at: .place)
     #expect(app.fit == nil && leaves == 1)
     #expect(try files(in: folder).isEmpty)
   }
@@ -125,7 +109,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
   @Test @MainActor func fitHoleFromTheNoNotchCardRunsTheHoleFit() throws {
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let air = facts(model: "MacBookAir10,1", rectangle: false)
+    let air = holeFacts(model: "MacBookAir10,1", rectangle: false)
     let app = controller(folder)
     var shown = 0
     let router = assemble(
@@ -161,15 +145,38 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
   }
 }
 
+/// `HomeState.read` asks the bundled catalogue which Macs state a hole: the real catalogue, not a stand-in.
+@Suite struct HomeReadsWhatSourcesStateTests {
+  @Test @MainActor func aMacTheCataloguesSourcesStateAHoleGetsItsCard() throws {
+    let folder = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for model in ["Mac17,10", "Mac17,12"] {
+      let d = holeFacts(model: model, rectangle: false)
+      let s = HomeState.read(displays: [d], seeds: folder, model: model, macOS: "macOS 26.2", published: [])
+      #expect(s.content == .blocked(.holeStated) && s.holeFit == d, "\(model)")
+    }
+    let air = holeFacts(model: "MacBookAir10,1", rectangle: false)
+    let a = HomeState.read(displays: [air], seeds: folder, model: "MacBookAir10,1", macOS: "macOS 26.2", published: [])
+    #expect(a.content == .blocked(.noNotch))
+    let withRectangle = holeFacts(model: "Mac17,10", rectangle: true)
+    let r = HomeState.read(
+      displays: [withRectangle], seeds: folder, model: "Mac17,10", macOS: "macOS 26.2", published: [])
+    guard case .steps = r.content else {
+      Issue.record("a reported rectangle shows the steps, not \(r.content)")
+      return
+    }
+  }
+}
+
 @Suite struct HoleCardTests {
   @Test func theCardOffersTheHoleFitOnAnUnscaledDisplay() {
-    let stated = facts(model: "Mac17,10", rectangle: false)
+    let stated = holeFacts(model: "Mac17,10", rectangle: false)
     let s = home(.holeStated(stated), model: "Mac17,10")
     #expect(s.content == .blocked(.holeStated) && s.holeFit == stated)
-    let air = facts(model: "MacBookAir10,1", rectangle: false)
+    let air = holeFacts(model: "MacBookAir10,1", rectangle: false)
     let a = home(.noNotch(air), model: "MacBookAir10,1")
     #expect(a.content == .blocked(.noNotch) && a.holeFit == air)
-    let scaled = facts(model: "MacBookAir10,1", rectangle: false, scaled: true)
+    let scaled = holeFacts(model: "MacBookAir10,1", rectangle: false, scaled: true)
     #expect(home(.noNotch(scaled)).holeFit == nil, "a scaled display fits nothing")
     #expect(home(.ready(display())).holeFit == nil && home(.noBuiltInDisplay).holeFit == nil)
   }
@@ -187,9 +194,9 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
   }
 
   @Test @MainActor func theCardDrawsTheHoleButtonOnlyWhereOffered() throws {
-    let a = facts(model: "MacBookAir10,1", rectangle: false)
+    let a = holeFacts(model: "MacBookAir10,1", rectangle: false)
     let offered = HomeCard(state: home(.noNotch(a)))
-    let scaled = HomeCard(state: home(.noNotch(facts(model: "MacBookAir10,1", rectangle: false, scaled: true))))
+    let scaled = HomeCard(state: home(.noNotch(holeFacts(model: "MacBookAir10,1", rectangle: false, scaled: true))))
     let size = { (card: HomeCard) in NSHostingView(rootView: card).fittingSize.height }
     #expect(size(offered) > size(scaled), "the row of buttons is drawn with the button, and not without it")
   }

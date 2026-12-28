@@ -203,16 +203,24 @@ struct HomeState: Equatable, Sendable {
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
   /// outline macOS reports.
   @MainActor
-  static func read(seeds: URL) -> HomeState {
+  static func read(seeds: URL) -> HomeState { read(displays: activeDisplayFacts(), seeds: seeds) }
+
+  /// The home screen for `displays`: the verdict on them, with a stated hole read from the catalogue, then
+  /// `read(verdict:seeds:...)`.
+  @MainActor
+  static func read(
+    displays: [DisplayFacts], seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
+    published: [Profile] = BundledProfiles.all
+  ) -> HomeState {
     let verdict = DisplayVerdict(
-      displays: activeDisplayFacts(),
-      statesHole: { BundledCatalogue.catalogue?.statesHole(for: $0.modelIdentifier) == true })
+      displays: displays, statesHole: { BundledCatalogue.catalogue?.statesHole(for: $0.modelIdentifier) == true })
     let corners = verdict.display.flatMap { display in
       outlineStartingFit(of: display, seed: existingSeed(display.key, in: seeds)).map {
         ScreenCornerOrigin.corners(of: $0)
       }
     }
-    return read(verdict: verdict, seeds: seeds, screenCorners: corners)
+    return read(
+      verdict: verdict, seeds: seeds, model: model, macOS: macOS, published: published, screenCorners: corners)
   }
 
   /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, and `screenCorners` the screen

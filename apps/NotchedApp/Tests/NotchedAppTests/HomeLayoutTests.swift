@@ -37,7 +37,7 @@ private func longestModelIdentifier() throws -> String {
     ("no-built-in-display", home(.noBuiltInDisplay)),
     ("scaled", home(.scaled(display(mode: (3600, 2338), points: (1800, 1169))), published: [try publishedProfile()])),
     ("no-notch", home(.noNotch(display(notch: false)))),
-    ("hole-stated", home(.holeStated(display(notch: false)))),
+    ("hole-stated", home(.holeStated(holeFacts(model: "Mac17,10", rectangle: false)), model: "Mac17,10")),
     ("longest profile", home(.ready(long), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
     ("longest blocked", home(.noBuiltInDisplay, model: longestModel)),
   ]
