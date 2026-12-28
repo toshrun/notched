@@ -9,9 +9,9 @@ import Testing
 /// Opening a seed NotchFit wrote gives back the fit it was saved with, within the time limits of decision 175.4: 1 s
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
 /// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
-/// has 25 ms, half its time before, and must open in under half the time of the search it skips (decisions 175.16 and
-/// 175.21). For a contour no fit draws only its search is timed (decisions 175.14 and 175.23). Times are the thread's
-/// processor time (decision 175.20).
+/// has 25 ms, half its time before, and must open in under three quarters of the time of the search it skips
+/// (decisions 175.16, 175.21, and 175.25). For a contour no fit draws only its search is timed (decisions 175.14 and
+/// 175.23). Times are the thread's processor time (decision 175.20).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
 
@@ -174,7 +174,7 @@ import Testing
     // the open skips the search for sides apart, which cannot read this seed (decision 175.21)
     let (found, searchTime) = timed(limit: .zero) { HandFit.apart(from: seed) != nil }
     #expect(!found)
-    expectQuick(time, under: searchTime / 2, "outline seed, against the search it skips")
+    expectQuick(time, under: searchTime * 3 / 4, "outline seed, against the search it skips")
   }
 
   // MARK: a contour no fit draws
@@ -182,12 +182,12 @@ import Testing
   /// The synthetic seed, which no fit draws, under each version a seed can carry, sealed as a file holds it: the answer
   /// before, its two-radius start, flagged unreadable only when the version says its sides were apart. The search the
   /// version leads to must fail within the limit, set midway (by ratio) between its slowest time now under full load
-  /// and its fastest time before: the search for sides apart (0.0.0, 0.28 s now, 0.73 s before), the mirrored search
-  /// (0.1.0, 0.14 s now, where the search for sides apart took 0.85 s before), and `isUnreadableApart` (0.2.0 and
-  /// 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit (decision 175.23). The whole open,
-  /// nearly all of it the two-radius model fit, is not timed (decisions 175.12 and 175.23; #224 covers it).
+  /// and its fastest time before: the search for sides apart (0.0.0, 23 ms now, 0.73 s before), the mirrored search
+  /// (0.1.0, 11.5 ms now, where the search for sides apart took 0.85 s before), and `isUnreadableApart` (0.2.0 and
+  /// 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit (decisions 175.23 and 175.25). The
+  /// whole open, nearly all of it the two-radius model fit, is not timed (decisions 175.12 and 175.23; #224 covers it).
   @Test(arguments: [
-    ("0.0.0", false, 450), (notchFitVersion, false, 350), (handFitVersion, true, 450), (outlineFitVersion, true, 450),
+    ("0.0.0", false, 130), (notchFitVersion, false, 100), (handFitVersion, true, 130), (outlineFitVersion, true, 130),
   ])
   func aContourNoFitDrawsStartsFromTheModel(_ version: String, _ unreadableApart: Bool, _ macLimitMs: Int) throws {
     #if os(macOS)

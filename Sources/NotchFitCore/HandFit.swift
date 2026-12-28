@@ -627,6 +627,34 @@ public struct HandFit: Equatable, Sendable {
       return onContour(end, side) || arc.point(arc.steps - 1).distance(to: end) <= 2e-6
     }
 
+    /// The bottom's vertices as each side drawn alone about the centre line sees them, sorted.
+    let bottomSeen: [Side: [Double]] = [
+      .right: bottom.sorted(), .left: bottom.map { 2 * centre - $0 }.sorted(),
+    ]
+
+    /// Whether some reading of the side with this edge and x radius can pass `endsOnBottom` at squareness `exponent`,
+    /// whatever its y radius: false only when none can. The arc's end lies on the bottom within
+    /// `cornerX * pow(1e-15, 2 / exponent)` of the corner's box, on either side (its angle is a right angle to within
+    /// rounding), so it must round onto a vertex there; and the point before it, at the most steps any y radius gives,
+    /// must be more than 1e-5 px away along x, or the fallback could pass.
+    func mayEndOnBottom(halfWidth: Double, cornerX: Double, _ side: Side, exponent: Double) -> Bool {
+      let boxX = centre + halfWidth - cornerX
+      let inside = cornerX * pow(1e-15, 2 / exponent)
+      let seen = bottomSeen[side] ?? []
+      // the first vertex at or past the near end of that span, less a rounding margin
+      var low = 0
+      var high = seen.count
+      while low < high {
+        let mid = (low + high) / 2
+        if seen[mid] < boxX - inside - 0.001 { low = mid + 1 } else { high = mid }
+      }
+      if low < seen.count, seen[low] <= boxX + inside + 0.001 { return true }
+      let steps = NotchShape.arcSteps(rx: cornerX, ry: max(cornerX, depth), from: 0, to: .pi / 2, step: 0.2)
+      guard steps > 1 else { return true }
+      let before = Double.pi / 2 * Double(steps - 1) / Double(steps)
+      return !(cornerX * (pow(cos(before), 2 / exponent) - pow(1e-15, 2 / exponent)) > 1e-5)
+    }
+
     /// Whether every point of the side's lower-corner arc between its two ends is a vertex of the contour, but the
     /// points `drawn` skips and any `drawn` may drop as within 1e-6 px of the point before it. These are a subset of
     /// the points `drawn` tests, computed alike, so the pre-check removes no reading `drawn` keeps. The middle point is
@@ -684,9 +712,23 @@ public struct HandFit: Equatable, Sendable {
 
     /// The readings of one side that lie on the contour at squareness `exponent`, in reading order. Each reading's end
     /// on the bottom is tested on its own: the test's fallback compares the end with the point before it, which moves
-    /// with the y radius through the arc's step count.
+    /// with the y radius through the arc's step count. Readings whose edge and x radius no y radius can end on the
+    /// bottom with are skipped first, a check made once for each edge and x radius.
     func candidates(_ side: Side, exponent: Double) -> [NotchShape.Side] {
-      (side == .right ? rightReadings : leftReadings).filter { fits($0, side, exponent: exponent) }
+      // readings come grouped by edge and x radius, so the last answer is the one to reuse
+      var last: (halfWidth: Double, cornerX: Double, may: Bool)?
+      return (side == .right ? rightReadings : leftReadings).filter { v in
+        if v.cornerX > 0, v.cornerY > 0 {
+          if last?.halfWidth != v.halfWidth || last?.cornerX != v.cornerX {
+            last = (
+              v.halfWidth, v.cornerX,
+              mayEndOnBottom(halfWidth: v.halfWidth, cornerX: v.cornerX, side, exponent: exponent)
+            )
+          }
+          guard last?.may == true else { return false }
+        }
+        return fits(v, side, exponent: exponent)
+      }
     }
 
     /// The pairs of sides to try at squareness `exponent`, left side first, in the order the search tries them.
