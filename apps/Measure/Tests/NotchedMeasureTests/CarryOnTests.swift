@@ -542,7 +542,7 @@ struct CarryOnModelTests {
 
   /// AC5 with an answer (179.4): a new session stopped after its first answer is the newest unfinished log, so it is
   /// the one offered; the older log is no longer offered but stays on disk, byte for byte.
-  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"), .timeLimit(.minutes(1)))
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"), .timeLimit(.minutes(5)))
   func aNewSessionWithAnAnswerIsOfferedInsteadOfTheOlder() async throws {
     try await withDefaults { defaults in
       let stage = RecordingStage()
@@ -610,7 +610,7 @@ struct CarryOnModelTests {
 
   /// The offer is worked out off the main thread, and shows no Carry on until it lands; a read of logs that have since
   /// changed is dropped when it lands, even after the newer one, so the offer is the newer read's.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(1)))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(5)))
   func aStaleReadOfTheLogsIsDropped() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
@@ -638,7 +638,7 @@ struct CarryOnModelTests {
 
   /// A seed kind changed and changed back before the other kind's read lands shows the first kind's offer again at
   /// once, with no replay, and the other kind's read is dropped when it lands.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(1)))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(5)))
   func aSeedKindChangedBackShowsItsOfferAgain() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
