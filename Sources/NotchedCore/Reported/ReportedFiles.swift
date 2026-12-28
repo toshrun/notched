@@ -11,7 +11,7 @@ public func loadReportedGeometry(atPath path: String) throws -> ReportedGeometry
   guard report.ok, let record = report.record else {
     throw NotchedError(
       .file,
-      "\(path) is not a valid \(ReportedGeometry.schemaName) record:\n"
+      "\(path) is not a valid reported-geometry record:\n"
         + report.problems.map { "  \($0)" }.joined(separator: "\n"))
   }
   return record
