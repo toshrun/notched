@@ -1,6 +1,7 @@
 // Visual-check records: the schema, the named rules, the vectors, the folder, and that a record never touches a
 // profile.
 import Foundation
+import NotchFitCore
 import NotchedCore
 import Testing
 
@@ -542,5 +543,11 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
       let parameters = lines.filter { $0.contains(" of profile: Profile") || $0.contains("against profile: Profile") }
       #expect(parameters.count == (name == "VisualCheck.swift" ? 2 : 0), "\(name): \(parameters)")
     }
+  }
+
+  /// `NotchFitCore` cannot be imported by `NotchedCore`, so the record keeps its own list of segment names: the
+  /// two lists must name the same stretches in the same order.
+  @Test func theRecordNamesTheSameSegmentsAsTheEdgeLine() {
+    #expect(VisualCheckSegment.allCases.map(\.rawValue) == EdgeSegmentName.allCases.map(\.rawValue))
   }
 }
