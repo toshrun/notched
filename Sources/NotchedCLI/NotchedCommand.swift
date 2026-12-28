@@ -193,9 +193,10 @@ struct Doctor: ParsableCommand {
     abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
     discussion: """
       Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
-      plain words, what that status is good for, and one next step. Exits 0 when a profile matches or the catalogue \
-      states the model has no cut-out (then the report says `none`, `measured`), and 4 (no profile) otherwise; the \
-      report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches, when the catalogue \
+      states the model has no cut-out (then the report says `none`, `measured`), or when macOS reports none and \
+      nothing states one (then it says `cut-out unknown`), and 4 (no profile) otherwise; the report is printed either \
+      way. --record reads a reported-geometry record file instead of this Mac's own \
       display, so the command also runs where macOS is not available.
       """)
 
