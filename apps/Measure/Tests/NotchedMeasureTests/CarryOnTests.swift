@@ -109,8 +109,11 @@ enum CarryOnFixture {
   }
 }
 
-/// Holds each read of the logs a model starts until the test lets it go, numbered from 0 in the order they start.
+/// Holds each read of the logs a model starts until the test lets it go, numbered from 0 in the order they start. A
+/// wait that lasts `cap` records an issue and goes on, so a read the test never lets go fails the test instead of
+/// hanging it.
 actor HeldReads {
+  private let cap: Duration = .seconds(20)
   private var started = 0
   private var released: Set<Int> = []
   private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
@@ -122,19 +125,39 @@ actor HeldReads {
     let n = started
     started += 1
     watching.removeValue(forKey: n)?.resume()
-    if !released.contains(n) { await withCheckedContinuation { waiting[n] = $0 } }
+    if !released.contains(n) {
+      expire { $0.waiting.removeValue(forKey: n).map { ($0, "read \(n) was never let go") } }
+      await withCheckedContinuation { waiting[n] = $0 }
+    }
     return found
   }
 
   /// Returns once read `n` has read the logs.
   func untilRead(_ n: Int) async {
-    if started <= n { await withCheckedContinuation { watching[n] = $0 } }
+    if started <= n {
+      expire { $0.watching.removeValue(forKey: n).map { ($0, "read \(n) never started") } }
+      await withCheckedContinuation { watching[n] = $0 }
+    }
   }
 
   /// Lets read `n` land, now or as soon as it starts.
   func release(_ n: Int) {
     released.insert(n)
     waiting.removeValue(forKey: n)?.resume()
+  }
+
+  /// After `cap`, resumes the wait `take` removes, if it is still there, and records why it lasted.
+  private func expire(_ take: @escaping @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?) {
+    Task {
+      try? await Task.sleep(for: cap)
+      await self.timeOut(take)
+    }
+  }
+
+  private func timeOut(_ take: @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?) {
+    guard let (wait, why) = take(self) else { return }
+    Issue.record("\(why) within \(cap)")
+    wait.resume()
   }
 }
 
@@ -519,7 +542,7 @@ struct CarryOnModelTests {
 
   /// AC5 with an answer (179.4): a new session stopped after its first answer is the newest unfinished log, so it is
   /// the one offered; the older log is no longer offered but stays on disk, byte for byte.
-  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"), .timeLimit(.minutes(1)))
   func aNewSessionWithAnAnswerIsOfferedInsteadOfTheOlder() async throws {
     try await withDefaults { defaults in
       let stage = RecordingStage()
@@ -587,7 +610,7 @@ struct CarryOnModelTests {
 
   /// The offer is worked out off the main thread, and shows no Carry on until it lands; a read of logs that have since
   /// changed is dropped when it lands, even after the newer one, so the offer is the newer read's.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(1)))
   func aStaleReadOfTheLogsIsDropped() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
@@ -615,7 +638,7 @@ struct CarryOnModelTests {
 
   /// A seed kind changed and changed back before the other kind's read lands shows the first kind's offer again at
   /// once, with no replay, and the other kind's read is dropped when it lands.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(1)))
   func aSeedKindChangedBackShowsItsOfferAgain() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
