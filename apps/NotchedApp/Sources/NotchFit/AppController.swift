@@ -103,6 +103,17 @@ public final class AppController {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
+    // quitting leaves no toast and no timer
+    NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
+    {
+      [weak self] _ in MainActor.assumeIsolated { self?.closeToast() }
+    }
+  }
+
+  /// Leaves a step that saved nothing: an earlier save's toast, and its timer, go with it.
+  private func leave() {
+    closeToast()
+    onLeave()
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
@@ -116,7 +127,7 @@ public final class AppController {
 
   private func begin(_ display: DisplayFacts, at stage: Stage) {
     guard let handle = handle() else {
-      onLeave()
+      leave()
       return
     }
     guard let notchPoints = display.fingerprint.reportedNotch, let toPanel = display.geometry.panelToPoints.inverse
@@ -163,7 +174,7 @@ public final class AppController {
     // a stage the session cannot start at, such as Screen corners on a screen whose every corner is square, opens no
     // fit: back home, nothing written
     guard session.start(at: stage) else {
-      onLeave()
+      leave()
       return
     }
     let url = seedURL(display.key, in: seeds)
@@ -187,7 +198,7 @@ public final class AppController {
   private func leaveFit() {
     fit?.close()
     fit = nil
-    onLeave()
+    leave()
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
@@ -235,7 +246,7 @@ public final class AppController {
       },
       close: { [weak self] in self?.closeCard() })
     guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
-      onLeave()
+      leave()
       return
     }
     // under the notch, below the menu bar, where the outline would have been
@@ -251,7 +262,7 @@ public final class AppController {
   func closeCard() {
     card?.orderOut(nil)
     card = nil
-    onLeave()
+    leave()
   }
 
   private func builtIn(_ screen: NSScreen) -> Bool {

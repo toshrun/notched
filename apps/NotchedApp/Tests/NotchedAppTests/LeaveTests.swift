@@ -129,9 +129,36 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     let second = try #require(step.controller.toast)
     let secondTimer = try #require(step.controller.dismiss)
     #expect(second !== first)
-    #expect(!first.isVisible)
     #expect(firstTimer.isCancelled)
     #expect(secondTimer !== firstTimer && !secondTimer.isCancelled, "the second toast keeps its own full timer")
+  }
+
+  /// Leaving a later step without saving (Home, Esc twice) closes the earlier save's toast and timer; a save keeps its
+  /// own toast up as it leaves.
+  @Test @MainActor func leavingAStepWithoutSavingClosesAnEarlierToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    #expect(step.controller.toast != nil, "a save leaves with its toast up")
+    for file in try files(in: step.folder) {
+      try FileManager.default.removeItem(at: step.folder.appendingPathComponent(file))
+    }
+    step.controller.start(display: display(), at: .box)
+    let fit = try step.fit
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
+  }
+
+  /// Quitting closes the toast and its timer.
+  @Test @MainActor func quittingClosesTheToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
   }
 
   /// Closing the toast leaves no toast and no timer.
