@@ -19,11 +19,15 @@ import UniformTypeIdentifiers
 private let airScreen = CGRect(x: 0, y: 0, width: 1470, height: 956)
 private let airVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 80)
 
+/// The identifier of the model with the longest name.
+private func longestModelIdentifier() throws -> String {
+  try #require(BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier)
+}
+
 /// Every home screen, each with the longest words its state can hold: the catalogue's longest Mac name, a long display
 /// name, the published profile's id, and a seed's date.
 @MainActor private func everyHome() throws -> [(name: String, state: HomeState)] {
-  let longestModel = try #require(
-    BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier)
+  let longestModel = try longestModelIdentifier()
   let long = display(name: "Built-in Liquid Retina XDR Display")
   return [
     ("profile", home(.ready(display()), published: [try measuredProfile()], seed: try seed("2026-12-20"))),
@@ -153,8 +157,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   }
 
   @Test @MainActor func aTitleBesideTheXKeepsTwelvePointsClearOfIt() throws {
-    let longest = try #require(
-      BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier)
+    let longest = try longestModelIdentifier()
     for state in [home(.ready(display()), model: longest), home(.noBuiltInDisplay, model: longest)] {
       let found = frames(of: HomeCard(state: state))
       let close = try #require(found[.close])
