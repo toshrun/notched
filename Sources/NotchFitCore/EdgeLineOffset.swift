@@ -92,6 +92,21 @@ func insetLoop(
     return r == 0 ? head : uncut[from + r - 1]
   }
 
+  // Every edge the scan tests, j from k + 2 on, lies in the uncut suffix: edge j runs from uncut[offset + j] to the next
+  // point, and the closing edge (j = n - 1) back to uncut[0], which is done[0]. The suffix is read as flat arrays, and
+  // edges are skipped a block at a time by bounding box: two edges whose boxes are apart cannot cross, so skipping
+  // them changes no result.
+  let xs = uncut.map(\.x)
+  let ys = uncut.map(\.y)
+  let block = 16
+  var boxes: [(minX: Double, maxX: Double, minY: Double, maxY: Double)] = []
+  for b in stride(from: 0, to: uncut.count - 1, by: block) {
+    let end = min(b + block, uncut.count - 1)
+    boxes.append(
+      (xs[b...end].min()!, xs[b...end].max()!, ys[b...end].min()!, ys[b...end].max()!))
+  }
+  let margin = 1e-6
+
   var cuts = 0
   let maxCuts = uncut.count
   while done.count - 1 < count - 2 {
@@ -101,14 +116,34 @@ func insetLoop(
     var best: (t: Double, j: Int, at: XY)?
     let p0 = at(k)
     let p1 = at(k + 1)
-    var j = k + 2
-    while j <= last {
-      if !(k == 0 && j == n - 1) {
-        let q0 = at(j)
-        let q1 = at((j + 1) % n)
-        if let hit = crossing(p0, p1, q0, q1), best == nil || hit.t < best!.t { best = (hit.t, j, hit.at) }
+    let minX = min(p0.x, p1.x) - margin
+    let maxX = max(p0.x, p1.x) + margin
+    let minY = min(p0.y, p1.y) - margin
+    let maxY = max(p0.y, p1.y) + margin
+    func test(_ j: Int, _ q0: XY, _ q1: XY) {
+      guard max(q0.x, q1.x) >= minX, min(q0.x, q1.x) <= maxX, max(q0.y, q1.y) >= minY, min(q0.y, q1.y) <= maxY,
+        let hit = crossing(p0, p1, q0, q1), best == nil || hit.t < best!.t
+      else { return }
+      best = (hit.t, j, hit.at)
+    }
+    let offset = from - done.count - (head == nil ? 0 : 1)
+    // edges wholly in the suffix: j from k + 2 to the last before the closing edge
+    let lastInner = last == n - 1 ? last - 1 : last
+    var i = offset + k + 2
+    let iEnd = offset + lastInner
+    while i <= iEnd {
+      if i % block == 0, i + block - 1 <= iEnd {
+        let box = boxes[i / block]
+        if box.maxX < minX || box.minX > maxX || box.maxY < minY || box.minY > maxY {
+          i += block
+          continue
+        }
       }
-      j += 1
+      test(i - offset, XY(x: xs[i], y: ys[i]), XY(x: xs[i + 1], y: ys[i + 1]))
+      i += 1
+    }
+    if last == n - 1, k != 0, n - 1 >= k + 2 {
+      test(n - 1, XY(x: xs[offset + n - 1], y: ys[offset + n - 1]), uncut[0])
     }
     if let cut = best, cuts < maxCuts {
       cuts += 1
