@@ -37,6 +37,23 @@ import Notched
 
 `ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change, and after a seed is saved when the answer differs; a seed file that does not parse holds the answer up to 1 s and is then read again each second for up to 10 s, a screen change reads the folder again, and the watch ends with the task reading the stream ([decision 12](screen-shape.md#decisions)). Seeds are allowed by default and labelled `seed`, as in the command line and the MCP server ([Seeds](agents.md#seeds)); pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
 
+## The outline macOS reports
+
+Without a profile the answer is the rectangle macOS reports, with square corners. On macOS 26.5 and later an app may ask for macOS's own outline instead: add the `NotchedOutline` product and call `withSystemOutline(for:)`.
+
+```swift
+import AppKit
+import Notched
+import NotchedOutline
+
+@MainActor func maskForNotch(on screen: NSScreen) -> CAShapeLayer {
+  let shape = ScreenShape.withSystemOutline(for: screen)
+  return shape.cutoutLayer(outset: 6)
+}
+```
+
+The outline comes after every profile and before the rectangle, still labelled `systemReported`, with its four screen corners and no `profileID`. Where it is missing or does not read, the answer is `ScreenShape(for:)`'s. **It rests on private API:** `NSScreen.bezelPath` is undocumented, may change or go away in any macOS release, and its name is in every app that links `NotchedOutline`; whether App Review accepts that is not verified. See [decision 13](screen-shape.md#decisions).
+
 ## Screenshots
 
 ```swift
@@ -57,7 +74,7 @@ let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.heig
 | `NotchedProfiles` | macOS, Linux | The published profiles and the model catalogue |
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit |
 | `NotchedMac` | macOS | Display identification, what macOS reports, and the deprecated `Notch` |
-| `NotchedOutline` | macOS | `readScreenOutline`: the display outline macOS reports, read through `NSScreen.bezelPath`, a private selector; no other product links it |
+| `NotchedOutline` | macOS | `readScreenOutline`: the display outline macOS reports, read through `NSScreen.bezelPath`, a private selector; and `ScreenShape.withSystemOutline(for:)`, a shape that falls back to that outline before the rectangle. No other product links it |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 
 Notched is 0.x: a minor release may break callers, and the [changelog](../CHANGELOG.md) lists each break. The supported surface is the command line and MCP contracts and, from 0.5.0, `ScreenShape`; the other products carry no promise. Adding the package also resolves `swift-argument-parser`, which only the command line links.

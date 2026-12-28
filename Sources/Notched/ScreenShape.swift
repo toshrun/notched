@@ -9,7 +9,7 @@ import NotchedProfiles
 /// A screen's cut-out: its outline in points, how far to trust it, and the profile it comes from.
 ///
 /// Never nil for a real screen: without a profile the outline is the rectangle macOS reports, labelled
-/// `systemReported`, and a screen with no cut-out has `cutout == .none` and empty geometry. Geometry is in points, from
+/// `systemReported` (or, for an app that asks through `NotchedOutline`, the outline macOS reports, labelled the same), and a screen with no cut-out has `cutout == .none` and empty geometry. Geometry is in points, from
 /// the screen's top-left corner, y down; pixels appear only in the screenshot calls. A no-cut-out answer is `measured`
 /// when a published profile or the model catalogue states the model has none, and `systemReported` when nothing does
 /// (an external display, an unlisted Mac).
@@ -27,7 +27,8 @@ public struct ScreenShape: Sendable, Equatable {
   /// How far the outline can be trusted. Ordered: `systemReported` < `seed` < `measured`, and among measurements the
   /// smaller error is the more trusted.
   public enum Trust: Sendable, Equatable, Comparable {
-    /// The rectangle macOS reports: never the real outline.
+    /// What macOS reports: the rectangle, or, for an app that asks through `NotchedOutline`, its own outline. Nobody
+    /// measured either.
     case systemReported
     /// A starting point, such as a hand fit: not a measurement.
     case seed
@@ -52,7 +53,7 @@ public struct ScreenShape: Sendable, Equatable {
 
   public let cutout: Cutout
   public let trust: Trust
-  /// The profile the outline comes from; nil for the reported rectangle or no cut-out.
+  /// The profile the outline comes from; nil for the reported rectangle, the outline macOS reports, or no cut-out.
   public let profileID: String?
   /// The digest of that profile, for reproducible screenshots; nil when `profileID` is.
   public let profileDigest: String?
@@ -90,9 +91,13 @@ public struct ScreenShape: Sendable, Equatable {
   /// `reportedNotch` gives; no cut-out when the display reports none. A notch profile is used only when the display
   /// reports a notch; a hole, on the top edge or inside the panel, is used whether or not macOS reports a rectangle
   /// for it.
+  ///
+  /// `systemOutline`, the outline macOS reports, comes between a profile and the rectangle: with no usable notch or
+  /// hole profile, a display that reports a notch takes the outline's notch and screen corners, still labelled
+  /// `systemReported`. An outline read in another panel size is not used.
   package init(
     key: ProfileKey, geometry: DisplayGeometry, reportedNotch: Rect<DisplayPoints>?, profiles: [Profile],
-    allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue, systemOutline: ScreenOutline? = nil
   ) {
     self.geometry = geometry
     size = CGSize(width: geometry.pointWidth, height: geometry.pointHeight)
@@ -116,6 +121,15 @@ public struct ScreenShape: Sendable, Equatable {
         ? .seed
         : .measured(
           errorPixels: max(chosen.error.contourMax95Straight ?? 0, chosen.error.contourMax95Corner ?? 0))
+      return
+    }
+    if reportedNotch != nil, let system = systemOutline.flatMap({ outlineProfile($0, key: key, geometry: geometry) }) {
+      corners = system.panel?.corners
+      outline = .profile(system)
+      cutout = .notch
+      profileID = nil
+      profileDigest = nil
+      trust = .systemReported
       return
     }
     // A display that reports no cut-out is known to have none when a published profile or the catalogue says so: that is
@@ -394,6 +408,35 @@ public struct ScreenShape: Sendable, Equatable {
     }
     return bytes
   }
+}
+
+/// `outline` as a profile that is never written: status `reported`, the outline's notch as its contour, and its
+/// four screen corners. Nil when it was read in a panel size other than `geometry`'s, or its notch makes no contour.
+private func outlineProfile(_ outline: ScreenOutline, key: ProfileKey, geometry: DisplayGeometry) -> Profile? {
+  let source = outline.source
+  guard abs(source.frame.width * source.panelScale - Double(geometry.panelWidth)) <= 1,
+    abs(source.frame.height * source.panelScale - Double(geometry.panelHeight)) <= 1
+  else { return nil }
+  func corner(_ piece: OutlinePiece) -> PanelCorner {
+    switch piece.shape {
+    case .square: .square
+    case .circular(let r): .circular(radius: r)
+    case .superellipse(let r, let n): .superellipse(radius: r, exponent: n)
+    }
+  }
+  // sealed, as deriving geometry requires; the digest is never shown
+  guard
+    let profile = try? Profile(
+      id: "", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: geometry.scale),
+      contour: outline.notchContour.map { ContourVertex(x: $0.x, y: $0.y, sigma: nil) }, status: .reported,
+      scope: .device,
+      panel: PanelConstruction(
+        corners: PanelCorners(
+          topLeft: corner(outline.topLeft), topRight: corner(outline.topRight), bottomLeft: corner(outline.bottomLeft),
+          bottomRight: corner(outline.bottomRight)))
+    ).sealed()
+  else { return nil }
+  return (try? NotchContour(profile: profile)) == nil ? nil : profile
 }
 
 /// The notch of a clockwise `contour` that runs along the top edge, as the vertices to put between the top edge's two

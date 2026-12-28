@@ -12,6 +12,7 @@
 // px) and the screen corners' fit agrees; the lower corners (R 23.5, n 2.4) and shoulders (R 16.7, n 3.7) fit about
 // 20% off the table's. Either Apple's path changed between builds or the table came from another fitter; the owner
 // ruled this dump the fixture, so the tests hold the repository's fit of it, not the table.
+import Foundation
 import NotchedDesign
 
 /// A 14-inch MacBook Pro's display outline as `NSScreen.bezelPath` reports it: 1512 x 982 pt at 2x (panel
@@ -95,4 +96,44 @@ public enum BezelPathFixture {
     .close,
     .move(BezelPoint(x: 0.0028, y: 944.9973)),
   ]
+}
+
+extension BezelPathFixture {
+  /// The path as a polyline in points, y down from the top-left: each cubic sampled at 256 points. The path's bounds
+  /// are the frame already, so flipping y is the whole normalisation.
+  public static let polyline: [(x: Double, y: Double)] = {
+    var out: [(x: Double, y: Double)] = []
+    var current = BezelPoint(x: 0, y: 0)
+    func add(_ p: BezelPoint) { out.append((p.x, frame.height - p.y)) }
+    for element in elements {
+      switch element {
+      case .move(let p), .line(let p):
+        add(p)
+        current = p
+      case .curve(let a, let b, let c):
+        for k in 1...256 {
+          let t = Double(k) / 256
+          let u = 1 - t
+          add(
+            BezelPoint(
+              x: u * u * u * current.x + 3 * u * u * t * a.x + 3 * u * t * t * b.x + t * t * t * c.x,
+              y: u * u * u * current.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * c.y))
+        }
+        current = c
+      case .close: break
+      }
+    }
+    return out
+  }()
+
+  /// How far the point (`x`, `y`), in points y down from the top-left, lies from the path.
+  public static func distanceToPath(x: Double, y: Double) -> Double {
+    zip(polyline, polyline.dropFirst()).map { a, b in
+      let dx = b.x - a.x
+      let dy = b.y - a.y
+      let length = dx * dx + dy * dy
+      let t = length == 0 ? 0 : max(0, min(1, ((x - a.x) * dx + (y - a.y) * dy) / length))
+      return hypot(x - (a.x + t * dx), y - (a.y + t * dy))
+    }.min() ?? .infinity
+  }
 }
