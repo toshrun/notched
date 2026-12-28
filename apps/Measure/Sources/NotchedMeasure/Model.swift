@@ -74,6 +74,17 @@ final class AppModel {
   /// The seed kind and the logs, each with its size and modification time, `unfinished` was read from: a refresh that
   /// finds them unchanged, as a screen change does, replays no log again.
   @ObservationIgnored private var unfinishedReadFrom: [String]?
+  /// The stamps of the read in flight, if any; a refresh that finds the same starts no second one.
+  @ObservationIgnored private var unfinishedReading: [String]?
+  /// Counts the reads started: a read whose number is no longer the latest is dropped when it lands, so a slow read of
+  /// logs that have since changed never overwrites a newer answer.
+  @ObservationIgnored private var unfinishedGeneration = 0
+  /// The read of the sessions folder in flight, which replays the newest unfinished log off the main thread; a test
+  /// awaits it.
+  @ObservationIgnored private(set) var offerTask: Task<Void, Never>?
+  /// The Carry on in flight, which locks, reads, replays and cuts the log off the main thread; a test awaits it. While
+  /// it runs a second Carry on is ignored.
+  @ObservationIgnored private(set) var carryOnTask: Task<Void, Never>?
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
@@ -201,13 +212,33 @@ final class AppModel {
   }
 
   /// Reads the sessions folder for the newest unfinished log of the chosen seed kind, and works out `carryOn` from it.
-  /// While a probe, session or camera target runs it is left as it was: the log a session writes is read once it ends.
+  /// The read replays a log, which takes seconds for a long one, so it runs off the main thread, and Carry on is not
+  /// offered until it lands. While a probe, session or camera target runs the answer is left as it was: the log a
+  /// session writes is read once it ends.
   private func findUnfinished() {
     if activity == .idle {
       let stamps = [seedKind.rawValue] + logs.map(Self.stamp)
-      if stamps != unfinishedReadFrom {
-        unfinished = Storage.newestUnfinishedLog(logs, kind: seedKind)
-        unfinishedReadFrom = stamps
+      if stamps == unfinishedReadFrom {
+        // a read in flight for other logs would land after this answer: it is dropped
+        if unfinishedReading != nil {
+          unfinishedGeneration += 1
+          unfinishedReading = nil
+        }
+      } else if stamps != unfinishedReading {
+        unfinishedGeneration += 1
+        let generation = unfinishedGeneration
+        unfinishedReading = stamps
+        unfinished = nil
+        let logs = logs
+        let kind = seedKind
+        offerTask = Task { [weak self] in
+          let found = await Task.detached { Storage.newestUnfinishedLog(logs, kind: kind) }.value
+          guard let self, generation == self.unfinishedGeneration else { return }
+          self.unfinished = found
+          self.unfinishedReadFrom = stamps
+          self.unfinishedReading = nil
+          self.updateCarryOn()
+        }
       }
     }
     updateCarryOn()
@@ -450,15 +481,25 @@ final class AppModel {
   /// block's alignment. The log is locked, read and checked again first; when it cannot carry on, a message says why
   /// and that its answers are untouched.
   func carryOnSession() {
-    guard ready, let f = facts, let screen, let space, seed != nil, handleValid, glass != nil,
+    guard carryOnTask == nil, ready, seed != nil, handleValid, glass != nil,
       case .offered(let url, _, _, _, _) = carryOn, let fit = sessionFit
     else { return }
-    do {
-      let log = try SessionLog.carryOn(at: url, fit: fit).log
-      begin(log, url: url, facts: f, screen: screen, space: space)
-    } catch {
-      message = Storage.carryOnFailedMessage(error)
-      findUnfinished()
+    carryOnTask = Task { [weak self] in
+      let carried = await Task.detached {
+        CarriedOn(Result { () throws(WriteFailure) in try SessionLog.carryOn(at: url, fit: fit).log })
+      }.value
+      guard let self else { return }
+      self.carryOnTask = nil
+      switch carried.result {
+      case .success(let log):
+        // the display may have gone while the log was read: the lock goes with the log, and nothing runs
+        guard self.ready, self.activity == .idle, let f = self.facts, let screen = self.screen, let space = self.space
+        else { return }
+        self.begin(log, url: url, facts: f, screen: screen, space: space)
+      case .failure(let error):
+        self.message = Storage.carryOnFailedMessage(error)
+        self.findUnfinished()
+      }
     }
   }
 
@@ -633,6 +674,13 @@ final class AppModel {
       message = "Not a profile: \(error)"
     }
   }
+}
+
+/// A log carried on off the main thread, handed to the main actor once: the background task that made it keeps no
+/// reference, so nothing else touches its writer.
+private final class CarriedOn: @unchecked Sendable {
+  let result: Result<SessionLog, WriteFailure>
+  init(_ result: Result<SessionLog, WriteFailure>) { self.result = result }
 }
 
 /// A probe over `start` for a cut-out of `kind`: a hole on the top edge probes every row.

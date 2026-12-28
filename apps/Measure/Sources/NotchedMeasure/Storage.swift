@@ -343,7 +343,7 @@ enum Storage {
 }
 
 /// The newest unfinished log of a seed kind, as `Storage.newestUnfinishedLog` finds it.
-enum UnfinishedLog {
+enum UnfinishedLog: Sendable {
   /// Its trials do not replay: the reason, by line.
   case damaged(url: URL, reason: String)
   /// The run replayed from its whole lines, with trials left.
@@ -362,7 +362,7 @@ enum CarryOn: Equatable {
 
 /// What a session started now would record of the display, the seed and the observer: a log carries on only when its
 /// header records the same.
-struct SessionFit {
+struct SessionFit: Sendable {
   var key: ProfileKey
   var subpixels: SubpixelLayout
   var colourProfile: String

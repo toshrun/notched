@@ -306,26 +306,46 @@ struct CarryOnModelTests {
     return (url, run)
   }
 
-  /// Runs `body` with defaults of its own, inside a storage root.
-  private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
-    let suite = "NotchedMeasureTests.carryOn.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    try withTemporaryStorageRoot { try body(defaults) }
+  /// Runs `body` with defaults of its own, inside a storage root of its own.
+  private func withDefaults(_ body: @MainActor (UserDefaults) async throws -> Void) async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try await Storage.$rootOverride.withValue(dir) { @MainActor in
+      let suite = "NotchedMeasureTests.carryOn.\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      try await body(defaults)
+    }
+  }
+
+  /// Reads the sessions folder again and waits for the offer worked out off the main thread.
+  private func refreshed(_ model: AppModel) async {
+    model.refresh()
+    await model.offerTask?.value
+  }
+
+  /// Presses Carry on and waits for the log to be locked, read and checked off the main thread.
+  private func carriedOn(_ model: AppModel) async {
+    model.carryOnSession()
+    await model.carryOnTask?.value
   }
 
   /// AC1: after a quit, a session stopped in block 3 carries on in block 3, after "close one eye" and the ring, and
   /// its next answer is appended to the same file after the bytes already there.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
-  func aSessionStoppedInBlock3CarriesOnInBlock3InTheSameFile() throws {
-    try withDefaults { defaults in
+  func aSessionStoppedInBlock3CarriesOnInBlock3InTheSameFile() async throws {
+    try await withDefaults { defaults in
       let stage = RecordingStage()
       let model = try model(stage, defaults: defaults)
       let (url, run) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
       let before = try CarryOnFixture.contents(url)
-      model.refresh()
+      await refreshed(model)
       #expect(model.carryOn == .offered(url: url, block: 3, blocks: 8, answers: run.completed, total: run.totalTrials))
+      // a second press while the first is in flight is ignored, so it neither runs nor names the first's lock
       model.carryOnSession()
+      model.carryOnSession()
+      await model.carryOnTask?.value
+      #expect(model.message == nil)
       #expect(model.activity == .measuring, "\(model.message ?? "")")
       let input = try #require(stage.input, "the session draws on the model's stage")
       #expect(stage.drawn.first == .shown)
@@ -352,15 +372,15 @@ struct CarryOnModelTests {
 
   /// AC2, through the model: carrying on cuts the file back to its whole lines before the first new answer.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
-  func carryingOnCutsALastLineCutShortBeforeTheFirstAnswer() throws {
-    try withDefaults { defaults in
+  func carryingOnCutsALastLineCutShortBeforeTheFirstAnswer() async throws {
+    try await withDefaults { defaults in
       let stage = RecordingStage()
       let model = try model(stage, defaults: defaults)
       let (url, run) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
       let whole = try CarryOnFixture.contents(url)
       try CarryOnFixture.write(whole + Array(#"{"aligned":tr"#.utf8), as: "2026-01-05-1.jsonl")
-      model.refresh()
-      model.carryOnSession()
+      await refreshed(model)
+      await carriedOn(model)
       _ = try #require(stage.input, "the session started: \(model.message ?? "")")
       #expect(try CarryOnFixture.contents(url) == whole)
       #expect(try TrialLog.parse(try CarryOnFixture.contents(url)).trials.count == run.completed)
@@ -370,13 +390,13 @@ struct CarryOnModelTests {
   /// AC5: a new session leaves the unfinished log as it was, in a file of its own; stopped before its first answer,
   /// it is not offered, its lock is gone, and the unfinished log is offered again.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
-  func aNewSessionLeavesTheUnfinishedOneOffered() throws {
-    try withDefaults { defaults in
+  func aNewSessionLeavesTheUnfinishedOneOffered() async throws {
+    try await withDefaults { defaults in
       let stage = RecordingStage()
       let model = try model(stage, defaults: defaults)
       let (url, run) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
       let before = try CarryOnFixture.contents(url)
-      model.refresh()
+      await refreshed(model)
       let offered = CarryOn.offered(url: url, block: 3, blocks: 8, answers: run.completed, total: run.totalTrials)
       #expect(model.carryOn == offered)
       model.startSession()
@@ -389,6 +409,8 @@ struct CarryOnModelTests {
       input.key(.character("q"))
       #expect(model.activity == .idle)
       #expect(!LogWriter.isInUse(new), "the stopped session let go of its log")
+      #expect(model.carryOn == .none, "no Carry on while the folder is read again")
+      await model.offerTask?.value
       #expect(model.carryOn == offered)
       #expect(try CarryOnFixture.contents(url) == before)
     }
@@ -397,19 +419,19 @@ struct CarryOnModelTests {
   /// AC6, through the model: a log another writer holds is not offered; one taken between the offer and Carry on is
   /// refused with a message, nothing runs, and the file is unchanged; and a session the model runs holds its log.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
-  func aLogAnotherCopyWritesIsNotCarriedOn() throws {
-    try withDefaults { defaults in
+  func aLogAnotherCopyWritesIsNotCarriedOn() async throws {
+    try await withDefaults { defaults in
       let stage = RecordingStage()
       let model = try model(stage, defaults: defaults)
       let (url, _) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
       let before = try CarryOnFixture.contents(url)
-      model.refresh()
+      await refreshed(model)
       guard case .offered = model.carryOn else {
         Issue.record("not offered: \(model.carryOn)")
         return
       }
       let other = try LogWriter(continuing: url)
-      model.carryOnSession()
+      await carriedOn(model)
       #expect(stage.input == nil && model.activity == .idle, "nothing runs")
       #expect(model.message == Storage.carryOnFailedMessage(WriteFailure(file: url, reason: LogWriter.inUseReason)))
       #expect(model.carryOn == .notOffered(url: url, reason: LogWriter.inUseReason))
@@ -420,6 +442,28 @@ struct CarryOnModelTests {
       _ = try #require(stage.input, "the session started: \(model.message ?? "")")
       let new = try #require(Storage.sessionLogs().first { $0 != url })
       #expect(throws: WriteFailure(file: new, reason: LogWriter.inUseReason)) { try LogWriter(continuing: new) }
+    }
+  }
+
+  /// The offer is worked out off the main thread, and shows no Carry on until it lands; a read of logs that have since
+  /// changed is dropped when it lands, even after the newer one, so the offer is the newer read's.
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
+  func aStaleReadOfTheLogsIsDropped() async throws {
+    try await withDefaults { defaults in
+      let model = try model(RecordingStage(), defaults: defaults)
+      await model.offerTask?.value
+      let (url, _) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
+      model.refresh()
+      #expect(model.carryOn == .none, "no Carry on while the log is replayed")
+      let first = model.offerTask
+      // the log goes while it is replayed, which takes seconds: the first read has read it by then; the newer read, of
+      // no log, lands first and is the answer
+      try await Task.sleep(for: .milliseconds(500))
+      try FileManager.default.removeItem(at: url)
+      model.refresh()
+      await model.offerTask?.value
+      await first?.value
+      #expect(model.carryOn == .none)
     }
   }
 }
