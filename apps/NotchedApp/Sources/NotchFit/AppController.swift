@@ -102,7 +102,7 @@ public final class AppController {
   /// Reads the active displays; a test hands in its own.
   private let displays: @MainActor () -> [DisplayFacts]
   /// The observer of screen changes, present only while a fit is open.
-  private var screenObserver: NSObjectProtocol?
+  private(set) var screenObserver: NSObjectProtocol?
   /// The panel and mode the open fit was made for.
   private var fitDisplay: DisplayFacts?
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
@@ -222,7 +222,7 @@ public final class AppController {
   }
 
   private func watchScreens() {
-    guard showsWindows, screenObserver == nil else { return }
+    guard screenObserver == nil else { return }
     screenObserver = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in

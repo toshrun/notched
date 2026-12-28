@@ -88,6 +88,21 @@ private let external = DisplayFacts(
     #expect(rig.controller.fit === fit)
   }
 
+  /// The real trigger: the system's screen-change notification, not a direct call.
+  @Test @MainActor func theScreenChangeNotificationPausesTheFitAndLeavingStopsListening() throws {
+    let rig = try Rig()
+    let fit = try #require(rig.controller.fit)
+    #expect(rig.controller.screenObserver != nil)
+    rig.screens = []
+    NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    #expect(fit.isPaused)
+    rig.controller.closeCard()
+    #expect(rig.controller.screenObserver == nil)
+    rig.screens = [display()]
+    NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    #expect(rig.controller.fit == nil && rig.controller.card == nil)
+  }
+
   @Test @MainActor func keysDoNothingWhilePaused() throws {
     let rig = try Rig()
     let fit = try #require(rig.controller.fit)

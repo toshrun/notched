@@ -160,6 +160,9 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
 | A session starts from it | Open Notched Measure | Its Seed section names the hand fit, and a session can start |
 | A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, and nothing is fitted |
+| Mode change during a fit | In each stage, choose another size in System Settings > Displays, then the default size again | The fit hides and the scaled card says the fit is kept; at the default size the fit returns at the same stage with the same values; nothing is saved |
+| Lid closed during a fit | In each stage, close the lid with an external display attached, then open it | The fit waits with nothing saved and crashes nowhere; opening the lid returns to the same stage |
+| External display during a fit | Plug in or unplug an external display mid-fit | The fit is not disturbed |
 | External display | Make an external display main | The outline and HUD open on the built-in display only |
 | Full screen | Run it with an app in full screen | The outline stays over the notch, the pointer is hidden, and a drag shows it |
 
