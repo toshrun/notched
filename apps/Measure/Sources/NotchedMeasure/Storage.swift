@@ -247,8 +247,9 @@ enum Storage {
 
   /// The newest unfinished log of a session from a seed of `kind` among `logs`, newest first by the date and number
   /// in its name; a log with another name comes last. A log that does not read, a simulated one, one from the other
-  /// kind of seed, and one with no answer are passed over; the first that remains is replayed, and when its trials do
-  /// not replay it is returned as damaged. A finished log is passed over. Only one unfinished log is ever returned.
+  /// kind of seed, and one with no answer are passed over, and so is a finished one: a log with as many whole trial
+  /// lines as its schedule has trials, which is passed over without a replay. The first that remains is replayed, and
+  /// when its trials do not replay it is returned as damaged. Only one unfinished log is ever returned.
   static func newestUnfinishedLog(_ logs: [URL], kind: CutoutKind) -> UnfinishedLog? {
     let ordered = logs.sorted { a, b in
       switch (sessionOrder(a), sessionOrder(b)) {
@@ -265,6 +266,8 @@ enum Storage {
       let header = read.log.header
       let logKind: CutoutKind = header.plan.contains { $0.segment.isHole } ? .hole : .notch
       guard !header.simulated, logKind == kind, !read.log.trials.isEmpty else { continue }
+      // every trial written: finished, damaged or not, and never carried on, so it is not replayed
+      if let total = try? ObserverRun(header: header).totalTrials, read.log.trials.count >= total { continue }
       let run: ObserverRun
       do { run = try ObserverRun(continuing: read.log) } catch {
         return .damaged(url: url, reason: replayReason(error))
@@ -445,6 +448,9 @@ final class LogWriter: LineSink {
 
   /// Why a log another writer holds is refused.
   static let inUseReason = "another copy of Notched Measure is writing to it"
+  /// How long, in milliseconds, carrying on waits for a lock another copy holds before it is refused: an `isInUse`
+  /// check holds its shared lock for an instant, a writer for the whole session.
+  static let lockWait = 250
 
   let url: URL
   /// The length of the file's whole lines.
@@ -482,11 +488,18 @@ final class LogWriter: LineSink {
   }
 
   /// Takes the lock on the existing log at `url`, to carry it on; refused with `inUseReason` while another writer
-  /// holds it. Nothing is written until `cut(to:)` or `append`.
+  /// holds it. A lock that is let go within a quarter of a second, as another copy's `isInUse` check lets go of its
+  /// own, is waited for. Nothing is written until `cut(to:)` or `append`.
   init(continuing url: URL, write: @escaping Write = { try $0.write(contentsOf: $1) }) throws(WriteFailure) {
     self.url = url
     self.write = write
-    let fd = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+    var fd = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+    var waited = 0
+    while fd < 0, errno == EWOULDBLOCK, waited < Self.lockWait {
+      usleep(10_000)
+      waited += 10
+      fd = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+    }
     guard fd >= 0 else { throw Self.failure(url, errno: errno) }
     var info = stat()
     guard fstat(fd, &info) == 0 else {

@@ -71,9 +71,10 @@ final class AppModel {
   @ObservationIgnored private var seedRefusal: String?
   /// The newest unfinished log of the chosen seed kind, as last read; `carryOn` is worked out from it.
   @ObservationIgnored private var unfinished: UnfinishedLog?
-  /// The seed kind and the logs, each with its size and modification time, `unfinished` was read from: a refresh that
-  /// finds them unchanged, as a screen change does, replays no log again.
-  @ObservationIgnored private var unfinishedReadFrom: [String]?
+  /// The last read that landed: the seed kind and the logs, each with its size and modification time, it was read
+  /// from, and what it found. A refresh that finds them unchanged, as a screen change does, or back again after a seed
+  /// kind change, replays no log and puts the found log back as `unfinished`.
+  @ObservationIgnored private var lastRead: (stamps: [String], found: UnfinishedLog?)?
   /// The stamps of the read in flight, if any; a refresh that finds the same starts no second one.
   @ObservationIgnored private var unfinishedReading: [String]?
   /// Counts the reads started: a read whose number is no longer the latest is dropped when it lands, so a slow read of
@@ -82,6 +83,11 @@ final class AppModel {
   /// The read of the sessions folder in flight, which replays the newest unfinished log off the main thread; a test
   /// awaits it.
   @ObservationIgnored private(set) var offerTask: Task<Void, Never>?
+  /// Finds the newest unfinished log of a seed kind among the logs, off the main thread; a test holds a read here to
+  /// land it late.
+  @ObservationIgnored var readUnfinished: @Sendable ([URL], CutoutKind) async -> UnfinishedLog? = { logs, kind in
+    await Task.detached { Storage.newestUnfinishedLog(logs, kind: kind) }.value
+  }
   /// The Carry on in flight, which locks, reads, replays and cuts the log off the main thread; a test awaits it. While
   /// it runs a second Carry on is ignored.
   @ObservationIgnored private(set) var carryOnTask: Task<Void, Never>?
@@ -218,7 +224,8 @@ final class AppModel {
   private func findUnfinished() {
     if activity == .idle {
       let stamps = [seedKind.rawValue] + logs.map(Self.stamp)
-      if stamps == unfinishedReadFrom {
+      if let lastRead, stamps == lastRead.stamps {
+        unfinished = lastRead.found
         // a read in flight for other logs would land after this answer: it is dropped
         if unfinishedReading != nil {
           unfinishedGeneration += 1
@@ -231,11 +238,12 @@ final class AppModel {
         unfinished = nil
         let logs = logs
         let kind = seedKind
+        let read = readUnfinished
         offerTask = Task { [weak self] in
-          let found = await Task.detached { Storage.newestUnfinishedLog(logs, kind: kind) }.value
+          let found = await read(logs, kind)
           guard let self, generation == self.unfinishedGeneration else { return }
           self.unfinished = found
-          self.unfinishedReadFrom = stamps
+          self.lastRead = (stamps, found)
           self.unfinishedReading = nil
           self.updateCarryOn()
         }

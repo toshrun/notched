@@ -81,6 +81,61 @@ enum CarryOnFixture {
   }
 
   static func contents(_ url: URL) throws -> [UInt8] { [UInt8](try Data(contentsOf: url)) }
+
+  /// `bytes`, a log, with its last trial claiming a number 5 past the one the run asks, so its trials do not replay;
+  /// and the number the run asks.
+  static func misnumbered(_ bytes: [UInt8]) -> (bytes: [UInt8], n: Int) {
+    var lines = bytes.split(separator: 0x0a).map(Array.init)
+    let last = String(decoding: lines.removeLast(), as: UTF8.self)
+    let n = lines.count
+    lines.append(Array(last.replacingOccurrences(of: "\"n\":\(n)", with: "\"n\":\(n + 5)").utf8))
+    return (lines.joined(separator: [0x0a]) + [0x0a], n)
+  }
+
+  /// Saves a hole seed for `DisplayPauseTests.key`'s display: a circle of radius 20 at (1512, 60), clockwise.
+  static func saveHoleSeed() throws {
+    let n = 800
+    let contour = (0..<n).map { k -> ContourVertex in
+      let a = -Double.pi / 2 + 2 * Double.pi * Double(k) / Double(n)
+      return ContourVertex(x: 1512 + 20 * cos(a), y: 60 + 20 * sin(a), sigma: nil)
+    }
+    let p = try Profile(
+      id: "hole", key: DisplayPauseTests.key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: contour, status: .seed, scope: .device,
+      measurements: [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "t")],
+      cutout: .hole(.interior)
+    ).sealed()
+    try Storage.saveSeed(p, kind: .hole)
+  }
+}
+
+/// Holds each read of the logs a model starts until the test lets it go, numbered from 0 in the order they start.
+actor HeldReads {
+  private var started = 0
+  private var released: Set<Int> = []
+  private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
+  private var watching: [Int: CheckedContinuation<Void, Never>] = [:]
+
+  /// Reads `logs` for the newest unfinished log of `kind` now, then waits to be let go before handing it back.
+  func read(_ logs: [URL], kind: CutoutKind) async -> UnfinishedLog? {
+    let found = Storage.newestUnfinishedLog(logs, kind: kind)
+    let n = started
+    started += 1
+    watching.removeValue(forKey: n)?.resume()
+    if !released.contains(n) { await withCheckedContinuation { waiting[n] = $0 } }
+    return found
+  }
+
+  /// Returns once read `n` has read the logs.
+  func untilRead(_ n: Int) async {
+    if started <= n { await withCheckedContinuation { watching[n] = $0 } }
+  }
+
+  /// Lets read `n` land, now or as soon as it starts.
+  func release(_ n: Int) {
+    released.insert(n)
+    waiting.removeValue(forKey: n)?.resume()
+  }
 }
 
 /// Carrying on an unfinished session: which log is offered and why another is not, the file cut back to whole lines
@@ -199,6 +254,31 @@ struct CarryOnTests {
     }
   }
 
+  /// A log with every trial written is passed over by its count, without a replay: one whose trials would not replay
+  /// is passed over all the same, and an older unfinished one is offered.
+  @Test func aFinishedLogIsPassedOverWithoutAReplay() throws {
+    try withTemporaryStorageRoot {
+      let finished = try CarryOnFixture.answered(
+        try CarryOnFixture.header(trialsPerPoint: 1, calibrationTrials: 1)
+      ) { _ in true }
+      try #require(finished.completed == finished.totalTrials)
+      let done = try CarryOnFixture.write(
+        CarryOnFixture.misnumbered(try finished.logBytes()).bytes, as: "2026-01-06-1.jsonl")
+      // a replay would name it damaged
+      #expect(throws: (any Error).self) {
+        try ObserverRun(continuing: try TrialLog.parse(try CarryOnFixture.contents(done)))
+      }
+      #expect(Storage.newestUnfinishedLog([done], kind: .notch) == nil)
+      let stopped = try CarryOnFixture.stoppedInBlock3(try CarryOnFixture.header())
+      let older = try CarryOnFixture.write(try stopped.logBytes(), as: "2026-01-05-1.jsonl")
+      guard case .unfinished(let url, _)? = Storage.newestUnfinishedLog([done, older], kind: .notch) else {
+        Issue.record("nothing found")
+        return
+      }
+      #expect(url == older)
+    }
+  }
+
   /// Logs are ordered by the date and number in their names, so the tenth session of a day is newer than the ninth;
   /// the newest unfinished one is the only one weighed: when it does not replay, an older one is not offered.
   @Test func theNewestByDateAndNumberIsTheOneWeighed() throws {
@@ -212,11 +292,8 @@ struct CarryOnTests {
       }
       #expect(url == tenth)
       // the tenth's last trial claims another number than the run asks
-      var lines = bytes.split(separator: 0x0a).map(Array.init)
-      let last = String(decoding: lines.removeLast(), as: UTF8.self)
-      let n = lines.count
-      lines.append(Array(last.replacingOccurrences(of: "\"n\":\(n)", with: "\"n\":\(n + 5)").utf8))
-      try CarryOnFixture.write(lines.joined(separator: [0x0a]) + [0x0a], as: "2026-01-05-10.jsonl")
+      let (misnumbered, n) = CarryOnFixture.misnumbered(bytes)
+      try CarryOnFixture.write(misnumbered, as: "2026-01-05-10.jsonl")
       let offer = Storage.carryOn(Storage.newestUnfinishedLog([ninth, tenth], kind: .notch), fit: CarryOnFixture.fit)
       #expect(offer == .notOffered(url: tenth, reason: "line \(n + 1): n is \(n + 5), the run asks \(n)"))
     }
@@ -265,6 +342,30 @@ struct CarryOnTests {
       #expect(throws: WriteFailure(file: made, reason: LogWriter.inUseReason)) { try LogWriter(continuing: made) }
       try maker.append(try run.line(for: run.records[0]))
       #expect(try CarryOnFixture.contents(made) == (try run.headerLine()) + (try run.line(for: run.records[0])))
+    }
+  }
+
+  /// Another copy's check holds a shared lock for an instant: carrying on waits it out instead of being refused. A
+  /// writer's lock, held throughout, is still refused once the wait is over.
+  @Test func aMomentaryCheckDoesNotRefuseCarryingOn() throws {
+    try withTemporaryStorageRoot {
+      let url = try CarryOnFixture.write(
+        try CarryOnFixture.stoppedInBlock3(try CarryOnFixture.header()).logBytes(), as: "2026-01-05-1.jsonl")
+      // as `isInUse` in another copy takes it, let go 30 ms later
+      let check = open(url.path, O_RDONLY | O_SHLOCK | O_NONBLOCK | O_CLOEXEC)
+      try #require(check >= 0)
+      // a thread of its own, so a busy queue cannot hold the lock past the wait
+      Thread {
+        usleep(30_000)
+        close(check)
+      }.start()
+      let writer = try LogWriter(continuing: url)
+      writer.release()
+      let first = try LogWriter(continuing: url)
+      let start = Date()
+      #expect(throws: WriteFailure(file: url, reason: LogWriter.inUseReason)) { try LogWriter(continuing: url) }
+      #expect(Date().timeIntervalSince(start) >= Double(LogWriter.lockWait) / 1000)
+      first.release()
     }
   }
 
@@ -416,6 +517,45 @@ struct CarryOnModelTests {
     }
   }
 
+  /// AC5 with an answer (179.4): a new session stopped after its first answer is the newest unfinished log, so it is
+  /// the one offered; the older log is no longer offered but stays on disk, byte for byte.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aNewSessionWithAnAnswerIsOfferedInsteadOfTheOlder() async throws {
+    try await withDefaults { defaults in
+      let stage = RecordingStage()
+      let model = try model(stage, defaults: defaults)
+      let (url, _) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
+      let before = try CarryOnFixture.contents(url)
+      await refreshed(model)
+      guard case .offered(url, _, _, _, _) = model.carryOn else {
+        Issue.record("not offered: \(model.carryOn)")
+        return
+      }
+      model.startSession()
+      let input = try #require(stage.input, "the session started: \(model.message ?? "")")
+      let new = try #require(Storage.sessionLogs().first { $0 != url }, "a log of its own")
+      for _ in 1...4 { input.key(.enter) }
+      _ = try #require(stage.stimulus)
+      input.key(.space)
+      #expect(try TrialLog.parse(try CarryOnFixture.contents(new)).trials.count == 1)
+      // keys wait out the gap after an answer, until the next picture or card is drawn
+      let drawn = stage.drawn.count
+      for _ in 0..<500 where stage.drawn.count == drawn { try await Task.sleep(for: .milliseconds(10)) }
+      try #require(stage.drawn.count > drawn, "the gap ended")
+      input.key(.escape)
+      input.key(.character("q"))
+      #expect(model.activity == .idle)
+      await model.offerTask?.value
+      guard case .offered(let offered, _, _, let answers, _) = model.carryOn else {
+        Issue.record("not offered: \(model.carryOn)")
+        return
+      }
+      #expect(offered == new && answers == 1)
+      #expect(try CarryOnFixture.contents(url) == before, "the older log is untouched")
+      #expect(Set(Storage.sessionLogs()) == [url, new])
+    }
+  }
+
   /// AC6, through the model: a log another writer holds is not offered; one taken between the offer and Carry on is
   /// refused with a message, nothing runs, and the file is unchanged; and a session the model runs holds its log.
   @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
@@ -452,18 +592,49 @@ struct CarryOnModelTests {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
       await model.offerTask?.value
+      let held = HeldReads()
+      model.readUnfinished = { await held.read($0, kind: $1) }
       let (url, _) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
       model.refresh()
       #expect(model.carryOn == .none, "no Carry on while the log is replayed")
       let first = model.offerTask
-      // the log goes while it is replayed, which takes seconds: the first read has read it by then; the newer read, of
-      // no log, lands first and is the answer
-      try await Task.sleep(for: .milliseconds(500))
+      await held.untilRead(0)
+      // the first read has found the log; it goes and a log with no answer comes, so the newer read, which finds
+      // nothing to carry on, lands first and is the answer
       try FileManager.default.removeItem(at: url)
+      try CarryOnFixture.write(
+        try ObserverRun(header: try CarryOnFixture.header()).headerLine(), as: "2026-01-06-1.jsonl")
       model.refresh()
+      await held.release(1)
       await model.offerTask?.value
+      await held.release(0)
       await first?.value
       #expect(model.carryOn == .none)
+    }
+  }
+
+  /// A seed kind changed and changed back before the other kind's read lands shows the first kind's offer again at
+  /// once, with no replay, and the other kind's read is dropped when it lands.
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
+  func aSeedKindChangedBackShowsItsOfferAgain() async throws {
+    try await withDefaults { defaults in
+      let model = try model(RecordingStage(), defaults: defaults)
+      try CarryOnFixture.saveHoleSeed()
+      let (url, run) = try stoppedLog(model, as: "2026-01-05-1.jsonl")
+      await refreshed(model)
+      try #require(model.availableSeedKinds == [.notch, .hole])
+      let offered = CarryOn.offered(url: url, block: 3, blocks: 8, answers: run.completed, total: run.totalTrials)
+      #expect(model.carryOn == offered)
+      let held = HeldReads()
+      model.readUnfinished = { await held.read($0, kind: $1) }
+      model.seedKind = .hole
+      #expect(model.seedKind == .hole && model.carryOn == .none, "the hole's read is in flight")
+      let holeRead = model.offerTask
+      model.seedKind = .notch
+      #expect(model.carryOn == offered)
+      await held.release(0)
+      await holeRead?.value
+      #expect(model.carryOn == offered)
     }
   }
 }
