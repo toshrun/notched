@@ -174,9 +174,9 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   /// accessibility tree only for a running assistive client, so a unit test reads the labels the views are given.
   @Test @MainActor func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
-    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners"])
+    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners", "Check edge"])
     #expect(ToastCard.closeLabel == "Close")
-    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners"])
+    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners", "Check edge"])
   }
 
   /// A step whose button is long makes the row too wide for 448 pt: the card is wider by exactly the row and its
@@ -189,13 +189,13 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(width > HomeCard.width, "the card is \(width) pt")
     let found = frames(of: card)
     let buttons = found.filter { if case .button = $0.key { true } else { false } }.map(\.value)
-    #expect(buttons.count == 2)
+    #expect(buttons.count == 3)
     #expect(Set(buttons.map { $0.midY.rounded() }).count == 1, "the buttons wrapped")
     let first = try #require(buttons.min { $0.minX < $1.minX })
     let last = try #require(buttons.max { $0.maxX < $1.maxX })
-    // the measured row is rounded up to a whole point
+    // the measured row is rounded up to a whole point, and each button's width is rounded in its own measure
     #expect(
-      first.minX >= NotchCard.padding && first.minX < NotchCard.padding + 1.01,
+      first.minX >= NotchCard.padding && first.minX < NotchCard.padding + 2,
       "the row fills the card: starts \(first.minX) pt in")
     #expect(abs(last.maxX - (width - NotchCard.padding)) < 0.01)
   }

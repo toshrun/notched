@@ -15,7 +15,8 @@ import Testing
   var shown: [HomeState] = []
   var placements: [HomePlacement] = []
   var hidden = 0
-  var started: [(DisplayFacts, Stage)] = []
+  var started: [StepStart] = []
+  var checkDisplayChanges = 0
   var broughtToFront = 0
   private(set) var router: AppRouter!
 
@@ -30,11 +31,18 @@ import Testing
         shown.append($0)
         placements.append($1)
       }, hideHome: { [unowned self] in hidden += 1 },
-      startStep: { [unowned self] in started.append(($0, $1)) },
-      bringToFront: { [unowned self] in broughtToFront += 1 })
+      startStep: { [unowned self] in started.append($0) }, bringToFront: { [unowned self] in broughtToFront += 1 },
+      checkDisplaysChanged: { [unowned self] in checkDisplayChanges += 1 })
   }
 
   deinit { try? FileManager.default.removeItem(at: folder) }
+
+  /// The stages the fit was started at.
+  var stages: [Stage] {
+    started.compactMap {
+      if case .fit(_, let stage) = $0 { stage } else { nil }
+    }
+  }
 
   var notchRow: StepRow? {
     guard case .home(let state) = router.screen, case .steps(_, let rows) = state.content else { return nil }
@@ -50,13 +58,13 @@ import Testing
     h.router.run(.notchOutline)
     #expect(h.router.screen == .step(.notchOutline))
     #expect(h.hidden == 1)
-    #expect(h.started.map(\.1) == [.box] && h.started.first?.0 == display())
+    #expect(h.started == [.fit(display(), .box)])
     // the step saves a seed, then leaves: home shows it
     _ = try saveSeed(try seed("2026-12-20"), in: h.folder)
     h.router.leave()
     #expect(h.shown.count == 2 && h.notchRow == StepRow(step: .notchOutline, state: "done", date: "2026-12-20"))
     h.router.run(.screenCorners)
-    #expect(h.started.map(\.1) == [.box, .screenCorners])
+    #expect(h.stages == [.box, .screenCorners])
   }
 
   @Test @MainActor func leavingWhenNoStepRunsDoesNothing() throws {
@@ -102,7 +110,7 @@ import Testing
     let h = try Harness()
     h.router.launch()
     h.router.open(fit)
-    #expect(h.router.screen == .step(.notchOutline) && h.started.map(\.1) == [.box])
+    #expect(h.router.screen == .step(.notchOutline) && h.stages == [.box])
     #expect(h.broughtToFront == 1)
     // mid-step the step runs on, and the app still comes to the front
     h.router.open(fit)
@@ -123,23 +131,90 @@ import Testing
     h.router.open(try #require(URL(string: "notched://fit")))
     #expect(h.started.isEmpty && h.shown.isEmpty)
     h.router.launch()
-    #expect(h.shown.count == 1 && h.started.map(\.1) == [.box])
+    #expect(h.shown.count == 1 && h.stages == [.box])
   }
 
   @Test @MainActor func otherLinksAreIgnored() throws {
     let h = try Harness()
     h.router.launch()
-    for link in ["notched://check", "notched://", "https://fit", "fit://notched"] {
+    for link in ["notched://checks", "notched://", "https://fit", "https://check", "fit://notched"] {
       h.router.open(try #require(URL(string: link)))
     }
     #expect(h.started.isEmpty && h.broughtToFront == 0)
   }
 
-  @Test func theLinkIsNotchedFit() throws {
+  @Test func theLinksAreNotchedFitAndNotchedCheck() throws {
     #expect(AppLink(try #require(URL(string: "notched://fit"))) == .fit)
     #expect(AppLink(try #require(URL(string: "NOTCHED://FIT"))) == .fit)
     #expect(AppLink(try #require(URL(string: "notched://corners"))) == nil)
     #expect(AppLink(try #require(URL(string: "other://fit"))) == nil)
+    #expect(AppLink(try #require(URL(string: "other://check"))) == nil)
+  }
+
+  /// The query of a check link is the command's options; a link with none is the defaults, and one the app cannot read
+  /// is refused with its reason, never guessed at.
+  @Test func aCheckLinkCarriesItsOptions() throws {
+    #expect(AppLink(try #require(URL(string: "notched://check"))) == .check(CheckOptions()))
+    #expect(AppLink(try #require(URL(string: "NOTCHED://CHECK"))) == .check(CheckOptions()))
+    let options = CheckOptions(profile: "/p/my file.json", profiles: "/p", checks: "/c&d", style: .glow)
+    #expect(AppLink(options.link) == .check(options))
+    #expect(
+      AppLink(try #require(URL(string: "notched://check?style=soft")))
+        == .refusedCheck("--style is soft; use crisp or glow"))
+    #expect(AppLink(try #require(URL(string: "notched://check?profile="))) == .refusedCheck("profile needs a value"))
+  }
+
+  @Test @MainActor func theHomeButtonRunsTheCheckWithTheDefaultOptions() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.run(.edgeCheck)
+    #expect(h.router.screen == .step(.edgeCheck) && h.hidden == 1)
+    #expect(h.started == [.check(CheckOptions())])
+  }
+
+  @Test @MainActor func theCheckLinkRunsTheCheckWithItsOptionsFromAnyHomeAndBringsTheAppForward() throws {
+    let options = CheckOptions(profile: "mine", checks: "/c", style: .glow)
+    for verdict in [DisplayVerdict.ready(display()), .noBuiltInDisplay, .scaled(display(mode: (3600, 2338)))] {
+      let h = try Harness(verdict)
+      h.router.launch()
+      h.router.open(options.link)
+      #expect(h.started == [.check(options)], "\(verdict)")
+      #expect(h.router.screen == .step(.edgeCheck) && h.hidden == 1 && h.broughtToFront == 1)
+    }
+  }
+
+  @Test @MainActor func theCheckLinkBeforeHomeWaitsForItAndOneMidStepChangesNothing() throws {
+    let h = try Harness()
+    h.router.open(CheckOptions(style: .glow).link)
+    #expect(h.started.isEmpty && h.shown.isEmpty)
+    h.router.launch()
+    #expect(h.shown.count == 1 && h.started == [.check(CheckOptions(style: .glow))])
+    h.router.open(CheckOptions().link)
+    h.router.open(try #require(URL(string: "notched://fit")))
+    #expect(h.started.count == 1 && h.broughtToFront == 3)
+  }
+
+  @Test @MainActor func aCheckLinkWithABadStyleStartsNothingButTheRefusal() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.open(try #require(URL(string: "notched://check?style=soft")))
+    #expect(h.started == [.refusedCheck("--style is soft; use crisp or glow")])
+    #expect(h.router.screen == .step(.edgeCheck))
+  }
+
+  /// A display change while the edge check runs is the check's to answer, and home stays hidden and unread.
+  @Test @MainActor func aDisplayChangeDuringTheCheckIsToldToTheCheckAndNotToHome() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.run(.edgeCheck)
+    h.router.displaysChanged()
+    #expect(h.checkDisplayChanges == 1 && h.shown.count == 1)
+    h.router.leave()
+    h.router.displaysChanged()
+    #expect(h.checkDisplayChanges == 1, "home is read again, not the check told")
+    h.router.run(.notchOutline)
+    h.router.displaysChanged()
+    #expect(h.checkDisplayChanges == 1, "the fit is left alone")
   }
 
   /// The app's own wiring: a step run from home starts the fit, and leaving it comes back home.
@@ -174,7 +249,8 @@ import Testing
   @Test func aStepsKeyRunsIt() {
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: steps) == .run(.notchOutline))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: steps) == .run(.screenCorners))
-    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == .run(.edgeCheck))
+    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == nil)
   }
 
   /// Esc always quits; Return presses Quit only where Quit is the filled button: no notch, which nothing on this Mac
@@ -215,8 +291,8 @@ import Testing
   }
 
   @Test func eachStepHasItsOwnKey() {
-    #expect(HomeStep.allCases.map(\.key) == ["1", "2"])
-    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners])
+    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "3"])
+    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners, nil])
   }
 }
 

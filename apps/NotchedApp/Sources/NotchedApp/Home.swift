@@ -9,12 +9,13 @@ import NotchedProfiles
 
 /// A step the home screen runs alone, and comes back to.
 enum HomeStep: CaseIterable, Equatable, Sendable {
-  case notchOutline, screenCorners
+  case notchOutline, screenCorners, edgeCheck
 
   var title: String {
     switch self {
     case .notchOutline: "Notch outline"
     case .screenCorners: "Screen corners"
+    case .edgeCheck: "Edge check"
     }
   }
 
@@ -23,6 +24,7 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Box, corners and shoulders, then the screen corners. Saves a seed."
     case .screenCorners: "The four corners of the screen alone, then Review."
+    case .edgeCheck: "The profile's line over the whole screen, a verdict on each segment. Saves a record."
     }
   }
 
@@ -31,28 +33,34 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Fit outline"
     case .screenCorners: "Fit corners"
+    case .edgeCheck: "Check edge"
     }
   }
 
   /// What VoiceOver reads for its button: the step it runs.
-  var buttonLabel: String { "Fit \(title.lowercased())" }
+  var buttonLabel: String { self == .edgeCheck ? "Check edge" : "Fit \(title.lowercased())" }
 
   /// The key that runs it from the home screen.
   var key: String {
     switch self {
     case .notchOutline: "1"
     case .screenCorners: "2"
+    case .edgeCheck: "3"
     }
   }
 
   /// Why Screen corners cannot run on a screen whose every corner macOS reports square: no corner to fit.
   static let noRoundedCorner = "Every screen corner is square: nothing to fit."
 
-  /// Where the fit starts for it.
-  var stage: Stage {
+  /// Why the edge check cannot run on a Mac with no profile: nothing to draw.
+  static let noProfile = "No profile for this Mac yet: fit the outline first."
+
+  /// Where the fit starts for it; nil for a step that is not the fit.
+  var stage: Stage? {
     switch self {
     case .notchOutline: .box
     case .screenCorners: .screenCorners
+    case .edgeCheck: nil
     }
   }
 }
@@ -142,9 +150,11 @@ struct HomeState: Equatable, Sendable {
   ///   - holeSeed: the hole fit saved for it, if any.
   ///   - screenCorners: the screen corners a fit on it starts from, as macOS reports them (`outlineStartingFit`); nil
   ///     when each starts from a typical shape.
+  ///   - lastCheck: the date of the newest edge check record made on this display; nil when none.
   init(
     verdict: DisplayVerdict, model: String, catalogue: ModelCatalogue?, macOS: String, published: [Profile],
-    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    lastCheck: String? = nil
   ) {
     let display = verdict.display
     let model = display?.key.modelIdentifier ?? model
@@ -184,6 +194,10 @@ struct HomeState: Equatable, Sendable {
           StepRow(
             step: .screenCorners, state: "not saved yet",
             unavailableReason: cornersCanStart ? nil : HomeStep.noRoundedCorner),
+          // the line is drawn from the outline this screen shows, so with only the reported rectangle there is none
+          StepRow(
+            step: .edgeCheck, state: lastCheck == nil ? "not done yet" : "done", date: lastCheck,
+            unavailableReason: source == .neither ? HomeStep.noProfile : nil),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
     case .noNotch: content = .blocked(.noNotch)
@@ -194,27 +208,29 @@ struct HomeState: Equatable, Sendable {
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
   /// outline macOS reports.
   @MainActor
-  static func read(seeds: URL) -> HomeState {
+  static func read(seeds: URL, checks: URL? = nil) -> HomeState {
     let verdict = DisplayVerdict(displays: activeDisplayFacts())
     let corners = verdict.display.flatMap { display in
       outlineStartingFit(of: display, seed: existingSeed(display.key, in: seeds)).map {
         ScreenCornerOrigin.corners(of: $0)
       }
     }
-    return read(verdict: verdict, seeds: seeds, screenCorners: corners)
+    return read(verdict: verdict, seeds: seeds, checks: checks, screenCorners: corners)
   }
 
-  /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, and `screenCorners` the screen
-  /// corners a fit starts from.
+  /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, the last check from `checks`, and
+  /// `screenCorners` the screen corners a fit starts from.
   static func read(
-    verdict: DisplayVerdict, seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
-    published: [Profile] = BundledProfiles.all, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    verdict: DisplayVerdict, seeds: URL, checks: URL? = nil, model: String = hardwareModel(),
+    macOS: String = macOSVersion(), published: [Profile] = BundledProfiles.all,
+    screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
   ) -> HomeState {
     let key = verdict.display?.key
     return HomeState(
       verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: macOS, published: published,
       seed: key.flatMap { existingSeed($0, in: seeds) }, holeSeed: key.flatMap { existingHoleSeed($0, in: seeds) },
-      screenCorners: screenCorners)
+      screenCorners: screenCorners,
+      lastCheck: key.flatMap { key in checks.flatMap { newestCheckDate(for: key, in: $0) } })
   }
 }
 

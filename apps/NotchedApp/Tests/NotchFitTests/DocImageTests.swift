@@ -108,6 +108,7 @@ struct DocImageTests {
   @Test @MainActor func writesThePictures() throws {
     try writeCards()
     try writeScreenCorners()
+    try writeChecks()
     try writeFits()
   }
 
@@ -168,6 +169,98 @@ struct DocImageTests {
     .padding(12)
     .background(Color(white: 0.12))
     try writeDocImage(try render(row), "notchfit-dots.png")
+  }
+}
+
+// MARK: the edge check
+
+/// The simulated housing of the check pictures: a notch 368 px wide and 64 px deep, with round lower corners of 20 px
+/// and a shoulder of 8, on a Mac17,2's panel.
+private func checkHousing(shoulder: Double = 8) -> HandFit {
+  var f = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 184, depth: 64)
+  f.setCircularCorner(20)
+  f.setShoulder(shoulder)
+  return f
+}
+
+private let checkKey = ProfileKey(
+  modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41052)
+
+private func checkProfile(_ fit: HandFit) throws -> Profile {
+  try fit.profile(
+    key: checkKey, fingerprint: Fingerprint(reportedNotch: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2),
+    date: "2026-12-10", contributor: "simulated")
+}
+
+/// `profile` with its contour changed by `change`, sealed again.
+private func changed(_ profile: Profile, _ change: (ContourVertex) -> ContourVertex) throws -> Profile {
+  var p = profile
+  p.contour = p.contour.map(change)
+  return try p.sealed()
+}
+
+/// The part of the screen the check pictures show, in panel pixels: the notch's left shoulder, side, and lower corner.
+private let checkWindow = PixelRect(x: 1300, y: 0, width: 100, height: 80)
+private let checkScale = 6
+
+/// The edge line of each of `profiles` drawn as the app draws it (the brightest where they overlap), over the
+/// simulated `housing`, which hides the panel's pixels behind it, cropped to `checkWindow` and scaled by `checkScale`
+/// with no smoothing.
+private func checkPicture(housing: HandFit, profiles: [Profile]) throws -> CGImage {
+  var rgba: [UInt8] = []
+  for profile in profiles {
+    let line = try edgeLine(profile, mode: DisplayMode(width: 3024, height: 1964))
+    let next = edgeCheckPicture(line)
+    rgba = rgba.isEmpty ? next : zip(rgba, next).map { max($0, $1) }
+  }
+  let shape = housing.shape
+  let w = checkWindow.width * checkScale
+  let h = checkWindow.height * checkScale
+  var out = [UInt8](repeating: 255, count: w * h * 4)
+  for y in 0..<h {
+    for x in 0..<w {
+      let column = checkWindow.x + x / checkScale
+      let row = checkWindow.y + y / checkScale
+      let i = (y * w + x) * 4
+      if shape.containsPixel(column: column, row: row) {
+        out.replaceSubrange(i..<i + 3, with: [0x2a, 0x2a, 0x30])
+      } else {
+        let j = (row * 3024 + column) * 4
+        out.replaceSubrange(i..<i + 3, with: rgba[j..<j + 3])
+      }
+    }
+  }
+  return try #require(makeImage(rgba: out, width: w, height: h))
+}
+
+extension DocImageTests {
+  /// The check's pictures: the edge line of a profile over a simulated housing. One fits; the others are the profile
+  /// drawn too large (a gap), too small (the line hidden), two outlines of the notch 3 px apart (doubled: two separate
+  /// lines with unlit pixels between), and with its side out of line near the top (a step).
+  @MainActor fileprivate func writeChecks() throws {
+    let housing = checkHousing()
+    func inflated(_ d: Double) throws -> Profile {
+      var f = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 184 + d, depth: 64 + d)
+      f.setCircularCorner(20)
+      f.setShoulder(8)
+      return try checkProfile(f)
+    }
+    let exact = try checkProfile(housing)
+    let beside = try changed(exact) { v in
+      guard v.y > 0.5 else { return v }
+      return ContourVertex(x: v.x < 1512 ? v.x - 3 : v.x + 3, y: v.y, sigma: nil)
+    }
+    let step = try changed(exact) { v in
+      guard v.y > 0.5, v.y < 12 else { return v }
+      return ContourVertex(x: v.x < 1512 ? v.x - 3 : v.x + 3, y: v.y, sigma: nil)
+    }
+    for (name, profile) in [
+      ("check-fit.png", exact), ("check-gap.png", try inflated(3)), ("check-hidden.png", try inflated(-3)),
+      ("check-step.png", step),
+    ] {
+      try writeDocImage(try checkPicture(housing: housing, profiles: [profile]), name)
+    }
+    try writeDocImage(try checkPicture(housing: housing, profiles: [exact, beside]), "check-doubled.png")
   }
 }
 

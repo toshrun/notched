@@ -34,7 +34,7 @@ import Testing
     #expect(
       rows(state) == [
         StepRow(step: .notchOutline, state: "done", date: "2026-12-20"),
-        StepRow(step: .screenCorners, state: "not saved yet"),
+        StepRow(step: .screenCorners, state: "not saved yet"), StepRow(step: .edgeCheck, state: "not done yet"),
       ])
   }
 
@@ -92,6 +92,7 @@ import Testing
     #expect(
       rows(state) == [
         StepRow(step: .notchOutline, state: "not done yet"), StepRow(step: .screenCorners, state: "not saved yet"),
+        StepRow(step: .edgeCheck, state: "not done yet", unavailableReason: HomeStep.noProfile),
       ])
   }
 
@@ -103,14 +104,33 @@ import Testing
       rows(square) == [
         StepRow(step: .notchOutline, state: "not done yet"),
         StepRow(step: .screenCorners, state: "not saved yet", unavailableReason: HomeStep.noRoundedCorner),
+        StepRow(step: .edgeCheck, state: "not done yet", unavailableReason: HomeStep.noProfile),
       ])
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: square.content) == nil)
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: square.content) == .run(.notchOutline))
     var oneRound = squareCorners
     oneRound[.bottomLeft] = .typical
     let round = home(.ready(display()), screenCorners: oneRound)
-    #expect(rows(round)?.last == StepRow(step: .screenCorners, state: "not saved yet"))
+    #expect(rows(round)?[1] == StepRow(step: .screenCorners, state: "not saved yet"))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: round.content) == .run(.screenCorners))
+  }
+
+  /// The edge check draws the profile this screen shows, so it runs with a published profile or a seed, and with only the
+  /// rectangle macOS reports it is dimmed with the reason and its key runs nothing. It carries the day of the newest
+  /// record, as the fit carries its seed's.
+  @Test func theEdgeCheckRunsWithAProfileAndNamesItsLastRecord() throws {
+    let published = home(.ready(display()), published: [try publishedProfile()])
+    #expect(rows(published)?.last == StepRow(step: .edgeCheck, state: "not done yet"))
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: published.content) == .run(.edgeCheck))
+    let seeded = home(.ready(display()), seed: try seed("2026-12-20"))
+    #expect(rows(seeded)?.last?.unavailableReason == nil)
+    let none = home(.ready(display()))
+    #expect(rows(none)?.last?.unavailableReason == "No profile for this Mac yet: fit the outline first.")
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: none.content) == nil)
+    let checked = HomeState(
+      verdict: .ready(display()), model: "Mac17,2", catalogue: nil, macOS: "macOS 26.2",
+      published: [try publishedProfile()], seed: nil, holeSeed: nil, lastCheck: "2026-12-22")
+    #expect(rows(checked)?.last == StepRow(step: .edgeCheck, state: "done", date: "2026-12-22"))
   }
 
   @Test func noBuiltInDisplayReplacesTheStepsWithItsCard() throws {
@@ -149,5 +169,32 @@ import Testing
     let state = read()
     #expect(state.source == .seed)
     #expect(rows(state)?.first?.date == "2026-12-21")
+  }
+
+  /// The edge check's date is the newest record in the checks folder made on this display, and none without a folder.
+  @Test func readingFindsTheNewestEdgeCheckRecordInTheChecksFolder() throws {
+    let seeds = try temporaryFolder()
+    let checks = try temporaryFolder()
+    defer {
+      try? FileManager.default.removeItem(at: seeds)
+      try? FileManager.default.removeItem(at: checks)
+    }
+    let profile = try publishedProfile()
+    let read = { (folder: URL?) in
+      HomeState.read(
+        verdict: .ready(display()), seeds: seeds, checks: folder, macOS: "macOS 26.2", published: [profile])
+    }
+    #expect(rows(read(checks))?.last == StepRow(step: .edgeCheck, state: "not done yet"))
+    for date in ["2026-12-18", "2026-12-21"] {
+      var marking = CheckMarking(segments: [.topEdge], judgeable: true)
+      _ = marking.press(.confirm)
+      _ = marking.press(.fits)
+      let record = try marking.record(
+        of: profile, mode: VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1964, native: true, scale: 2),
+        osBuild: "25B78", handle: "tester", date: date, style: .crisp)
+      _ = try saveCheckRecord(record, in: checks)
+    }
+    #expect(rows(read(checks))?.last == StepRow(step: .edgeCheck, state: "done", date: "2026-12-21"))
+    #expect(rows(read(nil))?.last == StepRow(step: .edgeCheck, state: "not done yet"))
   }
 }

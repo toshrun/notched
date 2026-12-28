@@ -1,7 +1,7 @@
 // The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Home, Esc
 // twice, a declined handle, a stage it cannot start at, a card's close or no display to show it on, a save) calls
 // `onLeave`; nothing but Return in Review writes a file, and not that for Screen corners run alone
-// (`FitSession.screenCornersAlone`).
+// (`FitSession.screenCornersAlone`). The edge check's course is `AppController+Check.swift`; it leaves the same way.
 import AppKit
 import Foundation
 import NotchFitCore
@@ -19,6 +19,12 @@ func today() -> String {
   f.calendar = Calendar(identifier: .gregorian)
   f.dateFormat = "yyyy-MM-dd"
   return f.string(from: Date())
+}
+
+/// The folder edge check records are saved in: `Notched/checks` in Application Support.
+public func defaultChecksFolder() -> URL {
+  VisualCheckFolder.url(
+    applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
 }
 
 /// Where an edge card's window of `size` goes on a display whose frame is `screen` and whose frame below the menu bar is
@@ -78,30 +84,49 @@ public func outlineStartingFit(of display: DisplayFacts, seed: Profile?) -> Scre
 
 @MainActor
 public final class AppController {
-  private let seeds: URL
-  private let handle: @MainActor () -> String?
+  let seeds: URL
+  let handle: @MainActor () -> String?
+  /// The folder an edge check's record is saved in, unless the check names another.
+  let checks: URL
+  /// The active displays now; the tests give their own.
+  let readDisplays: @MainActor () -> [DisplayFacts]
+  /// Today as YYYY-MM-DD, the date a record carries.
+  let date: () -> String
   /// Whether the windows are ordered in: false only in tests, which make them and drive them unseen.
-  private let showsWindows: Bool
+  let showsWindows: Bool
   private(set) var fit: FitWindowController?
+  /// The edge check while it runs.
+  var checking: CheckWindowController?
   private(set) var card: CardWindow?
+  /// What the edge card shows, while it does.
+  private(set) var cardEdge: EdgeCase?
   private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
-  /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
-  /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
-  /// out.
+  /// Called once on every way out of the fit or the check: Home, Esc twice, a declined handle, a stage the fit cannot
+  /// start at, an edge card's close, a display change during the check, and a save (once the seed is written and its
+  /// toast is up, or the record is written and shown). Nothing unsaved is written on the way out.
   public var onLeave: @MainActor () -> Void = {}
 
   /// - Parameters:
   ///   - seeds: the folder seeds and hole files are read from and saved in.
   ///   - handle: the contributor's handle for a save, asked when a fit starts; nil when the person declines.
-  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?) {
-    self.init(seeds: seeds, handle: handle, showsWindows: true)
+  ///   - checks: the folder an edge check saves its record in, unless the check names another; the checks folder in
+  ///     Application Support when nil.
+  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?, checks: URL? = nil) {
+    self.init(seeds: seeds, handle: handle, showsWindows: true, checks: checks)
   }
 
-  init(seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool) {
+  init(
+    seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool, checks: URL? = nil,
+    readDisplays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() },
+    date: @escaping () -> String = today
+  ) {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
+    self.checks = checks ?? defaultChecksFolder()
+    self.readDisplays = readDisplays
+    self.date = date
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
@@ -223,7 +248,7 @@ public final class AppController {
 
   // MARK: cards
 
-  private func show(_ edge: EdgeCase) {
+  func show(_ edge: EdgeCase) {
     let view = EdgeCaseCard(
       edge: edge,
       openSettings: { [weak self] in
@@ -241,6 +266,7 @@ public final class AppController {
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
+    cardEdge = edge
     guard showsWindows else { return }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
@@ -250,6 +276,7 @@ public final class AppController {
   func closeCard() {
     card?.orderOut(nil)
     card = nil
+    cardEdge = nil
     onLeave()
   }
 
