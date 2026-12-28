@@ -37,11 +37,26 @@ extension EnvironmentValues {
 /// Lifts the card's ink when the system's Increase Contrast is on. It only lifts: a card drawn with `Ink(increased:
 /// true)` set outside it stays lifted, which is how the tests and stills draw one.
 struct SystemInk: ViewModifier {
-  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorSchemeContrast) private var system
+  @Environment(\.contrastSetting) private var setting
   func body(content: Content) -> some View {
-    content.transformEnvironment(\.ink) { ink in
+    let contrast = setting ?? system
+    return content.transformEnvironment(\.ink) { ink in
       if contrast == .increased { ink.increased = true }
     }
+  }
+}
+
+/// The contrast to draw with instead of the system's, which SwiftUI lets nothing but the system set: the tests and the
+/// stills set it.
+private struct ContrastSettingKey: EnvironmentKey {
+  static let defaultValue: ColorSchemeContrast? = nil
+}
+
+extension EnvironmentValues {
+  var contrastSetting: ColorSchemeContrast? {
+    get { self[ContrastSettingKey.self] }
+    set { self[ContrastSettingKey.self] = newValue }
   }
 }
 
@@ -72,8 +87,7 @@ enum SpokenKey {
   /// One key: a glyph's name, or the key itself ("B", "R").
   static func name(_ key: String) -> String { names[key] ?? key }
 
-  /// The keys of a label of several, "← →": their names, separated by "or" when they are alternatives of one action
-  /// ("⏎ esc") and by "and" otherwise; they are listed in order and joined with commas.
+  /// The keys of a label of several, "← →": their names in order, joined with commas.
   static func label(_ keys: String) -> String {
     KeyCap.caps(keys).map(name).joined(separator: ", ")
   }

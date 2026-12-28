@@ -158,7 +158,7 @@ struct ToastCard: View {
       HStack(spacing: 8) {
         Spacer(minLength: 0)
         Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
-          .accessibilityHint("Card menu, Show Saved Seed in Finder")
+          .accessibilityHint("Card menu, Show Saved File in Finder")
         if !toast.hole {
           Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
             .accessibilityHint("Card menu, Open in Notched Measure")
@@ -175,5 +175,7 @@ struct ToastCard: View {
       }
       .buttonStyle(.plain).padding(10).accessibilityLabel("Close").accessibilityHint("Card menu, Close Card")
     }
+    // the close button lies outside the card's own ink, so it takes the system's here
+    .modifier(SystemInk())
   }
 }

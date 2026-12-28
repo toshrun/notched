@@ -57,9 +57,9 @@ import Testing
     let commands = CardCommands()
     #expect(enabled(commands) == [], "nothing is up")
     commands.set(showInFinder: {}, openMeasure: {}, dismiss: {})
-    #expect(enabled(commands) == ["Show Saved Seed in Finder", "Open in Notched Measure", "Close Card"])
+    #expect(enabled(commands) == ["Show Saved File in Finder", "Open in Notched Measure", "Close Card"])
     commands.set(showInFinder: {}, dismiss: {})
-    #expect(enabled(commands) == ["Show Saved Seed in Finder", "Close Card"], "a hole's toast has no Measure")
+    #expect(enabled(commands) == ["Show Saved File in Finder", "Close Card"], "a hole's toast has no Measure")
     commands.set(openDisplaySettings: {}, dismiss: {})
     #expect(enabled(commands) == ["Open Displays Settings", "Close Card"])
     commands.clear()
@@ -78,7 +78,8 @@ import Testing
 
   @Test @MainActor func theMenuItemsKeysAreFreeOfTheFitsKeys() {
     for item in CardCommands().menuItem().submenu!.items {
-      #expect(item.keyEquivalentModifierMask == [.command, .option], "\(item.title) takes ⌥⌘, never a bare key")
+      #expect(
+        item.keyEquivalentModifierMask == [.control, .option, .command], "\(item.title) takes ⌃⌥⌘, never a bare key")
     }
   }
 
@@ -178,5 +179,103 @@ import Testing
       try render.render(ToastCard(toast: toast).environment(\.ink, strong)), "notchfit-toast-increase-contrast.png")
     // Reduce Motion: the card is at once what the fade ends in, the edge shown through it
     try snapshot(try render.render(HUDCard(hud: box).opacity(0.4)), "notchfit-box-reduce-motion-arrow-held.png")
+  }
+
+  // MARK: the accessibility tree
+
+  // SwiftUI builds no accessibility tree until an assistive client asks, so a test cannot read the labels of a view it
+  // draws. These read the views' own text instead: each view that VoiceOver needs a name for must set one, and the
+  // spoken text of its parts is tested above.
+
+  private static let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+  /// The text of `type`'s declaration in the NotchFit sources: from its `struct` line to the next at the margin.
+  private func declaration(of type: String) throws -> String {
+    let folder = Self.root.appendingPathComponent("apps/NotchedApp/Sources/NotchFit")
+    for file in ["FitViews.swift", "Cards.swift"] {
+      let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+      guard let start = text.range(of: "struct \(type): ") else { continue }
+      let rest = text[start.lowerBound...]
+      let end = rest.range(of: "\n}\n")?.upperBound ?? rest.endIndex
+      return String(rest[..<end])
+    }
+    throw Failure("no struct \(type) in the NotchFit sources")
+  }
+
+  private struct Failure: Error {
+    let text: String
+    init(_ text: String) { self.text = text }
+  }
+
+  @Test func everyViewVoiceOverNeedsANameForSetsOne() throws {
+    let named: [String: String] = [
+      "KeyCap": "SpokenKey", "StageStrip": "spoken(of:", "ChoiceChip": "chip.title", "CornerChips": "chip.state",
+      "FlowKeys": "SpokenKey.hint", "ActionRow": "SpokenKey.label", "ToastCard": "toast.title",
+      "EdgeCaseCard": "edge.title",
+    ]
+    for (type, needle) in named {
+      let text = try declaration(of: type)
+      let label = text.range(of: ".accessibilityLabel(").map { String(text[$0.lowerBound...]) } ?? ""
+      #expect(label.contains(needle), "\(type) sets no accessibility label from \(needle)")
+    }
+    let toast = try declaration(of: "ToastCard")
+    #expect(toast.contains(#"accessibilityLabel("Close")"#), "the toast's close button has no label")
+    #expect(try declaration(of: "EdgeCaseCard").contains(#"accessibilityLabel("Close")"#))
+  }
+
+  // MARK: the system's settings, end to end
+
+  @Test @MainActor func aCardUnderTheSystemsIncreaseContrastDrawsTheStrongRing() throws {
+    let card = Color.clear.frame(height: 120).fitCard(width: 200)
+    let normal = try Pixels(render.render(card))
+    let system = try Pixels(render.render(card.environment(\.contrastSetting, .increased)))
+    #expect(normal[40, normal.height / 2] != rgba(Palette.paper))
+    #expect(system[40, system.height / 2] == rgba(Palette.paper))
+  }
+
+  @Test @MainActor func theToastsRingAndCloseButtonFollowIncreaseContrast() throws {
+    let toast = ToastCard(toast: SavedToast(model: "Mac17,2", width: 368, depth: 64))
+    let normalImage = try render.render(toast)
+    let strongImage = try render.render(toast.environment(\.contrastSetting, .increased))
+    let normal = try Pixels(normalImage)
+    let strong = try Pixels(strongImage)
+    #expect(strong[40, strong.height / 2] == rgba(Palette.paper), "the ring")
+    #expect(normal[40, normal.height / 2] != rgba(Palette.paper))
+    // the close button's glyph, in the card's top right corner clear of the ring and the rounded corner: brighter
+    // under Increase Contrast, so only that picture has full-strength text pixels there
+    func glyphPixels(_ p: Pixels) -> Int {
+      let paper = rgba(Palette.paper)
+      var n = 0
+      for y in (40 + 24)..<(40 + 60) {
+        for x in (p.width - 40 - 60)..<(p.width - 40 - 24) where p.holds(paper, x, y) { n += 1 }
+      }
+      return n
+    }
+    #expect(glyphPixels(strong) > 0 && glyphPixels(normal) == 0, "the close button's glyph")
+  }
+
+  // MARK: the Card menu
+
+  @Test @MainActor func aClosingCardLeavesTheCommandsOfACardShownAfterIt() {
+    let commands = CardCommands()
+    let toast = commands.set(showInFinder: {}, dismiss: {})
+    let edge = commands.set(openDisplaySettings: {}, dismiss: {})
+    commands.clear(token: toast)
+    #expect(
+      enabled(commands) == ["Open Displays Settings", "Close Card"], "the toast's timer must not wipe the edge card's")
+    commands.clear(token: edge)
+    #expect(enabled(commands) == [])
+  }
+
+  @Test @MainActor func noItemKeyIsASystemShortcut() {
+    // shortcuts macOS binds, as ⌥⌘ or ⌃⌥⌘ with a letter: the Dock (D), hide others (H), minimise all (M),
+    // close all (W), Spotlight window (Space), and Mission Control and screenshots use no letter
+    let system: Set<String> = ["h", "q", "space"]
+    for item in CardCommands().menuItem().submenu!.items {
+      #expect(!system.contains(item.keyEquivalent), "\(item.title)")
+      #expect(item.keyEquivalentModifierMask.contains(.control), "\(item.title) keeps clear of ⌥⌘D, the Dock's")
+    }
   }
 }

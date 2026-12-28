@@ -12,10 +12,13 @@ public final class CardCommands: NSObject, NSMenuItemValidation {
   var openMeasure: (() -> Void)?
   var dismiss: (() -> Void)?
 
-  /// The menu's items in order: title, key (with ⌥⌘), and the action's name.
+  /// The modifiers of every item's key: no system shortcut uses ⌃⌥⌘ with these letters.
+  static let modifiers: NSEvent.ModifierFlags = [.control, .option, .command]
+
+  /// The menu's items in order: title, key (with ⌃⌥⌘; ⌥⌘D is macOS's Dock shortcut), and the action.
   static let items: [(title: String, key: String, action: Selector)] = [
     ("Open Displays Settings", "d", #selector(openDisplaySettingsItem)),
-    ("Show Saved Seed in Finder", "f", #selector(showInFinderItem)),
+    ("Show Saved File in Finder", "f", #selector(showInFinderItem)),
     ("Open in Notched Measure", "m", #selector(openMeasureItem)),
     ("Close Card", "w", #selector(dismissItem)),
   ]
@@ -26,7 +29,7 @@ public final class CardCommands: NSObject, NSMenuItemValidation {
     let menu = NSMenu(title: "Card")
     for entry in Self.items {
       let row = NSMenuItem(title: entry.title, action: entry.action, keyEquivalent: entry.key)
-      row.keyEquivalentModifierMask = [.command, .option]
+      row.keyEquivalentModifierMask = Self.modifiers
       row.target = self
       menu.addItem(row)
     }
@@ -35,17 +38,29 @@ public final class CardCommands: NSObject, NSMenuItemValidation {
   }
 
   /// Hands the commands of a card that was just shown, and takes them back when `clear` runs.
+  @discardableResult
   func set(
     openDisplaySettings: (() -> Void)? = nil, showInFinder: (() -> Void)? = nil, openMeasure: (() -> Void)? = nil,
     dismiss: (() -> Void)?
-  ) {
+  ) -> Int {
+    generation += 1
     self.openDisplaySettings = openDisplaySettings
     self.showInFinder = showInFinder
     self.openMeasure = openMeasure
     self.dismiss = dismiss
+    return generation
   }
 
+  /// Takes the commands back, but only those `token` (from `set`) handed out: a card that closes after another card's
+  /// commands replaced its own leaves the newer ones.
+  func clear(token: Int) {
+    if token == generation { set(dismiss: nil) }
+  }
+
+  /// Takes every command back.
   func clear() { set(dismiss: nil) }
+
+  private var generation = 0
 
   public func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {

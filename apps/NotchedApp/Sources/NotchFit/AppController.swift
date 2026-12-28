@@ -86,6 +86,9 @@ public final class AppController {
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
+  /// The Card menu's commands each card handed out, so one closing never takes another's.
+  private var cardCommands = 0
+  private var toastCommands = 0
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
@@ -236,7 +239,7 @@ public final class AppController {
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
-    CardCommands.shared.set(
+    cardCommands = CardCommands.shared.set(
       openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,
       dismiss: { [weak self] in self?.closeCard() })
     guard showsWindows else { return }
@@ -254,7 +257,7 @@ public final class AppController {
 
   /// Closes the edge card and leaves.
   func closeCard() {
-    CardCommands.shared.clear()
+    CardCommands.shared.clear(token: cardCommands)
     card?.orderOut(nil)
     card = nil
     onLeave()
@@ -282,7 +285,7 @@ public final class AppController {
       toast: content, openMeasure: openMeasure, showInFinder: showInFinder, close: { [weak self] in self?.closeToast() }
     )
     // the toast never takes the keyboard, so its buttons are also in the Card menu while it is up
-    CardCommands.shared.set(
+    toastCommands = CardCommands.shared.set(
       showInFinder: showInFinder, openMeasure: content.hole ? nil : openMeasure,
       dismiss: { [weak self] in self?.closeToast() })
     let hosting = NSHostingView(rootView: view.padding(20))
@@ -313,7 +316,7 @@ public final class AppController {
 
   /// Closes the toast alone: the fit was left when the seed was saved.
   func closeToast() {
-    CardCommands.shared.clear()
+    CardCommands.shared.clear(token: toastCommands)
     dismiss?.cancel()
     dismiss = nil
     toast?.orderOut(nil)

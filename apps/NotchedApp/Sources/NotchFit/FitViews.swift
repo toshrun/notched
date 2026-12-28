@@ -114,13 +114,14 @@ struct CardBackground: ViewModifier {
 /// It is the one material the apps draw, named in docs/design/rules.md.
 struct GlassBackground: ViewModifier {
   let width: Double
+  @Environment(\.ink) private var ink
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.window, style: .continuous)
     content
       .padding(RiggingNotched.Space.s4)
       .frame(width: width, alignment: .leading)
       .background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))
-      .overlay(shape.strokeBorder(Palette.glassEdge, lineWidth: 1))
+      .overlay(shape.strokeBorder(ink.increased ? Palette.paper : Palette.glassEdge, lineWidth: 1))
       .environment(\.colorScheme, .dark)
   }
 }
