@@ -42,6 +42,8 @@ extension AppController {
     if options.style.forJudging {
       guard let asked = handle() else { return onLeave() }
       who = asked
+      // the prompt is modal and the mode may have changed under it: the line drawn above belongs to the old mode
+      guard readDisplays().first(where: \.isBuiltIn)?.geometry == display.geometry else { return onLeave() }
     }
     let folder = options.checks.map { URL(fileURLWithPath: expand($0), isDirectory: true) } ?? checks
     let model = CheckModel(

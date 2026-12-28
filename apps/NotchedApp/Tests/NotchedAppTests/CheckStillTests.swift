@@ -85,11 +85,17 @@ struct CheckStillTests {
     window.apply(.gap)
     while model.marking.phase == .marking { window.apply(.fits) }
     try #require(model.marking.phase == .summary)
+    // the stills show the real default folder, not this run's temporary one
+    let shownFolder = (defaultChecksFolder().path as NSString).abbreviatingWithTildeInPath
+    model.checksPath = shownFolder
     try write(try render(CheckCard(model: model)), "check-summary.png")
     window.apply(.escape)
     try write(try render(CheckCard(model: model)), "check-esc-confirm.png")
     window.apply(.other)
     window.apply(.confirm)
+    if case .saved(let path) = model.result {
+      model.result = .saved(path: shownFolder + "/" + (path as NSString).lastPathComponent)
+    }
     try write(try render(CheckCard(model: model)), "check-saved.png")
   }
 

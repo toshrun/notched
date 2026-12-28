@@ -271,14 +271,14 @@ private let mode = VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1
     _ = m.press(.gap)
     _ = m.press(.fits)
     let record = try m.record(
-      of: seed, mode: mode, osBuild: "25B78", handle: "iamramtin", date: "2026-12-10", style: .crisp)
+      of: seed, mode: mode, osBuild: "25B78", handle: "someone", date: "2026-12-10", style: .crisp)
     #expect(record.profileID == seed.id && record.profileDigest == seed.digest && record.display == seed.key)
-    #expect(record.osBuild == "25B78" && record.handle == "iamramtin" && record.mode == mode && record.style == .crisp)
+    #expect(record.osBuild == "25B78" && record.handle == "someone" && record.mode == mode && record.style == .crisp)
     #expect(record.segments == m.entries)
     #expect(seed == before && record.problems(against: seed).isEmpty)
     let report = validateVisualCheck(try record.json)
     #expect(report.ok, "\(report.problems)")
-    #expect(VisualCheckFolder.fileName(for: record) == "\(seed.id).2026-12-10.iamramtin.check.json")
+    #expect(VisualCheckFolder.fileName(for: record) == "\(seed.id).2026-12-10.someone.check.json")
   }
 
   @Test func aGlowRecordMarksNoSegmentEvenIfMarksWerePressed() throws {

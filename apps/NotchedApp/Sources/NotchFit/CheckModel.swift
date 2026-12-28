@@ -22,7 +22,7 @@ final class CheckModel: ObservableObject {
   /// The display, mode, and OS build, on one line.
   let displayLine: String
   /// The folder a record is saved in, as shown.
-  let checksPath: String
+  var checksPath: String
   let labels: [UnmeasuredCornerLabel]
   /// Does what the key does: the card's buttons and its close button call it.
   var perform: (CheckKey) -> Void = { _ in }

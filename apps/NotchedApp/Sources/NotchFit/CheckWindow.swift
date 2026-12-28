@@ -48,6 +48,9 @@ final class CheckWindowController {
     return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
   }
 
+  /// Whether `show()` hid the cursor, so `close()` unhides it only then and the counts stay balanced.
+  private(set) var cursorHidden = false
+
   init(display: DisplayFacts, model: CheckModel) {
     self.model = model
     self.display = display
@@ -86,12 +89,14 @@ final class CheckWindowController {
     redraw()
     NSApp.activate(ignoringOtherApps: true)
     NSCursor.hide()
+    cursorHidden = true
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(window.contentView)
   }
 
   func close() {
-    NSCursor.unhide()
+    if cursorHidden { NSCursor.unhide() }
+    cursorHidden = false
     window.orderOut(nil)
   }
 

@@ -33,6 +33,8 @@ func displayWithoutProfile() -> DisplayFacts {
 @MainActor final class CheckSurroundings {
   var displays: [DisplayFacts]
   var handlesAsked = 0
+  /// Runs while the handle prompt is open, to change the world under it.
+  var whileAsking: () -> Void = {}
   var leaves = 0
   init(_ displays: [DisplayFacts]) { self.displays = displays }
 }
@@ -55,6 +57,7 @@ func displayWithoutProfile() -> DisplayFacts {
       seeds: seeds,
       handle: {
         around.handlesAsked += 1
+        around.whileAsking()
         return handle
       }, showsWindows: false, checks: checks, readDisplays: { around.displays }, date: { date })
     controller.onLeave = { around.leaves += 1 }
@@ -244,6 +247,24 @@ func displayWithoutProfile() -> DisplayFacts {
     // the same display told again does nothing more
     run.controller.checkDisplaysChanged()
     #expect(run.leaves == 1)
+  }
+
+  /// The mode changes while the handle prompt is open: the line drawn for the old mode is never shown.
+  @Test @MainActor func aModeChangeWhileTheHandlePromptIsOpenShowsNoLine() throws {
+    let run = try CheckRun()
+    run.around.whileAsking = { run.around.displays = [display(mode: (3600, 2338), points: (1800, 1169))] }
+    run.controller.startCheck(CheckOptions())
+    #expect(run.around.handlesAsked == 1 && run.leaves == 1 && run.controller.checking == nil && run.records.isEmpty)
+  }
+
+  /// A window that was never shown never unhides the cursor, so the hide and unhide counts stay balanced.
+  @Test @MainActor func closingAWindowThatWasNeverShownLeavesTheCursorAlone() throws {
+    let run = try CheckRun()
+    run.controller.startCheck(CheckOptions())
+    let window = try run.window
+    #expect(!window.cursorHidden)
+    window.close()
+    #expect(!window.cursorHidden)
   }
 
   /// A change that no notification announced still saves nothing false: Return re-reads the display first.
