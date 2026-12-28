@@ -171,44 +171,7 @@ struct MeasureTab: View {
       } header: {
         SectionTitle("Seed")
       }
-      Section {
-        switch model.activity {
-        case .betweenBlocks(let next):
-          Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
-          if let e = model.estimate {
-            EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
-          } else if model.reducing {
-            ProgressView("Updating the estimate")
-          }
-          ButtonRow(
-            primary: RowButton("Continue with block \(next)", enabled: model.displayChange == nil) {
-              model.continueSession()
-            })
-          if let change = model.displayChange {
-            Text("\(change.what) \(change.nextStep)").font(Look.caption).foregroundStyle(Look.secondary)
-          }
-        case .measuring:
-          Text("A session is running on the built-in display.")
-        case .probing:
-          Text("The probe is running on the built-in display.")
-        case .showingTarget:
-          Text("A camera target is showing on the built-in display. Esc closes it.")
-        case .idle:
-          Text(
-            model.seedKind == .hole
-              ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
-              : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
-          )
-          ButtonRow(
-            primary: RowButton("Start a session", enabled: model.sessionNeeds.isEmpty) { model.startSession() })
-          if !model.sessionNeeds.isEmpty {
-            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
-              .foregroundStyle(Look.secondary)
-          }
-        }
-      } header: {
-        SectionTitle("Session")
-      }
+      SessionSection(model: model)
       Section {
         Text(
           "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
@@ -224,6 +187,73 @@ struct MeasureTab: View {
       }
     }
     .formStyle(.grouped)
+  }
+}
+
+/// The Measure tab's Session section: what runs, the estimate between blocks, or, while nothing runs, Start a
+/// session, and Carry on beside it when the newest unfinished session of the chosen seed kind fits; when it does not
+/// fit, one line says why.
+struct SessionSection: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    Section {
+      switch model.activity {
+      case .betweenBlocks(let next):
+        Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
+        if let e = model.estimate {
+          EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
+        } else if model.reducing {
+          ProgressView("Updating the estimate")
+        }
+        ButtonRow(
+          primary: RowButton("Continue with block \(next)", enabled: model.displayChange == nil) {
+            model.continueSession()
+          })
+        if let change = model.displayChange {
+          Text("\(change.what) \(change.nextStep)").font(Look.caption).foregroundStyle(Look.secondary)
+        }
+      case .measuring:
+        Text("A session is running on the built-in display.")
+      case .probing:
+        Text("The probe is running on the built-in display.")
+      case .showingTarget:
+        Text("A camera target is showing on the built-in display. Esc closes it.")
+      case .idle:
+        Text(
+          model.seedKind == .hole
+            ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
+            : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
+        )
+        if case .offered = model.carryOn, let line = Storage.carryOnLine(model.carryOn) {
+          Text(line).font(Look.caption).foregroundStyle(Look.secondary)
+        }
+        ButtonRow(
+          buttons: offered ? [start] : [],
+          primary: offered
+            ? RowButton("Carry on", enabled: model.sessionNeeds.isEmpty) { model.carryOnSession() } : start)
+        if case .notOffered = model.carryOn, let line = Storage.carryOnLine(model.carryOn) {
+          Text(line).font(Look.caption).foregroundStyle(Look.secondary)
+        }
+        if !model.sessionNeeds.isEmpty {
+          Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
+            .foregroundStyle(Look.secondary)
+        }
+      }
+    } header: {
+      SectionTitle("Session")
+    }
+  }
+
+  /// Carry on is offered for the newest unfinished session.
+  private var offered: Bool {
+    if case .offered = model.carryOn { return true }
+    return false
+  }
+
+  /// Starts a new session; beside Carry on when that is offered.
+  private var start: RowButton {
+    RowButton("Start a session", enabled: model.sessionNeeds.isEmpty) { model.startSession() }
   }
 
   var reportedPixels: Rect<PanelPixels>? {

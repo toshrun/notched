@@ -55,9 +55,9 @@ final class RecordingStage: Stage {
 /// session carries on from the same trial once the display is back.
 @MainActor
 struct DisplayPauseTests {
-  private static let key = ProfileKey(
+  nonisolated static let key = ProfileKey(
     modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1, displayProduct: 1)
-  private static let p3 = LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3")!
+  static let p3 = LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3")!
   private static let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
 
   /// The changes of mode, scale and colour profile, each as `DisplayChange.change` names it.
@@ -67,7 +67,7 @@ struct DisplayPauseTests {
   ]
 
   /// A display's facts: the built-in one by default, at the panel's own size, main, at the origin.
-  private static func facts(
+  static func facts(
     framebuffer: (Int, Int) = (3024, 1964), points: (Double, Double) = (1512, 982), origin: (Double, Double) = (0, 0),
     id: UInt32 = 1, isMain: Bool = true, isBuiltIn: Bool = true
   ) -> DisplayFacts {
@@ -381,31 +381,6 @@ struct DisplayPauseTests {
     }
   }
 
-  /// A model reading `reader`, told of screen changes on `centre`, its runners drawing on `stage`, with a notch seed
-  /// saved for the display, a handle and a glass: ready to start a session or a probe. Runs inside a storage root.
-  private func readyModel(
-    reader: DisplayReader, centre: NotificationCenter, stage: RecordingStage, defaults: UserDefaults
-  ) throws -> AppModel {
-    // a notch with round corners and shoulders, which a session's sample plan can place its points on
-    let contour = ReportFixture.evenStart.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.5) }
-    try Storage.saveSeed(
-      try Profile(
-        id: "seed", key: Self.key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour,
-        status: .seed, scope: .device,
-        measurements: [Measurement(method: .probe, version: "0.1.0", date: "2026-11-07", contributor: "t")]
-      ).sealed())
-    let model = AppModel(
-      defaults: defaults, readDisplay: { reader.reading }, notifications: centre,
-      stage: { input, _, _ in
-        stage.input = input
-        return stage
-      })
-    model.handle = "t1"
-    model.glass = .glossy
-    try #require(model.ready && model.seed != nil, "\(model.problem ?? "no seed")")
-    return model
-  }
-
   /// The built-in display read at the panel's own mode on this Mac's first screen, and the same in a larger mode.
   private func readings() throws -> (native: BuiltInReading, larger: BuiltInReading) {
     let screen = try #require(NSScreen.screens.first)
@@ -711,7 +686,7 @@ struct DisplayPauseTests {
 }
 
 /// Whether this Mac has a display: a runner the model starts needs a real `NSScreen`, which a headless machine lacks.
-private let hasAScreen: Bool = {
+let hasAScreen: Bool = {
   var count: UInt32 = 0
   return CGGetActiveDisplayList(0, nil, &count) == .success && count > 0
 }()
