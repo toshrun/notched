@@ -146,6 +146,28 @@ The edge line is a line one panel pixel wide on the last visible pixels of the d
 
 The test vectors are in [`vectors/edge-line-1`](../vectors/README.md).
 
+## Visual check
+
+A visual check is a record of what one person saw when a profile's outline was drawn over the real display: per segment, whether the drawn edge fits the housing. It is an opinion about a profile and never a measurement: it names the profile by `profileId` and `profileDigest`, never changes the profile, and never raises its `status`. Like a reported-geometry record, it shares no type with `Profile`: the library reads a profile's id, digest, and key to make a record and returns no profile. A record is a JSON document, schema [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), `visual-check-1`, in canonical form with its own `digest` (the SHA-256 of the compact canonical form without the `digest` field).
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `visual-check-1` |
+| `profileId`, `profileDigest` | the profile that was drawn, by id and by the digest of its exact content |
+| `display` | the profile key: model identifier, panel size in pixels, display vendor and product |
+| `mode` | `framebufferWidth`, `framebufferHeight`, `native` (the framebuffer is the panel's size), and `scale` (framebuffer pixels per point) |
+| `osBuild` | `kern.osversion`, such as `25B78` |
+| `handle` | a pseudonymous handle, the pattern of a measurement's contributor |
+| `date` | `YYYY-MM-DD` |
+| `style` | `crisp`, a hairline edge to judge by, or `glow`, a soft edge that is not for judging |
+| `segments` | a list of `{segment, result}` and, for a segment that does not fit, an optional `misfit` |
+
+- `segment` is one of `top-edge`, `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, `cutout-bottom`, `cutout-ring` (the ring round a hole), `corner-top-left`, `corner-top-right`, `corner-bottom-right`, `corner-bottom-left`.
+- `result` is `fits`, `does-not-fit`, or `not-checked`.
+- `misfit` is `gap` (unlit visible pixels between the line and the housing), `hidden` (the line is missing or under the housing), `doubled` (two separate lines with a dark row between them: the profile's edge doubles back, or runs 2 px or more from the housing in two places; a brightness split across two neighbouring rows at a fractional edge is normal and is a fit), or `step`, and only a segment whose `result` is `does-not-fit` has one; the schema refuses it elsewhere.
+
+A `glow` record is labelled not for judging: every segment is `not-checked`, and a glow record that marks any segment is refused (`glow-not-for-judging`). A segment is listed at most once (`segment-duplicate`). Against a profile, a record is also refused for a segment the profile cannot have (`segment-not-in-profile`), by the profile's cut-out kind: the top edge belongs to every profile and so does each of the four corners, but a corner marked `fits` or `does-not-fit` needs the profile to state that corner in `panel.corners` (square counts as stated), and one it leaves out, or a profile with no `panel.corners`, is refused; `not-checked` stays valid for any corner; `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, and `cutout-bottom` only to a notch; `cutout-ring` only to a hole. A record kept for a profile is named `<profile-id>.<date>.<handle>.check.json` and lives in `Application Support/Notched/checks`, beside `seeds`. A record is never written over an earlier one: when that name is in use, the number `2`, then `3`, and so on, goes before `.check.json` (`<profile-id>.<date>.<handle>.2.check.json`). The vectors are in [`vectors/visual-check-1/`](../vectors/visual-check-1).
+
 ## Model catalogue
 
 The model catalogue lists Mac models with what cited sources say about each. It is documentary: nothing that composites, selects, designs, or fits an outline reads it, and a profile's cut-out kind never comes from it. A test scans the sources to keep it that way.
@@ -276,6 +298,17 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
 | `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` named `rgb-stripe` or `bgr-stripe` whose `verification` is `photo` |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
+
+A visual-check record has its own named problems, reported by `validateVisualCheck` and, against a profile, by `notched validate --profiles DIR`:
+
+| Name | When |
+| --- | --- |
+| `glow-not-for-judging` | `style` `glow` with any segment whose `result` is not `not-checked` |
+| `segment-duplicate` | a segment listed more than once |
+| `digest-mismatch` | the digest does not match the canonical serialisation |
+| `profile-mismatch` | against a profile: another id, display key, or digest (a record of an earlier digest of the profile) |
+| `profile-not-found` | against a folder: no profile with the record's id |
+| `segment-not-in-profile` | against a profile: a segment its cut-out kind cannot have, or a corner marked `fits` or `does-not-fit` that `panel.corners` leaves out |
 
 ## Shapes each tool handles
 

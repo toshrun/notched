@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-03",
+  "digest": "sha256:6f82ae9536b2674ee52334f9afe7dd73add9d9f8799d07dde3d973d515cfc463",
+  "display": {"displayProduct": 41234, "displayVendor": 1552, "modelIdentifier": "Test8,1", "panelHeight": 1964, "panelWidth": 3024},
+  "handle": "test",
+  "mode": {"framebufferHeight": 1964, "framebufferWidth": 3024, "native": true, "scale": 2.000},
+  "osBuild": "0A0",
+  "profileDigest": "sha256:7f91c314c38435177a7aeef422abcbacf54fce6955e1b5d7618fc32aaf5b68f5",
+  "profileId": "synthetic-open-corners",
+  "schema": "visual-check-1",
+  "segments": [
+    {"result": "fits", "segment": "corner-top-left"},
+    {"result": "fits", "segment": "corner-bottom-right"}
+  ],
+  "style": "crisp"
+}
