@@ -1,11 +1,12 @@
-// What `notched fit` decides: open Notched.app at the notch fit, or say how to build it. Finding and opening the app
-// are passed in, so the decision runs without LaunchServices.
+// What `notched fit` and `notched check` decide: open Notched.app at a link, or say how to build it. Finding and
+// opening the app are passed in, so the decision runs without LaunchServices.
 import Foundation
 import NotchedCore
 
-/// What came of `notched fit`: the app opened at the fit, no app found, or an app found that did not open.
+/// What came of `notched fit` or `notched check`: the app opened at the link, no app found, or an app found that did not
+/// open.
 public enum FitLaunch: Equatable, Sendable {
-  /// The app at `app` was opened with `fitLink`.
+  /// The app at `app` was opened with the link.
   case opened(app: URL)
   /// No app with `bundleIdentifier` is known to the system.
   case missing
@@ -23,12 +24,12 @@ public enum FitLaunch: Equatable, Sendable {
   /// The exit status when no Notched.app is found.
   public static let appMissingExitStatus: Int32 = 3
 
-  /// Finds the app by `bundleIdentifier` with `locate` and, when found, opens `fitLink` with it through `open`, which
-  /// takes the link, then the app, and throws when the app does not open.
-  public static func run(locate: (String) -> URL?, open: (URL, URL) throws -> Void) -> FitLaunch {
+  /// Finds the app by `bundleIdentifier` with `locate` and, when found, opens `link` (the fit's, by default) with it
+  /// through `open`, which takes the link, then the app, and throws when the app does not open.
+  public static func run(link: URL = fitLink, locate: (String) -> URL?, open: (URL, URL) throws -> Void) -> FitLaunch {
     guard let app = locate(bundleIdentifier) else { return .missing }
     do {
-      try open(fitLink, app)
+      try open(link, app)
       return .opened(app: app)
     } catch {
       return .failed(app: app, reason: (error as? NotchedError)?.message ?? error.localizedDescription)
@@ -57,14 +58,18 @@ public enum FitLaunch: Equatable, Sendable {
     ])
   }
 
+  /// What Notched does with the fit link, after "opened PATH: ".
+  public static let fitOpenedNote =
+    "Notched starts the notch fit from its home screen, unless a step is running or the home screen names something to fix first"
+
   /// The text without `--json`: a line on standard output when the app opened, otherwise lines on standard error.
-  public var text: (stdout: String, stderr: String) {
+  public var text: (stdout: String, stderr: String) { text(openedNote: Self.fitOpenedNote) }
+
+  /// The text without `--json`, where `openedNote` says what the app does with the link it was opened with.
+  public func text(openedNote: String) -> (stdout: String, stderr: String) {
     switch self {
     case .opened(let app):
-      return (
-        "opened \(app.path): Notched starts the notch fit from its home screen, unless a step is running or the home "
-          + "screen names something to fix first\n", ""
-      )
+      return ("opened \(app.path): \(openedNote)\n", "")
     case .missing:
       return (
         "",
