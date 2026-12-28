@@ -812,4 +812,24 @@ extension DisplayPauseTests {
       #expect(model.message == "The saved session carries on once the display check above passes.")
     }
   }
+
+  /// A model that is done with stops watching the screens: a later change reaches no one, and the centre holds none of
+  /// its observers.
+  @Test(.enabled(if: hasAScreen, "a ready display needs a screen"))
+  func aClosedModelStopsWatchingTheScreens() throws {
+    let reader = DisplayReader()
+    let (native, larger) = try readings()
+    reader.reading = native
+    let suite = "NotchedMeasureTests.close.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let centre = NotificationCenter()
+    try withTemporaryStorageRoot {
+      let model = try readyModel(reader: reader, centre: centre, stage: RecordingStage(), defaults: defaults)
+      model.close()
+      reader.reading = larger
+      centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+      #expect(model.facts?.geometry.framebufferWidth == 3024, "the change is not read")
+    }
+  }
 }

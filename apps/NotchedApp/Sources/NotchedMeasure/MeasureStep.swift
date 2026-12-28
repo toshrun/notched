@@ -73,6 +73,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     guard window == nil else { return }
     appearanceBefore = NSApp.appearance
     Self.applyAppearance()
+    MeasureSettings.carryOver(from: MeasureSettings.oldDomain, into: defaults)
     let model = AppModel(defaults: defaults)
     self.model = model
     let host = NSHostingController(rootView: ContentView(model: model).frame(minWidth: 760, minHeight: 620))
@@ -93,6 +94,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   public func leave() {
     guard let window else { return }
     model?.leave()
+    model?.close()
     self.window = nil
     model = nil
     window.delegate = nil

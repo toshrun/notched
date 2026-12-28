@@ -62,6 +62,9 @@ final class AppModel {
   @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
   /// The built-in display as the probe, session or camera target running found it; nil when none runs.
   @ObservationIgnored private var runnerStart: DisplayState?
+  /// The screen-change observers, and the centre they are on, so `close` removes them.
+  @ObservationIgnored private var observers: [NSObjectProtocol] = []
+  @ObservationIgnored private var watched: NotificationCenter?
   /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
   @ObservationIgnored private var seedRefusal: String?
 
@@ -113,10 +116,18 @@ final class AppModel {
     refresh()
     // a new colour profile posts only the second
     for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
-      _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.screensChanged() }
-      }
+      observers.append(
+        notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.screensChanged() }
+        })
     }
+    watched = notifications
+  }
+
+  /// The model is done with: it stops watching the screens. `leave` does not, as the model may go on.
+  func close() {
+    for token in observers { watched?.removeObserver(token) }
+    observers = []
   }
 
   /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
@@ -406,7 +417,7 @@ final class AppModel {
   }
 
   /// Carries on the newest session from its log, which holds the answers already given; says why when it cannot.
-  /// Needs what a new session needs, and the display the session was measured on.
+  /// Needs the display check to pass and the display the session was measured on; the handle and glass are the log's own.
   func resumeSavedSession() {
     guard activity == .idle else { return }
     guard ready, let f = facts, let screen, let space else {

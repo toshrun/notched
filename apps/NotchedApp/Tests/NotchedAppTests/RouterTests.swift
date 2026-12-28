@@ -189,8 +189,9 @@ import Testing
     defer { try? FileManager.default.removeItem(at: folder) }
     let controller = AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
     var shown = 0
+    var measureStarts: [Bool] = []
     let router = assemble(
-      controller: controller, measure: MeasureStep(),
+      controller: controller, startMeasure: { measureStarts.append($0) },
       readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
       showHome: { _, _ in shown += 1 }, hideHome: {}, bringToFront: {})
     router.launch()
@@ -204,6 +205,9 @@ import Testing
       Issue.record("the router is at \(router.screen), not home")
       return
     }
+    // the saved card's "Open in Notched Measure" runs the step from home
+    controller.onOpenMeasure()
+    #expect(router.screen == .step(.measure) && measureStarts == [false])
   }
 }
 
@@ -274,6 +278,15 @@ import Testing
     #expect(item.title == "Quit Notched")
     #expect(item.keyEquivalent == "q" && item.keyEquivalentModifierMask.contains(.command))
     #expect(item.action == #selector(NSApplication.terminate(_:)))
+  }
+
+  /// The Measure window's ⌘W, and the editing keys of its handle and path fields, which the old app's menu gave.
+  @Test @MainActor func theMenuHasCloseWindowAndTheEditingKeys() throws {
+    let items = makeAppMenu().items.compactMap(\.submenu).flatMap(\.items)
+    func key(_ title: String) -> String? { items.first { $0.title == title }?.keyEquivalent }
+    #expect(key("Close Window") == "w" && key("Copy") == "c" && key("Paste") == "v" && key("Cut") == "x")
+    #expect(key("Select All") == "a" && key("Undo") == "z")
+    #expect(items.first { $0.title == "Copy" }?.action == #selector(NSText.copy(_:)))
   }
 
   /// The bundle's Info.plist: one app, Notched, in the Dock, answering `notched://`.

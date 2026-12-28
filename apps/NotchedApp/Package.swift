@@ -55,7 +55,8 @@ let package = Package(
         .product(name: "NotchedCore", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "Rigging", package: "Rigging"),
-      ]),
+      ],
+      exclude: ["Fixtures"]),
     .testTarget(
       name: "NotchedAppTests",
       dependencies: [

@@ -90,6 +90,8 @@ public final class AppController {
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
   public var onLeave: @MainActor () -> Void = {}
+  /// The saved card's primary button asks for the Measure step; the card is closed first.
+  public var onOpenMeasure: @MainActor () -> Void = {}
 
   /// - Parameters:
   ///   - seeds: the folder seeds and hole files are read from and saved in.
@@ -264,10 +266,8 @@ public final class AppController {
     let view = ToastCard(
       toast: content,
       openMeasure: { [weak self] in
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
-          NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-        }
         self?.closeToast()
+        self?.onOpenMeasure()
       },
       showInFinder: { [weak self] in
         NSWorkspace.shared.activateFileViewerSelecting([file])

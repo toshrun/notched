@@ -101,6 +101,51 @@ struct ResumeTests {
     }
   }
 
+  /// The old app's sessions are in `Application Support/Notched Measure/sessions`, and a log it wrote (the fixture, a
+  /// session stopped after 3 answers) lists, reads, and carries on from there.
+  @Test func aSessionTheOldAppSavedOpens() throws {
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    #expect(Storage.root == support.appendingPathComponent("Notched Measure", isDirectory: true))
+    #expect(Storage.sessions == Storage.root.appendingPathComponent("sessions", isDirectory: true))
+    let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("Fixtures/old-app-session.jsonl")
+    try withTemporaryStorageRoot {
+      try Storage.ensure()
+      let url = Storage.sessions.appendingPathComponent("2026-11-03-1.jsonl")
+      try FileManager.default.copyItem(at: fixture, to: url)
+      #expect(Storage.sessionLogs().map(\.lastPathComponent) == [url.lastPathComponent])
+      let saved = try #require(Storage.unfinishedSession(at: url))
+      #expect(saved.date == "2026-11-03" && saved.completed == 3)
+      var resumed = try SessionLog.resume(at: url)
+      var driver = SessionDriver()
+      #expect(driver.answer(&resumed) == nil && resumed.run.completed == 4)
+      #expect(MeasureHistory.read().unfinished?.completed == 4)
+    }
+  }
+
+  /// The handle, glass, mask path and Details setting the old app kept in its own domain come over once, and never
+  /// replace a value the Notched app already has.
+  @Test func theOldAppsSettingsAreCarriedOver() throws {
+    let old = "NotchedMeasureTests.old.\(UUID().uuidString)"
+    let new = "NotchedMeasureTests.new.\(UUID().uuidString)"
+    let oldDefaults = try #require(UserDefaults(suiteName: old))
+    let defaults = try #require(UserDefaults(suiteName: new))
+    defer {
+      oldDefaults.removePersistentDomain(forName: old)
+      defaults.removePersistentDomain(forName: new)
+    }
+    oldDefaults.set("ana", forKey: "handle")
+    oldDefaults.set("glossy", forKey: "glass")
+    oldDefaults.set("~/mask.json", forKey: "maskFilePath")
+    oldDefaults.set(true, forKey: "reportDetailsOpen")
+    defaults.set("ben", forKey: "handle")
+    MeasureSettings.carryOver(from: old, into: defaults)
+    #expect(defaults.string(forKey: "handle") == "ben", "a handle already here stays")
+    #expect(defaults.string(forKey: "glass") == "glossy" && defaults.string(forKey: "maskFilePath") == "~/mask.json")
+    #expect(defaults.bool(forKey: "reportDetailsOpen"))
+    MeasureSettings.carryOver(from: "NotchedMeasureTests.none.\(UUID().uuidString)", into: defaults)
+  }
+
   @Test func aSessionNamedAnythingElseHasNoDate() {
     #expect(Storage.logDate(URL(fileURLWithPath: "/s/2026-11-03-2.jsonl")) == "2026-11-03")
     #expect(Storage.logDate(URL(fileURLWithPath: "/s/notes.jsonl")) == nil)

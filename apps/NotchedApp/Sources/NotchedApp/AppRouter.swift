@@ -133,19 +133,21 @@ final class AppRouter {
   }
 }
 
-/// The router over `controller` and `measure`: a fit step starts the fit, Measure opens its window, and every way out of
-/// either comes back home.
+/// The router over `controller` and `startMeasure`: a fit step starts the fit, Measure opens its window (carrying the saved
+/// session on when asked, or when the saved card's button asks), and every way out of either comes back home.
 @MainActor
 func assemble(
-  controller: AppController, measure: MeasureStep, readHome: @escaping @MainActor () -> HomeState,
+  controller: AppController, startMeasure: @escaping @MainActor (Bool) -> Void,
+  readHome: @escaping @MainActor () -> HomeState,
   showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void, hideHome: @escaping @MainActor () -> Void,
   bringToFront: @escaping @MainActor () -> Void
 ) -> AppRouter {
   let router = AppRouter(
     readHome: readHome, showHome: showHome, hideHome: hideHome,
     startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront,
-    startMeasure: { [weak measure] in measure?.show(resume: $0) })
+    startMeasure: startMeasure)
   controller.onLeave = { [weak router] in router?.leave() }
+  controller.onOpenMeasure = { [weak router] in router?.run(.measure) }
   return router
 }
 
@@ -233,7 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter = presenter
     let measure = MeasureStep()
     let router = assemble(
-      controller: controller, measure: measure, readHome: { HomeState.read(seeds: seeds) },
+      controller: controller, startMeasure: { [weak measure] in measure?.show(resume: $0) },
+      readHome: { HomeState.read(seeds: seeds) },
       showHome: { presenter.show($0, $1) },
       hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
     measure.onLeave = { [weak router] in router?.leave() }
