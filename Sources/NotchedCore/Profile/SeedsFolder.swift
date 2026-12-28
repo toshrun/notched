@@ -33,7 +33,8 @@ public enum SeedsFolder {
 extension SeedsFolder {
   /// Whether a seed may answer where a caller does not say: `ScreenShape`, `Notch`, the command line, and the MCP
   /// server share this one default (stated in `docs/agents.md`). A seed that answers keeps its `seed` status and is
-  /// never authoritative; a published profile at `seed` or better wins over it.
+  /// never authoritative; it answers before a published `seed`, and a published profile at `measured` or better wins
+  /// over it.
   public static let answersByDefault = true
 
   /// What reading a seeds folder found.
@@ -85,12 +86,16 @@ extension SeedsFolder {
   }
 }
 
-/// `published` followed by the `seeds` that no published profile outranks: a seed for a display is dropped when a
-/// published profile for the same display is at `seed` or better, so a published profile wins over a seed whatever
-/// their dates. Seeds of one display keep their order.
+/// `published` and the `seeds`, with the one rule for which answers: a person's own seed answers before a published
+/// profile at `seed`, which is dropped for that display, since both are only hand fits; a published profile at
+/// `measured` or better wins over any seed, so a seed for that display is dropped. Whatever the dates. A published
+/// profile below `seed` (`reported`) never outranks a seed. Seeds of one display keep their order, and the newest is
+/// then the most trusted.
 public func addingSeeds(_ seeds: [Profile], to published: [Profile]) -> [Profile] {
-  published
-    + seeds.filter { seed in
-      !published.contains { $0.key == seed.key && $0.status >= seed.status }
-    }
+  let kept = seeds.filter { seed in
+    !published.contains { $0.key == seed.key && $0.status > seed.status }
+  }
+  return published.filter { profile in
+    !(profile.status == .seed && kept.contains { $0.key == profile.key })
+  } + kept
 }

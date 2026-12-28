@@ -284,10 +284,11 @@ public struct MCPServer: Sendable {
       run: { a, s in
         let path = try a.string("record").map { try s.allowed($0, argument: "record") }
         let input = try Operations.doctorInput(record: path)
+        let own = s.seeds.load()
         return Operations.doctor(
           record: input.record,
-          profiles: Operations.profiles(in: s.profileDirectories, published: s.publishedProfiles, seeds: s.seeds),
-          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline
+          profiles: Operations.profiles(in: s.profileDirectories, published: s.publishedProfiles, ownSeeds: own),
+          catalogue: try Operations.catalogue(atPath: nil), outline: input.outline, seeds: own
         ).json
       }),
     Tool(

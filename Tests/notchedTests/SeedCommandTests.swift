@@ -22,6 +22,10 @@ private let nativeRecord = packageRoot.appendingPathComponent(
   "vectors/reported-geometry-1/record-synthetic-native.json"
 ).path
 
+/// What `doctor` says when it used the person's own seed: the one sentence of `DoctorReport.ownSeedWhy`.
+private let ownSeedWhy =
+  "your own seed from the seeds folder, which answers before a published seed and yields only to a published measured profile"
+
 private func run(_ arguments: [String]) throws -> (status: Int32, stdout: String, stderr: String) {
   let process = Process()
   process.executableURL = try binary()
@@ -55,12 +59,15 @@ private func seedsFolder(broken: Bool = false) throws -> URL {
     #expect(with.status == 0, "\(with.stderr)")
     #expect(with.stdout.contains("Profile: synthetic-seed: seed (not authoritative)"), "\(with.stdout)")
     #expect(with.stdout.contains("Next: Measure it properly: docs/measuring.md"), "\(with.stdout)")
+    #expect(with.stdout.contains("Why: \(ownSeedWhy)"), "\(with.stdout)")
     let without = try run(["doctor", "--record", nativeRecord, "--no-seeds"])
+    #expect(!without.stdout.contains("Why:"), "\(without.stdout)")
     #expect(without.status == 4, "\(without.stderr)")
     #expect(without.stdout.contains("none published for Test1,1"), "\(without.stdout)")
     let json = try run(["doctor", "--record", nativeRecord, "--seeds", dir.path, "--json"])
     let doc = try JSONValue.parse(Array(json.stdout.utf8))
     #expect(doc["profile"]?["status"] == .string("seed") && doc["profile"]?["authoritative"] == .bool(false))
+    #expect(doc["why"]?.stringValue == ownSeedWhy, "\(json.stdout)")
   }
 
   @Test func showAndCompareFindASeedByID() throws {

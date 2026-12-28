@@ -67,6 +67,16 @@ import Testing
     #expect(alone.source == .published(reported.id) && alone.trust == .reported)
   }
 
+  @Test func aSeedAnswersBeforeAPublishedSeedAndAMeasuredProfileBeforeASeed() throws {
+    let publishedSeed = try publishedProfile()
+    #expect(publishedSeed.status == .seed)
+    let state = home(.ready(display()), published: [publishedSeed], seed: try seed("2026-12-20"))
+    #expect(state.source == .seed && state.trust == .seed)
+    let measured = try measuredProfile()
+    let over = home(.ready(display()), published: [measured], seed: try seed("2026-12-20"))
+    #expect(over.source == .published(measured.id) && over.trust == .measured)
+  }
+
   @Test func aProfileForAnotherDisplayIsNotThisOne() throws {
     var other = try publishedProfile()
     other.key.displayProduct += 1
