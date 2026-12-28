@@ -3,8 +3,8 @@
 import Foundation
 import NotchedCore
 
-/// Whether and where seeds are read. A seed keeps its `seed` status wherever it is found, and a published profile at
-/// `seed` or better wins over it (`addingSeeds(_:to:)`).
+/// Whether and where seeds are read. A seed keeps its `seed` status wherever it is found. A seed wins over a
+/// published `seed`, and a published profile at `measured` or better wins over it (`addingSeeds(_:to:)`).
 public enum SeedSource: Equatable, Sendable {
   /// No seed is read.
   case off

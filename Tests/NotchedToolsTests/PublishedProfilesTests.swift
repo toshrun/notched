@@ -80,6 +80,22 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       ]
     }()
 
+    /// What `show` with no argument and `doctor` pick for the built-in display: the person's own seed before a
+    /// published seed, and a published measured profile before the own seed.
+    @Test func theBuiltInDisplaysProfileIsTheOwnSeedBeforeAPublishedSeed() throws {
+      var published = try loadProfile(atPath: seedVector)
+      published.id = "published-seed"
+      published = try published.sealed()
+      var own = try loadProfile(atPath: seedVector)
+      own.id = "own-seed"
+      own = try own.sealed()
+      let both = Operations.profiles(in: [], published: [published], ownSeeds: [own])
+      #expect(try Operations.builtInProfile(facts, profiles: both).id == "own-seed")
+      let measured = try promoted(to: .measured, id: "published-measured")
+      let over = Operations.profiles(in: [], published: [measured], ownSeeds: [own])
+      #expect(try Operations.builtInProfile(facts, profiles: over).id == "published-measured")
+    }
+
     @Test func theBuiltInDisplaysProfileIsTheMostTrusted() throws {
       let seed = try loadProfile(atPath: seedVector)
       let measured = try promoted(to: .measured, id: "synthetic-measured")
