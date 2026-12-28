@@ -26,9 +26,17 @@ public enum Operations {
   public static func profiles(
     in directories: [String], published: [Profile] = BundledProfiles.all, seeds: SeedSource = .off
   ) -> [Profile] {
+    profiles(in: directories, published: published, ownSeeds: seeds.load())
+  }
+
+  /// `profiles(in:published:seeds:)` with the seeds already read, so a caller that also needs to know which of the
+  /// profiles are the person's own reads the folder once.
+  public static func profiles(
+    in directories: [String], published: [Profile] = BundledProfiles.all, ownSeeds: [Profile]
+  ) -> [Profile] {
     let found = directories.flatMap(validProfiles(in:))
     let digests = Set(found.map(\.digest))
-    return addingSeeds(seeds.load(), to: found + published.filter { !digests.contains($0.digest) })
+    return addingSeeds(ownSeeds, to: found + published.filter { !digests.contains($0.digest) })
   }
 
   /// A profile by file path, or by id among the profiles in `directories` and the `published` ones.
