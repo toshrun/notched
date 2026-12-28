@@ -3,7 +3,14 @@ import NotchedCore
 import Testing
 
 @Suite struct MCPSessionTests {
-  let tool = MCPTool(name: "echo", summary: "Returns its arguments", input: .object(["type": .string("object")]))
+  let tool = MCPTool(
+    name: "echo", summary: "Returns its arguments", input: .object(["type": .string("object")]), readOnly: true)
+
+  @Test func theReadOnlyHintFollowsTheTool() {
+    let writer = MCPTool(name: "w", summary: "Writes", input: .object([:]), readOnly: false)
+    #expect(tool.description["annotations"]?["readOnlyHint"] == .bool(true))
+    #expect(writer.description["annotations"]?["readOnlyHint"] == .bool(false))
+  }
 
   func reply(_ session: inout MCPSession, _ text: String, output: JSONValue = .object(["ok": .bool(true)]))
     throws -> JSONValue?
