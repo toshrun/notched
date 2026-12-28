@@ -163,6 +163,22 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | External display | Make an external display main | The outline and HUD open on the built-in display only |
 | Full screen | Run it with an app in full screen | The outline stays over the notch, the pointer is hidden, and a drag shows it |
 
+### Edge check
+
+Build Notched signed (see [Signing the apps](#signing-the-apps)), then on the built-in display at its default size, with True Tone off, on a Mac17,2 (a published profile) and on a Mac15,13 (none). [`docs/check-a-profile.md`](docs/check-a-profile.md) describes the screen.
+
+| Check | How | Expected |
+| --- | --- | --- |
+| The home screen offers it | Open Notched | An Edge check row with the day of the last record, or "not done yet"; Check edge (3) left of Fit corners, Fit outline still the filled button |
+| The command opens it | `notched check` on a Mac17,2, with Notched running and not running | Notched comes forward and shows the check on the built-in display; the screen names the profile's id, status, and digest |
+| One-pixel line round the screen | Mac17,2, crisp style | A one-pixel line on the last visible pixels of the panel's edges, corners, and cut-out; the corners the profile does not measure are dashed and named |
+| Glow is not judged | `notched check --style glow` | A soft edge; no segment can be marked; Return closes and nothing is saved |
+| A scaled mode | Choose another size in System Settings > Displays, then `notched check` | A card names the mode and offers Displays settings; nothing is drawn or saved |
+| A mode change during the check | Start the check, then choose another size | The check stops and home returns; no record is written |
+| Marking and the record | Mark every segment fits, or does not fit with a misfit, then save | `<profile-id>.<date>.<handle>.check.json` in the `checks` folder; `notched validate` accepts the record (`valid visual check`); the profile's status is unchanged; home shows the day |
+| Esc | Mark two segments, press Esc, then Esc again | The first Esc asks; the second closes with nothing saved |
+| No profile | `notched check` on a Mac15,13 | A card says no profile is for this display; nothing is drawn or saved |
+
 ### Design geometry
 
 | Check | How | Expected |

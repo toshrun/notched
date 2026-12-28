@@ -50,7 +50,8 @@ sips -Z 1024 "$work/target/edge.png" --out "$work/camera-target.png" >/dev/null
 mkdir -p "$out"
 for name in notchfit-hud.png notchfit-corners.png notchfit-screen-corners.png notchfit-screen-corners-ask.png notchfit-detail.png notchfit-review.png \
   notchfit-review-unmeasured.png \
-  notchfit-dots.png halo-even.png halo-uneven.png; do
+  notchfit-dots.png check-fit.png check-gap.png check-hidden.png check-doubled.png check-step.png \
+  halo-even.png halo-uneven.png; do
   cp "$work/screens/$name" "$out/$name"
 done
 cp "$work/hole-fit.svg" "$work/coverage-seed.png" "$work/camera-target.png" "$out/"
