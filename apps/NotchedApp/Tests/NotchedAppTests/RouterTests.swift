@@ -3,6 +3,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import Testing
 
 @testable import NotchFit
@@ -16,6 +17,8 @@ import Testing
   var placements: [HomePlacement] = []
   var hidden = 0
   var started: [(DisplayFacts, Stage)] = []
+  var measureStarts: [Bool] = []
+  var measure = MeasureHistory.none
   var broughtToFront = 0
   private(set) var router: AppRouter!
 
@@ -24,14 +27,16 @@ import Testing
     self.verdict = verdict
     router = AppRouter(
       readHome: { [unowned self] in
-        HomeState.read(verdict: self.verdict, seeds: folder, macOS: "macOS 26.2", published: [])
+        HomeState.read(
+          verdict: self.verdict, seeds: folder, macOS: "macOS 26.2", published: [], measure: self.measure)
       },
       showHome: { [unowned self] in
         shown.append($0)
         placements.append($1)
       }, hideHome: { [unowned self] in hidden += 1 },
       startStep: { [unowned self] in started.append(($0, $1)) },
-      bringToFront: { [unowned self] in broughtToFront += 1 })
+      bringToFront: { [unowned self] in broughtToFront += 1 },
+      startMeasure: { [unowned self] in measureStarts.append($0) })
   }
 
   deinit { try? FileManager.default.removeItem(at: folder) }
@@ -57,6 +62,41 @@ import Testing
     #expect(h.shown.count == 2 && h.notchRow == StepRow(step: .notchOutline, state: "done", date: "2026-12-20"))
     h.router.run(.screenCorners)
     #expect(h.started.map(\.1) == [.box, .screenCorners])
+  }
+
+  /// Measure is a step like the others: home hides while it runs, the fit starts nothing, and leaving comes home, read
+  /// again, so a session it began shows there.
+  @Test @MainActor func measureOpensItsWindowAndEveryWayOutComesHome() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.run(.measure)
+    #expect(h.router.screen == .step(.measure))
+    #expect(h.hidden == 1 && h.started.isEmpty && h.measureStarts == [false])
+    h.measure = MeasureHistory(lastDate: "2026-12-27")
+    h.router.leave()
+    #expect(h.shown.count == 2 && h.placements == [.front, .front])
+    guard case .home(let state) = h.router.screen, case .steps(_, let rows) = state.content else {
+      Issue.record("home does not show the steps")
+      return
+    }
+    #expect(rows.last == StepRow(step: .measure, state: "done", date: "2026-12-27"))
+  }
+
+  /// A session that stopped before its last answer: the step's button goes on with it, and the home screen says so.
+  @Test @MainActor func aSavedSessionIsContinuedFromHome() throws {
+    let h = try Harness()
+    h.measure = MeasureHistory(
+      lastDate: "2026-12-27", unfinished: SavedSession(date: "2026-12-27", completed: 12, total: 80))
+    h.router.launch()
+    h.router.run(.measure)
+    #expect(h.measureStarts == [true])
+  }
+
+  @Test @MainActor func measureRunsNothingOnABlockedHome() throws {
+    let h = try Harness(.noBuiltInDisplay)
+    h.router.launch()
+    h.router.run(.measure)
+    #expect(h.measureStarts.isEmpty && h.hidden == 0 && h.started.isEmpty)
   }
 
   @Test @MainActor func leavingWhenNoStepRunsDoesNothing() throws {
@@ -150,7 +190,7 @@ import Testing
     let controller = AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
     var shown = 0
     let router = assemble(
-      controller: controller,
+      controller: controller, measure: MeasureStep(),
       readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
       showHome: { _, _ in shown += 1 }, hideHome: {}, bringToFront: {})
     router.launch()
@@ -174,7 +214,8 @@ import Testing
   @Test func aStepsKeyRunsIt() {
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: steps) == .run(.notchOutline))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: steps) == .run(.screenCorners))
-    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == .run(.measure))
+    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == nil)
   }
 
   /// Esc always quits; Return presses Quit only where Quit is the filled button: no notch, which nothing on this Mac
@@ -215,8 +256,8 @@ import Testing
   }
 
   @Test func eachStepHasItsOwnKey() {
-    #expect(HomeStep.allCases.map(\.key) == ["1", "2"])
-    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners])
+    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "3"])
+    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners, nil])
   }
 }
 

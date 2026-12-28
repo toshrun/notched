@@ -229,6 +229,12 @@ final class ProbeRunner: PanelInput, DisplayHolding {
     showHeld()
   }
 
+  func leave() {
+    blink?.invalidate()
+    blink = nil
+    panel.close()
+  }
+
   private func showHeld() {
     guard let held else { return }
     panel.showText(
@@ -503,6 +509,11 @@ final class TaskRunner: PanelInput, DisplayHolding {
     guard case .displayHeld = phase else { return }
     phase = .displayHeld(back: true)
     showHeld()
+  }
+
+  func leave() {
+    phase = .idle
+    panel.close()
   }
 
   private func showHeld() {

@@ -683,7 +683,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     onALightSystem {
       let alert = NSAlert()
       #expect(!isDark(alert.window), "an alert is light here, so the next checks mean something")
-      AppDelegate().applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+      MeasureStep.applyAppearance()
       #expect(isDark(NSAlert().window), "an alert")
       #expect(isDark(NSOpenPanel()), "a file panel")
       let stage = NSWindow(

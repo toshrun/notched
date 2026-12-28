@@ -49,18 +49,13 @@ notched fit
 
 `notched fit` finds the app by its bundle id, `com.iamramtin.notched`, which macOS knows once the app is in `/Applications` or has been opened, and brings it to the front: Notched starts the notch fit from its home screen, unless a step is running or the home screen names something to fix first. With no such app, it names the build command and exits 3.
 
-### Build Notched Measure
+### Measure
 
-Notched Measure builds the same way, from `apps/Measure`, and opens as `build/Notched Measure.app`:
-
-```sh
-(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/Measure/build/Notched Measure.app"
-```
+Notched Measure is the home screen's last step, optional, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
 
 ## Display conditions
 
-All three apply to NotchFit and to Notched Measure, in System Settings > Displays:
+All three apply to the fit and to the Measure step, in System Settings > Displays:
 
 - **Default display size.** Choose the default resolution, so that one screen pixel sits on one panel pixel. NotchFit refuses a scaled size, because a one-pixel dot would land across two panel pixels and no edge could be judged to the pixel.
 - **True Tone off.** True Tone shifts the screen's colours with the room's light, which changes the colour of the dots and of the grey between them.

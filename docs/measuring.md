@@ -1,10 +1,16 @@
 # Measuring a cut-out
 
-For someone who will run a Notched Measure session or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
+For someone who will run a Notched Measure session (the Measure step of the Notched app) or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
 
 The camera methods, which draw a target for photographs instead of asking an observer, are described under [Camera methods](contributing-profiles.md#camera-methods).
 
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
+
+## The Measure step
+
+Measure is the last step of the Notched app, and optional: nothing else needs it, and a seed from the fit is enough for a first outline. Its row on the home screen reads "optional" until a session is run, then "done" with the day of the newest session. Press Measure, or key 3, to open its window: the Measure, Report and Inspector tabs this page describes. The method and the file formats are the same as they were when Notched Measure was an app of its own; the folder the app keeps its sessions, panel descriptions and camera targets in is still `Notched Measure`, so a session saved by the old app opens, and shows in the Report tab, as it did.
+
+Leaving is always allowed. Close the window (its red button or ⌘W) and the home screen comes back, read again. A probe, a camera target or a session on the panel is put away with it, and nothing is reduced. Each answer is on disk the moment it is given, so a session left in the middle keeps every answer: the home screen then reads "in progress", says how many answers are saved, and its button reads Continue measuring. That button opens the window and carries the session on from its log, on the same display, with alignment asked for again; the answers already given are never asked twice, and the log gains only the new lines. A session that stopped on Q, or a log with a line a crash cut short, is carried on the same way; a log that no longer replays, or one of another display, is refused with the reason. With a session in progress, Start a session in the Measure tab begins a new one beside it.
 
 ## Before a session
 
@@ -13,7 +19,7 @@ What a profile made this way says, and does not say, is set out under [Claims](#
 - **Posture.** About 50 cm from the screen, one eye open, the other closed or covered, the same eye for the whole session.
 - **Glass.** The app asks once whether the display has glossy or nano-texture glass. Reflection alignment needs glossy glass.
 
-Build and open the app ([Build Notched Measure](checking.md#build-notched-measure) has the commands, after the one-time certificate), enter a handle, and choose the glass.
+Build and open Notched ([Build Notched](checking.md#build-notched) has the commands, after the one-time certificate), press Measure on its home screen, enter a handle, and choose the glass.
 
 ## The seed
 

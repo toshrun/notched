@@ -5,6 +5,7 @@ import ImageIO
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import NotchedProfiles
 import Rigging
 import SwiftUI
@@ -39,6 +40,17 @@ private func longestModelIdentifier() throws -> String {
     ("no-notch", home(.noNotch(display(notch: false)))),
     ("longest profile", home(.ready(long), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
     ("longest blocked", home(.noBuiltInDisplay, model: longestModel)),
+    (
+      "measure-in-progress",
+      home(
+        .ready(display()), seed: try seed("2026-12-20"),
+        measure: MeasureHistory(
+          lastDate: "2026-12-28", unfinished: SavedSession(date: "2026-12-28", completed: 12, total: 80)))
+    ),
+    (
+      "measure-done",
+      home(.ready(display()), seed: try seed("2026-12-20"), measure: MeasureHistory(lastDate: "2026-12-28"))
+    ),
   ]
 }
 
@@ -147,6 +159,20 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     }
   }
 
+  /// Measure's button is the leftmost, optional one: Measure, or Continue measuring when a session stopped short, and
+  /// the fit's buttons keep the places and the primary they had.
+  @Test @MainActor func measureHasTheLeftmostButtonAndSaysWhenItGoesOn() throws {
+    let plain = frames(of: HomeCard(state: home(.ready(display()))))
+    let measure = try #require(plain[.button("Measure")])
+    let corners = try #require(plain[.button("Fit corners")])
+    #expect(measure.maxX < corners.minX && abs(corners.minX - measure.maxX - 8) < 0.01)
+    let saved = SavedSession(date: "2026-12-28", completed: 12, total: 80)
+    let going = home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-28", unfinished: saved))
+    let found = frames(of: HomeCard(state: going))
+    #expect(found[.button("Continue measuring")] != nil && found[.button("Measure")] == nil)
+    #expect(found[.button("Fit outline")] != nil, "the fit's primary button stays")
+  }
+
   @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {
     let state = home(.ready(display()))
     let found = frames(of: HomeCard(state: state))
@@ -174,9 +200,9 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   /// accessibility tree only for a running assistive client, so a unit test reads the labels the views are given.
   @Test @MainActor func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
-    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners"])
+    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners", "Measure"])
     #expect(ToastCard.closeLabel == "Close")
-    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners"])
+    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners", "Measure"])
   }
 
   /// A step whose button is long makes the row too wide for 448 pt: the card is wider by exactly the row and its
@@ -189,7 +215,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(width > HomeCard.width, "the card is \(width) pt")
     let found = frames(of: card)
     let buttons = found.filter { if case .button = $0.key { true } else { false } }.map(\.value)
-    #expect(buttons.count == 2)
+    #expect(buttons.count == 3)
     #expect(Set(buttons.map { $0.midY.rounded() }).count == 1, "the buttons wrapped")
     let first = try #require(buttons.min { $0.minX < $1.minX })
     let last = try #require(buttons.max { $0.maxX < $1.maxX })
@@ -240,7 +266,11 @@ struct HomeStillTests {
   @Test @MainActor func theHomeScreenInEachState() throws {
     let folder = try #require(shotsFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let wanted = ["profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled"]
+    let wanted = [
+      "profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled",
+      "measure-in-progress",
+      "measure-done",
+    ]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
       try write(image, to: folder.appendingPathComponent("home-\(name).png"))

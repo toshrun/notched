@@ -58,7 +58,7 @@ private struct StepRowView: View {
             .lineLimit(1).fixedSize()
         }
       }
-      Text(row.step.detail).font(.system(size: Size.secondary))
+      Text(row.detail ?? row.step.detail).font(.system(size: Size.secondary))
         .foregroundStyle(works ? Palette.secondary : Palette.faint)
         .fixedSize(horizontal: false, vertical: true)
       if let reason = row.unavailableReason {
@@ -102,8 +102,8 @@ private struct HomeButtons: View {
         // the whole fit is the first thing to run, so its button is the primary, and the last
         ForEach(rows.reversed(), id: \.step) { row in
           KeyedButton(
-            title: title(row.step), key: row.step.key, primary: row.step == .notchOutline,
-            works: row.unavailableReason == nil, label: row.step.buttonLabel
+            title: row.buttonTitle(title(row.step)), key: row.step.key, primary: row.step == .notchOutline,
+            works: row.unavailableReason == nil, label: row.resumes ? HomeStep.continueTitle : row.step.buttonLabel
           ) { run(row.step) }
         }
       case .blocked(let edge):

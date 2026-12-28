@@ -711,7 +711,105 @@ struct DisplayPauseTests {
 }
 
 /// Whether this Mac has a display: a runner the model starts needs a real `NSScreen`, which a headless machine lacks.
-private let hasAScreen: Bool = {
+let hasAScreen: Bool = {
   var count: UInt32 = 0
   return CGGetActiveDisplayList(0, nil, &count) == .success && count > 0
 }()
+
+/// Leaving the step in the middle of a session, and carrying the session on from the home screen.
+extension DisplayPauseTests {
+  private func model(
+    root stage: RecordingStage, reader: DisplayReader, defaults: UserDefaults
+  ) throws -> AppModel {
+    try readyModel(reader: reader, centre: NotificationCenter(), stage: stage, defaults: defaults)
+  }
+
+  /// A person leaves in the middle of a session: the panel is put away, nothing is reduced, and the log holds every
+  /// answer given. A new model, as the next visit makes, carries on from the log: the same answers, then the next.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aSessionLeftInTheMiddleCarriesOnFromItsLog() throws {
+    let reader = DisplayReader()
+    reader.reading = try readings().native
+    let suite = "NotchedMeasureTests.resume.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let first = RecordingStage()
+      let model = try model(root: first, reader: reader, defaults: defaults)
+      model.startSession()
+      let input = try #require(first.input, "the session draws on the model's stage: \(model.message ?? "")")
+      for _ in 1...4 { input.key(.enter) }
+      input.key(.space)
+      try #require(try answersInTheLog() == 1)
+      model.leave()
+      #expect(first.drawn.last == .closed, "the panel is put away")
+      #expect(model.activity == .idle && model.report == nil && model.displayChange == nil)
+      #expect(try answersInTheLog() == 1, "nothing more is written")
+      // the pause after the answer was still running: it ends with the step, drawing nothing
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+      #expect(first.drawn.last == .closed, "no picture comes after the panel is put away")
+      let url = try #require(Storage.sessionLogs().first)
+      let saved = try #require(Storage.unfinishedSession(at: url))
+      #expect(saved.completed == 1)
+
+      let second = RecordingStage()
+      let next = try self.model(root: second, reader: reader, defaults: defaults)
+      next.resumeSavedSession()
+      #expect(next.message == nil && next.activity == .measuring, "\(next.message ?? "")")
+      let again = try #require(second.input)
+      #expect(second.card?.contains("Close one eye.") == true, "no start screen: it goes on at once, aligning again")
+      for _ in 1...3 { again.key(.enter) }
+      again.key(.space)
+      #expect(try answersInTheLog() == 2, "the log holds the first answer once and the next after it")
+      #expect(Storage.sessionLogs().count == 1, "no second log is made")
+    }
+  }
+
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func nothingSavedMeansNothingToCarryOn() throws {
+    let reader = DisplayReader()
+    reader.reading = try readings().native
+    let suite = "NotchedMeasureTests.resume.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try model(root: stage, reader: reader, defaults: defaults)
+      model.resumeSavedSession()
+      #expect(model.message == "No unfinished session is saved." && model.activity == .idle && stage.input == nil)
+    }
+  }
+
+  /// A session measured on another display is never carried on here: its trials are for that display's panel.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func aSessionOfAnotherDisplayIsNotCarriedOn() throws {
+    let reader = DisplayReader()
+    reader.reading = try readings().native
+    let suite = "NotchedMeasureTests.resume.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let stage = RecordingStage()
+      let model = try model(root: stage, reader: reader, defaults: defaults)
+      // the fixture's session is on a display of vendor 0, this one is vendor 1
+      let run = try ObserverRun(header: try ReportFixture.header())
+      _ = try LogWriter(url: Storage.newSessionURL(date: "2026-11-03"), first: try run.headerLine())
+      model.resumeSavedSession()
+      #expect(model.message?.hasPrefix("The saved session was measured on another display") == true)
+      #expect(model.activity == .idle && stage.input == nil)
+    }
+  }
+
+  /// Without a display that passes, a saved session waits: the home screen's button opens the window, which says why.
+  @Test(.enabled(if: hasAScreen, "a ready display needs a screen"))
+  func aSavedSessionWaitsForTheDisplayCheck() throws {
+    let suite = "NotchedMeasureTests.resume.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try withTemporaryStorageRoot {
+      let model = AppModel(defaults: defaults, readDisplay: { nil }, notifications: NotificationCenter())
+      model.resumeSavedSession()
+      #expect(model.message == "The saved session carries on once the display check above passes.")
+    }
+  }
+}
