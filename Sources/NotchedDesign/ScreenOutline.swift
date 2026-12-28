@@ -225,6 +225,9 @@ public struct ScreenOutline: Equatable, Sendable {
   public let notchLeft: Double
   public let notchRight: Double
   public let notchDepth: Double
+  /// The notch as the path draws it, panel px: one clockwise loop (positive area in y down), closed along the top edge
+  /// between the shoulders' ends, its vertices at most 0.25 px apart, as a profile's contour is.
+  public let notchContour: [Point<PanelPixels>]
 
   /// The eight pieces, in a fixed order.
   public var pieces: [OutlinePiece] {
@@ -303,7 +306,58 @@ public struct ScreenOutline: Equatable, Sendable {
       topLeft: topLeft, topRight: topRight, bottomLeft: bottomLeft, bottomRight: bottomRight,
       leftShoulder: leftShoulder, rightShoulder: rightShoulder, leftLowerCorner: lowerLeft,
       rightLowerCorner: lowerRight, notchLeft: lowerLeft.vertex.x, notchRight: lowerRight.vertex.x,
-      notchDepth: lowerLeft.vertex.y)
+      notchDepth: lowerLeft.vertex.y, notchContour: try notchContour(of: runs, panelWidth: panelWidth))
+  }
+
+  /// The most two contour vertices are apart, px, as a profile's contour allows.
+  static let contourSpacing = 0.25
+
+  /// How far below the bounds' top a point of the path may lie and still be on the top edge, px: Apple's top edge lies
+  /// a few hundredths of a point under the highest point of its shoulders.
+  static let topEdgeTolerance = 0.25
+
+  /// The notch of the closed outline `runs`: the points between the top edge's two runs that lie off the top edge and
+  /// away from the panel's sides, joined to the top edge's ends beside them (moved onto y = 0), clockwise, every edge cut to at most
+  /// `contourSpacing` px.
+  static func notchContour(of runs: [Run], panelWidth: Double) throws -> [Point<PanelPixels>] {
+    var loop: [Vec] = []
+    for point in runs.flatMap(\.points) where loop.last.map({ $0.distance(to: point) > 1e-9 }) ?? true {
+      loop.append(point)
+    }
+    if let first = loop.first, let last = loop.last, loop.count > 1, first.distance(to: last) <= 1e-9 {
+      loop.removeLast()
+    }
+    let n = loop.count
+    func at(_ i: Int) -> Vec { loop[(i % n + n) % n] }
+    func onTop(_ i: Int) -> Bool { abs(at(i).y) <= topEdgeTolerance }
+    guard n >= 3, (0..<n).contains(where: onTop) else { throw OutlineFailure.missingPiece("notch") }
+    // each cyclic run of points off the top edge: the notch is the one that keeps away from the panel's sides
+    var notch: [Vec]?
+    for start in 0..<n where !onTop(start) && onTop(start - 1) {
+      var run: [Vec] = []
+      var i = start
+      while !onTop(i) {
+        run.append(at(i))
+        i += 1
+      }
+      guard run.allSatisfy({ $0.x > cornerTolerance && $0.x < panelWidth - cornerTolerance }) else { continue }
+      guard notch == nil else { throw OutlineFailure.unrecognisedPiece("a second opening in the top edge") }
+      // the two ends meet the top edge itself
+      notch = [Vec(x: at(start - 1).x, y: 0)] + run + [Vec(x: at(i).x, y: 0)]
+    }
+    guard var notch else { throw OutlineFailure.missingPiece("notch") }
+    // shoelace area in y down: positive when clockwise on screen
+    let area = zip(notch, notch.dropFirst() + notch.prefix(1)).reduce(0.0) { $0 + $1.0.x * $1.1.y - $1.1.x * $1.0.y }
+    if area < 0 { notch.reverse() }
+    var out: [Point<PanelPixels>] = []
+    for (a, b) in zip(notch, notch.dropFirst() + notch.prefix(1)) {
+      let pieces = max(1, Int((a.distance(to: b) / contourSpacing).rounded(.up)))
+      for k in 0..<pieces {
+        let t = Double(k) / Double(pieces)
+        out.append(Point(x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y)))
+      }
+    }
+    return out
   }
 
   // MARK: splitting
