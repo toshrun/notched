@@ -93,6 +93,86 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   }
 }
 
+/// Where each part of `view` that reports its place sits, in the card's own points, once laid out.
+@MainActor private func frames(of view: some View) -> [CardPart: CGRect] {
+  var found: [CardPart: CGRect] = [:]
+  let host = NSHostingView(rootView: view.onPreferenceChange(CardFrames.self) { found = $0 })
+  host.frame = CGRect(origin: .zero, size: host.fittingSize)
+  let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+  window.contentView = host
+  host.layoutSubtreeIfNeeded()
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+  return found
+}
+
+/// The home screen's close button and buttons sit where the design puts them, in every state: the x is the card's
+/// padding in from the top and the right; every other button shares one row, one height and one centre line, the last
+/// ending at the content's right edge; with no step to run there is no row at all; and a long row widens the card.
+@Suite struct HomeButtonsTests {
+  @Test @MainActor func theCloseButtonIsThePaddingInFromTheTopAndTheRight() throws {
+    for (name, state) in try everyHome() {
+      let card = HomeCard(state: state)
+      let width = NSHostingView(rootView: card).fittingSize.width
+      let close = try #require(frames(of: card)[.close], "\(name): no close button")
+      #expect(abs(close.width - 20) < 0.01 && abs(close.height - 20) < 0.01, "\(name): the x is \(close.size)")
+      #expect(abs(close.minY - NotchCard.padding) < 0.01, "\(name): \(close.minY) pt from the top")
+      #expect(abs(width - close.maxX - NotchCard.padding) < 0.01, "\(name): \(width - close.maxX) pt from the right")
+    }
+  }
+
+  @Test @MainActor func everyOtherButtonSharesOneRowEndingAtTheContentsRightEdge() throws {
+    for (name, state) in try everyHome() {
+      let card = HomeCard(state: state)
+      let width = NSHostingView(rootView: card).fittingSize.width
+      let buttons = frames(of: card).filter { if case .button = $0.key { true } else { false } }.map(\.value)
+      let expected: Int
+      switch state.content {
+      case .steps(_, let rows): expected = rows.count
+      case .blocked(let edge): expected = edge.opensDisplaySettings ? 1 : 0
+      }
+      #expect(buttons.count == expected, "\(name): \(buttons.count) buttons, not \(expected)")
+      guard let first = buttons.first else { continue }
+      for b in buttons {
+        #expect(abs(b.height - first.height) < 0.01, "\(name): heights \(b.height) and \(first.height)")
+        #expect(abs(b.midY - first.midY) < 0.01, "\(name): centre lines \(b.midY) and \(first.midY)")
+      }
+      let last = try #require(buttons.max { $0.maxX < $1.maxX })
+      #expect(abs(last.maxX - (width - NotchCard.padding)) < 0.01, "\(name): the row ends \(width - last.maxX) pt in")
+      let close = try #require(frames(of: card)[.close])
+      #expect(abs(last.maxX - close.maxX) < 0.01, "\(name): the x and the buttons share a right edge")
+    }
+  }
+
+  @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {
+    let state = home(.ready(display()))
+    let found = frames(of: HomeCard(state: state))
+    let outline = try #require(found[.button("Fit outline")])
+    let corners = try #require(found[.button("Fit corners")])
+    #expect(corners.maxX < outline.minX && abs(outline.minX - corners.maxX - 8) < 0.01)
+    #expect(found[.button("Run")] == nil && found[.button("Quit")] == nil)
+  }
+
+  @Test @MainActor func aTitleBesideTheXKeepsTwelvePointsClearOfIt() throws {
+    let longest = try #require(
+      BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier)
+    for state in [home(.ready(display()), model: longest), home(.noBuiltInDisplay, model: longest)] {
+      let found = frames(of: HomeCard(state: state))
+      let close = try #require(found[.close])
+      for part in [CardPart.title("This Mac"), .title(state.name)] {
+        let title = try #require(found[part], "\(part): not reported")
+        #expect(
+          title.maxX <= close.minX - CardCloseButton.clearance || title.minY >= close.maxY,
+          "\(part) reaches \(title.maxX) pt, the x starts at \(close.minX)")
+      }
+    }
+  }
+
+  @Test func aRowTooWideForTheCardWidensItAndAFittingOneLeavesIt() {
+    #expect(HomeCard.width(forButtons: 300) == HomeCard.width)
+    #expect(HomeCard.width(forButtons: 500) == 500 + 2 * NotchCard.padding)
+  }
+}
+
 /// A published profile's id is one word on one line: one too long for the card loses its middle, and the card is as
 /// tall as with a short one.
 /// The Home button of Screen corners run alone carries ⏎ and esc: esc keeps its own width beside ⏎, so neither key is
@@ -127,11 +207,19 @@ struct HomeStillTests {
   @Test @MainActor func theHomeScreenInEachState() throws {
     let folder = try #require(shotsFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let wanted = ["profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable"]
+    let wanted = ["profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled"]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
       try write(image, to: folder.appendingPathComponent("home-\(name).png"))
     }
+  }
+
+  /// The card shown after a save, which shares the home screen's close button.
+  @Test @MainActor func theSavedCard() throws {
+    let folder = try #require(shotsFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let image = try render(ToastCard(toast: SavedToast(model: "Mac17,2", width: 368, depth: 64)))
+    try write(image, to: folder.appendingPathComponent("notchfit-saved.png"))
   }
 
   /// The Review of Screen corners run alone from home, reached with Return as a person reaches it.
