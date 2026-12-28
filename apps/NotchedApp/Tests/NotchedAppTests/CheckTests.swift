@@ -350,6 +350,7 @@ func displayWithoutProfile() -> DisplayFacts {
   @Test @MainActor func aRefusedLinkShowsItsReasonAndSavesNothing() throws {
     let run = try CheckRun()
     run.controller.refuseCheck("--style is soft; use crisp or glow")
+    #expect(run.controller.cardEdge?.body == "--style is soft; use crisp or glow")
     try expectCard(run, "The edge check cannot run")
   }
 }
