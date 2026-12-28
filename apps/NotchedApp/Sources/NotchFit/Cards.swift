@@ -13,6 +13,14 @@ public struct EdgeCase: Equatable, Sendable {
   /// Whether the card offers Displays settings.
   public var opensDisplaySettings: Bool
 
+  /// This card as a paused fit shows it: what was set is kept and the fit goes on when the display is back.
+  func pausingFit() -> EdgeCase {
+    var edge = self
+    edge.note +=
+      " The fit is paused, not closed: what was set is kept, and it goes on at this stage when the display is back."
+    return edge
+  }
+
   public static let noNotch = EdgeCase(
     title: "No notch on this display", tag: "None reported",
     body:

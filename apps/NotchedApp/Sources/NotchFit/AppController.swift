@@ -29,6 +29,19 @@ public func edgeCardOrigin(size: CGSize, screen: CGRect, visible: CGRect) -> CGP
   CGPoint(x: screen.midX - size.width / 2, y: visible.maxY - CardWindow.menuBarGap - size.height)
 }
 
+/// The card a fit pauses behind when the built-in display no longer suits it, or nil when the fit may go on: `fitted`
+/// is the display the fit began on, and `verdict` what the screens say now. Only the built-in display's presence, notch
+/// and mode count; another display coming or going never reaches here.
+func fitPause(verdict: DisplayVerdict, fitted: DisplayFacts) -> EdgeCase? {
+  switch verdict {
+  case .ready(let now):
+    now.key == fitted.key && now.geometry == fitted.geometry ? nil : EdgeCase.scaled.pausingFit()
+  case .scaled: EdgeCase.scaled.pausingFit()
+  case .noBuiltInDisplay: EdgeCase.noBuiltInDisplay.pausingFit()
+  case .noNotch: EdgeCase.noNotch.pausingFit()
+  }
+}
+
 /// A borderless card window that closes on Return or Esc.
 final class CardWindow: NSWindow {
   var onClose: () -> Void = {}
@@ -86,6 +99,12 @@ public final class AppController {
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
+  /// Reads the active displays; a test hands in its own.
+  private let displays: @MainActor () -> [DisplayFacts]
+  /// The observer of screen changes, present only while a fit is open.
+  private var screenObserver: NSObjectProtocol?
+  /// The panel and mode the open fit was made for.
+  private var fitDisplay: DisplayFacts?
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
@@ -98,10 +117,14 @@ public final class AppController {
     self.init(seeds: seeds, handle: handle, showsWindows: true)
   }
 
-  init(seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool) {
+  init(
+    seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
+    displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() }
+  ) {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
+    self.displays = displays
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
@@ -179,14 +202,79 @@ public final class AppController {
     controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
     controller.onClose = { [weak self] in self?.leaveFit() }
     fit = controller
+    fitDisplay = display
+    watchScreens()
     if showsWindows { controller.show() }
   }
 
   /// Closes the fit with nothing saved and leaves.
   private func leaveFit() {
+    closeFit()
+    onLeave()
+  }
+
+  private func closeFit() {
     fit?.close()
     fit = nil
-    onLeave()
+    fitDisplay = nil
+    if let token = screenObserver { NotificationCenter.default.removeObserver(token) }
+    screenObserver = nil
+  }
+
+  private func watchScreens() {
+    guard showsWindows, screenObserver == nil else { return }
+    screenObserver = NotificationCenter.default.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.displaysChanged() }
+    }
+  }
+
+  /// Reacts to a change of the screens while a fit is open: the built-in display's mode or presence pauses the fit
+  /// behind a card that says so, keeping every value set; the display back at the fit's own mode goes on from the same
+  /// stage. An external display coming or going changes nothing.
+  func displaysChanged() {
+    guard let controller = fit, let fitted = fitDisplay else { return }
+    let edge = fitPause(verdict: DisplayVerdict(displays: displays()), fitted: fitted)
+    switch (edge, controller.isPaused) {
+    case (let edge?, false):
+      controller.pause()
+      showPauseCard(edge)
+    case (let edge?, true):
+      // another reason while paused: the card follows it
+      closePauseCard()
+      showPauseCard(edge)
+    case (nil, true):
+      closePauseCard()
+      controller.resume()
+    case (nil, false):
+      break
+    }
+  }
+
+  private func closePauseCard() {
+    card?.orderOut(nil)
+    card = nil
+  }
+
+  /// The card of a paused fit. With no screen to hang it on (a closed lid) the fit waits without one.
+  private func showPauseCard(_ edge: EdgeCase) {
+    guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+      return
+    }
+    let view = EdgeCaseCard(
+      edge: edge,
+      openSettings: {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+          NSWorkspace.shared.open(url)
+        }
+      },
+      close: { [weak self] in self?.closeCard() })
+    let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
+    window.onClose = { [weak self] in self?.closeCard() }
+    card = window
+    guard showsWindows else { return }
+    window.makeKeyAndOrderFront(nil)
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
@@ -201,8 +289,7 @@ public final class AppController {
       // a hole fit goes to its own file: it never writes or replaces the display's seed
       let isHole = session.kind == .hole
       let url = isHole ? try saveHoleSeed(profile, in: seeds) : try saveSeed(profile, in: seeds)
-      fit?.close()
-      fit = nil
+      closeFit()
       let toast =
         isHole
         ? SavedToast(
@@ -212,8 +299,7 @@ public final class AppController {
       showToast(toast, file: url, display: display)
       onLeave()
     } catch {
-      fit?.close()
-      fit = nil
+      closeFit()
       show(
         EdgeCase(
           title: "Could not save the seed", tag: "Not saved", body: "\(error)",
@@ -248,6 +334,7 @@ public final class AppController {
 
   /// Closes the edge card and leaves.
   func closeCard() {
+    closeFit()
     card?.orderOut(nil)
     card = nil
     onLeave()
