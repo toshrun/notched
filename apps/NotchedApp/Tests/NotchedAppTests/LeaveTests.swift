@@ -112,6 +112,38 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(step.controller.toast == nil && step.leaves == 1)
   }
 
+  /// A second save while the first toast is up leaves one toast, the second, on its own timer: the first toast's window
+  /// is closed and its timer cancelled.
+  @Test @MainActor func aSecondSaveClosesTheFirstToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let first = try #require(step.controller.toast)
+    let firstTimer = try #require(step.controller.dismiss)
+    // the seed is removed so the second fit starts fresh: reading a saved seed back is slow in a debug build
+    for file in try files(in: step.folder) {
+      try FileManager.default.removeItem(at: step.folder.appendingPathComponent(file))
+    }
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let second = try #require(step.controller.toast)
+    let secondTimer = try #require(step.controller.dismiss)
+    #expect(second !== first)
+    #expect(!first.isVisible)
+    #expect(firstTimer.isCancelled)
+    #expect(secondTimer !== firstTimer && !secondTimer.isCancelled, "the second toast keeps its own full timer")
+  }
+
+  /// Closing the toast leaves no toast and no timer.
+  @Test @MainActor func closingTheToastLeavesNoTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    step.controller.closeToast()
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
+  }
+
   /// Screen corners run alone fitted no notch, and no file holds screen corners: Return through its Review leaves once
   /// and writes nothing, so no seed is made from a box nobody fitted.
   @Test @MainActor func returnThroughTheScreenCornersReviewLeavesOnceAndWritesNothing() throws {

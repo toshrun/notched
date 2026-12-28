@@ -85,7 +85,8 @@ public final class AppController {
   private(set) var fit: FitWindowController?
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
-  private var dismiss: DispatchWorkItem?
+  /// The timer that closes `toast` after its 15 s; at most one is pending, and it is `toast`'s.
+  private(set) var dismiss: DispatchWorkItem?
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
@@ -261,6 +262,8 @@ public final class AppController {
   }
 
   private func showToast(_ content: SavedToast, file: URL, display: DisplayFacts) {
+    // the earlier toast and its timer go first: one toast is up, the newest, and its timer is its own
+    closeToast()
     let view = ToastCard(
       toast: content,
       openMeasure: { [weak self] in
@@ -293,8 +296,7 @@ public final class AppController {
     window.setFrameOrigin(
       CGPoint(x: screen.visibleFrame.maxX - size.width + 8, y: screen.visibleFrame.minY - 8))
     toast = window
-    guard showsWindows else { return }
-    window.orderFrontRegardless()
+    if showsWindows { window.orderFrontRegardless() }
     let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeToast() } }
     dismiss = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
