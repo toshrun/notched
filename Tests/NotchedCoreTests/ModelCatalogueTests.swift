@@ -313,8 +313,10 @@ private func schemaFileText() throws -> String {
       ],
       "NotchedTools/MCPServer.swift": [("name: \"models\",", "      }),")],
     ]
-    let noCutoutAnswer: Set<String> = [
-      "Notched/ScreenShape.swift", "NotchedTools/Doctor.swift", "NotchedTools/Operations.swift",
+    let noCutoutAnswer: Set<String> = ["Notched/ScreenShape.swift", "NotchedTools/Operations.swift"]
+    // reads the stated kind (`expectedCutout`) in this one place to say it in words; nothing shapes an outline from it
+    let statedKindRead: [String: [String]] = [
+      "NotchedTools/Doctor.swift": ["catalogue?.model(key.modelIdentifier)?.expectedCutout"]
     ]
     let nameOnly: [String: [String]] = [
       "apps/NotchedApp/Sources/NotchedApp/Home.swift": [
@@ -343,11 +345,21 @@ private func schemaFileText() throws -> String {
         #expect(result.cut == declarations.count, "\(relative): a declaration to cut out was not found")
         text = result.rest
       }
+      if let snippets = statedKindRead[relative] {
+        let result = cuttingOut(snippets: snippets, from: text)
+        #expect(result.missing.isEmpty, "\(relative): the allowed read of the stated kind was not found")
+        #expect(!result.rest.contains("expectedCutout"), "\(relative) reads the expected kind beyond its allowance")
+        scanned += 1
+        continue
+      }
       if noCutoutAnswer.contains(relative) {
         // allowed to read the catalogue for a no-cut-out statement only
         #expect(!text.contains("expectedCutout"), "\(relative) reads the expected kind")
         scanned += 1
         continue
+      }
+      if !relative.hasPrefix("NotchedProfiles/EmbeddedData") && text.contains("expectedCutout") {
+        offenders.append("\(relative) reads the expected kind")
       }
       scan(text, named: relative)
     }
@@ -384,5 +396,17 @@ private func schemaFileText() throws -> String {
     #expect(appScanned > 10, "the scan found only \(appScanned) app files")
     #expect(nameOnlyScanned == Set(nameOnly.keys), "files allowed the Mac's name were not found: \(nameOnlyScanned)")
     #expect(offenders.isEmpty, "\(offenders)")
+  }
+
+  /// A file that reads `expectedCutout` beyond the one allowed read is caught, and the allowed read alone is not.
+  @Test func theStatedKindAllowanceRefusesAnyOtherRead() {
+    let allowed = ["catalogue?.model(key.modelIdentifier)?.expectedCutout"]
+    let clean = "let expected = catalogue?.model(key.modelIdentifier)?.expectedCutout\n"
+    let cleanResult = cuttingOut(snippets: allowed, from: clean)
+    #expect(cleanResult.missing.isEmpty && !cleanResult.rest.contains("expectedCutout"))
+    let second = clean + "let again = model.expectedCutout\n"
+    #expect(cuttingOut(snippets: allowed, from: second).rest.contains("expectedCutout"))
+    let elsewhere = cuttingOut(snippets: allowed, from: "let kind = model.expectedCutout\n")
+    #expect(!elsewhere.missing.isEmpty && elsewhere.rest.contains("expectedCutout"))
   }
 }

@@ -96,8 +96,9 @@ public struct Notch: Sendable {
   /// `extraProfiles`; nil when no built-in display is active or it reports no notch.
   ///
   /// With `allowSeed`, the seeds in `seedsFolder` join the profiles, and the most trusted seed gives the outline when
-  /// no measured profile exists. The newest seed wins among seeds, and a published profile at `seed` or better wins over
-  /// them. `allowSeed` defaults to `SeedsFolder.answersByDefault`, as in `ScreenShape` and the tools.
+  /// no measured profile exists. The newest seed wins among seeds, a seed wins over a published `seed`, and a published
+  /// profile at `measured` or better wins over them. `allowSeed` defaults to `SeedsFolder.answersByDefault`, as in
+  /// `ScreenShape` and the tools.
   @MainActor
   public static func builtIn(
     extraProfiles: URL? = nil, allowSeed: Bool = SeedsFolder.answersByDefault, seedsFolder: URL? = nil
@@ -109,8 +110,8 @@ public struct Notch: Sendable {
       display: display, extra: extra, seeds: seeds, published: BundledProfiles.all, allowSeed: allowSeed)
   }
 
-  /// The notch from `extra` and `published` profiles and `seeds`: a profile at `seed` or better among the first two
-  /// wins over a seed.
+  /// The notch from `extra` and `published` profiles and `seeds`: a seed wins over a profile at `seed` among the first
+  /// two, and a profile at `measured` or better wins over a seed.
   init?(display: DisplayFacts, extra: [Profile], seeds: [Profile], published: [Profile], allowSeed: Bool) {
     self.init(display: display, profiles: addingSeeds(seeds, to: extra + published), allowSeed: allowSeed)
   }

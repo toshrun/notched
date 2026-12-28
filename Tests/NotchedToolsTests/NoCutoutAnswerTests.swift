@@ -172,4 +172,59 @@ private func record(notch: Bool) throws -> ReportedGeometry {
     #expect(report.safeAreaTop == 32)
     #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
   }
+
+  /// `Mac17,10` as the bundled catalogue states it (a hole) with a rectangle macOS reports and no profile: the rectangle
+  /// is kept, the kind is unknown, and one line names the source and the hole fit; nothing says notch.
+  @Test func aHoleStatedMacWithAReportedRectangleHasAnUnknownKind() throws {
+    let mac = ProfileKey(
+      modelIdentifier: "Mac17,10", panelWidth: 3472, panelHeight: 2266, displayVendor: 1552, displayProduct: 41000)
+    let top = 32.0
+    let inputs = ReportedInputs(
+      key: mac, osVersion: "0.0", osBuild: "0A0", framebufferWidth: 3472, framebufferHeight: 2266, pointWidth: 1736,
+      pointHeight: 1133, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: 1736, height: 1133),
+      visibleFrame: Rect(x: 0, y: 0, width: 1736, height: 1133 - top),
+      safeAreaInsets: ReportedGeometry.Insets(top: top, left: 0, bottom: 0, right: 0),
+      auxiliaryTopLeftArea: Rect(x: 0, y: 1101, width: 776, height: top),
+      auxiliaryTopRightArea: Rect(x: 960, y: 1101, width: 776, height: top))
+    let report = Operations.doctor(
+      record: try ReportedGeometry(inputs, libraryVersion: "0.5.0"), profiles: [], catalogue: BundledCatalogue.catalogue
+    )
+    #expect(report.reportedRectangle != nil && report.safeAreaTop == top)
+    #expect(report.cutout.kind == nil && report.cutout.trust == "systemReported")
+    #expect(report.cutout.statedKind == .hole && report.cutout.sources == ["sixcolors-review"])
+    #expect(report.exitStatus == DoctorReport.noProfileExitStatus)
+    #expect(
+      report.next == "A source describes a hole (sixcolors-review) and a hole fit is the next step: notched fit")
+    #expect(!report.text.lowercased().replacingOccurrences(of: "notched", with: "").contains("notch"), "\(report.text)")
+    #expect(report.text.contains("Next: A source describes a hole (sixcolors-review)"))
+    let cutout = try #require(report.json["cutout"])
+    #expect(cutout["kind"] == .string("unknown") && cutout["trust"] == .string("systemReported"))
+    #expect(cutout["statedKind"] == .string("hole") && cutout["sources"] == .array([.string("sixcolors-review")]))
+    #expect(report.json["reportedRectangle"] != .null)
+    // `identify` and `list_displays` share the answer
+    #expect(
+      CutoutAnswer(key: mac, reportsCutout: true, profile: nil, catalogue: BundledCatalogue.catalogue).json == cutout)
+  }
+
+  /// A source that states a notch, and a profile, answer as before: a notch, `systemReported` or the profile's status,
+  /// with no `statedKind`.
+  @Test func aNotchStatedMacOrAProfileReadsAsBefore() throws {
+    let notchStated = Operations.doctor(
+      record: try record(notch: true), profiles: [], catalogue: catalogue(expected: .notch))
+    #expect(notchStated.cutout.kind == .notch && notchStated.cutout.trust == "systemReported")
+    #expect(notchStated.cutout.statedKind == nil && notchStated.json["cutout"]?["statedKind"] == nil)
+    #expect(notchStated.json["cutout"]?["kind"] == .string("notch"))
+    #expect(notchStated.next == "Fit it by hand: notched fit")
+    #expect(notchStated.goodFor.hasPrefix("The outline falls back to the rectangle macOS reports"))
+
+    let matched = try loadProfile(atPath: seedVector)
+    let withProfile = CutoutAnswer(
+      key: matched.key, reportsCutout: true, profile: matched, catalogue: catalogue(expected: .hole))
+    #expect(withProfile.kind == matched.resolvedCutout.kind && withProfile.trust == matched.status.rawValue)
+    #expect(withProfile.statedKind == nil && withProfile.json["statedKind"] == nil)
+    // a stated hole where macOS reports nothing is the "no cut-out reported" answer, not this one
+    let noRectangle = Operations.doctor(
+      record: try record(notch: false), profiles: [], catalogue: catalogue(expected: .hole))
+    #expect(noRectangle.cutout.statedKind == nil && noRectangle.cutout.kind == .noCutout)
+  }
 }

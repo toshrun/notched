@@ -48,8 +48,9 @@
         facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [], published: BundledProfiles.all)
     }
 
-    /// The shape from `seeds` and `published` as given: a published profile at `seed` or better wins over a seed. With
-    /// neither, `systemOutline` comes before the reported rectangle.
+    /// The shape from `seeds` and `published` as given: a seed wins over a published `seed`, and a published
+    /// profile at `measured` or better wins over a seed. With neither, `systemOutline` comes before the reported
+    /// rectangle.
     package init(
       facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile], systemOutline: ScreenOutline? = nil
     ) {
