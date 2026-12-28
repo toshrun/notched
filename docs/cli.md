@@ -65,6 +65,8 @@ Good for: The outline falls back to the rectangle macOS reports, which has squar
 Next: Fit it by hand: notched fit
 ```
 
+On a Mac whose catalogued sources state a hole (`Mac17,10` to `Mac17,13`) while macOS reports a rectangle and no profile matches, `doctor` and `identify` keep the rectangle and do not call it a notch: the kind is unknown (`cutout.kind` is `"unknown"` in `--json`, `unknown` stays `false` because a source states a cut-out, trust stays `systemReported`), and one line names the sources and says a hole fit is the next step (`Next: A source describes a hole (sixcolors-review) and a hole fit is the next step: notched fit`). `--json` adds `statedKind` (`hole`) to `cutout`, whose `sources` then name the sources that state it, only when this applies. The exit status stays 4. A Mac whose source states a notch, or one with a matching profile, reads as before, and the outline `ScreenShape` gives is unchanged.
+
 On the Mac itself (not with `--record`), `doctor` adds the display outline macOS reports, between the first and the profile line, and `--json` adds an `outline` key after `safeAreaTop`:
 
 ```
