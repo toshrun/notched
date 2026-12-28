@@ -323,6 +323,7 @@ private func schemaFileText() throws -> String {
         "catalogue: ModelCatalogue?", "catalogue?.model(model)?.name", "catalogue: BundledCatalogue.catalogue",
       ],
       "apps/NotchedApp/Tests/NotchedAppTests/Fixtures.swift": ["catalogue: BundledCatalogue.catalogue"],
+      "apps/NotchedApp/Tests/NotchedAppTests/CheckStillTests.swift": ["catalogue: BundledCatalogue.catalogue"],
       // the longest name, found by reading each model's name (decision 108.4)
       "apps/NotchedApp/Tests/NotchedAppTests/HomeLayoutTests.swift": [
         "BundledCatalogue.catalogue?.models.max { $0.name.count < $1.name.count }?.modelIdentifier"

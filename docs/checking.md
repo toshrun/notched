@@ -134,9 +134,28 @@ Both ring pictures are simulated from the synthetic test profile, captioned `see
 
 ![Simulated: NotchHalo's ring round the same housing's lower part, drawn from an outline moved 4 px to the left, with a wider gap on the left and a narrower one on the right, under the caption seed · hand fit](images/halo-uneven.png)
 
+## Edge check
+
+The edge check draws a profile over the whole screen, so the notch, the shoulders, the panel's edges, and its corners can be judged at once. With Notched built, from its home screen press 3 or Check edge, or from a terminal:
+
+```sh
+notched check
+```
+
+Notched opens at the check on the built-in display at its default size, and draws the most trusted profile for the display: a published one, or a seed in the seeds folder. `--profile` names a file or an id, `--profiles` a folder of profiles, `--checks` the folder a record is saved in, and `--style glow` draws the soft edge. The line is one pixel wide on the last visible pixel of the panel's edges, corners, and cut-out, white on black, with the profile's id, status, and digest on the screen. [Check a profile](check-a-profile.md) says what each look means. Press Return, then mark each segment: F fits, N does not fit (then G, H, D, or S for a gap, hidden, doubled, or step misfit, or Return for none), space to skip, Backspace to go back. Return in the summary saves a record of the marks; Esc asks once before they are lost.
+
+| Seen | Means |
+|---|---|
+| A card names the display mode and offers Displays settings | A scaled mode: the check is refused, because a one-pixel line across two panel pixels cannot be judged. Choose the default size |
+| A card says no profile is for this display | None is published or in the seeds folder for it. Fit one first; nothing is drawn or saved |
+| A dashed corner with a label | The profile does not measure that corner: it is drawn square, and no verdict is asked for it |
+| The screen says glow, not for judging | A soft edge cannot be read to the pixel: nothing can be marked, and nothing is saved |
+
+The edge check has not been run on a real display. The hardware checks that remain are listed in [CONTRIBUTING.md](../CONTRIBUTING.md#edge-check).
+
 ## What these checks cannot show
 
-The screen's corners are not part of a profile, so neither check says anything about them. A visual check is not a measurement: it never changes a profile's status, and a seed stays a seed however well the dots sit. [Measuring](measuring.md) covers what raises a status.
+NotchFit's dots and NotchHalo's ring judge the notch, or the hole, and say nothing about the screen's corners or edges; the edge check does. A visual check is not a measurement: it never changes a profile's status, and a seed stays a seed however well the dots sit. [Measuring](measuring.md) covers what raises a status.
 
 ## On a Mac with no profile yet
 

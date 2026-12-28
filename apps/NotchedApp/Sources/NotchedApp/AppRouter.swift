@@ -1,5 +1,5 @@
 // Where the app is: home, or a step it runs. A step's every way out comes back home, read again, so what the step saved
-// shows there. `notched://fit` runs the notch fit from home.
+// shows there. `notched://fit` runs the notch fit from home; `notched://check` runs the edge check.
 import AppKit
 import Foundation
 import NotchFit
@@ -22,14 +22,37 @@ struct LaunchOptions: Equatable {
   }
 }
 
-/// A link the app answers: `notched://fit` opens the notch fit.
+/// A link the app answers: `notched://fit` opens the notch fit, and `notched://check?...` the edge check with the options
+/// its query holds (`CheckOptions`).
 enum AppLink: Equatable {
   case fit
+  case check(CheckOptions)
+  /// A check link whose query cannot be read: the app says why, and draws and saves nothing.
+  case refusedCheck(String)
 
   init?(_ url: URL) {
-    guard url.scheme?.lowercased() == "notched", url.host?.lowercased() == "fit" else { return nil }
-    self = .fit
+    guard url.scheme?.lowercased() == CheckOptions.scheme else { return nil }
+    switch url.host?.lowercased() {
+    case "fit":
+      self = .fit
+    case CheckOptions.host:
+      let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+      do {
+        self = .check(try CheckOptions(queryItems: query))
+      } catch {
+        self = .refusedCheck((error as? NotchedError)?.message ?? "\(error)")
+      }
+    default:
+      return nil
+    }
   }
+}
+
+/// What a step starts: the fit on a display at a stage, or the edge check with its options.
+enum StepStart: Equatable {
+  case fit(DisplayFacts, Stage)
+  case check(CheckOptions)
+  case refusedCheck(String)
 }
 
 /// How the home screen shows: in front, the app brought forward and the card taking the keyboard, or in place, where
@@ -52,22 +75,25 @@ final class AppRouter {
   private let readHome: @MainActor () -> HomeState
   private let showHome: @MainActor (HomeState, HomePlacement) -> Void
   private let hideHome: @MainActor () -> Void
-  private let startStep: @MainActor (DisplayFacts, Stage) -> Void
+  private let startStep: @MainActor (StepStart) -> Void
   private let bringToFront: @MainActor () -> Void
-  /// `notched://fit` came before the home screen showed.
-  private var fitRequested = false
+  private let checkDisplaysChanged: @MainActor () -> Void
+  /// The link that came before the home screen showed.
+  private var pendingLink: AppLink?
 
   /// - Parameters:
   ///   - readHome: the home screen for this Mac now.
   ///   - showHome: draws it, in front or in place.
   ///   - hideHome: takes it away while a step runs.
-  ///   - startStep: starts the fit on a display at a stage.
+  ///   - startStep: starts the fit on a display at a stage, or the edge check.
   ///   - bringToFront: puts the app in front of other apps, as a link asks.
+  ///   - checkDisplaysChanged: told when the displays change while the edge check runs.
   init(
     readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void,
-    hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void,
-    bringToFront: @escaping @MainActor () -> Void
+    hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (StepStart) -> Void,
+    bringToFront: @escaping @MainActor () -> Void, checkDisplaysChanged: @escaping @MainActor () -> Void = {}
   ) {
+    self.checkDisplaysChanged = checkDisplaysChanged
     self.readHome = readHome
     self.showHome = showHome
     self.hideHome = hideHome
@@ -75,21 +101,25 @@ final class AppRouter {
     self.bringToFront = bringToFront
   }
 
-  /// Shows the home screen, then the notch fit if a link asked for it on the way.
+  /// Shows the home screen, then the step a link asked for on the way.
   func launch() {
     refreshHome(.front)
-    if fitRequested {
-      fitRequested = false
-      run(.notchOutline)
+    if let link = pendingLink {
+      pendingLink = nil
+      answer(link)
     }
   }
 
   /// Runs `step` from a home screen whose steps show; anything else is ignored.
   func run(_ step: HomeStep) {
     guard case .home(let state) = screen, case .steps(let display, _) = state.content else { return }
+    if let stage = step.stage { begin(step, .fit(display, stage)) } else { begin(step, .check(CheckOptions())) }
+  }
+
+  private func begin(_ step: HomeStep, _ start: StepStart) {
     screen = .step(step)
     hideHome()
-    startStep(display, step.stage)
+    startStep(start)
   }
 
   /// A step was left, saved or not: home, read again.
@@ -100,21 +130,35 @@ final class AppRouter {
 
   /// The displays changed: a home screen showing is read again, so opening the lid or switching to the default size
   /// shows the steps. It is drawn in place: a display plugged in, a wake, or a new resolution never takes the keyboard
-  /// from the app in front, where Esc would then quit Notched.
+  /// from the app in front, where Esc would then quit Notched. The fit is left alone; the edge check is told, and stops
+  /// when its display's mode is no longer the one it drew for.
   func displaysChanged() {
-    guard case .home = screen else { return }
-    refreshHome(.inPlace)
+    switch screen {
+    case .home: refreshHome(.inPlace)
+    case .step(.edgeCheck): checkDisplaysChanged()
+    case .launching, .step: break
+    }
   }
 
-  /// Answers `url`: `notched://fit` brings the app to the front, then runs the notch fit from home, waits for home while
-  /// launching, and leaves a step that runs as it is.
+  /// Answers `url`: a link brings the app to the front, then runs the notch fit (`notched://fit`) from a home whose
+  /// steps show, or the edge check (`notched://check`) from any home, as the check names its own reason when it cannot
+  /// run. It waits for home while launching, and leaves a step that runs as it is.
   func open(_ url: URL) {
-    guard AppLink(url) == .fit else { return }
+    guard let link = AppLink(url) else { return }
     bringToFront()
     switch screen {
-    case .launching: fitRequested = true
+    case .launching: pendingLink = link
+    case .home: answer(link)
+    case .step: break
+    }
+  }
+
+  private func answer(_ link: AppLink) {
+    switch link {
     // `run` starts nothing unless home shows the steps
-    case .home, .step: run(.notchOutline)
+    case .fit: run(.notchOutline)
+    case .check(let options): begin(.edgeCheck, .check(options))
+    case .refusedCheck(let message): begin(.edgeCheck, .refusedCheck(message))
     }
   }
 
@@ -125,7 +169,8 @@ final class AppRouter {
   }
 }
 
-/// The router over `controller`: a step it runs starts the fit, and every way out of the fit comes back home.
+/// The router over `controller`: a step it runs starts the fit or the edge check, and every way out of either comes back
+/// home.
 @MainActor
 func assemble(
   controller: AppController, readHome: @escaping @MainActor () -> HomeState,
@@ -134,7 +179,13 @@ func assemble(
 ) -> AppRouter {
   let router = AppRouter(
     readHome: readHome, showHome: showHome, hideHome: hideHome,
-    startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront)
+    startStep: { [weak controller] start in
+      switch start {
+      case .fit(let display, let stage): controller?.start(display: display, at: stage)
+      case .check(let options): controller?.startCheck(options)
+      case .refusedCheck(let message): controller?.refuseCheck(message)
+      }
+    }, bringToFront: bringToFront, checkDisplaysChanged: { [weak controller] in controller?.checkDisplaysChanged() })
   controller.onLeave = { [weak router] in router?.leave() }
   return router
 }
@@ -218,10 +269,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ notification: Notification) {
     let seeds = options.seeds ?? Self.defaultSeeds()
     let handle = options.handle
-    let controller = AppController(seeds: seeds, handle: { contributorHandle(remembering: handle) })
+    let checks = defaultChecksFolder()
+    let controller = AppController(seeds: seeds, handle: { contributorHandle(remembering: handle) }, checks: checks)
     let presenter = presenter
     let router = assemble(
-      controller: controller, readHome: { HomeState.read(seeds: seeds) }, showHome: { presenter.show($0, $1) },
+      controller: controller, readHome: { HomeState.read(seeds: seeds, checks: checks) },
+      showHome: { presenter.show($0, $1) },
       hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
     presenter.run = { [weak router] in router?.run($0) }
     self.controller = controller

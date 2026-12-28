@@ -31,7 +31,8 @@ struct NotchedCommand: ParsableCommand {
       CommandGroup(
         name: "Everyday",
         subcommands: [
-          Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Contribute.self, Export.self,
+          Identify.self, Doctor.self, Check.self, Report.self, Compare.self, Show.self, Validate.self, Contribute.self,
+          Export.self,
         ]),
       CommandGroup(name: "Advanced: design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Advanced: measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
@@ -557,6 +558,51 @@ struct Fit: ParsableCommand {
       if launch.exitStatus != 0 { terminate(launch.exitStatus) }
     #else
       throw NotchedError(.usage, "fit opens Notched.app, which needs macOS")
+    #endif
+  }
+}
+
+struct Check: ParsableCommand, JSONOutput {
+  static let configuration = CommandConfiguration(
+    abstract: "Open Notched.app at the edge check: a one-pixel line of the profile over the whole built-in display.",
+    discussion: """
+      Finds the app by its bundle id, \(FitLaunch.bundleIdentifier), and opens it with a notched://check link that \
+      carries the options, whether it is running or not. The app draws the profile's outline as a one-pixel line, a \
+      person marks each segment fits or does not fit, and the marks are saved as a visual-check record in \
+      ~/Library/Application Support/Notched/checks. A record never changes a profile. A bad --style exits 2 before the \
+      app is looked for. Exits \(FitLaunch.appMissingExitStatus) when no app is found, naming the command that builds \
+      it, and 1 when the app does not open. Off macOS it exits 2.
+      """)
+
+  @Option(help: "A profile file, or the id of a published profile; the most trusted one for this Mac when omitted.")
+  var profile: String?
+  @Option(help: "A directory of profiles to choose from, besides the seeds folder and the published ones.")
+  var profiles: String?
+  @Option(help: "The directory records are saved in, instead of the checks folder.") var checks: String?
+  @Option(help: "crisp, to judge by (the default), or glow, which is not for judging and marks nothing.")
+  var style: String?
+  @Flag(help: "Print JSON: {\"app\", \"build\", \"ok\", \"opened\"}.") var json = false
+
+  func run() throws {
+    // the style is checked before the app is looked for, so a bad flag is a usage error wherever the app is
+    let cwd = FileManager.default.currentDirectoryPath
+    let request = CheckLauncher.resolved(
+      CheckRequest(profile: profile, profiles: profiles, checks: checks, style: style), workingDirectory: cwd,
+      exists: { FileManager.default.fileExists(atPath: $0) })
+    _ = try CheckLauncher.link(for: request)
+    #if canImport(AppKit)
+      let launch = try CheckLauncher.run(
+        request, locate: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }, open: openWithWorkspace)
+      if json {
+        printJSON(launch.json)
+      } else {
+        let text = launch.text(openedNote: CheckLauncher.openedNote)
+        FileHandle.standardOutput.write(Data(text.stdout.utf8))
+        FileHandle.standardError.write(Data(text.stderr.utf8))
+      }
+      if launch.exitStatus != 0 { terminate(launch.exitStatus) }
+    #else
+      throw NotchedError(.usage, "check opens Notched.app, which needs macOS")
     #endif
   }
 }

@@ -15,6 +15,8 @@ Good for: The outline falls back to the rectangle macOS reports, which has squar
 Next: Fit it by hand: notched fit
 ```
 
+The edge check, `notched check`, draws a profile's outline as a one-pixel line over the whole screen and saves a record of each segment's verdict ([Check a profile](check-a-profile.md)).
+
 The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. A Mac with no cut-out has nothing to profile and `doctor` exits 0: `none`, `measured` where the catalogue states it (the MacBook Air (M1, 2020)), `none`, `systemReported` where it does not. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:
 
 ```sh

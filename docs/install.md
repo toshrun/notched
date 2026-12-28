@@ -47,6 +47,12 @@ version: 0.4.0
 
 Open a new terminal, then run `notched --version`.
 
+The last step is the edge check. `notched check` finds Notched.app by its bundle id and opens it at the check, which draws the profile's outline over the whole built-in display as a one-pixel line. It exits 3 with the build command when no Notched.app is found. Notched is built and signed on its own ([Build Notched](checking.md#build-notched)).
+
+```sh
+notched check
+```
+
 ## Remove
 
 ```sh

@@ -43,7 +43,7 @@ var cliDependencies: [Target.Dependency] = [
   .product(name: "ArgumentParser", package: "swift-argument-parser"),
 ]
 // the operations the command line and the MCP server share
-var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
+var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles", "NotchFitCore"]
 var toolsTestDependencies: [Target.Dependency] = [
   "NotchedCore", "NotchedDesign", "NotchedTools", "NotchFitCore", "NotchedTestSupport",
 ]
