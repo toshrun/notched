@@ -226,12 +226,7 @@ public final class AppController {
   private func show(_ edge: EdgeCase) {
     let view = EdgeCaseCard(
       edge: edge,
-      openSettings: { [weak self] in
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
-          NSWorkspace.shared.open(url)
-        }
-        self?.closeCard()
-      },
+      openSettings: { [weak self] in self?.openDisplaySettingsAndClose() },
       close: { [weak self] in self?.closeCard() })
     guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
       onLeave()
@@ -241,13 +236,25 @@ public final class AppController {
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
+    CardCommands.shared.set(
+      openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,
+      dismiss: { [weak self] in self?.closeCard() })
     guard showsWindows else { return }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
 
+  /// Opens Displays settings, then closes the edge card and leaves.
+  func openDisplaySettingsAndClose() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+      NSWorkspace.shared.open(url)
+    }
+    closeCard()
+  }
+
   /// Closes the edge card and leaves.
   func closeCard() {
+    CardCommands.shared.clear()
     card?.orderOut(nil)
     card = nil
     onLeave()
@@ -261,19 +268,23 @@ public final class AppController {
   }
 
   private func showToast(_ content: SavedToast, file: URL, display: DisplayFacts) {
+    let openMeasure: () -> Void = { [weak self] in
+      if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+      }
+      self?.closeToast()
+    }
+    let showInFinder: () -> Void = { [weak self] in
+      NSWorkspace.shared.activateFileViewerSelecting([file])
+      self?.closeToast()
+    }
     let view = ToastCard(
-      toast: content,
-      openMeasure: { [weak self] in
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
-          NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-        }
-        self?.closeToast()
-      },
-      showInFinder: { [weak self] in
-        NSWorkspace.shared.activateFileViewerSelecting([file])
-        self?.closeToast()
-      },
-      close: { [weak self] in self?.closeToast() })
+      toast: content, openMeasure: openMeasure, showInFinder: showInFinder, close: { [weak self] in self?.closeToast() }
+    )
+    // the toast never takes the keyboard, so its buttons are also in the Card menu while it is up
+    CardCommands.shared.set(
+      showInFinder: showInFinder, openMeasure: content.hole ? nil : openMeasure,
+      dismiss: { [weak self] in self?.closeToast() })
     let hosting = NSHostingView(rootView: view.padding(20))
     let size = hosting.fittingSize
     let window = ToastWindow(
@@ -302,6 +313,7 @@ public final class AppController {
 
   /// Closes the toast alone: the fit was left when the seed was saved.
   func closeToast() {
+    CardCommands.shared.clear()
     dismiss?.cancel()
     dismiss = nil
     toast?.orderOut(nil)
