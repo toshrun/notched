@@ -16,15 +16,21 @@ public struct ModelCoverage: Equatable, Sendable {
     public let osBuilds: Int
     /// Distinct `mode` objects, compared in canonical compact JSON.
     public let modes: Int
+    /// Distinct ids among the records whose outline was read: a record that holds only the reason carries none.
+    public let withOutline: Int
 
     init(_ group: [ReportedGeometry]) {
       records = Set(group.map(\.id)).count
       osBuilds = Set(group.map(\.os.build)).count
       modes = Set(group.map { (try? $0.json["mode"]?.canonicalCompact()) ?? [] }).count
+      withOutline = Set(group.filter { $0.outline?.isRead == true }.map(\.id)).count
     }
 
     var json: JSONValue {
-      .object(["records": .integer(records), "osBuilds": .integer(osBuilds), "modes": .integer(modes)])
+      .object([
+        "records": .integer(records), "osBuilds": .integer(osBuilds), "modes": .integer(modes),
+        "withOutline": .integer(withOutline),
+      ])
     }
   }
 

@@ -356,14 +356,19 @@ extension Operations {
   }
 
   /// What `doctor` reads: the record file at `path` with no outline, since a record stands for another Mac; or, when
-  /// `path` is nil, the built-in display's record and the outline macOS reports for it. Without a path, macOS only:
+  /// `path` is nil, the outline macOS reports for the built-in display, read once, and that display's record holding
+  /// it. Without a path, macOS only:
   /// elsewhere, or with no built-in display, a `display` error. Reads the display on the main actor, which the caller
   /// must be on.
   public static func doctorInput(record path: String?) throws
     -> (record: ReportedGeometry, outline: Result<ScreenOutline, OutlineFailure>?)
   {
     if let path { return (try loadRecord(path), nil) }
-    return try MainActor.assumeIsolated { (try reportedGeometryRecord(), builtInOutline()) }
+    return try MainActor.assumeIsolated {
+      // read once: the record keeps the same outline the report prints
+      let outline = builtInOutline()
+      return (try reportedGeometryRecord(outline: outline), outline)
+    }
   }
 
   /// The report for `record` against `profiles` (published ones and the folders').
