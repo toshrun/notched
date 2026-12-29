@@ -11,7 +11,10 @@ public let reportedGeometrySchemaText = #"""
     "additionalProperties": false,
     "required": ["schema", "id", "key", "os", "mode", "frame", "visibleFrame", "safeAreaInsets", "auxiliaryTopLeftArea", "auxiliaryTopRightArea", "cutoutRectangle", "libraryVersion", "digest"],
     "properties": {
-      "schema": { "const": "reported-geometry/1" },
+      "schema": {
+        "description": "reported-geometry/2 is what is written now; a reported-geometry/1 record stays valid, and has no outline.",
+        "enum": ["reported-geometry/1", "reported-geometry/2"]
+      },
       "id": {
         "description": "reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH[-HZhz], derived from the other fields.",
         "type": "string",
@@ -59,8 +62,21 @@ public let reportedGeometrySchemaText = #"""
         "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rect" }]
       },
       "libraryVersion": { "description": "Notched.version when the record was made.", "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+      "outline": {
+        "description": "The outline macOS reports (NSScreen's private bezel path), fitted: the eight pieces and the scale, or the named reason it could not be read. Reported geometry, never the real outline. Optional; reported-geometry/2 only.",
+        "$ref": "#/$defs/outline"
+      },
       "digest": { "$ref": "#/$defs/digest" }
     },
+    "allOf": [
+      {
+        "description": "outline needs reported-geometry/2.",
+        "anyOf": [
+          { "properties": { "schema": { "const": "reported-geometry/2" } } },
+          { "properties": { "outline": false } }
+        ]
+      }
+    ],
     "$defs": {
       "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
       "key": {
@@ -115,6 +131,84 @@ public let reportedGeometrySchemaText = #"""
           "width": { "type": "number", "minimum": 0 },
           "height": { "type": "number", "minimum": 0 }
         }
+      },
+      "outline": {
+        "description": "read true: the scale that normalised the path to the display's frame, at 0.001, and how each of the eight pieces was fitted, as a profile's macos-bezel-path measurement stores them. read false: why the outline could not be read.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["read", "scale", "fits"],
+            "properties": {
+              "read": { "const": true },
+              "scale": { "type": "number", "exclusiveMinimum": 0 },
+              "fits": { "$ref": "#/$defs/bezelPathFits" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["read", "reason"],
+            "properties": {
+              "read": { "const": false },
+              "reason": { "enum": ["no-path", "not-a-bezier-path", "unequal-scales", "not-closed", "degenerate-frame", "missing-piece", "irregular-piece", "unrecognised-piece"] }
+            }
+          }
+        ]
+      },
+      "bezelPathFits": {
+        "description": "How each of the display outline's eight pieces was fitted: the four screen corners, the notch's two shoulders and its two lower corners. What macOS reports, fitted; no observation of the glass. Schema 0.6.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["topLeft", "topRight", "bottomLeft", "bottomRight", "leftShoulder", "rightShoulder", "leftLowerNotchCorner", "rightLowerNotchCorner"],
+        "properties": {
+          "topLeft": { "$ref": "#/$defs/bezelPieceFit" },
+          "topRight": { "$ref": "#/$defs/bezelPieceFit" },
+          "bottomLeft": { "$ref": "#/$defs/bezelPieceFit" },
+          "bottomRight": { "$ref": "#/$defs/bezelPieceFit" },
+          "leftShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+          "rightShoulder": { "$ref": "#/$defs/bezelPieceFit" },
+          "leftLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" },
+          "rightLowerNotchCorner": { "$ref": "#/$defs/bezelPieceFit" }
+        }
+      },
+      "bezelPieceFit": {
+        "description": "One piece's curve and the largest distance from the reported path to it, in panel pixels, sides included. square: two straight runs meet at a point, with no radius. circular: a quarter circle. superellipse: |x/r|^n + |y/r|^n = 1 with exponent n, 2 < n <= 8. The radius and exponent bounds are a corner's.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "deviation"],
+            "properties": {
+              "curve": { "const": "square" },
+              "deviation": { "type": "number", "minimum": 0 },
+              "radius": false,
+              "exponent": false
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "radius", "deviation"],
+            "properties": {
+              "curve": { "const": "circular" },
+              "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "deviation": { "type": "number", "minimum": 0 },
+              "exponent": false
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["curve", "radius", "exponent", "deviation"],
+            "properties": {
+              "curve": { "const": "superellipse" },
+              "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "exponent": { "type": "number", "exclusiveMinimum": 2, "maximum": 8 },
+              "deviation": { "type": "number", "minimum": 0 }
+            }
+          }
+        ]
       }
     }
   }

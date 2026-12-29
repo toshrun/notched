@@ -38,7 +38,7 @@ Add `--json` for a document a program reads. `doctor`, `show`, `transform`, `val
 - `notched export PROFILE --format svg-path --json`: the outline as an SVG path; `--format points`, `--format svg`, `--format coverage`, `--format coverage-png`, `--format rows` give other forms; `--offset=PX` grows it.
 - `notched transform --from SPACE --to SPACE --json X,Y`: moves points between panel, framebuffer, and point spaces.
 - `notched validate-shape PROFILE --path D --json`: how far a drawn shape departs from the outline.
-- `notched report --json`: what macOS reports, never the real outline (macOS).
+- `notched report --json`: what macOS reports, the outline macOS reports included, never the real outline (macOS).
 - `notched models --json`: which Mac models have profiles; documentary only.
 
 Other commands: `notched compare` sets a profile against a record, `notched validate` checks profile files, `notched contribute` opens the form that sends a profile, `notched design` is design work on the contour, `notched fit`, `notched target`, and `notched reduce` are for measuring, `notched release-assets` writes release files, `notched mcp` starts the server. `--profiles DIR` adds a folder of profiles; `--no-seeds` leaves seeds out.
