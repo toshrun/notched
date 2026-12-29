@@ -4,6 +4,13 @@ All notable changes to Notched are listed here, newest first. The format follows
 
 Notched is 0.x: a minor release may break callers, and each break is listed under Changed. The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`; the other library types carry no promise.
 
+## Unreleased
+
+### Changed
+
+- **The notch fit cards honour VoiceOver, Increase Contrast, and Reduce Motion (#133).** Each step, chip, keycap, and key hint is named in words for VoiceOver; Increase Contrast draws a card's secondary text, ring, rules, and rims in the primary text's colour; Reduce Motion ends the HUD's fade. The toast, which never takes the keyboard, and an edge card's Open Displays Settings are also in a new Card menu (⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘M, ⌃⌥⌘W). Layout, words, and keys are unchanged.
+- **A fit closes safely when its display changes (#182).** A change to the built-in display's mode or presence during the notch fit, the hole fit, or the screen corners pauses the fit behind the existing scaled-mode, no-built-in-display, or no-notch card, which adds that the fit is kept; nothing is saved, and the fit goes on at the same stage with the same values when the display is back at its own mode. Closing the lid never saves; an external display coming or going changes nothing.
+
 ## 0.5.0
 
 ### Added
@@ -71,6 +78,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Fixed
 
+- **`doctor --help` names exit 0 for an unknown cut-out (#201).** Its help said exit 4 for every display with no profile unless the catalogue states none. It now also says exit 0 when macOS reports no cut-out and nothing states one, as `docs/cli.md`, `docs/checking.md` and the README already say. The exit status itself is unchanged.
 - **NotchFit opens a saved fit at once (#175).** A seed saved with the sides mirrored skips the search for sides apart and reopens with its saved values, unlinked radii and squareness included, where it started from the two-radius model; the search checks each corner's arc against the contour before drawing a side, and finds a corner at squareness 8 that it missed. The published Mac17,2 hand fit opens in milliseconds instead of 82 s; what a seed reopens to is otherwise unchanged, and nothing new is saved.
 - **`export`, `design`, and `validate-shape` read seeds (#170).** They called for a profile with no seed options, so the id `doctor` prints failed in them while `export_path` found it. Each takes `--seeds DIR` and `--no-seeds` like `show`, reads the seeds folder by default, and names a seed `status seed` on standard error; `--no-seeds` gives the old answer, and both options together exit 2. `SurfaceParityTests` compares each by seed id, and a test lists every command that takes a profile.
 - **A probe's record is no longer named as a skipped seed (#169).** `SeedsFolder.read` left out only `.previous.json`, so after one probe every `show`, `identify`, `doctor`, and MCP call that reads seeds printed `seed skipped: <display>.probe.json`. A `<display>.probe.json` is passed over in silence, by one name rule with `.previous.json`; a broken seed and a file named only `probe.json` are still named.

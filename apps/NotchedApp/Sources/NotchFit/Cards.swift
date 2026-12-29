@@ -60,7 +60,7 @@ struct EdgeCaseCard: View {
         Text(edge.title).font(.system(size: Size.heading, weight: .semibold))
         Text(edge.body).font(.system(size: Size.body)).fixedSize(
           horizontal: false, vertical: true)
-        Text(edge.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
+        Text(edge.note).font(.system(size: Size.secondary)).secondaryInk().fixedSize(
           horizontal: false, vertical: true)
       }
       // on their own row, bottom right, the primary rightmost
@@ -72,13 +72,16 @@ struct EdgeCaseCard: View {
             KeyCap(keys: "esc")
           }
         }.buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings))
+          .accessibilityLabel("Close").accessibilityHint("Key \(SpokenKey.name("esc")) or Return")
         if edge.opensDisplaySettings {
           Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
+            .accessibilityHint("Card menu, Open Displays Settings")
         }
       }
     }
     .foregroundStyle(Palette.paper)
     .fitCard(width: Self.width)
+    .accessibilityElement(children: .contain).accessibilityLabel(edge.title)
   }
 }
 
@@ -113,9 +116,11 @@ extension View {
 
   /// The card's one close button, at its top right, `inset` from the top and the right edge: the card's own padding, so
   /// the x lines up with the buttons under it. Used on this view as the card's last modifier, so the edge is the card's.
-  public func cardClose(inset: Double, label: String, help: String, action: @escaping () -> Void) -> some View {
+  public func cardClose(
+    inset: Double, label: String, help: String, hint: String = "", action: @escaping () -> Void
+  ) -> some View {
     overlay(alignment: .topTrailing) {
-      CardCloseButton(label: label, help: help, action: action).padding(inset)
+      CardCloseButton(label: label, help: help, hint: hint, action: action).padding(inset)
     }
     .coordinateSpace(name: cardSpace)
   }
@@ -128,24 +133,29 @@ public struct CardCloseButton: View {
   public static let clearance = 12.0
   let label: String
   let help: String
+  let hint: String
   let action: () -> Void
-  public init(label: String, help: String, action: @escaping () -> Void) {
+  public init(label: String, help: String, hint: String = "", action: @escaping () -> Void) {
     self.label = label
     self.help = help
+    self.hint = hint
     self.action = action
   }
   public var body: some View {
     Button(action: action) {
-      Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)
+      Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).secondaryInk()
         .frame(width: Self.side, height: Self.side).background(Circle().fill(Palette.control))
     }
-    .buttonStyle(.plain).accessibilityLabel(label).help(help).cardPart(.close)
+    .buttonStyle(.plain).accessibilityLabel(label).accessibilityHint(hint).help(help).cardPart(.close)
+    // the button lies outside the card's own ink, so it takes the system's here
+    .modifier(SystemInk())
   }
 }
 
 /// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent; `dimmed`,
 /// faint on the disabled fill, for one that cannot work now.
 public struct CardButtonStyle: ButtonStyle {
+  @Environment(\.ink) private var ink
   var primary = false
   var dimmed = false
   public init(primary: Bool = false, dimmed: Bool = false) {
@@ -154,7 +164,7 @@ public struct CardButtonStyle: ButtonStyle {
   }
   public func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: Size.body, weight: .semibold))
-      .foregroundStyle(dimmed ? Palette.faint : primary ? Palette.ink : Palette.paper)
+      .foregroundStyle(dimmed ? ink.faint : primary ? Palette.ink : Palette.paper)
       .environment(\.onAccent, primary && !dimmed)
       .padding(.horizontal, 12).frame(height: 28)
       .background(
@@ -217,22 +227,27 @@ struct ToastCard: View {
           .padding(.trailing, CardCloseButton.side + CardCloseButton.clearance)
         HStack(spacing: 8) {
           TagPill(text: toast.tag, filled: true)
-          Text(toast.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
+          Text(toast.detail).font(.system(size: Size.secondary)).secondaryInk().monospacedDigit()
         }
       }
-      Text(toast.note).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      Text(toast.note).font(.system(size: Size.secondary)).secondaryInk()
         .fixedSize(horizontal: false, vertical: true)
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
         Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
+          .accessibilityHint("Card menu, Show Saved File in Finder")
         if !toast.hole {
           Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
+            .accessibilityHint("Card menu, Open in Notched Measure")
         }
       }
     }
     .foregroundStyle(Palette.paper)
     .glassCard(width: Self.width)
-    .cardClose(inset: RiggingNotched.Space.s4, label: Self.closeLabel, help: "Close", action: close)
+    .accessibilityElement(children: .contain).accessibilityLabel(toast.title)
+    .cardClose(
+      inset: RiggingNotched.Space.s4, label: Self.closeLabel, help: "Close", hint: "Card menu, Close Card",
+      action: close)
   }
 }
