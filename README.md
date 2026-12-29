@@ -21,7 +21,7 @@ swift build -c release
 ## In a Swift app
 
 ```swift
-// Package.swift: ScreenShape ships in 0.5.0; until it is tagged, use branch: "main"
+// Package.swift: ScreenShape ships in 0.5.0
 .package(url: "https://github.com/toshrun/notched", from: "0.5.0")
 // target dependency
 .product(name: "Notched", package: "notched")

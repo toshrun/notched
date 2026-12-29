@@ -131,6 +131,65 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(step.controller.toast == nil && step.leaves == 1)
   }
 
+  /// A second save while the first toast is up leaves one toast, the second, on its own timer: the first toast's window
+  /// is closed and its timer cancelled.
+  @Test @MainActor func aSecondSaveClosesTheFirstToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let first = try #require(step.controller.toast)
+    let firstTimer = try #require(step.controller.dismiss)
+    // the seed is removed so the second fit starts fresh: reading a saved seed back is slow in a debug build
+    for file in try files(in: step.folder) {
+      try FileManager.default.removeItem(at: step.folder.appendingPathComponent(file))
+    }
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let second = try #require(step.controller.toast)
+    let secondTimer = try #require(step.controller.dismiss)
+    #expect(second !== first)
+    #expect(firstTimer.isCancelled)
+    #expect(secondTimer !== firstTimer && !secondTimer.isCancelled, "the second toast keeps its own full timer")
+  }
+
+  /// Leaving a later step without saving (Home, Esc twice) closes the earlier save's toast and timer; a save keeps its
+  /// own toast up as it leaves.
+  @Test @MainActor func leavingAStepWithoutSavingClosesAnEarlierToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    #expect(step.controller.toast != nil, "a save leaves with its toast up")
+    for file in try files(in: step.folder) {
+      try FileManager.default.removeItem(at: step.folder.appendingPathComponent(file))
+    }
+    step.controller.start(display: display(), at: .box)
+    let fit = try step.fit
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
+  }
+
+  /// Quitting closes the toast and its timer.
+  @Test @MainActor func quittingClosesTheToastAndItsTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
+  }
+
+  /// Closing the toast leaves no toast and no timer.
+  @Test @MainActor func closingTheToastLeavesNoTimer() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .box)
+    try returnThroughReview(try step.fit, step)
+    let timer = try #require(step.controller.dismiss)
+    step.controller.closeToast()
+    #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
+  }
+
   /// Screen corners run alone save the corners into the seed that is there and leave once; the seed's notch is as it
   /// was, and a copy of the seed it replaced is kept.
   @Test @MainActor func returnThroughTheScreenCornersReviewSavesIntoTheSeedAndLeavesOnce() throws {
