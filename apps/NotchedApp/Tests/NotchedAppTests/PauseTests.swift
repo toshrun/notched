@@ -73,6 +73,19 @@ private let external = DisplayFacts(
     #expect(!CardCommands.shared.validateMenuItem(settings))
   }
 
+  @Test @MainActor func openingDisplaySettingsFromThePauseCardKeepsThePausedFit() throws {
+    let rig = try Rig()
+    var opened: [URL] = []
+    rig.controller.openURL = { opened.append($0) }
+    rig.change(to: [display(mode: (3600, 2338), points: (1800, 1169))])
+    CardCommands.shared.openDisplaySettingsItem()
+    #expect(opened.count == 1)
+    #expect(rig.controller.fit?.isPaused == true && rig.controller.card != nil)
+    #expect(rig.leaves == 0)
+    rig.change(to: [display()])
+    #expect(rig.controller.fit?.isPaused == false, "the fit goes on at the same stage")
+  }
+
   @Test @MainActor func theDefaultSizeAgainReturnsToTheSameStageWithTheSameValues() throws {
     let rig = try Rig(stage: .screenCorners)
     let fit = try #require(rig.controller.fit)

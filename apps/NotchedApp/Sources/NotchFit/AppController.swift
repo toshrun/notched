@@ -107,6 +107,8 @@ public final class AppController {
   private let displays: @MainActor () -> [DisplayFacts]
   /// The observer of screen changes, present only while a fit is open.
   private(set) var screenObserver: NSObjectProtocol?
+  /// Opens a URL; a test hands in its own so no Settings window opens.
+  var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
   /// How many screen changes reached `displaysChanged`; a test reads it to see that a closed fit hears none.
   private(set) var screenChanges = 0
   /// The panel and mode the open fit was made for.
@@ -283,17 +285,13 @@ public final class AppController {
     }
     let view = EdgeCaseCard(
       edge: edge,
-      openSettings: {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
-          NSWorkspace.shared.open(url)
-        }
-      },
+      openSettings: { [weak self] in self?.openDisplaySettings() },
       close: { [weak self] in self?.closeCard() })
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
     cardCommands = CardCommands.shared.set(
-      openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,
+      openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettings() } : nil,
       dismiss: { [weak self] in self?.closeCard() })
     guard showsWindows else { return }
     window.makeKeyAndOrderFront(nil)
@@ -354,10 +352,15 @@ public final class AppController {
 
   /// Opens Displays settings, then closes the edge card and leaves.
   func openDisplaySettingsAndClose() {
-    if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
-      NSWorkspace.shared.open(url)
-    }
+    openDisplaySettings()
     closeCard()
+  }
+
+  /// Opens Displays settings and leaves the card, and a paused fit behind it, as they are.
+  func openDisplaySettings() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+      openURL(url)
+    }
   }
 
   /// Closes the edge card and leaves.
