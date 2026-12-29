@@ -349,8 +349,11 @@ extension FitSession {
       content.keys = [
         KeyHint(keys: "← → ↑ ↓", action: "move left / right / up / down"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"),
-        KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "⌫", action: "reset"),
       ]
+      // H switches to the notch fit, which a hole-only session has none of
+      if !holeOnly { content.keys.append(KeyHint(keys: "H", action: "notch")) }
+      content.keys.append(KeyHint(keys: "B", action: "blink"))
     case .size:
       let height = holeTarget == .edge(.bottom)
       content.target = height ? "Height" : "Width"

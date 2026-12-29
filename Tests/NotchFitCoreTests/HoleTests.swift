@@ -604,6 +604,16 @@ private struct HoleHousing {
     #expect(s.hud.target == "Height")
   }
 
+  /// Place names H only where H does something: not in a session that fits only a hole.
+  @Test func placeOffersHOnlyWhereItSwitchesToTheNotch() {
+    var both = session()
+    _ = both.press(.mode)
+    #expect(both.hud.keys.contains { $0.keys == "H" && $0.action == "notch" })
+    let only = FitSession(holeOnly: HoleFit.startWithoutRectangle(panelWidth: 3472, panelHeight: 2266))
+    #expect(only.stage == .place && !only.hud.keys.contains { $0.keys == "H" })
+    #expect(only.hud.keys.contains { $0.keys == "B" }, "the other hints stay")
+  }
+
   @Test func theSessionDispatchesProfileRasterAndBottom() throws {
     var s = session()
     let notchProfile = try s.profile(key: testKey, fingerprint: testFingerprint, date: "2026-11-07", contributor: "x")

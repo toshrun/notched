@@ -26,7 +26,16 @@ public struct EdgeCase: Equatable, Sendable {
     body:
       "macOS reports no safe area at the top of the built-in display, so there is no edge to fit. Notched draws nothing over the menu bar.",
     note:
-      "Nothing is fitted against a guess: with no reported rectangle there is no start box and no key to save under.",
+      "Nothing is fitted against a guess. If this Mac has a hole in its screen instead, fit that: it starts from a typical size, and saves to its own hole file, never as a notch.",
+    opensDisplaySettings: false)
+
+  /// A Mac whose source states a hole, where macOS reports no rectangle: the hole fit is the one to run.
+  public static let holeStated = EdgeCase(
+    title: "A hole, and no rectangle reported", tag: "Hole stated",
+    body:
+      "macOS reports no safe area at the top of the built-in display, and a source states this Mac's cut-out is a hole. There is no notch to fit.",
+    note:
+      "The hole fit starts from a typical size, centred near the top, and saves to its own hole file. It is not verified on this hardware.",
     opensDisplaySettings: false)
 
   public static let noBuiltInDisplay = EdgeCase(

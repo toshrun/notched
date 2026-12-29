@@ -15,17 +15,17 @@ import Testing
   var screens: [DisplayFacts]
   var leaves = 0
 
-  init(stage: Stage = .box) throws {
+  init(stage: Stage = .box, on fitted: DisplayFacts = display()) throws {
     _ = NSApplication.shared
     folder = try temporaryFolder()
-    screens = [display()]
+    screens = [fitted]
     let box = Box()
     controller = AppController(
       seeds: folder, handle: { "tester" }, showsWindows: false, displays: { box.screens })
     box.rig = self
     self.box = box
     controller.onLeave = { [unowned self] in leaves += 1 }
-    controller.start(display: display(), at: stage)
+    controller.start(display: fitted, at: stage)
   }
 
   /// Hands the controller the rig's current screens.
@@ -157,6 +157,48 @@ private let external = DisplayFacts(
     #expect(rig.leaves == 1)
     #expect(rig.controller.fit == nil)
     #expect(try files(in: rig.folder).isEmpty)
+  }
+
+  @Test @MainActor func aScreenChangeThatAltersNothingLeavesAHoleFitRunning() throws {
+    for model in ["Mac17,10", "MacBookAir10,1"] {
+      let hole = holeFacts(model: model, rectangle: false)
+      let rig = try Rig(stage: .place, on: hole)
+      let fit = try #require(rig.controller.fit, "\(model)")
+      #expect(rig.controller.screenObserver != nil, "a hole fit hears screen changes: \(model)")
+      rig.change(to: [hole])
+      rig.change(to: [hole, external])
+      #expect(!fit.isPaused && rig.controller.card == nil, "\(model)")
+    }
+  }
+
+  @Test @MainActor func aChangedModeOrAGoneDisplayPausesAHoleFitAndTheDisplayBackResumesIt() throws {
+    let hole = holeFacts(model: "Mac17,10", rectangle: false)
+    let rig = try Rig(stage: .place, on: hole)
+    let fit = try #require(rig.controller.fit)
+    rig.change(to: [holeFacts(model: "Mac17,10", rectangle: false, scaled: true)])
+    #expect(fit.isPaused && rig.controller.card != nil)
+    rig.change(to: [hole])
+    #expect(!fit.isPaused && rig.controller.card == nil)
+    rig.change(to: [])
+    #expect(fit.isPaused && rig.controller.card != nil)
+    #expect(rig.leaves == 0)
+    #expect(try files(in: rig.folder).isEmpty)
+  }
+
+  @Test func holeAndNotchFitsPauseOnTheVerdictsTheyShare() {
+    let d = display()
+    let hole = holeFacts(model: "Mac17,10", rectangle: false)
+    let other = holeFacts(model: "Mac17,10", rectangle: false, scaled: true)
+    // a notch fit pauses where a hole fit is at home
+    #expect(fitPause(verdict: .holeStated(hole), fitted: d)?.title == EdgeCase.noNotch.title)
+    #expect(fitPause(verdict: .noNotch(hole), fitted: hole)?.title == EdgeCase.noNotch.title)
+    #expect(fitPause(verdict: .holeStated(hole), fitted: hole, holeOnly: true) == nil)
+    #expect(fitPause(verdict: .noNotch(hole), fitted: hole, holeOnly: true) == nil)
+    // a hole fit pauses on a changed mode, whatever the verdict
+    #expect(fitPause(verdict: .noNotch(other), fitted: hole, holeOnly: true)?.title == EdgeCase.scaled.title)
+    #expect(fitPause(verdict: .scaled(other), fitted: hole, holeOnly: true)?.title == EdgeCase.scaled.title)
+    #expect(
+      fitPause(verdict: .noBuiltInDisplay, fitted: hole, holeOnly: true)?.title == EdgeCase.noBuiltInDisplay.title)
   }
 
   @Test func theVerdictsThatPauseAndTheOneThatDoesNot() {

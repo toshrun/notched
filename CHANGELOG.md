@@ -6,6 +6,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ## Unreleased
 
+### Added
+
+- **The hole fit opens on a Mac that reports no notch (#185).** Where macOS reports no rectangle, the Notched app's card offers Fit hole (key 1): on a Mac17,10 to Mac17,13, whose source states a hole, the card says so, Fit hole is the filled button and Return presses it; on any other Mac the person says so by pressing it, and the button is plain. The card says macOS reports no cut-out. The fit starts from a 40 px circle centred near the top, H switches to no notch fit, and the result goes to the `.hole.json` file, never the seed. A hole fit on such a Mac goes on while the display's mode is the one it began with, and pauses when the mode or presence changes (#182). Not verified on real hardware.
+
 ### Changed
 
 - **The notch fit cards honour VoiceOver, Increase Contrast, and Reduce Motion (#133).** Each step, chip, keycap, and key hint is named in words for VoiceOver; Increase Contrast draws a card's secondary text, ring, rules, and rims in the primary text's colour; Reduce Motion ends the HUD's fade. The toast, which never takes the keyboard, and an edge card's Open Displays Settings are also in a new Card menu (⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘M, ⌃⌥⌘W). Layout, words, and keys are unchanged.

@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedProfiles
 import Testing
 
 /// A small valid catalogue as JSON: two models, two sources, every source cited.
@@ -32,6 +33,18 @@ private func schemaFileText() throws -> String {
 }
 
 @Suite struct ModelCatalogueTests {
+  /// A model states a hole only when its expected kind is `hole`: a model with no statement, or one not catalogued,
+  /// does not.
+  @Test func aModelStatesAHoleOnlyWhenItsSourcesSayHole() throws {
+    let catalogue = try #require(validateModelCatalogue(try catalogueDocument()).catalogue)
+    #expect(catalogue.statesHole(for: "Test1,1"))
+    #expect(!catalogue.statesHole(for: "Test2,1"))
+    #expect(!catalogue.statesHole(for: "Test9,9"))
+    let bundled = try #require(BundledCatalogue.catalogue)
+    #expect(["Mac17,10", "Mac17,12"].allSatisfy(bundled.statesHole(for:)))
+    #expect(!bundled.statesHole(for: "MacBookAir10,1") && !bundled.statesHole(for: "Mac17,2"))
+  }
+
   @Test func aValidCatalogueIsAccepted() throws {
     let report = validateModelCatalogue(try catalogueDocument())
     #expect(report.ok, "\(report.problems)")
@@ -321,6 +334,8 @@ private func schemaFileText() throws -> String {
     let nameOnly: [String: [String]] = [
       "apps/NotchedApp/Sources/NotchedApp/Home.swift": [
         "catalogue: ModelCatalogue?", "catalogue?.model(model)?.name", "catalogue: BundledCatalogue.catalogue",
+        // offers the hole fit on a Mac that reports no rectangle; shapes nothing
+        "BundledCatalogue.catalogue?.statesHole(for: $0.modelIdentifier) == true",
       ],
       "apps/NotchedApp/Tests/NotchedAppTests/Fixtures.swift": ["catalogue: BundledCatalogue.catalogue"],
       // the longest name, found by reading each model's name (decision 108.4)

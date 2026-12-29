@@ -177,6 +177,17 @@ public struct HoleFit: Equatable, Sendable {
       width: d, height: d, within: region)
   }
 
+  /// The depth a hole fit starts from when macOS reports no rectangle: 56 px, a 40 px circle.
+  public static let unreportedDepth = 56.0
+
+  /// The hole a fit starts from when macOS reports no rectangle: a circle centred near the top, as `start` makes one
+  /// from a reported depth of `unreportedDepth`.
+  public static func startWithoutRectangle(panelWidth: Int, panelHeight: Int, within region: PixelRect? = nil)
+    -> HoleFit
+  {
+    start(panelWidth: panelWidth, panelHeight: panelHeight, reportedDepth: unreportedDepth, within: region)
+  }
+
   /// The hole an existing hole seed describes: the contour's bounds as the box, rounded to whole pixels. Nil when the
   /// seed is not a hole, the box does not fit the limits, or some vertex lies more than 1 px from the circle or
   /// stadium the box describes.

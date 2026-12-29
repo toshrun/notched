@@ -94,10 +94,10 @@ struct HomeState: Equatable, Sendable {
     case blocked(EdgeCase)
 
     /// Quitting is the one next step: the steps cannot run, and neither Displays settings nor opening the lid would
-    /// bring them back. Return then quits, as the x does.
+    /// bring them back, and the hole fit is not offered as the next one. Return then quits, as the x does.
     var quitIsTheNextStep: Bool {
       guard case .blocked(let edge) = self else { return false }
-      return !edge.opensDisplaySettings && edge != .noBuiltInDisplay
+      return !edge.opensDisplaySettings && edge != .noBuiltInDisplay && edge != .holeStated
     }
   }
 
@@ -110,6 +110,8 @@ struct HomeState: Equatable, Sendable {
   /// The rung of the trust ladder the outline stands on; nil with no built-in display.
   var trust: ProfileStatus?
   var content: Content
+  /// The built-in display the hole fit can run on from the blocked card that offers it; nil when the card offers none.
+  var holeFit: DisplayFacts?
 
   /// The trust ladder, reported to validated, the outline's rung lit; empty with no built-in display.
   var ladder: [TrustRung] {
@@ -121,7 +123,12 @@ struct HomeState: Equatable, Sendable {
     switch source {
     case .published: "Profile published with Notched"
     case .seed: "A seed saved on this Mac. It answers before a published hand fit."
-    case .neither: "No profile or seed yet: only the rectangle macOS reports."
+    case .neither:
+      // on these cards macOS reports no rectangle, so there is nothing it reports to name
+      switch content {
+      case .blocked(.noNotch), .blocked(.holeStated): "No profile or seed yet, and macOS reports no cut-out."
+      default: "No profile or seed yet: only the rectangle macOS reports."
+      }
     case nil: "No built-in display, so no outline to name."
     }
   }
@@ -147,6 +154,7 @@ struct HomeState: Equatable, Sendable {
     seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
   ) {
     let display = verdict.display
+    holeFit = nil
     let model = display?.key.modelIdentifier ?? model
     name = catalogue?.model(model)?.name ?? "This Mac"
     var detailParts: [String] = [model]
@@ -186,7 +194,13 @@ struct HomeState: Equatable, Sendable {
             unavailableReason: cornersCanStart ? nil : HomeStep.noRoundedCorner),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
-    case .noNotch: content = .blocked(.noNotch)
+    case .noNotch(let display):
+      content = .blocked(.noNotch)
+      // the hole fit needs the panel's own size, as every fit does; a scaled display offers none
+      holeFit = display.geometry.isNative ? display : nil
+    case .holeStated(let display):
+      content = .blocked(.holeStated)
+      holeFit = display
     case .scaled: content = .blocked(.scaled)
     }
   }
@@ -194,14 +208,24 @@ struct HomeState: Equatable, Sendable {
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
   /// outline macOS reports.
   @MainActor
-  static func read(seeds: URL) -> HomeState {
-    let verdict = DisplayVerdict(displays: activeDisplayFacts())
+  static func read(seeds: URL) -> HomeState { read(displays: activeDisplayFacts(), seeds: seeds) }
+
+  /// The home screen for `displays`: the verdict on them, with a stated hole read from the catalogue, then
+  /// `read(verdict:seeds:...)`.
+  @MainActor
+  static func read(
+    displays: [DisplayFacts], seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
+    published: [Profile] = BundledProfiles.all
+  ) -> HomeState {
+    let verdict = DisplayVerdict(
+      displays: displays, statesHole: { BundledCatalogue.catalogue?.statesHole(for: $0.modelIdentifier) == true })
     let corners = verdict.display.flatMap { display in
       outlineStartingFit(of: display, seed: existingSeed(display.key, in: seeds)).map {
         ScreenCornerOrigin.corners(of: $0)
       }
     }
-    return read(verdict: verdict, seeds: seeds, screenCorners: corners)
+    return read(
+      verdict: verdict, seeds: seeds, model: model, macOS: macOS, published: published, screenCorners: corners)
   }
 
   /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, and `screenCorners` the screen
@@ -222,7 +246,7 @@ extension DisplayVerdict {
   /// The built-in display, when one is active.
   var display: DisplayFacts? {
     switch self {
-    case .ready(let d), .noNotch(let d), .scaled(let d): d
+    case .ready(let d), .noNotch(let d), .holeStated(let d), .scaled(let d): d
     case .noBuiltInDisplay: nil
     }
   }
