@@ -1,7 +1,7 @@
 // The fit's course: ask for the handle, run the fit, save the seed, show the toast. Every way out of the fit (Home, Esc
 // twice, a declined handle, a stage it cannot start at, a card's close or no display to show it on, a save) calls
-// `onLeave`; nothing but Return in Review writes a file, and not that for Screen corners run alone
-// (`FitSession.screenCornersAlone`).
+// `onLeave`; nothing but Return in Review writes a file. Screen corners run alone (`FitSession.screenCornersAlone`) write
+// the seed that already exists, with the notch as it was.
 import AppKit
 import Foundation
 import NotchFitCore
@@ -69,8 +69,11 @@ final class ToastWindow: NSWindow {
 /// for the display, holds no fit to start from, as a person's saved work starts the fit. Nil otherwise, or when the
 /// outline does not read; a fit's screen corners then each start from a typical shape.
 @MainActor
-public func outlineStartingFit(of display: DisplayFacts, seed: Profile?) -> ScreenOutline? {
-  guard seed.flatMap({ HandFit.start(reading: $0).fit }) == nil,
+public func outlineStartingFit(
+  of display: DisplayFacts, seed: Profile?,
+  reading: (Profile) -> (fit: HandFit?, unreadableApart: Bool) = { HandFit.start(reading: $0) }
+) -> ScreenOutline? {
+  guard seed.flatMap({ reading($0).fit }) == nil,
     case .success(let read) = readScreenOutline(of: display)
   else { return nil }
   return read
@@ -82,6 +85,9 @@ public final class AppController {
   private let handle: @MainActor () -> String?
   /// Whether the windows are ordered in: false only in tests, which make them and drive them unseen.
   private let showsWindows: Bool
+  /// How a saved seed is read back into a fit: `HandFit.start(reading:)`, which fits a model to a seed's contour and
+  /// takes minutes in a debug build, so a test gives a quick one.
+  private let reading: (Profile) -> (fit: HandFit?, unreadableApart: Bool)
   private(set) var fit: FitWindowController?
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
@@ -98,10 +104,14 @@ public final class AppController {
     self.init(seeds: seeds, handle: handle, showsWindows: true)
   }
 
-  init(seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool) {
+  init(
+    seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
+    reading: @escaping (Profile) -> (fit: HandFit?, unreadableApart: Bool) = { HandFit.start(reading: $0) }
+  ) {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
+    self.reading = reading
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
@@ -125,23 +135,28 @@ public final class AppController {
     }
     let reported = toPanel.apply(notchPoints)
     let existing = existingSeed(display.key, in: seeds)
+    // the corners are saved into the seed, so Screen corners alone has no file to change without one: back home
+    if stage == .screenCorners, existing == nil {
+      onLeave()
+      return
+    }
     let started = HandFit.start(
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)
-    let reading = existing.map { HandFit.start(reading: $0) }
+    let read = existing.map(reading)
     // a saved seed is a person's work and starts the fit; without one, the outline macOS reports does, when it reads;
     // when it does not, the reported box, as ever
-    let outline = outlineStartingFit(of: display, seed: existing)
+    let outline = outlineStartingFit(of: display, seed: existing, reading: reading)
     let outlineFit = outline.map {
       HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
     }
-    let start = reading?.fit ?? outlineFit ?? started
+    let start = read?.fit ?? outlineFit ?? started
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
     // a seed saved from the outline keeps saying so when it is saved again
     let seedOutlineSource =
-      reading?.fit == nil
+      read?.fit == nil
       ? nil
       : existing.flatMap {
         HandFit.outlineSource(
@@ -150,7 +165,7 @@ public final class AppController {
       }
     var session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
-      seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
+      seedUnread: read?.unreadableApart ?? false, startedFromSeed: read?.fit != nil,
       outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
       hole: holeStart
         ?? HoleFit.start(
@@ -191,8 +206,17 @@ public final class AppController {
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
     do {
-      let profile = try session.profile(
-        key: display.key, fingerprint: display.fingerprint, date: today(), contributor: handle)
+      let profile: Profile
+      if session.screenCornersAlone {
+        // the seed as it is on disk now, with only its corners changed
+        guard let seed = existingSeed(display.key, in: seeds) else {
+          throw NotchedError(.profile, "there is no seed to save the screen corners into")
+        }
+        profile = try session.profile(replacingCornersOf: seed, date: today(), contributor: handle)
+      } else {
+        profile = try session.profile(
+          key: display.key, fingerprint: display.fingerprint, date: today(), contributor: handle)
+      }
       let report = try validateProfile(bytes: try profile.fileBytes())
       guard report.ok else {
         throw NotchedError(
@@ -203,12 +227,21 @@ public final class AppController {
       let url = isHole ? try saveHoleSeed(profile, in: seeds) : try saveSeed(profile, in: seeds)
       fit?.close()
       fit = nil
-      let toast =
-        isHole
-        ? SavedToast(
+      let corners = savedScreenCornersNote(in: profile)?.set ?? 0
+      let toast: SavedToast
+      if session.screenCornersAlone {
+        toast = SavedToast(
+          model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth),
+          corners: corners, cornersAlone: true)
+      } else if isHole {
+        toast = SavedToast(
           model: display.key.modelIdentifier, width: Int(session.hole.width), depth: Int(session.hole.height),
-          hole: true)
-        : SavedToast(model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth))
+          hole: true, corners: corners)
+      } else {
+        toast = SavedToast(
+          model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth),
+          corners: corners)
+      }
       showToast(toast, file: url, display: display)
       onLeave()
     } catch {

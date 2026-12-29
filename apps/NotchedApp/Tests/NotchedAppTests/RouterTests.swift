@@ -147,7 +147,10 @@ import Testing
     _ = NSApplication.shared
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let controller = AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
+    // Screen corners saves into the seed, so it runs only with one
+    _ = try saveSeed(try seed("2026-12-01"), in: folder)
+    let controller = AppController(
+      seeds: folder, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) })
     var shown = 0
     let router = assemble(
       controller: controller,

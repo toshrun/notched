@@ -57,7 +57,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
   }
 
   /// The keys of a hole fit cannot reach the corners run alone: after Backspace, H and Return, the run is still the
-  /// notch's screen corners, and the Review that says nothing is saved closes the fit rather than saving.
+  /// notch's screen corners, and the Review saves the corners alone, never a hole file.
   @Test func theHoleKeysCannotTurnTheCornersRunAloneIntoAFitThatSaves() {
     var s = session()
     s.start(at: .screenCorners)
@@ -68,8 +68,8 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
       _ = s.press(.lock)
     }
     #expect(s.stage == .review && s.kind == .notch)
-    #expect(s.screenCornersAlone, "the Review says nothing is saved")
-    #expect(s.press(.lock) == .close)
+    #expect(s.screenCornersAlone)
+    #expect(s.press(.lock) == .save)
   }
 
   /// Started at Box after Screen corners, the session is the whole notch fit: its Review saves.
@@ -115,9 +115,8 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(!FitSession.hasRoundedScreenCorner(screenOutline: oneRound, panelWidth: 3024, panelHeight: 1964))
   }
 
-  /// No file holds screen corners yet, so the step run alone saves nothing: Return in its Review closes the fit, and
-  /// the Review says so.
-  @Test func returnThroughTheCornersRunAloneClosesWithNothingSaved() {
+  /// The step run alone saves the corners into the seed: Return in its Review saves, and the Review says where.
+  @Test func returnThroughTheCornersRunAloneSaves() {
     var s = session()
     s.start(at: .screenCorners)
     #expect(s.screenCornersAlone)
@@ -127,45 +126,30 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     }
     #expect(s.stage == .review)
     #expect(s.reviewStatusLine == FitSession.screenCornersAloneStatus)
-    // one Home, filled, that Return and Esc both press: ⏎ is its key, not a hint of its own
-    #expect(s.hud.keys == [KeyHint(keys: "⌫", action: "back")])
-    #expect(s.hud.actions == [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "⏎ esc", action: "Home")])
+    #expect(!s.reviewStatusLine.lowercased().contains("not saved"))
+    #expect(s.hud.keys == [KeyHint(keys: "⏎", action: "save")])
+    #expect(s.hud.actions == FitSession.actions, "Home asks first, as it does when something would be lost")
     #expect(s.hud.caption.isEmpty, "the trust caption is a saved seed's")
     _ = s.press(.refine)
     #expect(s.stage == .review, "Detail refines a notch this step does not fit")
-    let event = s.press(.lock)
-    #expect(event == .close)
+    #expect(s.press(.lock) == .save)
   }
 
-  /// The Review of the corners run alone has nothing to lose, so Esc leaves it at once; Esc still asks first on the
-  /// run's corners, where nudges would be lost, and in a whole fit's Review, which would save.
-  @Test func escInTheReviewOfTheCornersRunAloneLeavesWithNoQuestion() {
+  /// Esc in the Review of the corners run alone asks first, as the Review of a whole fit does: leaving loses them.
+  @Test func escInTheReviewOfTheCornersRunAloneAsks() {
     var s = session()
     s.start(at: .screenCorners)
-    _ = s.press(.right)
-    #expect(s.press(.escape) == .none)
-    #expect(s.confirmingCancel, "a corner nudged is lost by leaving: Esc asks")
-    _ = s.press(.lock)
     for _ in 0..<8 where s.stage == .screenCorners {
       _ = s.press(.right)
       _ = s.press(.lock)
     }
     #expect(s.stage == .review)
-    #expect(s.press(.escape) == .close)
-    #expect(!s.confirmingCancel)
-    var whole = session()
-    for _ in 0..<12 where whole.stage != .review {
-      if whole.stage == .screenCorners { _ = whole.press(.right) }
-      _ = whole.press(.lock)
-    }
-    #expect(whole.stage == .review)
-    #expect(whole.press(.escape) == .none)
-    #expect(whole.confirmingCancel, "a whole fit's Review would save: Esc asks")
+    #expect(s.press(.escape) == .none)
+    #expect(s.confirmingCancel)
   }
 
-  /// A seed already saved for the display asks for a second Return before a whole fit replaces it; run alone, the
-  /// corners replace nothing, so each Return in the Review closes the fit and none asks or saves.
-  @Test func theCornersRunAloneNeverAsksToReplaceASavedSeed() {
+  /// A seed already saved for the display asks for a second Return before the corners replace it, as a whole fit does.
+  @Test func theCornersRunAloneAskToReplaceASavedSeed() {
     var s = session(replacesSeed: true)
     s.start(at: .screenCorners)
     for _ in 0..<8 where s.stage == .screenCorners {
@@ -173,13 +157,13 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
       _ = s.press(.lock)
     }
     #expect(s.stage == .review)
-    #expect(s.press(.lock) == .close)
-    #expect(!s.confirmingReplace)
-    #expect(s.press(.lock) == .close)
+    #expect(s.press(.lock) == .none)
+    #expect(s.confirmingReplace)
+    #expect(s.press(.lock) == .save)
   }
 
   /// Starting over, by R or from the quit card, begins the corners run alone again at its first rounded corner, every
-  /// corner back at its start; the run stays alone, so its Review still saves nothing.
+  /// corner back at its start; the run stays alone, so its Review still saves the corners alone.
   @Test func startingOverFromTheCornersRunAloneBeginsItAgain() {
     for viaQuitCard in [false, true] {
       var s = session(outline: [.topLeft: .square, .topRight: round, .bottomRight: round, .bottomLeft: round])
@@ -203,7 +187,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
         _ = s.press(.lock)
       }
       #expect(s.stage == .review)
-      #expect(s.press(.lock) == .close)
+      #expect(s.press(.lock) == .save)
     }
   }
 

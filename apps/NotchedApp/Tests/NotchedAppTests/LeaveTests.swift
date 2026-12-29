@@ -25,11 +25,28 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
   init(handle: String? = "tester") throws {
     _ = NSApplication.shared
     folder = try temporaryFolder()
-    controller = AppController(seeds: folder, handle: { handle }, showsWindows: false)
+    controller = AppController(
+      seeds: folder, handle: { handle }, showsWindows: false, reading: { _ in (nil, false) })
     controller.onLeave = { [unowned self] in leaves += 1 }
   }
 
   deinit { try? FileManager.default.removeItem(at: folder) }
+
+  /// The seed file's bytes when `seedFirst` saved one.
+  private var seeded: Data?
+
+  /// Saves a seed for the display first, as Screen corners needs one to save into.
+  func seedFirst() throws {
+    let url = try saveSeed(try seed("2026-12-01"), in: folder)
+    seeded = try Data(contentsOf: url)
+  }
+
+  /// The folder holds what it held before the step: nothing, or the seed `seedFirst` saved, byte for byte.
+  func expectNothingWritten() throws {
+    let url = folder.appendingPathComponent(seedFileName(macKey))
+    #expect(try files(in: folder) == (seeded == nil ? [] : [seedFileName(macKey)]))
+    if let seeded { #expect(try Data(contentsOf: url) == seeded) }
+  }
 
   var fit: FitWindowController { get throws { try #require(controller.fit, "the fit is open") } }
 }
@@ -40,6 +57,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
   @Test(arguments: [Stage.box, .screenCorners])
   @MainActor func escTwiceLeavesOnceAndWritesNothing(_ stage: Stage) throws {
     let step = try Step()
+    if stage == .screenCorners { try step.seedFirst() }
     step.controller.start(display: display(), at: stage)
     let fit = try step.fit
     #expect(fit.model.session.stage == stage)
@@ -49,12 +67,13 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
     #expect(step.leaves == 1)
     #expect(step.controller.fit == nil)
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
   @Test(arguments: [Stage.box, .screenCorners])
   @MainActor func theHomeButtonLeavesOnceAndWritesNothing(_ stage: Stage) throws {
     let step = try Step()
+    if stage == .screenCorners { try step.seedFirst() }
     step.controller.start(display: display(), at: stage)
     let fit = try step.fit
     // what the HUD's Home button and then the card's Home button call
@@ -65,7 +84,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     let confirm = try #require(FitSession.quitActions.first { $0.action == "Home" })
     fit.model.perform(fitKey(for: confirm))
     #expect(step.leaves == 1)
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
   @Test @MainActor func aDeclinedHandleLeavesBeforeTheFitOpens() throws {
@@ -73,7 +92,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     step.controller.start(display: display())
     #expect(step.leaves == 1)
     #expect(step.controller.fit == nil)
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
   /// A stage the fit cannot start at, as Screen corners on a screen with no rounded corner, opens no fit: it leaves
@@ -83,7 +102,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     step.controller.start(display: display(), at: .corners)
     #expect(step.leaves == 1)
     #expect(step.controller.fit == nil, "no fit opens")
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
   @Test @MainActor func anEdgeCardFromAStepLeavesWhenItCloses() throws {
@@ -95,7 +114,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     card.onClose()
     #expect(step.leaves == 1)
     #expect(step.controller.card == nil)
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
   @Test @MainActor func returnThroughReviewSavesTheSeedThenLeavesOnce() throws {
@@ -112,63 +131,99 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     #expect(step.controller.toast == nil && step.leaves == 1)
   }
 
-  /// Screen corners run alone fitted no notch, and no file holds screen corners: Return through its Review leaves once
-  /// and writes nothing, so no seed is made from a box nobody fitted.
-  @Test @MainActor func returnThroughTheScreenCornersReviewLeavesOnceAndWritesNothing() throws {
+  /// Screen corners run alone save the corners into the seed that is there and leave once; the seed's notch is as it
+  /// was, and a copy of the seed it replaced is kept.
+  @Test @MainActor func returnThroughTheScreenCornersReviewSavesIntoTheSeedAndLeavesOnce() throws {
     let step = try Step()
+    try step.seedFirst()
+    let before = try #require(existingSeed(macKey, in: step.folder))
     step.controller.start(display: display(), at: .screenCorners)
     let fit = try step.fit
     try returnThroughReview(fit, step)
     #expect(step.leaves == 1)
     #expect(step.controller.fit == nil)
-    #expect(step.controller.toast == nil)
-    #expect(try files(in: step.folder).isEmpty)
+    _ = try #require(step.controller.toast, "the saved toast is up")
+    let after = try #require(existingSeed(macKey, in: step.folder))
+    #expect(after.contour == before.contour && after.id == before.id)
+    #expect(savedScreenCornersNote(in: after)?.set ?? 0 > 0)
+    #expect(
+      try files(in: step.folder) == [
+        seedFileName(macKey), previousURL(of: seedURL(macKey, in: step.folder)).lastPathComponent,
+      ])
   }
 
-  /// The Review of Screen corners run alone saves nothing, so Esc leaves it at once, with no question, writing nothing.
-  @Test @MainActor func escInTheScreenCornersReviewLeavesAtOnce() throws {
+  /// A seed that states corners opens the step with them as they were saved, and opening it writes nothing.
+  @Test @MainActor func screenCornersOpensWithTheSavedOnesAndWritesNothing() throws {
     let step = try Step()
+    let round = PanelCorner(curve: .circular, radius: 60)
+    let saved = try seed("2026-12-01").savingScreenCorners(
+      PanelCorners(topLeft: round, topRight: round, bottomLeft: .square, bottomRight: .square), date: "2026-12-20",
+      contributor: "tester")
+    let url = try saveSeed(saved, in: step.folder)
+    let bytes = try Data(contentsOf: url)
+    step.controller.start(display: display(), at: .screenCorners)
+    let session = try step.fit.model.session
+    let decisions = Dictionary(uniqueKeysWithValues: session.screenCorners.map { ($0.id, $0.decision) })
+    #expect(decisions[.topLeft] == .confirmed && decisions[.topRight] == .confirmed)
+    #expect(session.screenCornerShape(.topRight)?.radius == 60)
+    #expect(session.screenCornerState(.bottomLeft) == .square)
+    #expect(session.screenCornerShape(.topLeft)?.radius == 60)
+    #expect(try Data(contentsOf: url) == bytes)
+    #expect(try files(in: step.folder) == [seedFileName(macKey)])
+  }
+
+  /// With no seed there is no file to save the corners into, and no notch nobody fitted is made into one: back home,
+  /// nothing written.
+  @Test @MainActor func screenCornersWithNoSeedLeavesAtOnceAndWritesNothing() throws {
+    let step = try Step()
+    step.controller.start(display: display(), at: .screenCorners)
+    #expect(step.leaves == 1)
+    #expect(step.controller.fit == nil)
+    try step.expectNothingWritten()
+  }
+
+  /// Esc in the Review of Screen corners run alone asks first, as the corners would be lost: a second Esc leaves with
+  /// the seed as it was.
+  @Test @MainActor func escInTheScreenCornersReviewAsksThenLeavesWritingNothing() throws {
+    let step = try Step()
+    try step.seedFirst()
     step.controller.start(display: display(), at: .screenCorners)
     let fit = try step.fit
     try returnToReview(fit)
     #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(step.leaves == 0 && fit.model.session.confirmingCancel)
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
     #expect(step.leaves == 1)
     #expect(step.controller.fit == nil)
-    #expect(try files(in: step.folder).isEmpty)
+    try step.expectNothingWritten()
   }
 
-  /// The Review of Screen corners run alone shows one Home, filled, that Return and Esc both press: ⏎ is not listed
-  /// apart from it, and a click on it leaves at once, writing nothing.
-  @Test @MainActor func theScreenCornersReviewHasOneHomeThatLeaves() throws {
+  /// The Review of Screen corners run alone lists Save corners, and its Home button asks first.
+  @Test @MainActor func theScreenCornersReviewOffersSaveCornersAndHome() throws {
     let step = try Step()
+    try step.seedFirst()
     step.controller.start(display: display(), at: .screenCorners)
     let fit = try step.fit
     try returnToReview(fit)
     let card = ReviewCard(session: fit.model.session, context: fit.model.review)
-    #expect(card.keys == [KeyHint(keys: "⌫", action: "Back")])
-    let home = try #require(card.actions.last, "the filled button is the rightmost")
-    #expect(home == KeyHint(keys: "⏎ esc", action: "Home"))
-    #expect(card.actions.filter { $0.action == "Home" }.count == 1)
+    #expect(card.keys == [KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "⏎", action: "Save corners")])
+    let home = try #require(card.actions.last)
+    #expect(home == KeyHint(keys: "esc", action: "Home"))
     fit.model.perform(fitKey(for: home))
-    #expect(step.leaves == 1)
-    #expect(try files(in: step.folder).isEmpty)
+    #expect(fit.model.session.confirmingCancel && step.leaves == 0)
+    try step.expectNothingWritten()
   }
 
-  /// A seed file already there stays as it is: Screen corners run alone, then Return through its Review, leaves once
-  /// with that file the only one, unchanged, and no copy of it made. The file's bytes are not a seed, so the fit does
-  /// not start from it (reading a real seed is slow in a debug build); its being there is what counts.
-  @Test @MainActor func theScreenCornersRunAloneLeavesASavedSeedAsItIs() throws {
+  /// A seed that is there is replaced only after a second Return, and the one it replaced is kept beside it.
+  @Test @MainActor func theFirstReturnInTheReviewWritesNothing() throws {
     let step = try Step()
-    let seed = step.folder.appendingPathComponent(seedFileName(macKey))
-    let saved = Data("a seed saved before".utf8)
-    try saved.write(to: seed)
+    try step.seedFirst()
     step.controller.start(display: display(), at: .screenCorners)
     let fit = try step.fit
-    #expect(fit.model.session.replacesSeed, "the fit knows a seed is there")
-    try returnThroughReview(fit, step)
-    #expect(step.leaves == 1)
-    #expect(try files(in: step.folder) == [seedFileName(macKey)])
-    #expect(try Data(contentsOf: seed) == saved)
+    try returnToReview(fit)
+    fit.apply(.lock, shift: false)
+    #expect(fit.model.session.confirmingReplace && step.leaves == 0)
+    try step.expectNothingWritten()
   }
 
   /// Return until the Review, nudging each screen corner so Return asks nothing.

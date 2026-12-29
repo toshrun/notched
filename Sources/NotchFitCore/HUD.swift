@@ -84,12 +84,6 @@ extension FitSession {
   /// step for the home screen; ⌘Q and the app menu quit the app.
   public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Home")]
 
-  /// The controls of the Review of the screen corners run alone, which has nothing to lose: one Home, filled, that
-  /// Return and Esc both press, and that leaves at once with no question.
-  public static let screenCornersAloneReviewActions = [
-    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "⏎ esc", action: "Home"),
-  ]
-
   /// The card Esc opens before leaving: its question, and its buttons with their keys, the primary rightmost.
   public static let quitQuestion = "Leave without saving?"
   public static let quitNote = "Nothing is saved. A seed or hole file already saved stays as it is."
@@ -219,9 +213,7 @@ extension FitSession {
     case .review where screenCornersAlone:
       content.target = "Review"
       content.goal = Self.screenCornersAloneGoal
-      // ⏎ is the Home button's key here, beside Esc, so it is not listed among the key hints as well
-      content.keys = [KeyHint(keys: "⌫", action: "back")]
-      content.actions = Self.screenCornersAloneReviewActions
+      content.keys = [KeyHint(keys: "⏎", action: "save")]
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
@@ -533,12 +525,18 @@ extension FitSession {
   public static let holeReviewStatus =
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
-  /// The Review's goal for the screen corners run alone, which saves nothing.
-  public static let screenCornersAloneGoal = "Goal: the screen corners follow the bezel you saw."
+  /// The Review's goal for the screen corners run alone.
+  public static let screenCornersAloneGoal = "Goal: the screen corners follow the bezel you saw; then save."
 
-  /// The line under the rows of the screen corners run alone: they are not saved, and Return goes home.
+  /// The line under the rows of the screen corners run alone: where they go, and what stays.
   public static let screenCornersAloneStatus =
-    "The screen corners are not saved yet: no file holds them. ⏎ goes home with nothing written."
+    "Saved in the seed, beside the notch, which stays exactly as it was. A corner left unmeasured is left out."
+
+  /// The heading of where a whole fit saves: the screen corners go into the file with it.
+  public static let savesWithScreenCorners = "Saves to, with the screen corners"
+
+  /// The heading of where the screen corners run alone save: into the seed, beside the notch.
+  public static let savesScreenCornersAlone = "Saves the screen corners to"
 
   /// The line under the rows of what is being fitted.
   public var reviewStatusLine: String {

@@ -33,6 +33,9 @@ private func longestModelIdentifier() throws -> String {
     ("profile", home(.ready(display()), published: [try measuredProfile()], seed: try seed("2026-12-20"))),
     ("seed", home(.ready(display()), seed: try seed("2026-12-20"))),
     ("neither", home(.ready(display()))),
+    ("corners-four", home(.ready(display()), seed: try seedWithCorners(4))),
+    ("corners-two", home(.ready(display()), seed: try seedWithCorners(2))),
+    ("corners-none", home(.ready(display()), seed: try seedWithCorners(0))),
     ("screen-corners-unavailable", home(.ready(display()), screenCorners: squareCorners)),
     ("no-built-in-display", home(.noBuiltInDisplay)),
     ("scaled", home(.scaled(display(mode: (3600, 2338), points: (1800, 1169))), published: [try publishedProfile()])),
@@ -40,6 +43,19 @@ private func longestModelIdentifier() throws -> String {
     ("longest profile", home(.ready(long), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
     ("longest blocked", home(.noBuiltInDisplay, model: longestModel)),
   ]
+}
+
+/// A seed fitted on 2026-12-20 whose corners were saved on 2026-12-22 by the Screen corners step alone: `count` of the
+/// four are stated.
+private func seedWithCorners(_ count: Int) throws -> Profile {
+  let round = PanelCorner(curve: .circular, radius: 60)
+  let all = [round, round, .square, round]
+  let corners =
+    count == 0
+    ? nil
+    : PanelCorners(
+      topLeft: all[0], topRight: all[1], bottomLeft: count > 2 ? all[2] : nil, bottomRight: count > 3 ? all[3] : nil)
+  return try seed("2026-12-20").savingScreenCorners(corners, date: "2026-12-22", contributor: "tester")
 }
 
 /// What `view` draws, by SwiftUI at 2× inside `margin` points of clear space on every side, with no animation.
@@ -240,7 +256,10 @@ struct HomeStillTests {
   @Test @MainActor func theHomeScreenInEachState() throws {
     let folder = try #require(shotsFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let wanted = ["profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled"]
+    let wanted = [
+      "profile", "seed", "neither", "corners-four", "corners-two", "corners-none", "no-built-in-display",
+      "screen-corners-unavailable", "scaled",
+    ]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
       try write(image, to: folder.appendingPathComponent("home-\(name).png"))
@@ -255,6 +274,14 @@ struct HomeStillTests {
     try write(image, to: folder.appendingPathComponent("notchfit-saved.png"))
   }
 
+  /// The card shown after the Screen corners step saves.
+  @Test @MainActor func theSavedCardOfTheCorners() throws {
+    let folder = try #require(shotsFolder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let toast = SavedToast(model: "Mac17,2", width: 368, depth: 64, corners: 3, cornersAlone: true)
+    try write(try render(ToastCard(toast: toast)), to: folder.appendingPathComponent("notchfit-saved-corners.png"))
+  }
+
   /// The Review of Screen corners run alone from home, reached with Return as a person reaches it.
   @Test @MainActor func theScreenCornersReviewRunAlone() throws {
     let folder = try #require(shotsFolder)
@@ -262,7 +289,10 @@ struct HomeStillTests {
     _ = NSApplication.shared
     let seeds = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: seeds) }
-    let controller = AppController(seeds: seeds, handle: { "tester" }, showsWindows: false)
+    // Screen corners saves into a seed, so one is there; reading it back takes minutes in a debug build, so it is not
+    _ = try saveSeed(try seed("2026-12-20"), in: seeds)
+    let controller = AppController(
+      seeds: seeds, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) })
     controller.start(display: display(), at: .screenCorners)
     let fit = try #require(controller.fit)
     for _ in 0..<8 where fit.model.session.stage == .screenCorners {
@@ -270,7 +300,10 @@ struct HomeStillTests {
       fit.apply(.lock, shift: false)
     }
     try #require(fit.model.session.stage == .review)
-    let image = try render(ReviewCard(session: fit.model.session, context: fit.model.review))
+    // the folder is a temporary one: the picture shows where a seed is kept
+    var context = fit.model.review
+    context.seedPath = "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json"
+    let image = try render(ReviewCard(session: fit.model.session, context: context))
     try write(image, to: folder.appendingPathComponent("screen-corners-alone-review.png"))
   }
 
