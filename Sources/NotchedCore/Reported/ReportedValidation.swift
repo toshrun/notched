@@ -12,7 +12,13 @@ public struct ReportedValidation: Equatable, Sendable {
 /// How far a stored cut-out rectangle may lie from the one its other fields give, px: the record's own resolution.
 private let rectangleTolerance = 0.0011
 
+/// The problem a `reported-geometry/1` record with an outline has: named ahead of the schema's violations.
+private let outlineNeedsSchema2 =
+  "outline-needs-schema-2: schema \(ReportedGeometry.firstSchemaName) has no outline; it needs \(ReportedGeometry.schemaName)"
+
 /// Validates a record document against `schema/reported-geometry.schema.json`, then the named rules:
+/// - `outline-needs-schema-2`: only a `reported-geometry/2` record holds an `outline`; named ahead of the schema's
+///   violations, as a `reported-geometry/1` record with one fails the schema too;
 /// - `areas-unpaired`: the two auxiliary areas are both present or both null;
 /// - `native-mismatch`: `mode.native` is whether the framebuffer is the key's panel size;
 /// - `id-mismatch`: `id` is the id the fields give;
@@ -27,7 +33,10 @@ public func validateReportedGeometry(_ document: JSONValue) -> ReportedValidatio
     return ReportedValidation(problems: ["the reported-geometry schema cannot be read: \(error)"], record: nil)
   }
   guard violations.isEmpty else {
-    return ReportedValidation(problems: violations.map(\.description), record: nil)
+    let named =
+      document["schema"]?.stringValue == ReportedGeometry.firstSchemaName && document["outline"] != nil
+      ? [outlineNeedsSchema2] : []
+    return ReportedValidation(problems: named + violations.map(\.description), record: nil)
   }
   let record: ReportedGeometry
   do {
@@ -52,6 +61,7 @@ public func validateReportedGeometry(bytes: [UInt8]) -> ReportedValidation {
 /// The named rules alone, for a decoded record.
 func semanticProblems(_ r: ReportedGeometry) -> [String] {
   var out: [String] = []
+  if r.schema == ReportedGeometry.firstSchemaName && r.outline != nil { out.append(outlineNeedsSchema2) }
   if (r.auxiliaryTopLeftArea == nil) != (r.auxiliaryTopRightArea == nil) {
     out.append("areas-unpaired: auxiliaryTopLeftArea and auxiliaryTopRightArea are both present or both null")
   }

@@ -129,7 +129,8 @@ private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "ce
     for p in problems { #expect(message.contains(p), "missing: \(p)") }
   }
 
-  /// `report --contribute --json` gives the record's envelope with the file it wrote and the form's address.
+  /// `report --contribute --json` gives the record's envelope with the file it wrote, the form's address, and whether the
+  /// address carries the record.
   @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func reportContributeJSONNamesTheFileAndTheForm() throws {
     let dir = try scratch()
@@ -139,8 +140,9 @@ private let badProfile = Array(#"{"schema": "notched-profile/0.0", "status": "ce
     #expect(r.status == 0, "\(r.stderr)")
     #expect(r.stdout.split(separator: "\n").count == 1)
     let doc = try JSONValue.parse(Array(r.stdout.utf8))
-    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "trust", "record", "file", "form"])
+    #expect(Set(try #require(doc.objectValue).keys) == ["ok", "trust", "record", "file", "form", "recordInForm"])
     #expect(doc["file"] == .string(file) && FileManager.default.fileExists(atPath: file))
     #expect(doc["form"]?.stringValue?.hasPrefix(formPrefix + "submit-record.yml&record=") == true)
+    #expect(doc["recordInForm"] == .bool(true), "a record with the outline still fits in the address")
   }
 }
