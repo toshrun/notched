@@ -30,7 +30,7 @@ The blocks leave out the artifact uploads, the check that the tests left the `No
 
 After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, run `sh scripts/embed-profiles.sh`: the library carries a compiled-in copy, and `EmbeddedDataTests` fail when it differs from the files. Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit module's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The shared design library is vendored in `vendor/Rigging` (see `docs/design/rules.md`). The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read: with only the earlier variable set, the four tests skip without a message. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
-`.gitattributes` merges `CHANGELOG.md` by keeping both sides' lines, so two pull requests adding a line under Unreleased do not conflict. After a merge, read the Unreleased section for a line kept twice or a heading repeated.
+`.gitattributes` merges `CHANGELOG.md` by keeping both sides' lines, so two pull requests adding a line under the newest section do not conflict. After a merge, read the newest section for a line kept twice or a heading repeated.
 
 ## Documentation pictures
 
@@ -51,26 +51,26 @@ swift package update --package-path apps/NotchedApp
 
 ## Releasing
 
-A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
+A release is a tag named like the version (`0.5.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
 
 1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift` and `CFBundleShortVersionString` in `apps/Measure/Resources/Info.plist` and `apps/NotchedApp/Resources/Info.plist` to the same version, add the version's section to `CHANGELOG.md`, commit, and land the commit on `main` through a pull request. Wait for the `ci` run on `main` to pass.
 2. Fetch, then check the committed script and the version committed on `origin/main`, not working-copy edits; exit 0 is required:
 
    ```sh
-   git fetch origin && git show origin/main:scripts/check-release-version.sh | sh -s -- 0.4.0 origin/main
+   git fetch origin && git show origin/main:scripts/check-release-version.sh | sh -s -- 0.5.0 origin/main
    ```
 
-3. Tag the commit `origin/main` points at and push the tag: `git tag 0.4.0 origin/main && git push origin 0.4.0`.
-4. The workflow checks the tag against `Notched.version` and both `CFBundleShortVersionString` values, runs `swift test -c release` and writes and checks the release files on Linux (`swift:6.0.3`) and on macOS (the default Xcode of the `macos-26` runner image), compares them byte for byte, and attaches `notched-0.4.0-macos-arm64.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
+3. Tag the commit `origin/main` points at and push the tag: `git tag 0.5.0 origin/main && git push origin 0.5.0`.
+4. The workflow checks the tag against `Notched.version` and both `CFBundleShortVersionString` values, runs `swift test -c release` and writes and checks the release files on Linux (`swift:6.0.3`) and on macOS (the default Xcode of the `macos-26` runner image), compares them byte for byte, and attaches `notched-0.5.0-macos-arm64.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
 
-The archive is for macOS on Apple silicon (arm64), the architecture of the `macos-26` runner that builds it; an Intel Mac builds from a checkout. It holds `notched` and `notched-mcp` (both built on that runner and not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binaries read them from their own folder, so the three stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.4.0-macos-arm64.tar.gz` and `SHA256SUMS`.
+The archive is for macOS on Apple silicon (arm64), the architecture of the `macos-26` runner that builds it; an Intel Mac builds from a checkout. It holds `notched` and `notched-mcp` (both built on that runner and not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binaries read them from their own folder, so the three stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.5.0-macos-arm64.tar.gz` and `SHA256SUMS`.
 
 To check a download:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-tar xzf notched-0.4.0-macos-arm64.tar.gz
-(cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
+tar xzf notched-0.5.0-macos-arm64.tar.gz
+(cd notched-0.5.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
 Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests, and Notched Measure (macOS 15) is left out. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
