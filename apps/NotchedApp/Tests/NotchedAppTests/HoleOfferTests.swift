@@ -193,7 +193,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     #expect(!stated.quitIsTheNextStep)
   }
 
-  @Test func fitHoleIsFilledOnlyWhereASourceStatesAHole() {
+  @Test @MainActor func fitHoleIsFilledOnlyWhereASourceStatesAHole() {
     #expect(HomeButtons.holeIsPrimary(on: .holeStated))
     #expect(!HomeButtons.holeIsPrimary(on: .noNotch))
   }
