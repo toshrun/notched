@@ -65,19 +65,32 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   return try #require(try validateProfile(bytes: [UInt8](bytes)).profile)
 }
 
-/// The three tabs with the look, the inspector with `profile` open.
+/// `tab` as the window holds it: inset by the window's padding, with the look behind it.
+@MainActor func inWindow<V: View>(_ tab: V) -> some View {
+  tab.windowInset().measureLook()
+}
+
+/// The three tabs in the window, the inspector with `profile` open.
 @MainActor private func tabs(_ model: AppModel, inspecting profile: Profile) -> [(String, AnyView)] {
   model.inspected = profile
   return [
-    ("measure", AnyView(MeasureTab(model: model).measureLook())),
-    ("report", AnyView(ReportTab(model: model).measureLook())),
-    ("inspector", AnyView(InspectorTab(model: model).measureLook())),
+    ("measure", AnyView(inWindow(MeasureTab(model: model)))),
+    ("report", AnyView(inWindow(ReportTab(model: model)))),
+    ("inspector", AnyView(inWindow(InspectorTab(model: model)))),
   ]
 }
 
 /// The look as pixels and as windows: docs/design/rules.md R1.
 @Suite(.serialized) struct LookRenderTests {
   private static let tabSize = CGSize(width: 760, height: 620)
+
+  /// The window's padding round a tab, in points: the first column a probe tab fills, drawn at 2x.
+  @MainActor private func windowPadding() throws -> Int {
+    let image = try #require(try render(inWindow(Color.red), size: CGSize(width: 100, height: 100)).cgImage)
+    let data = try pixels(image)
+    let column = try #require((0..<image.width).first { x in data[(100 * image.width + x) * 4] > 200 }, "a probe")
+    return column / 2
+  }
 
   /// A colour's sRGB bytes.
   private func bytes(_ colour: NSColor) throws -> [Int] {
@@ -165,13 +178,19 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
       let model = AppModel()
       ReportFixture.show(nil, in: model)
       #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
-      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
       let width = Int(Self.tabSize.width)
-      // the buttons' row is the pane's first, 28 pt high; the list left of the pane is at most 280 pt wide
-      let lit = try columns(of: accent, in: image, rows: 0..<28).filter { $0 >= 300 }
+      let padding = try windowPadding()
+      // the buttons' row is the pane's first, 28 pt high, under the window's padding; the list left of the pane is at
+      // most 280 pt wide
+      let lit = try columns(of: accent, in: image, rows: padding..<(padding + 28)).filter { $0 >= 300 }
       #expect(lit.count > 2000, "Reduce selected is drawn in the accent: \(lit.count) pixels")
       #expect(lit.allSatisfy { $0 >= width / 2 }, "the accent button sits at the right: from \(lit.min() ?? 0) pt")
-      #expect(lit.contains { $0 >= width - 4 }, "the accent button ends at the right edge: at \(lit.max() ?? 0) pt")
+      let end = lit.max() ?? 0
+      #expect(
+        abs(end - (width - padding)) <= 1,
+        "the accent button ends at \(end) pt, not the window's padding \(padding) pt in from the right edge")
+      #expect(width - end >= 4, "the accent button keeps at least 4 pt from the right edge: \(width - end) pt")
     }
   }
 
@@ -179,19 +198,20 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   /// the row, and not across the pane from them.
   @Test @MainActor func theReducingSpinnerSitsJustLeftOfTheButtons() throws {
     let window = try bytes(NSColor(Look.window))
+    let padding = try windowPadding()
     try withTemporaryStorageRoot {
       let model = AppModel()
       ReportFixture.show(nil, in: model)
       /// The columns, in points, where the buttons' row draws other than the window colour, from the pane's left: the
-      /// split's divider is at 279 pt.
+      /// split's divider is at 279 pt in the tab, the window's padding further right.
       @MainActor func drawn() throws -> [Int] {
-        let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+        let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
         let data = try pixels(image)
         var found: Set<Int> = []
-        for y in 0..<(2 * Int(Look.buttonHeight)) {
-          for x in (2 * 281)..<image.width {
+        for y in (2 * padding)..<(2 * (padding + Int(Look.buttonHeight))) {
+          for x in (2 * (281 + padding))..<image.width {
             let i = (y * image.width + x) * 4
-            if !(0..<3).allSatisfy({ abs(Int(data[i + $0]) - window[$0]) <= 6 }) { found.insert(x / 2) }
+            if !(0..<3).allSatisfy({ abs(Int(data[i + $0]) - window[$0]) <= 6 }) { found.insert(x / 2 - padding) }
           }
         }
         return found.sorted()
@@ -213,16 +233,17 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     try withTemporaryStorageRoot {
       let model = AppModel()
       ReportFixture.show(nil, in: model)
-      let image = try #require(try render(ReportTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
       let data = try pixels(image)
+      let inset = 2 * (try windowPadding())
       // in pixels, at 2x: whether (x, y) draws other than the window colour
       func drawn(_ x: Int, _ y: Int) -> Bool {
         let i = (y * image.width + x) * 4
         return !(0..<3).allSatisfy { abs(Int(data[i + $0]) - window[$0]) <= 6 }
       }
-      let rows = 0..<image.height
-      // the split's divider is the first column right of the list's 200 pt drawn from top to bottom; the pane starts
-      // right of it
+      let rows = inset..<(image.height - inset)
+      // the split's divider is the first column right of the list's 200 pt drawn from top to bottom of the tab; the
+      // pane starts right of it
       let divider = try #require((400..<image.width).first { x in rows.allSatisfy { drawn(x, $0) } }, "a divider")
       let pane = try #require((divider..<image.width).first { x in !rows.allSatisfy { drawn(x, $0) } })
       let left = try #require((pane..<image.width).first { x in rows.contains { drawn(x, $0) } }, "the pane's content")
@@ -231,6 +252,31 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
       #expect(
         (padding..<(padding + 4)).contains(left - pane),
         "the content starts \(Double(left - pane) / 2) pt right of the divider, not \(padding / 2) pt")
+    }
+  }
+
+  /// The window keeps the Report tab's content off its edges: nothing but the window colour is drawn within 4 pt of the
+  /// left, top or right edge, as design rule R1 asks of labels.
+  @Test @MainActor func theReportTabsContentKeepsFourPointsFromTheWindowsEdges() throws {
+    let window = try bytes(NSColor(Look.window))
+    try withTemporaryStorageRoot {
+      let model = AppModel()
+      ReportFixture.show(nil, in: model)
+      let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
+      let data = try pixels(image)
+      let band = 2 * 4
+      func drawn(_ x: Int, _ y: Int) -> Bool {
+        let i = (y * image.width + x) * 4
+        return !(0..<3).allSatisfy { abs(Int(data[i + $0]) - window[$0]) <= 6 }
+      }
+      let edges: [(String, Bool)] = [
+        ("left", (0..<band).contains { x in (0..<image.height).contains { drawn(x, $0) } }),
+        ("right", ((image.width - band)..<image.width).contains { x in (0..<image.height).contains { drawn(x, $0) } }),
+        ("top", (0..<band).contains { y in (0..<image.width).contains { drawn($0, y) } }),
+      ]
+      for (side, touched) in edges {
+        #expect(!touched, "content is drawn within 4 pt of the window's \(side) edge")
+      }
     }
   }
 
@@ -579,7 +625,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     try withTemporaryStorageRoot {
       let model = AppModel()
       model.inspected = try syntheticProfile()
-      let image = try #require(try render(InspectorTab(model: model).measureLook(), size: Self.tabSize).cgImage)
+      let image = try #require(try render(inWindow(InspectorTab(model: model)), size: Self.tabSize).cgImage)
       let data = try pixels(image)
       // in pixels, at 2x: the sRGB bytes at (x, y)
       func colour(_ x: Int, _ y: Int) -> [Int] {
@@ -760,7 +806,7 @@ struct SnapshotTests {
         guard let height = heights[name] else { continue }
         try save(try #require(try render(view, size: CGSize(width: 760, height: height)).cgImage), name, in: folder)
       }
-      let report = AnyView(ReportTab(model: model).measureLook())
+      let report = AnyView(inWindow(ReportTab(model: model)))
       for (name, shown, open, height) in [
         ("report-closed", passing, false, 620.0), ("report-open", passing, true, 1620),
         ("report-failed", failing, false, 620),
