@@ -388,7 +388,8 @@ private let pinnedV2Digests = (
     let reread = validateReportedGeometry(bytes: try r.fileBytes())
     #expect(reread.record?.outline == ReportedOutlineFixture.read, "the outline survives the file")
     // the outline is sealed in the digest: a record without it hashes differently
-    #expect(r.digest != (try ReportedGeometry(syntheticReportedInputs(), libraryVersion: "0.6.0")).digest)
+    let withoutOutline = try ReportedGeometry(syntheticReportedInputs(), libraryVersion: "0.6.0")
+    #expect(r.digest != withoutOutline.digest)
   }
 
   @Test func aRecordWithAReasonValidates() throws {
@@ -432,7 +433,8 @@ private let pinnedV2Digests = (
         try Data(try r.fileBytes()).write(to: url)
       }
       let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
-      #expect(stored == (try r.fileBytes()), "\(name) differs from this implementation")
+      let encoded = try r.fileBytes()
+      #expect(stored == encoded, "\(name) differs from this implementation")
       let report = validateReportedGeometry(bytes: stored)
       #expect(report.problems == [], "\(name)")
       #expect(report.record == r)

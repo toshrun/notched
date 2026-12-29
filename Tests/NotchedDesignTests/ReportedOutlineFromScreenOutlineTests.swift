@@ -27,6 +27,7 @@ import Testing
     #expect(abs(read.source.scale - 1.001428) < 1e-4)
     #expect(ReportedOutline(scaled) == .read(scale: 1.001, fits: read.source.fits))
     let own = ScreenOutlineTests.read()
-    #expect(ReportedOutline(own) == .read(scale: 1, fits: try own.get().source.fits))
+    let ownRead = try own.get()
+    #expect(ReportedOutline(own) == .read(scale: 1, fits: ownRead.source.fits))
   }
 }
