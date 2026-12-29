@@ -60,19 +60,52 @@ public struct ContributingMac: Sendable {
   }
 }
 
+/// The "Submit a reported record" form for one record: its address, and whether the record was left out of it.
+public struct RecordForm: Sendable, Equatable {
+  /// The form's address, with the version and, unless `recordLeftOut`, the record filled in.
+  public let address: String
+  /// The record would have made the address longer than the limit, so the person pastes the file into the form.
+  public let recordLeftOut: Bool
+}
+
 extension Operations {
+  /// The longest form address that carries the record, in characters: under the 8,192 that servers commonly refuse,
+  /// and far above a record with an outline (about 3,300).
+  public static let formAddressLimit = 8000
+
   /// The page that opens a record contribution with the record and the version already filled in: the repository's
-  /// "Submit a reported record" issue form. Opening it posts nothing; the person reviews and submits it.
-  public static func contributionURL(record: ReportedGeometry, version: String) throws -> String {
+  /// "Submit a reported record" issue form. When the record would make the address longer than `limit` characters, the
+  /// address carries the version alone and `recordLeftOut` is true. Opening it posts nothing; the person reviews and
+  /// submits it.
+  public static func contributionURL(record: ReportedGeometry, version: String, limit: Int = formAddressLimit) throws
+    -> RecordForm
+  {
     let text = String(decoding: try record.fileBytes(), as: UTF8.self)
-    return formAddress(template: "submit-record.yml", [("record", text), ("version", version)])
+    let full = formAddress(template: "submit-record.yml", [("record", text), ("version", version)])
+    guard full.count > limit else { return RecordForm(address: full, recordLeftOut: false) }
+    return RecordForm(address: formAddress(template: "submit-record.yml", [("version", version)]), recordLeftOut: true)
   }
 
-  /// `report --contribute --json`: the record's envelope with the file it was written to and the form's address.
-  public static func reportContributionJSON(record: ReportedGeometry, file: String, form: String) -> JSONValue {
+  /// The line that says the record was left out of the form's address, and to paste the file at `file` instead.
+  public static func recordLeftOutNote(file: String, limit: Int = formAddressLimit) -> String {
+    "record: left out of the address, which would be over \(limit) characters; paste the contents of \(file) into the form's Record field"
+  }
+
+  /// `report --contribute`'s lines for standard error: the file written, what the record holds, the form's address,
+  /// and, when the record is left out of the address, the line that says to paste the file at `file`.
+  public static func contributionLines(record: ReportedGeometry, file: String, form: RecordForm) -> [String] {
+    var lines = ["wrote \(file)", contributionNotice(record: record), "contribution form: \(form.address)"]
+    if form.recordLeftOut { lines.append(recordLeftOutNote(file: file)) }
+    return lines
+  }
+
+  /// `report --contribute --json`: the record's envelope with the file it was written to, the form's address, and
+  /// whether the address carries the record (`recordInForm`).
+  public static func reportContributionJSON(record: ReportedGeometry, file: String, form: RecordForm) -> JSONValue {
     var o = reportedGeometryJSON(record).objectValue ?? [:]
     o["file"] = .string(file)
-    o["form"] = .string(form)
+    o["form"] = .string(form.address)
+    o["recordInForm"] = .bool(!form.recordLeftOut)
     return .object(o)
   }
 
@@ -147,6 +180,6 @@ extension Operations {
   public static func contributionNotice(record: ReportedGeometry) -> String {
     let k = record.key
     return
-      "The record holds the model (\(k.modelIdentifier)), the panel (\(k.panelWidth)×\(k.panelHeight)), the display's vendor and product ids, the macOS version and build (\(record.os.version), \(record.os.build)), the current display mode, and the cut-out rectangle macOS reports. It holds no serial number, host name, user name, path, or date. This tool posts nothing: the page it opens is a form to review and submit."
+      "The record holds the model (\(k.modelIdentifier)), the panel (\(k.panelWidth)×\(k.panelHeight)), the display's vendor and product ids, the macOS version and build (\(record.os.version), \(record.os.build)), the current display mode, the cut-out rectangle macOS reports, and, when macOS gives it, the outline's fitted corners and notch pieces and its scale: numbers only. It holds no serial number, host name, user name, path, or date. This tool posts nothing: the page it opens is a form to review and submit."
   }
 }

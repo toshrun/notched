@@ -1,6 +1,7 @@
 import Foundation
 import NotchedCore
 import NotchedProfiles
+import NotchedTestSupport
 import NotchedTools
 import Testing
 
@@ -71,6 +72,15 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
   var inputs = loaded.inputs
   inputs.osBuild = build
   return try ReportedGeometry(inputs)
+}
+
+/// The record at `path` made again holding `outline`.
+private func record(_ path: String = nativeRecordPath, build: String? = nil, outline: ReportedOutline) throws
+  -> ReportedGeometry
+{
+  var inputs = try loadReportedGeometry(atPath: path).inputs
+  if let build { inputs.osBuild = build }
+  return try ReportedGeometry(inputs, outline: outline)
 }
 
 @Suite struct ModelCoverageTests {
@@ -201,6 +211,21 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
     #expect(c.rows[1].records.records == 0 && c.rows[1].records.osBuilds == 0 && c.rows[1].records.modes == 0)
   }
 
+  /// Two records whose outline was read, one copied, count 2; a record holding only the reason and one with no outline
+  /// count none.
+  @Test func recordsCountThoseThatCarryAnOutline() throws {
+    let native = try record(outline: ReportedOutlineFixture.read)
+    let scaled = try record(scaledRecordPath, outline: ReportedOutlineFixture.read)
+    let reason = try record(build: "0B1", outline: .notRead(.noPath))
+    let v1 = try record(build: "0C2")
+    let c = coverage(testCatalogue(), records: [native, scaled, reason, v1, native])
+    let counts = c.rows[0].records
+    #expect(counts.records == 4)
+    #expect(counts.withOutline == 2, "native and scaled; the reason and the v1 record carry none, the copy counts once")
+    #expect(c.json["models"]?[0]?["records"]?["withOutline"] == .integer(2))
+    #expect(c.rows[1].records.withOutline == 0)
+  }
+
   /// A profile or record of a model the catalogue lacks, or of another panel than the catalogue's, is listed apart and
   /// never counted in a row.
   @Test func unmatchedInputsAreListedApart() throws {
@@ -276,7 +301,8 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
     let measured = try promoted(base, to: .measured, id: "test-measured")
     let unknown = try rekeyed(base, model: "Test9,9", id: "test-unknown")
     let c = coverage(
-      testCatalogue(), profiles: [base, measured, unknown], records: [try record(), try record(scaledRecordPath)])
+      testCatalogue(), profiles: [base, measured, unknown],
+      records: [try record(), try record(scaledRecordPath, outline: ReportedOutlineFixture.read)])
     let json = c.json
     let lines = c.markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     func cells(_ line: String) -> [String] {
@@ -300,15 +326,17 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
       #expect(row[4] == String(model["records"]?["records"]?.intValue ?? -1))
       #expect(row[5] == String(model["records"]?["osBuilds"]?.intValue ?? -1))
       #expect(row[6] == String(model["records"]?["modes"]?.intValue ?? -1))
+      #expect(row[7] == String(model["records"]?["withOutline"]?.intValue ?? -1))
       if let profile, !profile.isNull {
-        #expect(row[7] == "`\(profile["id"]?.stringValue ?? "")` (\(profile["status"]?.stringValue ?? ""))")
-        #expect(row[8] == profile["scope"]?.stringValue && row[9] == profile["kind"]?.stringValue)
+        #expect(row[8] == "`\(profile["id"]?.stringValue ?? "")` (\(profile["status"]?.stringValue ?? ""))")
+        #expect(row[9] == profile["scope"]?.stringValue && row[10] == profile["kind"]?.stringValue)
       } else {
-        #expect(row[7] == "none" && row[8] == "-" && row[9] == "-")
+        #expect(row[8] == "none" && row[9] == "-" && row[10] == "-")
       }
     }
     #expect(models[0]["profile"]?["status"]?.stringValue == "measured")
     #expect(models[0]["records"]?["modes"]?.intValue == 2)
+    #expect(models[0]["records"]?["withOutline"]?.intValue == 1, "the scaled record carries the outline")
     let uncatalogued = try #require(json["uncatalogued"]?.arrayValue)
     #expect(uncatalogued.count == 1 && c.markdown.contains("| `Test9,9` | 3024 × 1964 | not in the catalogue |"))
     #expect(uncatalogued[0]["reason"]?.stringValue == "not in the catalogue")
@@ -322,7 +350,8 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
     let row = try #require(c.json["models"]?.arrayValue?[2])
     #expect(row["panel"] == .null && row["expectedCutout"] == .null && row["profile"] == .null)
     #expect(
-      c.markdown.contains("| Three \\| pipe | `Test3,1` | not sourced | cut-out unknown | 0 | 0 | 0 | none | - | - |"))
+      c.markdown.contains(
+        "| Three \\| pipe | `Test3,1` | not sourced | cut-out unknown | 0 | 0 | 0 | 0 | none | - | - |"))
     #expect(c.markdown.contains("## Not matching the catalogue\n\nNone.\n"))
   }
 

@@ -163,12 +163,12 @@ Which catalogued Mac models have profiles and records. The committed copy of thi
 
 Catalogue digest: `sha256:7bbfb666145c6526971d582bcc1e837ce2456affa6ca199bfa1b1eda501bd0d2`. Profiles read: 1. Records read: 0.
 
-| Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | With outline | Best profile | Scope | Profile kind | Sources |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | none …
 ```
 
-The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 40 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.
+The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 40 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, how many of those records carry the outline macOS reports, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.
 
 ## Is a model catalogue valid?
 

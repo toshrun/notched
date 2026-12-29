@@ -50,11 +50,11 @@ Code that presents geometry as the real outline requires an `AuthoritativeProfil
 
 Reported geometry is what macOS says about a display, in one mode, on one OS build. It is a second data product beside the profile, and the two never share a type: a record is `ReportedGeometry`, a profile is `Profile`, and neither converts to the other. A record never raises a profile's status, and a profile never needs one. The two meet only through the panel key: a record and a profile with equal keys are for the same panel.
 
-`notched report` writes a record of the built-in display; `notched compare` sets a profile's bounding box against a record's rectangle per edge, as figures and never as a verdict. A record is a JSON document, schema [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json), `reported-geometry/1`. Every object is closed, every key is required, and no field holds free text: every string has a fixed pattern or value.
+`notched report` writes a record of the built-in display; `notched compare` sets a profile's bounding box against a record's rectangle per edge, as figures and never as a verdict. A record is a JSON document, schema [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json), `reported-geometry/2`. Every object is closed, every key but `outline` is required, and no field holds free text: every string has a fixed pattern or value. A `reported-geometry/1` record, which has no `outline`, stays valid: it is read and written back with the same bytes and digest, never rewritten as `/2`.
 
 | Field | Meaning, unit | Source |
 | --- | --- | --- |
-| `schema` | `reported-geometry/1` | |
+| `schema` | `reported-geometry/2`; `reported-geometry/1` in a record made before the outline | |
 | `id` | `reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH` and `-HZhz` when the refresh rate is known; numbers in their shortest form, such as `736.5` | derived from the fields below |
 | `key` | model identifier, panel size in pixels, display vendor and product: the profile key | the same reader as a profile's |
 | `os` | `version`, patch left out when 0, and `build` | `ProcessInfo`, `kern.osversion` |
@@ -64,6 +64,7 @@ Reported geometry is what macOS says about a display, in one mode, on one OS bui
 | `safeAreaInsets` | `top`, `left`, `bottom`, `right`, points | `NSScreen.safeAreaInsets` |
 | `auxiliaryTopLeftArea`, `auxiliaryTopRightArea` | rectangles, points; null on a display that reports no notch | `NSScreen.auxiliaryTopLeftArea`, `auxiliaryTopRightArea` |
 | `cutoutRectangle` | the notch rectangle the frame, the top inset, and the areas imply, in panel pixels, cut to the panel; null when macOS reports none; the derivation is below | derived |
+| `outline` | optional, `reported-geometry/2` only. Read: `{"read": true, "scale": S, "fits": {...}}`, the factor that normalised the path to the frame at 0.001, and each of the eight pieces' curve, radius, exponent and largest deviation in panel pixels, as a profile's `macos-bezel-path` measurement stores `scale` and `fits`. Not read: `{"read": false, "reason": CODE}`, with CODE one of `no-path`, `not-a-bezier-path`, `unequal-scales`, `not-closed`, `degenerate-frame`, `missing-piece`, `irregular-piece`, `unrecognised-piece`. Absent when the record holds none. Reported geometry like the rest: it never raises a profile's status | the outline macOS reports (`NSScreen`'s private bezel path), read and fitted as `notched doctor` does |
 | `libraryVersion` | `Notched.version` when the record was made | |
 | `digest` | `sha256:` and 64 hex digits | below |
 
@@ -75,6 +76,7 @@ The digest is the SHA-256 of the compact canonical JSON of the record without `d
 
 | Problem | Meaning |
 | --- | --- |
+| `outline-needs-schema-2` | a `reported-geometry/1` record holds an `outline`; named ahead of the schema's violations |
 | `areas-unpaired` | one auxiliary area is null and the other is not |
 | `native-mismatch` | `mode.native` disagrees with the framebuffer and the key's panel size |
 | `id-mismatch` | `id` is not the id the fields give |
@@ -250,7 +252,7 @@ An entry of `models`:
 | `modelIdentifier`, `name`, `identifierSources` | As in the catalogue |
 | `panel` | `width`, `height`, and `sources`, as in the catalogue; `null` when the catalogue has none |
 | `expectedCutout` | `kind` and `sources`; `null` when the catalogue has none |
-| `records` | `records`, `osBuilds`, and `modes`: distinct record ids, `os.build` values, and `mode` objects among the records of the row; 0 for none |
+| `records` | `records`, `osBuilds`, `modes`, and `withOutline`: distinct record ids, `os.build` values, and `mode` objects among the records of the row, and distinct ids among those whose `outline` was read (one holding only a `reason` carries none); 0 for none |
 | `cutoutUnknown` | `true` when the row has no `expectedCutout` and no profile: nobody has recorded its cut-out. Apart from `profile: null`, which a model with a known cut-out can have too |
 | `profile` | The best profile, or `null` when the row has none |
 
