@@ -8,7 +8,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Added
 
-- **The hole fit opens on a Mac that reports no notch (#185).** Where macOS reports no rectangle, the Notched app's card offers Fit hole (key 1): on a Mac17,10 to Mac17,13, whose source states a hole, the card says so, Fit hole is the filled button and Return presses it; on any other Mac the person says so by pressing it, and the button is plain. The card says macOS reports no cut-out. The fit starts from a 40 px circle centred near the top, H switches to no notch fit, and the result goes to the `.hole.json` file, never the seed. Not verified on real hardware.
+- **The hole fit opens on a Mac that reports no notch (#185).** Where macOS reports no rectangle, the Notched app's card offers Fit hole (key 1): on a Mac17,10 to Mac17,13, whose source states a hole, the card says so, Fit hole is the filled button and Return presses it; on any other Mac the person says so by pressing it, and the button is plain. The card says macOS reports no cut-out. The fit starts from a 40 px circle centred near the top, H switches to no notch fit, and the result goes to the `.hole.json` file, never the seed. A hole fit on such a Mac goes on while the display's mode is the one it began with, and pauses when the mode or presence changes (#182). Not verified on real hardware.
 
 ### Changed
 

@@ -32,13 +32,25 @@ public func edgeCardOrigin(size: CGSize, screen: CGRect, visible: CGRect) -> CGP
 /// The card a fit pauses behind when the built-in display no longer suits it, or nil when the fit may go on: `fitted`
 /// is the display the fit began on, and `verdict` what the screens say now. Only the built-in display's presence, notch
 /// and mode count; another display coming or going never reaches here.
-func fitPause(verdict: DisplayVerdict, fitted: DisplayFacts) -> EdgeCase? {
+///
+/// A notch fit needs a reported notch, so `.noNotch` and `.holeStated` pause it. A hole fit (`holeOnly`) begins on a
+/// display that reports no rectangle, where those two are its normal state: it goes on while the display's key and
+/// geometry are the ones it began with, and pauses when either changes.
+func fitPause(verdict: DisplayVerdict, fitted: DisplayFacts, holeOnly: Bool = false) -> EdgeCase? {
+  if case .noBuiltInDisplay = verdict { return EdgeCase.noBuiltInDisplay.pausingFit() }
+  if holeOnly {
+    switch verdict {
+    case .ready(let now), .noNotch(let now), .holeStated(let now), .scaled(let now):
+      return now.key == fitted.key && now.geometry == fitted.geometry ? nil : EdgeCase.scaled.pausingFit()
+    case .noBuiltInDisplay: return nil
+    }
+  }
   switch verdict {
   case .ready(let now):
-    now.key == fitted.key && now.geometry == fitted.geometry ? nil : EdgeCase.scaled.pausingFit()
-  case .scaled: EdgeCase.scaled.pausingFit()
-  case .noBuiltInDisplay: EdgeCase.noBuiltInDisplay.pausingFit()
-  case .noNotch: EdgeCase.noNotch.pausingFit()
+    return now.key == fitted.key && now.geometry == fitted.geometry ? nil : EdgeCase.scaled.pausingFit()
+  case .scaled: return EdgeCase.scaled.pausingFit()
+  case .noBuiltInDisplay: return EdgeCase.noBuiltInDisplay.pausingFit()
+  case .noNotch, .holeStated: return EdgeCase.noNotch.pausingFit()
   }
 }
 
@@ -113,6 +125,8 @@ public final class AppController {
   private(set) var screenChanges = 0
   /// The panel and mode the open fit was made for.
   private var fitDisplay: DisplayFacts?
+  /// Whether the open fit is the hole fit alone (`beginHoleOnly`), which pauses by `fitPause`'s hole rules.
+  private var fitIsHoleOnly = false
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
@@ -254,6 +268,9 @@ public final class AppController {
     controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
     controller.onClose = { [weak self] in self?.leaveFit() }
     fit = controller
+    fitDisplay = display
+    fitIsHoleOnly = true
+    watchScreens()
     if showsWindows { controller.show() }
   }
 
@@ -267,6 +284,7 @@ public final class AppController {
     fit?.close()
     fit = nil
     fitDisplay = nil
+    fitIsHoleOnly = false
     if let token = screenObserver { NotificationCenter.default.removeObserver(token) }
     screenObserver = nil
   }
@@ -286,7 +304,8 @@ public final class AppController {
   func displaysChanged() {
     screenChanges += 1
     guard let controller = fit, let fitted = fitDisplay else { return }
-    let edge = fitPause(verdict: DisplayVerdict(displays: displays()), fitted: fitted)
+    let edge = fitPause(
+      verdict: DisplayVerdict(displays: displays()), fitted: fitted, holeOnly: fitIsHoleOnly)
     switch (edge, controller.isPaused) {
     case (let edge?, false):
       controller.pause()
