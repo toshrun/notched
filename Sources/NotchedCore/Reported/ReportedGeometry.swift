@@ -1,12 +1,21 @@
 // ReportedGeometry: what macOS reported about one display, in one mode, on one OS build, as a sealed record
-// (`reported-geometry/1`). It is reported geometry, never the real outline: it shares no Swift type with `Profile`, and
+// (`reported-geometry/2`; a `reported-geometry/1` record is still read and written back as it was). It is reported
+// geometry, never the real outline: it shares no Swift type with `Profile`, and
 // a record never raises a profile's status. A record holds no capture date and no device identity: no serial number,
 // host name, user name, or path.
 
 /// What macOS reported about one display in one mode on one OS build. Geometry in display points has its origin at the
 /// display's top-left, y down; panel pixels have their origin at the panel's top-left, y down.
 public struct ReportedGeometry: Equatable, Sendable {
-  public static let schemaName = "reported-geometry/1"
+  /// The schema a new record is written in.
+  public static let schemaName = "reported-geometry/2"
+  /// The first schema, with no outline: a record decoded from it keeps it, so its bytes and digest stay as they were.
+  public static let firstSchemaName = "reported-geometry/1"
+  /// Every schema a record may state.
+  public static let schemaNames = [firstSchemaName, schemaName]
+
+  /// The schema the record states: `schemaName` for a new record, or the one it was decoded with.
+  public let schema: String
 
   /// `reported-<model>-<panel>-<build>-<pixels>-<points>[-<hz>hz]`: names the display, OS build, and mode.
   public let id: String
@@ -25,6 +34,9 @@ public struct ReportedGeometry: Equatable, Sendable {
   /// The notch rectangle the areas and the top inset imply, in panel pixels, cut to the panel; nil when macOS reports no
   /// notch.
   public let cutoutRectangle: Rect<PanelPixels>?
+  /// The outline macOS reports, fitted, or why it could not be read; nil when the record holds none, as a
+  /// `reported-geometry/1` record never does.
+  public let outline: ReportedOutline?
   /// `Notched.version` when the record was made.
   public let libraryVersion: String
   /// `sha256:` and the hex SHA-256 of the compact canonical JSON without this field.
@@ -78,10 +90,13 @@ public struct ReportedGeometry: Equatable, Sendable {
     }
   }
 
-  /// The record of `inputs`: every length at 0.001, the cut-out rectangle derived, the id made, the digest sealed.
+  /// The record of `inputs` and `outline`, in `schemaName`: every length at 0.001, the cut-out rectangle derived, the
+  /// id made, the digest sealed.
   /// - Throws: `display` when the values make no valid record, such as an external display's, whose model identifier
   ///   is not a Mac's.
-  public init(_ inputs: ReportedInputs, libraryVersion: String = Notched.version) throws {
+  public init(
+    _ inputs: ReportedInputs, outline: ReportedOutline? = nil, libraryVersion: String = Notched.version
+  ) throws {
     let i = inputs.rounded
     let origin = i.screenFrame
     func local(_ r: Rect<GlobalPoints>) -> Rect<DisplayPoints> {
@@ -95,11 +110,11 @@ public struct ReportedGeometry: Equatable, Sendable {
       refreshRate: i.refreshRate > 0 ? i.refreshRate : nil)
     let os = OperatingSystem(version: i.osVersion, build: i.osBuild)
     let draft = ReportedGeometry(
-      id: Self.derivedID(key: i.key, os: os, mode: mode), key: i.key, os: os, mode: mode,
+      schema: Self.schemaName, id: Self.derivedID(key: i.key, os: os, mode: mode), key: i.key, os: os, mode: mode,
       frame: Size(width: origin.width, height: origin.height), visibleFrame: local(i.visibleFrame),
       safeAreaInsets: i.safeAreaInsets, auxiliaryTopLeftArea: i.auxiliaryTopLeftArea.map(local),
       auxiliaryTopRightArea: i.auxiliaryTopRightArea.map(local),
-      cutoutRectangle: reportedCutoutRectangle(notch: i.reportedNotch, geometry: i.geometry),
+      cutoutRectangle: reportedCutoutRectangle(notch: i.reportedNotch, geometry: i.geometry), outline: outline,
       libraryVersion: libraryVersion, digest: "")
     do {
       self = try draft.sealed()
@@ -116,10 +131,12 @@ public struct ReportedGeometry: Equatable, Sendable {
   }
 
   init(
-    id: String, key: ProfileKey, os: OperatingSystem, mode: Mode, frame: Size, visibleFrame: Rect<DisplayPoints>,
-    safeAreaInsets: Insets, auxiliaryTopLeftArea: Rect<DisplayPoints>?, auxiliaryTopRightArea: Rect<DisplayPoints>?,
-    cutoutRectangle: Rect<PanelPixels>?, libraryVersion: String, digest: String
+    schema: String, id: String, key: ProfileKey, os: OperatingSystem, mode: Mode, frame: Size,
+    visibleFrame: Rect<DisplayPoints>, safeAreaInsets: Insets, auxiliaryTopLeftArea: Rect<DisplayPoints>?,
+    auxiliaryTopRightArea: Rect<DisplayPoints>?, cutoutRectangle: Rect<PanelPixels>?, outline: ReportedOutline?,
+    libraryVersion: String, digest: String
   ) {
+    self.schema = schema
     self.id = id
     self.key = key
     self.os = os
@@ -130,6 +147,7 @@ public struct ReportedGeometry: Equatable, Sendable {
     self.auxiliaryTopLeftArea = auxiliaryTopLeftArea
     self.auxiliaryTopRightArea = auxiliaryTopRightArea
     self.cutoutRectangle = cutoutRectangle
+    self.outline = outline
     self.libraryVersion = libraryVersion
     self.digest = digest
   }
@@ -207,8 +225,8 @@ extension ReportedGeometry {
     func rect<S>(_ r: Rect<S>) -> JSONValue {
       .object(["x": n(r.x), "y": n(r.y), "width": n(r.width), "height": n(r.height)])
     }
-    return [
-      "schema": .string(Self.schemaName),
+    var o: [String: JSONValue] = [
+      "schema": .string(schema),
       "id": .string(id),
       "key": .object([
         "modelIdentifier": .string(key.modelIdentifier), "panelWidth": .integer(key.panelWidth),
@@ -232,6 +250,8 @@ extension ReportedGeometry {
       "cutoutRectangle": cutoutRectangle.map { rect($0) } ?? .null,
       "libraryVersion": .string(libraryVersion),
     ]
+    if let outline { o["outline"] = outline.json }
+    return o
   }
 
   /// SHA-256 of the compact canonical serialisation without the `digest` field.
@@ -248,9 +268,10 @@ extension ReportedGeometry {
 
   private func withDigest(_ digest: String) -> ReportedGeometry {
     ReportedGeometry(
-      id: id, key: key, os: os, mode: mode, frame: frame, visibleFrame: visibleFrame, safeAreaInsets: safeAreaInsets,
-      auxiliaryTopLeftArea: auxiliaryTopLeftArea, auxiliaryTopRightArea: auxiliaryTopRightArea,
-      cutoutRectangle: cutoutRectangle, libraryVersion: libraryVersion, digest: digest)
+      schema: schema, id: id, key: key, os: os, mode: mode, frame: frame, visibleFrame: visibleFrame,
+      safeAreaInsets: safeAreaInsets, auxiliaryTopLeftArea: auxiliaryTopLeftArea,
+      auxiliaryTopRightArea: auxiliaryTopRightArea, cutoutRectangle: cutoutRectangle, outline: outline,
+      libraryVersion: libraryVersion, digest: digest)
   }
 
   /// The file form: pretty canonical JSON, ending in a newline.
@@ -286,7 +307,9 @@ extension ReportedGeometry {
       guard let x, !x.isNull else { return nil }
       return try rect(x, what, as: S.self)
     }
-    guard v["schema"]?.stringValue == schemaName else { throw fail("schema is not \(schemaName)") }
+    guard let schema = v["schema"]?.stringValue, schemaNames.contains(schema) else {
+      throw fail("schema is not one of \(schemaNames.joined(separator: ", "))")
+    }
     let k = v["key"]
     let key = ProfileKey(
       modelIdentifier: try str(k?["modelIdentifier"], "key.modelIdentifier"),
@@ -301,7 +324,7 @@ extension ReportedGeometry {
     if let r = m?["refreshRate"], !r.isNull { refresh = try num(r, "mode.refreshRate") }
     let i = v["safeAreaInsets"]
     return ReportedGeometry(
-      id: try str(v["id"], "id"), key: key,
+      schema: schema, id: try str(v["id"], "id"), key: key,
       os: OperatingSystem(version: try str(o?["version"], "os.version"), build: try str(o?["build"], "os.build")),
       mode: Mode(
         framebufferWidth: try int(m?["framebufferWidth"], "mode.framebufferWidth"),
@@ -318,6 +341,7 @@ extension ReportedGeometry {
       auxiliaryTopLeftArea: try optRect(v["auxiliaryTopLeftArea"], "auxiliaryTopLeftArea", as: DisplayPoints.self),
       auxiliaryTopRightArea: try optRect(v["auxiliaryTopRightArea"], "auxiliaryTopRightArea", as: DisplayPoints.self),
       cutoutRectangle: try optRect(v["cutoutRectangle"], "cutoutRectangle", as: PanelPixels.self),
+      outline: try v["outline"].map(ReportedOutline.decode),
       libraryVersion: try str(v["libraryVersion"], "libraryVersion"), digest: digest)
   }
 }

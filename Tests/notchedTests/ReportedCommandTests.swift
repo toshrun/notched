@@ -24,6 +24,10 @@ private let nativeRecord = packageRoot.appendingPathComponent(
   "vectors/reported-geometry-1/record-synthetic-native.json"
 )
 .path
+private let outlineRecord = packageRoot.appendingPathComponent(
+  "vectors/reported-geometry-2/record-synthetic-outline.json"
+)
+.path
 private let scaledRecord = packageRoot.appendingPathComponent(
   "vectors/reported-geometry-1/record-synthetic-scaled.json"
 )
@@ -132,6 +136,14 @@ private func scratch() throws -> URL {
     #expect(j["ok"] == .bool(true) && j["files"]?.arrayValue?.count == 2)
     #expect(j["files"]?[0]?["schema"] == .string("reported-geometry/1"))
     #expect(j["files"]?[1]?["status"] == .string("seed"), "a profile still validates as one")
+    // a reported-geometry/2 record with the outline is a record too, reported with its own schema
+    let v2 = try run(["validate", outlineRecord])
+    #expect(v2.status == 0, "\(v2.stdout)\(v2.stderr)")
+    #expect(v2.stdout.contains("valid record, reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz"))
+    let v2JSON = try JSONValue.parse(try run(["validate", outlineRecord, nativeRecord, "--json"]).stdout)
+    #expect(v2JSON["ok"] == .bool(true))
+    #expect(v2JSON["files"]?[0]?["schema"] == .string("reported-geometry/2"))
+    #expect(v2JSON["files"]?[1]?["schema"] == .string("reported-geometry/1"))
   }
 
   @Test func validateRefusesATamperedRecord() throws {
@@ -169,6 +181,9 @@ private func scratch() throws -> URL {
     let record = try ReportedGeometry.decode(try #require(doc["record"]))
     #expect(validateReportedGeometry(try #require(doc["record"])).ok)
     #expect(record.libraryVersion == Notched.version)
+    // this Mac's record is reported-geometry/2 and keeps the outline macOS reports, or why it was not read
+    #expect(record.schema == "reported-geometry/2" && record.outline != nil)
+    #expect(text.stdout.contains("\noutline: "), "\(text.stdout)")
     // --out writes the file form; standard output never names the path
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
