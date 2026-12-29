@@ -107,6 +107,8 @@ public final class AppController {
   private let displays: @MainActor () -> [DisplayFacts]
   /// The observer of screen changes, present only while a fit is open.
   private(set) var screenObserver: NSObjectProtocol?
+  /// How many screen changes reached `displaysChanged`; a test reads it to see that a closed fit hears none.
+  private(set) var screenChanges = 0
   /// The panel and mode the open fit was made for.
   private var fitDisplay: DisplayFacts?
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
@@ -249,6 +251,7 @@ public final class AppController {
   /// behind a card that says so, keeping every value set; the display back at the fit's own mode goes on from the same
   /// stage. An external display coming or going changes nothing.
   func displaysChanged() {
+    screenChanges += 1
     guard let controller = fit, let fitted = fitDisplay else { return }
     let edge = fitPause(verdict: DisplayVerdict(displays: displays()), fitted: fitted)
     switch (edge, controller.isPaused) {
@@ -268,6 +271,7 @@ public final class AppController {
   }
 
   private func closePauseCard() {
+    CardCommands.shared.clear(token: cardCommands)
     card?.orderOut(nil)
     card = nil
   }
@@ -288,9 +292,11 @@ public final class AppController {
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
+    cardCommands = CardCommands.shared.set(
+      openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,
+      dismiss: { [weak self] in self?.closeCard() })
     guard showsWindows else { return }
     window.makeKeyAndOrderFront(nil)
-
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {

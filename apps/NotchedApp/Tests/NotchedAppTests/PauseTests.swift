@@ -61,6 +61,18 @@ private let external = DisplayFacts(
     #expect(try files(in: rig.folder).isEmpty)
   }
 
+  @Test @MainActor func thePauseCardHandsOutItsCardMenuCommandsAndTakesThemBack() throws {
+    let rig = try Rig()
+    let dismiss = NSMenuItem(title: "", action: #selector(CardCommands.dismissItem), keyEquivalent: "")
+    let settings = NSMenuItem(title: "", action: #selector(CardCommands.openDisplaySettingsItem), keyEquivalent: "")
+    rig.change(to: [display(mode: (3600, 2338), points: (1800, 1169))])
+    #expect(CardCommands.shared.validateMenuItem(dismiss))
+    #expect(CardCommands.shared.validateMenuItem(settings))
+    rig.change(to: [display()])
+    #expect(!CardCommands.shared.validateMenuItem(dismiss), "the card is gone, so are its commands")
+    #expect(!CardCommands.shared.validateMenuItem(settings))
+  }
+
   @Test @MainActor func theDefaultSizeAgainReturnsToTheSameStageWithTheSameValues() throws {
     let rig = try Rig(stage: .screenCorners)
     let fit = try #require(rig.controller.fit)
@@ -98,8 +110,10 @@ private let external = DisplayFacts(
     #expect(fit.isPaused)
     rig.controller.closeCard()
     #expect(rig.controller.screenObserver == nil)
+    let heard = rig.controller.screenChanges
     rig.screens = [display()]
     NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    #expect(rig.controller.screenChanges == heard)
     #expect(rig.controller.fit == nil && rig.controller.card == nil)
   }
 
