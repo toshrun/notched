@@ -289,13 +289,26 @@ private func cornersText(_ corners: PanelCorners) -> String {
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Check profiles, reported-geometry records, and model catalogues against their schemas and the semantic rules, the digest included."
+      "Check profiles, reported-geometry and visual-check records, and model catalogues against their schemas and the semantic rules, the digest included."
   )
 
   @Argument(help: "Profile, record, or catalogue files.") var profiles: [String]
+  @Option(
+    name: .customLong("profiles"),
+    help: "A directory of profiles to check a visual-check record against, found by its profile id and digest.")
+  var profilesDirectory: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
+    if let directory = profilesDirectory {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory) else {
+        throw NotchedError(.file, "--profiles \(directory) does not exist")
+      }
+      guard isDirectory.boolValue else {
+        throw NotchedError(.file, "--profiles \(directory) is a file, not a folder")
+      }
+    }
     var items: [JSONValue] = []
     var allOK = true
     for path in profiles {
@@ -312,6 +325,26 @@ struct Validate: ParsableCommand {
         if !json {
           print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
           for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == VisualCheck.schemaName {
+        let report = validateVisualCheck(document)
+        var problems = report.problems
+        if let directory = profilesDirectory, let record = report.record {
+          problems += record.problems(among: validProfiles(in: directory))
+        }
+        let ok = problems.isEmpty
+        allOK = allOK && ok
+        var o: [String: JSONValue] = [
+          "file": .string(path), "ok": .bool(ok), "problems": .array(problems.map(JSONValue.string)),
+          "schema": .string(VisualCheck.schemaName),
+        ]
+        if let r = report.record { o["profileId"] = .string(r.profileID) }
+        items.append(.object(o))
+        if !json {
+          print("\(path): " + (ok ? "valid record, a check of \(report.record!.profileID)" : "invalid record"))
+          for problem in problems { print("  \(problem)") }
         }
         continue
       }

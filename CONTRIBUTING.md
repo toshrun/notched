@@ -136,7 +136,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 
 ### NotchFit in the Notched app
 
-Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and press 1 on its home screen to run Notch outline, then on the built-in display at its default size, with True Tone off:
+Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
 
 | Check | How | Expected |
 | --- | --- | --- |

@@ -26,6 +26,17 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     }
   }
 
+  /// The words on its button: what it fits, so two buttons side by side do not read the same.
+  var buttonTitle: String {
+    switch self {
+    case .notchOutline: "Fit outline"
+    case .screenCorners: "Fit corners"
+    }
+  }
+
+  /// What VoiceOver reads for its button: the step it runs.
+  var buttonLabel: String { "Fit \(title.lowercased())" }
+
   /// The key that runs it from the home screen.
   var key: String {
     switch self {
@@ -59,7 +70,7 @@ struct StepRow: Equatable, Sendable {
   let state: String
   /// YYYY-MM-DD, shown as the row's meta; nil when no file says.
   var date: String? = nil
-  /// Why the step cannot run now, in one line: the row is dimmed with it, and its Run and key do nothing. Nil when it
+  /// Why the step cannot run now, in one line: the row is dimmed with it, and its button and key do nothing. Nil when it
   /// can run.
   var unavailableReason: String? = nil
 }
@@ -83,7 +94,7 @@ struct HomeState: Equatable, Sendable {
     case blocked(EdgeCase)
 
     /// Quitting is the one next step: the steps cannot run, and neither Displays settings nor opening the lid would
-    /// bring them back. Quit is then the filled button, and Return presses it.
+    /// bring them back. Return then quits, as the x does.
     var quitIsTheNextStep: Bool {
       guard case .blocked(let edge) = self else { return false }
       return !edge.opensDisplaySettings && edge != .noBuiltInDisplay

@@ -301,4 +301,27 @@ enum TallCard: String, CaseIterable, Sendable {
       try expectTheButtonsRow(in: try render.render(ToastCard(toast: toast)), toast.title)
     }
   }
+
+  /// The saved card's close button is the one the home screen draws: 20 pt, the card's padding in from the top and the
+  /// right, for a seed and for a hole.
+  @Test @MainActor func theToastsCloseButtonIsThePaddingInFromTheTopAndTheRight() throws {
+    for toast in [
+      SavedToast(model: "Mac17,2", width: 368, depth: 64),
+      SavedToast(model: "Mac17,2", width: 40, depth: 40, hole: true),
+    ] {
+      var found: [CardPart: CGRect] = [:]
+      let host = NSHostingView(rootView: ToastCard(toast: toast).onPreferenceChange(CardFrames.self) { found = $0 })
+      host.frame = CGRect(origin: .zero, size: host.fittingSize)
+      let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.contentView = host
+      host.layoutSubtreeIfNeeded()
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+      let close = try #require(found[.close], "\(toast.title): no close button")
+      #expect(abs(close.width - 20) < 0.01 && abs(close.height - 20) < 0.01, "\(toast.title): \(close.size)")
+      #expect(abs(close.minY - NotchCard.padding) < 0.01, "\(toast.title): \(close.minY) pt from the top")
+      #expect(
+        abs(host.frame.width - close.maxX - NotchCard.padding) < 0.01,
+        "\(toast.title): \(host.frame.width - close.maxX) pt from the right")
+    }
+  }
 }
