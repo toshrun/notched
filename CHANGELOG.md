@@ -14,6 +14,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **The notch fit cards honour VoiceOver, Increase Contrast, and Reduce Motion (#133).** Each step, chip, keycap, and key hint is named in words for VoiceOver; Increase Contrast draws a card's secondary text, ring, rules, and rims in the primary text's colour; Reduce Motion ends the HUD's fade. The toast, which never takes the keyboard, and an edge card's Open Displays Settings are also in a new Card menu (⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘M, ⌃⌥⌘W). Layout, words, and keys are unchanged.
 
+### Fixed
+
+- **A fit closes safely when its display changes (#182).** A change to the built-in display's mode or presence during the notch fit, the hole fit, or the screen corners pauses the fit behind the existing scaled-mode, no-built-in-display, or no-notch card, which adds that the fit is kept; nothing is saved, and the fit goes on at the same stage with the same values when the display is back at its own mode. Closing the lid never saves; an external display coming or going changes nothing.
+
 ## 0.5.0
 
 ### Added
