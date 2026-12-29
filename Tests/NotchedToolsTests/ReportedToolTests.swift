@@ -125,7 +125,8 @@ import Testing
     let prefix = "https://github.com/toshrun/notched/issues/new?template=submit-record.yml&record="
     #expect(form.address.hasPrefix(prefix) && form.address.hasSuffix("&version=0.6.0"))
     let encoded = String(form.address.dropFirst(prefix.count).dropLast("&version=0.6.0".count))
-    #expect(encoded.removingPercentEncoding == String(decoding: try r.fileBytes(), as: UTF8.self))
+    let file = String(decoding: try r.fileBytes(), as: UTF8.self)
+    #expect(encoded.removingPercentEncoding == file)
   }
 
   /// Over the limit, the address carries the version alone, and the command's line names the file to paste.
