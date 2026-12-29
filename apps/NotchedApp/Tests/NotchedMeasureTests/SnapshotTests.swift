@@ -383,7 +383,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     /// Lets SwiftUI take in a change of first responder.
     func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
     func fields(in view: NSView) -> [NSTextField] {
-      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap { fields(in: $0) }
     }
     let text = try #require(fields(in: view).first, "the field is an NSTextField under the hosting view")
     for (side, edge) in try sides() { #expect(near(edge, rim), "unfocused, the \(side) rim is \(edge), not \(rim)") }
