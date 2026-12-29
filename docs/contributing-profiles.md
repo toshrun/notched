@@ -10,7 +10,7 @@ Each rung needs more equipment and time than the one before, and gives a stronge
 
 | Rung | Tool | Gives | Status reached | Time | Needs | Goes to |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 Report | `notched report` | a record, `reported-geometry/1` | none: a record has no status | a minute | a Mac with a built-in display | `records/` |
+| 1 Report | `notched report` | a record, `reported-geometry/2` | none: a record has no status | a minute | a Mac with a built-in display | `records/` |
 | 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of Notched | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
 | 3 Session | Notched Measure | an observer profile | `measured` with a photo-verified panel description; `seed` without, the cap named | about 90 minutes | a dark room, a seed, a panel description and a macro photo | `Sources/NotchedProfiles/Profiles/` |
 | 4 Second session | Notched Measure, on another date | an observer profile reduced from both logs | `corroborated` when the checks pass | about 90 minutes | rung 3 done | `Sources/NotchedProfiles/Profiles/` |
@@ -39,7 +39,7 @@ Rung 1 needs a Mac with a built-in display and the `notched` program. The defaul
    notched report --out record.json
    ```
 
-   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode. `notched report --contribute` writes the record to `<id>.json`, says what it holds (model, panel, OS build; nothing personal), and opens the "Submit a reported record" form with the record filled in; `--no-open` prints the address instead, and `--json` adds the file (`file`) and the address (`form`) to the record's document. The tool posts nothing: the form is reviewed and submitted by the person.
+   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode. The record also keeps the outline macOS reports for the display, fitted (the eight pieces and the scale), or the named reason it could not be read. `notched report --contribute` writes the record to `<id>.json`, says what it holds (model, panel, OS build, the outline's numbers; nothing personal), and opens the "Submit a reported record" form with the record filled in, or, when the record would make the address too long, says to paste the file's contents into the form's Record field; `--no-open` prints the address instead, and `--json` adds the file (`file`), the address (`form`), and whether the address carries the record (`recordInForm`) to the record's document. The tool posts nothing: the form is reviewed and submitted by the person.
 4. Check it:
 
    ```sh

@@ -193,9 +193,10 @@ struct Doctor: ParsableCommand {
     abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
     discussion: """
       Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
-      plain words, what that status is good for, and one next step. Exits 0 when a profile matches or the catalogue \
-      states the model has no cut-out (then the report says `none`, `measured`), and 4 (no profile) otherwise; the \
-      report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches, when the catalogue \
+      states the model has no cut-out (then the report says `none`, `measured`), or when macOS reports none and \
+      nothing states one (then it says `cut-out unknown`), and 4 (no profile) otherwise; the report is printed either \
+      way. --record reads a reported-geometry record file instead of this Mac's own \
       display, so the command also runs where macOS is not available.
       """)
 
@@ -313,12 +314,14 @@ struct Validate: ParsableCommand {
     var allOK = true
     for path in profiles {
       let bytes = try readFile(path)
-      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ReportedGeometry.schemaName {
+      if let document = try? JSONValue.parse(bytes), let schema = document["schema"]?.stringValue,
+        ReportedGeometry.schemaNames.contains(schema)
+      {
         let report = validateReportedGeometry(document)
         allOK = allOK && report.ok
         var o: [String: JSONValue] = [
           "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
-          "schema": .string(ReportedGeometry.schemaName),
+          "schema": .string(schema),
         ]
         if let r = report.record { o["id"] = .string(r.id) }
         items.append(.object(o))
@@ -386,13 +389,14 @@ struct Report: ParsableCommand {
     abstract: "Print what macOS reports about the built-in display in its current mode, as a reported-geometry record.",
     discussion: """
       Reported geometry is what macOS says, never the real outline, and it never raises a profile's status. Changes no \
-      display mode. A record holds no serial number, host name, user name, path, or date. --out writes the record's \
-      file; standard output still gets the text or the JSON.
+      display mode. The record keeps the outline macOS reports, fitted (the eight pieces and the scale), or the named \
+      reason it could not be read. A record holds no serial number, host name, user name, path, or date. --out \
+      writes the record's file; standard output still gets the text or the JSON.
       """)
 
   @Flag(
     help:
-      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file) and \"form\" (the form's address)."
+      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file), \"form\" (the form's address), and \"recordInForm\" (whether the address carries the record)."
   )
   var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
@@ -410,7 +414,7 @@ struct Report: ParsableCommand {
       } else {
         print(Operations.reportText(record))
       }
-      if !noOpen { openForm(form) }
+      if !noOpen { openForm(form.address) }
       return
     }
     if let out { try writeOutput(try record.fileBytes(), to: out) }
@@ -424,14 +428,15 @@ struct Report: ParsableCommand {
 
 extension Report {
   /// `--contribute`: writes the record's file, says what it holds and where the form is, and returns the file's path
-  /// and the pre-filled form's address. Nothing is posted.
-  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: String) {
+  /// and the pre-filled form. When the record does not fit in the form's address, says to paste the file. Nothing is
+  /// posted.
+  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: RecordForm) {
     let path = out ?? "\(record.id).json"
     try writeOutput(try record.fileBytes(), to: path)
-    let url = try Operations.contributionURL(record: record, version: Notched.version)
-    let lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
+    let form = try Operations.contributionURL(record: record, version: Notched.version)
+    let lines = Operations.contributionLines(record: record, file: path, form: form)
     FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
-    return (path, url)
+    return (path, form)
   }
 }
 
