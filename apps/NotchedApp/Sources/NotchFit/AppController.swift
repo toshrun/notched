@@ -85,7 +85,8 @@ public final class AppController {
   private(set) var fit: FitWindowController?
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
-  private var dismiss: DispatchWorkItem?
+  /// The timer that closes `toast` after its 15 s; at most one is pending, and it is `toast`'s.
+  private(set) var dismiss: DispatchWorkItem?
   /// The Card menu's commands each card handed out, so one closing never takes another's.
   private var cardCommands = 0
   private var toastCommands = 0
@@ -105,6 +106,17 @@ public final class AppController {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
+    // quitting leaves no toast and no timer
+    NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
+    {
+      [weak self] _ in MainActor.assumeIsolated { self?.closeToast() }
+    }
+  }
+
+  /// Leaves a step that saved nothing: an earlier save's toast, and its timer, go with it.
+  private func leave() {
+    closeToast()
+    onLeave()
   }
 
   /// Starts the fit on `display`, a built-in display `DisplayVerdict` found ready, at `stage`: `.box` for the whole
@@ -118,7 +130,7 @@ public final class AppController {
 
   private func begin(_ display: DisplayFacts, at stage: Stage) {
     guard let handle = handle() else {
-      onLeave()
+      leave()
       return
     }
     guard let notchPoints = display.fingerprint.reportedNotch, let toPanel = display.geometry.panelToPoints.inverse
@@ -165,7 +177,7 @@ public final class AppController {
     // a stage the session cannot start at, such as Screen corners on a screen whose every corner is square, opens no
     // fit: back home, nothing written
     guard session.start(at: stage) else {
-      onLeave()
+      leave()
       return
     }
     let url = seedURL(display.key, in: seeds)
@@ -189,7 +201,7 @@ public final class AppController {
   private func leaveFit() {
     fit?.close()
     fit = nil
-    onLeave()
+    leave()
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
@@ -232,7 +244,7 @@ public final class AppController {
       openSettings: { [weak self] in self?.openDisplaySettingsAndClose() },
       close: { [weak self] in self?.closeCard() })
     guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
-      onLeave()
+      leave()
       return
     }
     // under the notch, below the menu bar, where the outline would have been
@@ -260,7 +272,7 @@ public final class AppController {
     CardCommands.shared.clear(token: cardCommands)
     card?.orderOut(nil)
     card = nil
-    onLeave()
+    leave()
   }
 
   private func builtIn(_ screen: NSScreen) -> Bool {
@@ -271,6 +283,8 @@ public final class AppController {
   }
 
   private func showToast(_ content: SavedToast, file: URL, display: DisplayFacts) {
+    // the earlier toast and its timer go first: one toast is up, the newest, and its timer is its own
+    closeToast()
     let openMeasure: () -> Void = { [weak self] in
       if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
@@ -307,8 +321,7 @@ public final class AppController {
     window.setFrameOrigin(
       CGPoint(x: screen.visibleFrame.maxX - size.width + 8, y: screen.visibleFrame.minY - 8))
     toast = window
-    guard showsWindows else { return }
-    window.orderFrontRegardless()
+    if showsWindows { window.orderFrontRegardless() }
     let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeToast() } }
     dismiss = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
