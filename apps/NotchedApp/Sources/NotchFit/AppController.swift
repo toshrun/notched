@@ -87,6 +87,9 @@ public final class AppController {
   private(set) var toast: ToastWindow?
   /// The timer that closes `toast` after its 15 s; at most one is pending, and it is `toast`'s.
   private(set) var dismiss: DispatchWorkItem?
+  /// The Card menu's commands each card handed out, so one closing never takes another's.
+  private var cardCommands = 0
+  private var toastCommands = 0
   /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
@@ -269,12 +272,7 @@ public final class AppController {
   private func show(_ edge: EdgeCase) {
     let view = EdgeCaseCard(
       edge: edge,
-      openSettings: { [weak self] in
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
-          NSWorkspace.shared.open(url)
-        }
-        self?.closeCard()
-      },
+      openSettings: { [weak self] in self?.openDisplaySettingsAndClose() },
       close: { [weak self] in self?.closeCard() })
     guard let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first else {
       leave()
@@ -284,13 +282,25 @@ public final class AppController {
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
     card = window
+    cardCommands = CardCommands.shared.set(
+      openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,
+      dismiss: { [weak self] in self?.closeCard() })
     guard showsWindows else { return }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
 
+  /// Opens Displays settings, then closes the edge card and leaves.
+  func openDisplaySettingsAndClose() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+      NSWorkspace.shared.open(url)
+    }
+    closeCard()
+  }
+
   /// Closes the edge card and leaves.
   func closeCard() {
+    CardCommands.shared.clear(token: cardCommands)
     card?.orderOut(nil)
     card = nil
     leave()
@@ -306,19 +316,23 @@ public final class AppController {
   private func showToast(_ content: SavedToast, file: URL, display: DisplayFacts) {
     // the earlier toast and its timer go first: one toast is up, the newest, and its timer is its own
     closeToast()
+    let openMeasure: () -> Void = { [weak self] in
+      if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+      }
+      self?.closeToast()
+    }
+    let showInFinder: () -> Void = { [weak self] in
+      NSWorkspace.shared.activateFileViewerSelecting([file])
+      self?.closeToast()
+    }
     let view = ToastCard(
-      toast: content,
-      openMeasure: { [weak self] in
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
-          NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-        }
-        self?.closeToast()
-      },
-      showInFinder: { [weak self] in
-        NSWorkspace.shared.activateFileViewerSelecting([file])
-        self?.closeToast()
-      },
-      close: { [weak self] in self?.closeToast() })
+      toast: content, openMeasure: openMeasure, showInFinder: showInFinder, close: { [weak self] in self?.closeToast() }
+    )
+    // the toast never takes the keyboard, so its buttons are also in the Card menu while it is up
+    toastCommands = CardCommands.shared.set(
+      showInFinder: showInFinder, openMeasure: content.hole ? nil : openMeasure,
+      dismiss: { [weak self] in self?.closeToast() })
     let hosting = NSHostingView(rootView: view.padding(20))
     let size = hosting.fittingSize
     let window = ToastWindow(
@@ -346,6 +360,7 @@ public final class AppController {
 
   /// Closes the toast alone: the fit was left when the seed was saved.
   func closeToast() {
+    CardCommands.shared.clear(token: toastCommands)
     dismiss?.cancel()
     dismiss = nil
     toast?.orderOut(nil)

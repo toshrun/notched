@@ -64,6 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
+extension View {
+  /// The space the window leaves round its tabs, so no tab's content touches the window's edge.
+  func windowInset() -> some View { padding() }
+}
+
 struct ContentView: View {
   @Bindable var model: AppModel
 
@@ -73,7 +78,7 @@ struct ContentView: View {
       ReportTab(model: model).tabItem { Text("Report") }
       InspectorTab(model: model).tabItem { Text("Inspector") }
     }
-    .padding()
+    .windowInset()
     .measureLook()
     .onAppear { DispatchQueue.main.async { AppDelegate.bringToFront() } }
     .alert(
