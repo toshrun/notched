@@ -24,6 +24,7 @@ private struct KeyedButton: View {
   let key: String
   var primary = false
   var works = true
+  var label: String? = nil
   let action: () -> Void
   var body: some View {
     Button(action: action) {
@@ -35,56 +36,127 @@ private struct KeyedButton: View {
     .buttonStyle(CardButtonStyle(primary: primary, dimmed: !works))
     .disabled(!works)
     .fixedSize()
+    .accessibilityLabel(label ?? title)
+    .cardPart(.button(title))
   }
 }
 
-/// A step's row: its title and state chip, the day it was last done as meta at the top right, what it fits under
-/// them, and its Run at the right. A step that cannot run now is dimmed, its reason on the line under what it fits.
+/// A step's row: only words. Its title and state chip, the day it was last done as meta at the top right, what it fits
+/// under them, and the reason it cannot run now, when it cannot, under what it fits.
 private struct StepRowView: View {
   let row: StepRow
-  let run: (HomeStep) -> Void
   var body: some View {
     let works = row.unavailableReason == nil
-    HStack(alignment: .center, spacing: RiggingNotched.Space.s3) {
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 8) {
-          Text(row.step.title).font(.system(size: Size.body, weight: .semibold))
-            .foregroundStyle(works ? Palette.paper : Palette.faint).lineLimit(1).fixedSize()
-          StateChip(row.state)
-          Spacer(minLength: 0)
-          if let date = row.date {
-            Text(date).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary).monospacedDigit()
-              .lineLimit(1).fixedSize()
-          }
-        }
-        Text(row.step.detail).font(.system(size: Size.secondary))
-          .foregroundStyle(works ? Palette.secondary : Palette.faint)
-          .fixedSize(horizontal: false, vertical: true)
-        if let reason = row.unavailableReason {
-          Text(reason).font(.system(size: Size.secondary)).foregroundStyle(Palette.paper)
-            .fixedSize(horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 8) {
+        Text(row.step.title).font(.system(size: Size.body, weight: .semibold))
+          .foregroundStyle(works ? Palette.paper : Palette.faint).lineLimit(1).fixedSize()
+        StateChip(row.state)
+        Spacer(minLength: 0)
+        if let date = row.date {
+          Text(date).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary).monospacedDigit()
+            .lineLimit(1).fixedSize()
         }
       }
+      Text(row.step.detail).font(.system(size: Size.secondary))
+        .foregroundStyle(works ? Palette.secondary : Palette.faint)
+        .fixedSize(horizontal: false, vertical: true)
+      if let reason = row.unavailableReason {
+        Text(reason).font(.system(size: Size.secondary)).foregroundStyle(Palette.paper)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+}
+
+/// The home screen's buttons, on one row at the bottom right, the primary rightmost: a step's own, the first step's
+/// (Fit outline, the primary) rightmost, and Displays settings where the display is scaled. No row with none.
+private struct HomeButtons: View {
+  let content: HomeState.Content
+  let run: (HomeStep) -> Void
+  let openSettings: () -> Void
+  /// The words on a step's button.
+  var title: (HomeStep) -> String = \.buttonTitle
+
+  var isEmpty: Bool {
+    switch content {
+    case .steps: false
+    case .blocked(let edge): !edge.opensDisplaySettings
+    }
+  }
+
+  /// The width the buttons take side by side, with the gaps between.
+  @MainActor var rowWidth: Double { NSHostingView(rootView: buttons).fittingSize.width }
+
+  var body: some View {
+    HStack(spacing: 0) {
       Spacer(minLength: 0)
-      // the whole fit is the first thing to run, so its Run is the primary
-      KeyedButton(title: "Run", key: row.step.key, primary: row.step == .notchOutline, works: works) { run(row.step) }
+      buttons
+    }
+  }
+
+  private var buttons: some View {
+    HStack(spacing: 8) {
+      switch content {
+      case .steps(_, let rows):
+        // the whole fit is the first thing to run, so its button is the primary, and the last
+        ForEach(rows.reversed(), id: \.step) { row in
+          KeyedButton(
+            title: title(row.step), key: row.step.key, primary: row.step == .notchOutline,
+            works: row.unavailableReason == nil, label: row.step.buttonLabel
+          ) { run(row.step) }
+        }
+      case .blocked(let edge):
+        if edge.opensDisplaySettings {
+          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
+            .fixedSize().cardPart(.button("Open Displays Settings"))
+        }
+      }
     }
   }
 }
 
 struct HomeCard: View {
   let state: HomeState
-  var run: (HomeStep) -> Void = { _ in }
-  var quit: () -> Void = {}
-  var openSettings: () -> Void = {}
+  var run: (HomeStep) -> Void
+  var quit: () -> Void
+  var openSettings: () -> Void
+  /// This card's width: `Self.width`, or wider when its row of buttons does not fit in it. Measured once, here.
+  let cardWidth: Double
+  /// The words on a step's button: a step whose button is longer widens the card, as a step added later can.
+  let buttonTitle: (HomeStep) -> String
+
+  @MainActor init(
+    state: HomeState, run: @escaping (HomeStep) -> Void = { _ in }, quit: @escaping () -> Void = {},
+    openSettings: @escaping () -> Void = {}, buttonTitle: @escaping (HomeStep) -> String = \.buttonTitle
+  ) {
+    self.buttonTitle = buttonTitle
+    self.state = state
+    self.run = run
+    self.quit = quit
+    self.openSettings = openSettings
+    cardWidth = Self.width(
+      forButtons: HomeButtons(content: state.content, run: { _ in }, openSettings: {}, title: buttonTitle).rowWidth)
+  }
+
+  /// The card's width, while its row of buttons fits in it; a row that no longer fits makes the card wider.
   static let width = 448.0
+  /// What VoiceOver reads for the x.
+  static let quitLabel = "Quit Notched"
+  /// The card's width for a row of buttons `buttons` wide: `width`, or wider when the row does not fit in it.
+  static func width(forButtons buttons: Double) -> Double { max(width, buttons + 2 * NotchCard.padding) }
+  private let clearOfTheX = CardCloseButton.side + CardCloseButton.clearance
 
   var body: some View {
+    let buttons = HomeButtons(content: state.content, run: run, openSettings: openSettings, title: buttonTitle)
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       VStack(alignment: .leading, spacing: 3) {
-        GroupHeading("This Mac")
+        // the x is at the top right: the title keeps clear of it
+        GroupHeading("This Mac").frame(maxWidth: .infinity, alignment: .leading).cardPart(.title("This Mac")).padding(
+          .trailing, clearOfTheX)
         Text(state.name).font(.system(size: Size.heading, weight: .semibold))
-          .fixedSize(horizontal: false, vertical: true)
+          .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+          .cardPart(.title(state.name)).padding(.trailing, clearOfTheX)
         Text(state.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
           .fixedSize(horizontal: false, vertical: true)
         Text(state.sourceLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
@@ -101,7 +173,7 @@ struct HomeCard: View {
         VStack(alignment: .leading, spacing: 5) {
           GroupHeading("Steps")
           VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-            ForEach(rows, id: \.step) { StepRowView(row: $0, run: run) }
+            ForEach(rows, id: \.step) { StepRowView(row: $0) }
           }
         }
       case .blocked(let edge):
@@ -114,19 +186,11 @@ struct HomeCard: View {
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      // on their own row, bottom right, the primary rightmost
-      HStack(spacing: 8) {
-        Spacer(minLength: 0)
-        KeyedButton(title: "Quit", key: "esc", primary: state.content.quitIsTheNextStep, action: quit)
-        if case .blocked(let edge) = state.content, edge.opensDisplaySettings {
-          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
-            .fixedSize()
-        }
-      }
-      .padding(.top, RiggingNotched.Space.s1)
+      if !buttons.isEmpty { buttons.padding(.top, RiggingNotched.Space.s1) }
     }
     .foregroundStyle(Palette.paper)
-    .fitCard(width: Self.width)
+    .fitCard(width: cardWidth)
+    .cardClose(inset: NotchCard.padding, label: Self.quitLabel, help: "Quit Notched (esc)", action: quit)
   }
 }
 
@@ -137,7 +201,7 @@ enum HomeKeyAction: Equatable {
 }
 
 /// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
-/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the filled button. A
+/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the next step. A
 /// key held down does nothing (`isRepeat`): Esc held to leave a step must not quit the app once home shows.
 func homeKeyAction(
   keyCode: UInt16, characters: String?, isRepeat: Bool = false, content: HomeState.Content

@@ -417,19 +417,26 @@ public struct HandFit: Equatable, Sendable {
       depth: (reported.maxY * scale).rounded())
   }
 
-  /// The fit an existing seed describes. A seed NotchFit saved with its sides apart gives that fit back exactly (see
-  /// `apart(from:)`). Any other seed gives its two-radius model fitted to the contour, recentred on the panel's centre
-  /// line, with circular corners, sides mirrored. Nil when the seed's contour does not suit the model.
+  /// The fit an existing seed describes. A seed NotchFit saved gives that fit back exactly: with its sides mirrored
+  /// (measurement version `notchFitVersion`, see `mirroredFit(from:)`), apart (see `apart(from:)`), or from the display
+  /// outline (see `outlineFit(from:)`). Any other seed, or one whose contour no such fit draws, gives its two-radius
+  /// model fitted to the contour, recentred on the panel's centre line, with circular corners, sides mirrored. Nil when
+  /// the seed's contour does not suit the model.
   public static func start(from seed: Profile) -> HandFit? {
     start(reading: seed).fit
   }
 
   /// `start(from:)` and `isUnreadableApart(_:)` together, reading the seed's sides once: the fit a seed describes (nil
-  /// when its contour does not suit the model), and whether the seed was saved apart but could not be rebuilt.
+  /// when its contour does not suit the model), and whether the seed was saved apart but could not be rebuilt. A seed
+  /// saved mirrored skips the search for sides apart, which cannot succeed on it.
   public static func start(reading seed: Profile) -> (fit: HandFit?, unreadableApart: Bool) {
+    if wasSavedMirrored(seed) { return (mirroredFit(from: seed) ?? mirroredStart(from: seed), false) }
+    // a fit saved from the display outline comes back with its exponents: the outline's search ends with round
+    // shoulders and either sides, so it reads every seed the search for sides apart reads, and that search is skipped
+    if wasSavedFromOutline(seed) {
+      return outlineFit(from: seed).map { ($0, false) } ?? (mirroredStart(from: seed), true)
+    }
     if let apart = apart(from: seed) { return (apart, false) }
-    // a fit with superellipse shoulders, saved from the display outline, comes back with its exponents
-    if wasSavedFromOutline(seed), let exact = outlineFit(from: seed) { return (exact, false) }
     return (mirroredStart(from: seed), wasSavedApart(seed))
   }
 
@@ -459,6 +466,12 @@ public struct HandFit: Equatable, Sendable {
     }
   }
 
+  /// Whether the seed was saved with its sides mirrored: a hand-fit measurement at `notchFitVersion`, and none at a
+  /// version that records sides apart or the display outline.
+  private static func wasSavedMirrored(_ seed: Profile) -> Bool {
+    seed.measurements.contains { $0.method == .handFit && $0.version == notchFitVersion } && !wasSavedApart(seed)
+  }
+
   private static func wasSavedFromOutline(_ seed: Profile) -> Bool {
     seed.measurements.contains { $0.method == .handFit && $0.version == outlineFitVersion }
   }
@@ -479,38 +492,48 @@ public struct HandFit: Equatable, Sendable {
   /// shoulder arcs alone, so the search does not multiply it into the corners'.
   static func outlineFit(from seed: Profile) -> HandFit? {
     // only the first squareness whose arc lies on the contour gets the corner search: it is the shoulder's own
-    if let n = (21...80).lazy.map({ Double($0) / 10 }).first(where: { shoulderIsPlausible(of: seed, exponent: $0) }),
-      let fit = apart(from: seed, shoulderExponent: n, mirroredAllowed: true)
+    let plausible = shoulderPlausibility(of: seed)
+    if let n = (21...80).lazy.map({ Double($0) / 10 }).first(where: plausible),
+      let fit = apart(from: seed, shoulderExponent: n, accepting: .either)
     {
       return fit
     }
-    return apart(from: seed, shoulderExponent: roundExponent, mirroredAllowed: true)
+    return apart(from: seed, shoulderExponent: roundExponent, accepting: .either)
   }
 
-  /// Whether some shoulder of squareness `exponent` has its whole arc on the seed's contour, on the right side. Without
-  /// it the corner search in `apart(from:)` cannot succeed, and it is far cheaper than that search.
-  private static func shoulderIsPlausible(of seed: Profile, exponent: Double) -> Bool {
+  /// The fit with mirrored sides and round shoulders that drew a seed saved mirrored (measurement version
+  /// `notchFitVersion`), or nil: the search of `apart(from:)` for two equal sides.
+  static func mirroredFit(from seed: Profile) -> HandFit? {
+    apart(from: seed, shoulderExponent: roundExponent, accepting: .mirrored)
+  }
+
+  /// Whether some shoulder of a given squareness has its whole arc on the seed's contour, on the right side. Without it
+  /// the corner search in `apart(from:)` cannot succeed, and it is far cheaper than that search. The contour is read
+  /// once, for every squareness tried.
+  private static func shoulderPlausibility(of seed: Profile) -> (Double) -> Bool {
     let tolerance = 0.0011
     let points = seed.contour.map { (x: $0.x, y: $0.y) }
     guard let depth = points.map(\.y).max(), depth >= 1, depth <= Double(seed.key.panelHeight),
       abs(depth - depth.rounded()) < tolerance, let topRight = points.filter({ $0.y < tolerance }).map(\.x).max()
-    else { return false }
+    else { return { _ in false } }
     let centre = Double(seed.key.panelWidth) / 2
     let vertices = Set(points.map { [Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())] })
-    for shoulder in 1...max(1, Int(depth / 2)) {
+    // the shoulders whose edge is a whole pixel from the centre and a vertex: they do not depend on the squareness
+    let shoulders = (1...max(1, Int(depth / 2))).filter { shoulder in
       let edge = topRight - Double(shoulder)
-      guard abs(edge - centre - (edge - centre).rounded()) < tolerance,
-        vertices.contains([Int((edge * 1000).rounded()), shoulder * 1000])
-      else { continue }
-      let arc = NotchShape(
-        centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
-        exponent: roundExponent, shoulderExponent: exponent
-      ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
-      if arc.allSatisfy({ vertices.contains([Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())]) }) {
-        return true
+      return abs(edge - centre - (edge - centre).rounded()) < tolerance
+        && vertices.contains([Int((edge * 1000).rounded()), shoulder * 1000])
+    }
+    return { exponent in
+      shoulders.contains { shoulder in
+        let edge = topRight - Double(shoulder)
+        let arc = NotchShape(
+          centre: centre, halfWidth: edge - centre, depth: depth, cornerX: 0, cornerY: 0, shoulder: Double(shoulder),
+          exponent: roundExponent, shoulderExponent: exponent
+        ).rightHalf(step: 0.2).filter { $0.y > 1e-9 && $0.y < Double(shoulder) - 1e-9 && $0.x > edge + 1e-9 }
+        return arc.allSatisfy { vertices.contains([Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())]) }
       }
     }
-    return false
   }
 
   /// The fit whose sides are apart that drew the seed's contour, or nil.
@@ -518,14 +541,24 @@ public struct HandFit: Equatable, Sendable {
   /// Each side's edge, lower corner, and shoulder, the depth, and the squareness are read off the contour's top and
   /// bottom edges and its sides. A reading is kept only when the fit it gives draws the seed's contour vertex for
   /// vertex, so the sides come back with the values they were saved with, and a contour NotchFit did not draw (or
-  /// whose sides match) gives nil.
+  /// whose sides match) gives nil. Before a side is drawn whole, its lower corner's arc must lie on the contour, which
+  /// rules out most readings at a fraction of the cost.
   static func apart(from seed: Profile) -> HandFit? {
-    apart(from: seed, shoulderExponent: roundExponent, mirroredAllowed: false)
+    apart(from: seed, shoulderExponent: roundExponent, accepting: .apart)
   }
 
-  /// `apart(from:)` for shoulders of squareness `shoulderExponent`; with `mirroredAllowed`, two equal sides give the
-  /// mirrored fit.
-  private static func apart(from seed: Profile, shoulderExponent: Double, mirroredAllowed: Bool) -> HandFit? {
+  /// Which pairs of sides the search accepts.
+  private enum AcceptedSides {
+    /// Two sides that differ: a fit saved apart.
+    case apart
+    /// Any two sides; two equal ones give the mirrored fit.
+    case either
+    /// Two equal sides only: a fit saved mirrored.
+    case mirrored
+  }
+
+  /// `apart(from:)` for shoulders of squareness `shoulderExponent`, accepting the pairs of sides `accepting` names.
+  private static func apart(from seed: Profile, shoulderExponent: Double, accepting: AcceptedSides) -> HandFit? {
     let points = seed.contour.map { (x: $0.x, y: $0.y) }
     let tolerance = 0.0011
     guard let depth = points.map(\.y).max(), depth >= 1, depth <= Double(seed.key.panelHeight),
@@ -547,6 +580,10 @@ public struct HandFit: Equatable, Sendable {
     guard let bottomLeft = bottom.min(), let bottomRight = bottom.max() else { return nil }
     let vertices = Set(points.map { Spot($0.x, $0.y) })
     func whole(_ v: Double) -> Bool { abs(v - v.rounded()) < tolerance }
+    /// Whether a point of one side drawn alone about the centre line is a vertex of the contour.
+    func onContour(_ p: Point<PanelPixels>, _ side: Side) -> Bool {
+      vertices.contains(Spot(side == .right ? p.x : 2 * centre - p.x, p.y))
+    }
 
     /// The whole pixels a radius read as `reading` could be, up to `limit`. A corner's arc runs so close to the flat
     /// bottom and the straight side that its first vertices round onto them, so a reading is short of the radius by an
@@ -567,15 +604,82 @@ public struct HandFit: Equatable, Sendable {
         shoulder: v.shoulder, exponent: exponent, shoulderExponent: shoulderExponent
       ).rightHalf(step: 0.2)
       return half.allSatisfy { p in
-        p.y > depth - 1e-9 || p.y < 1e-9 || abs(p.x - centre) < 1e-9
-          || vertices.contains(Spot(side == .right ? p.x : 2 * centre - p.x, p.y))
+        p.y > depth - 1e-9 || p.y < 1e-9 || abs(p.x - centre) < 1e-9 || onContour(p, side)
       }
     }
 
-    /// What each side could be: the shoulder ends at a vertex on the edge, the corner's arc starts at a vertex on the
-    /// edge and ends at one on the bottom, and the side drawn alone lies on the contour.
-    func candidates(_ side: Side, exponent: Double) -> [NotchShape.Side] {
-      let sign = side == .right ? 1.0 : -1.0
+    /// Point `k` of the side's lower-corner arc and the arc's step count, as `drawn` draws them.
+    func cornerArc(_ v: NotchShape.Side, exponent: Double) -> (steps: Int, point: (Int) -> Point<PanelPixels>) {
+      NotchShape(
+        centre: centre, halfWidth: v.halfWidth, depth: depth, cornerX: v.cornerX, cornerY: v.cornerY,
+        exponent: exponent
+      ).lowerCornerArc(step: 0.2)
+    }
+
+    /// Whether the side's lower corner ends on a vertex of the bottom. The arc's last point is computed, not taken as
+    /// the corner's box: at the largest squareness it lies up to 0.0001 of the x radius inside it, a few thousandths of
+    /// a pixel for a wide corner. A square corner passes.
+    func endsOnBottom(_ v: NotchShape.Side, _ side: Side, exponent: Double) -> Bool {
+      guard v.cornerX > 0, v.cornerY > 0 else { return true }
+      let arc = cornerArc(v, exponent: exponent)
+      let end = arc.point(arc.steps)
+      // a point within 1e-6 px of the one before is dropped from the drawing, so it need not be a vertex
+      return onContour(end, side) || arc.point(arc.steps - 1).distance(to: end) <= 2e-6
+    }
+
+    /// The bottom's vertices as each side drawn alone about the centre line sees them, sorted.
+    let bottomSeen: [Side: [Double]] = [
+      .right: bottom.sorted(), .left: bottom.map { 2 * centre - $0 }.sorted(),
+    ]
+
+    /// Whether some reading of the side with this edge and x radius can pass `endsOnBottom` at squareness `exponent`,
+    /// whatever its y radius: false only when none can. The arc's end lies on the bottom within
+    /// `cornerX * pow(1e-15, 2 / exponent)` of the corner's box, on either side (its angle is a right angle to within
+    /// rounding), so it must round onto a vertex there; and the point before it, at the most steps any y radius gives,
+    /// must be more than 1e-5 px away along x, or the fallback could pass.
+    func mayEndOnBottom(halfWidth: Double, cornerX: Double, _ side: Side, exponent: Double) -> Bool {
+      let boxX = centre + halfWidth - cornerX
+      let inside = cornerX * pow(1e-15, 2 / exponent)
+      let seen = bottomSeen[side] ?? []
+      // the first vertex at or past the near end of that span, less a rounding margin
+      var low = 0
+      var high = seen.count
+      while low < high {
+        let mid = (low + high) / 2
+        if seen[mid] < boxX - inside - 0.001 { low = mid + 1 } else { high = mid }
+      }
+      if low < seen.count, seen[low] <= boxX + inside + 0.001 { return true }
+      let steps = NotchShape.arcSteps(rx: cornerX, ry: max(cornerX, depth), from: 0, to: .pi / 2, step: 0.2)
+      guard steps > 1 else { return true }
+      let before = Double.pi / 2 * Double(steps - 1) / Double(steps)
+      return !(cornerX * (pow(cos(before), 2 / exponent) - pow(1e-15, 2 / exponent)) > 1e-5)
+    }
+
+    /// Whether every point of the side's lower-corner arc between its two ends is a vertex of the contour, but the
+    /// points `drawn` skips and any `drawn` may drop as within 1e-6 px of the point before it. These are a subset of
+    /// the points `drawn` tests, computed alike, so the pre-check removes no reading `drawn` keeps. The middle point is
+    /// tried first: a wrong radius or squareness is furthest from the contour there. A square corner passes.
+    func arcOnContour(_ v: NotchShape.Side, _ side: Side, exponent: Double) -> Bool {
+      guard v.cornerX > 0, v.cornerY > 0 else { return true }
+      let arc = cornerArc(v, exponent: exponent)
+      func passes(_ k: Int) -> Bool {
+        let p = arc.point(k)
+        if p.y > depth - 1e-9 || p.y < 1e-9 || abs(p.x - centre) < 1e-9 || onContour(p, side) { return true }
+        return arc.point(k - 1).distance(to: p) <= 2e-6
+      }
+      guard arc.steps > 1 else { return true }
+      let middle = arc.steps / 2
+      guard passes(middle) else { return false }
+      for k in 1..<arc.steps where k != middle {
+        guard passes(k) else { return false }
+      }
+      return true
+    }
+
+    /// What each side could be, at any squareness: the shoulder ends at a vertex on the edge, and the corner's arc
+    /// starts at a vertex on the edge. Where the arc ends on the bottom depends on the squareness, so `candidates`
+    /// tests that.
+    func readings(_ side: Side) -> [NotchShape.Side] {
       var out: [NotchShape.Side] = []
       for shoulder in 0...Int(depth / 2) {
         let edge = side == .right ? topRight - Double(shoulder) : topLeft + Double(shoulder)
@@ -584,45 +688,81 @@ public struct HandFit: Equatable, Sendable {
         guard let low = points.filter({ abs($0.x - edge) < tolerance && $0.y > tolerance }).map(\.y).max() else {
           continue
         }
-        var corners: [(x: Double, y: Double)] = []
-        if vertices.contains(Spot(edge, depth)) { corners.append((0, 0)) }
+        func reading(_ x: Double, _ y: Double) -> NotchShape.Side {
+          NotchShape.Side(halfWidth: halfWidth.rounded(), cornerX: x, cornerY: y, shoulder: Double(shoulder))
+        }
+        if vertices.contains(Spot(edge, depth)) { out.append(reading(0, 0)) }
         for cornerX in radii(from: side == .right ? edge - bottomRight : bottomLeft - edge, upTo: topRight - topLeft)
         where cornerX > 0 {
-          guard vertices.contains(Spot(edge - sign * cornerX, depth)) else { continue }
           for cornerY in radii(from: depth - low, upTo: depth - Double(shoulder)) where cornerY > 0 {
-            if vertices.contains(Spot(edge, depth - cornerY)) { corners.append((cornerX, cornerY)) }
+            if vertices.contains(Spot(edge, depth - cornerY)) { out.append(reading(cornerX, cornerY)) }
           }
-        }
-        for c in corners {
-          let v = NotchShape.Side(
-            halfWidth: halfWidth.rounded(), cornerX: c.x, cornerY: c.y, shoulder: Double(shoulder))
-          if drawn(v, side, exponent: exponent) { out.append(v) }
         }
       }
       return out
     }
+    let leftReadings = readings(.left)
+    let rightReadings = readings(.right)
+
+    /// Whether a reading of one side, drawn alone at squareness `exponent`, lies on the contour.
+    func fits(_ v: NotchShape.Side, _ side: Side, exponent: Double) -> Bool {
+      endsOnBottom(v, side, exponent: exponent) && arcOnContour(v, side, exponent: exponent)
+        && drawn(v, side, exponent: exponent)
+    }
+
+    /// The readings of one side that lie on the contour at squareness `exponent`, in reading order. Each reading's end
+    /// on the bottom is tested on its own: the test's fallback compares the end with the point before it, which moves
+    /// with the y radius through the arc's step count. Readings whose edge and x radius no y radius can end on the
+    /// bottom with are skipped first, a check made once for each edge and x radius.
+    func candidates(_ side: Side, exponent: Double) -> [NotchShape.Side] {
+      // readings come grouped by edge and x radius, so the last answer is the one to reuse
+      var last: (halfWidth: Double, cornerX: Double, may: Bool)?
+      return (side == .right ? rightReadings : leftReadings).filter { v in
+        if v.cornerX > 0, v.cornerY > 0 {
+          if last?.halfWidth != v.halfWidth || last?.cornerX != v.cornerX {
+            last = (
+              v.halfWidth, v.cornerX,
+              mayEndOnBottom(halfWidth: v.halfWidth, cornerX: v.cornerX, side, exponent: exponent)
+            )
+          }
+          guard last?.may == true else { return false }
+        }
+        return fits(v, side, exponent: exponent)
+      }
+    }
+
+    /// The pairs of sides to try at squareness `exponent`, left side first, in the order the search tries them.
+    func pairs(exponent: Double) -> [(left: NotchShape.Side, right: NotchShape.Side)] {
+      let rights = candidates(.right, exponent: exponent)
+      switch accepting {
+      case .mirrored:
+        // each right side in order, kept when the left side drawn with the same values lies on the contour too
+        return rights.filter { leftReadings.contains($0) && fits($0, .left, exponent: exponent) }.map { ($0, $0) }
+      case .apart, .either:
+        let lefts = candidates(.left, exponent: exponent)
+        return lefts.flatMap { left in
+          rights.filter { accepting == .either || left != $0 }.map { (left, $0) }
+        }
+      }
+    }
 
     for tenths in 20...80 {
       let exponent = Double(tenths) / 10
-      let lefts = candidates(.left, exponent: exponent)
-      let rights = candidates(.right, exponent: exponent)
-      for left in lefts {
-        for right in rights where mirroredAllowed || left != right {
-          var candidate = HandFit(
-            panelWidth: seed.key.panelWidth, panelHeight: seed.key.panelHeight, left: left, right: right,
-            depth: depth.rounded(), exponent: exponent, shoulderExponent: shoulderExponent)
-          if left == right { candidate.apartLeft = nil }
-          var kept = candidate
-          kept.clamp()
-          guard kept == candidate else { continue }
-          let contour = candidate.shape.contour()
-          guard contour.count == points.count,
-            zip(contour, points).allSatisfy({
-              abs(thousandths($0.x) - $1.x) < 1e-9 && abs(thousandths($0.y) - $1.y) < 1e-9
-            })
-          else { continue }
-          return candidate
-        }
+      for (left, right) in pairs(exponent: exponent) {
+        var candidate = HandFit(
+          panelWidth: seed.key.panelWidth, panelHeight: seed.key.panelHeight, left: left, right: right,
+          depth: depth.rounded(), exponent: exponent, shoulderExponent: shoulderExponent)
+        if left == right { candidate.apartLeft = nil }
+        var kept = candidate
+        kept.clamp()
+        guard kept == candidate else { continue }
+        let contour = candidate.shape.contour()
+        guard contour.count == points.count,
+          zip(contour, points).allSatisfy({
+            abs(thousandths($0.x) - $1.x) < 1e-9 && abs(thousandths($0.y) - $1.y) < 1e-9
+          })
+        else { continue }
+        return candidate
       }
     }
     return nil

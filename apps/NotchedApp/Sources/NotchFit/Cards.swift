@@ -82,6 +82,67 @@ struct EdgeCaseCard: View {
   }
 }
 
+/// A part of a card whose place a test measures, in the card's own coordinates.
+public enum CardPart: Hashable, Sendable {
+  case close
+  /// A title that keeps clear of the close button, by its words.
+  case title(String)
+  /// A button of the row at the bottom, by the name it shows.
+  case button(String)
+}
+
+/// Where the parts that report them sit, by part, in the `cardSpace` of the card.
+public struct CardFrames: PreferenceKey {
+  public static let defaultValue: [CardPart: CGRect] = [:]
+  public static func reduce(value: inout [CardPart: CGRect], nextValue: () -> [CardPart: CGRect]) {
+    value.merge(nextValue()) { $1 }
+  }
+}
+
+/// The coordinate space of a whole card, its edge at the origin.
+public let cardSpace = "card"
+
+extension View {
+  /// Reports this view's frame as `part` of its card (`CardFrames`).
+  public func cardPart(_ part: CardPart) -> some View {
+    background(
+      GeometryReader { proxy in
+        Color.clear.preference(key: CardFrames.self, value: [part: proxy.frame(in: .named(cardSpace))])
+      })
+  }
+
+  /// The card's one close button, at its top right, `inset` from the top and the right edge: the card's own padding, so
+  /// the x lines up with the buttons under it. Used on this view as the card's last modifier, so the edge is the card's.
+  public func cardClose(inset: Double, label: String, help: String, action: @escaping () -> Void) -> some View {
+    overlay(alignment: .topTrailing) {
+      CardCloseButton(label: label, help: help, action: action).padding(inset)
+    }
+    .coordinateSpace(name: cardSpace)
+  }
+}
+
+/// The close button both cards share: an x in a 20 pt circle.
+public struct CardCloseButton: View {
+  public static let side = 20.0
+  /// The space a title beside it leaves clear of it.
+  public static let clearance = 12.0
+  let label: String
+  let help: String
+  let action: () -> Void
+  public init(label: String, help: String, action: @escaping () -> Void) {
+    self.label = label
+    self.help = help
+    self.action = action
+  }
+  public var body: some View {
+    Button(action: action) {
+      Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)
+        .frame(width: Self.side, height: Self.side).background(Circle().fill(Palette.control))
+    }
+    .buttonStyle(.plain).accessibilityLabel(label).help(help).cardPart(.close)
+  }
+}
+
 /// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent; `dimmed`,
 /// faint on the disabled fill, for one that cannot work now.
 public struct CardButtonStyle: ButtonStyle {
@@ -141,6 +202,8 @@ struct SavedToast: Equatable {
 
 /// A toast: a card at the bottom right of the display, a tag, the detail, a note, and its actions at the right.
 struct ToastCard: View {
+  /// What VoiceOver reads for the x.
+  static let closeLabel = "Close"
   let toast: SavedToast
   var openMeasure: () -> Void = {}
   var showInFinder: () -> Void = {}
@@ -150,7 +213,8 @@ struct ToastCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(toast.title).font(.system(size: Size.heading, weight: .semibold)).padding(.trailing, 24)
+        Text(toast.title).font(.system(size: Size.heading, weight: .semibold))
+          .padding(.trailing, CardCloseButton.side + CardCloseButton.clearance)
         HStack(spacing: 8) {
           TagPill(text: toast.tag, filled: true)
           Text(toast.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
@@ -169,12 +233,6 @@ struct ToastCard: View {
     }
     .foregroundStyle(Palette.paper)
     .glassCard(width: Self.width)
-    .overlay(alignment: .topTrailing) {
-      Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).foregroundStyle(Palette.secondary)
-          .frame(width: 20, height: 20).background(Circle().fill(Palette.control))
-      }
-      .buttonStyle(.plain).padding(10).accessibilityLabel("Close")
-    }
+    .cardClose(inset: RiggingNotched.Space.s4, label: Self.closeLabel, help: "Close", action: close)
   }
 }
