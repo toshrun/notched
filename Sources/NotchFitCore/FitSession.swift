@@ -262,8 +262,9 @@ public struct FitSession: Equatable, Sendable {
   }
 
   /// Discards every value set since the start, each screen corner's nudge and decision included, and returns to the
-  /// first stage of the run: Box, or the first rounded corner for the screen corners run alone, which stays alone. What the session was made from (the reported box, the starts, the screen outline, and the seed
-  /// facts) is kept, so nothing is asked again.
+  /// first stage of the run: Box, or the first rounded corner for the screen corners run alone, which stays alone. What the session was
+  /// made from (the reported box, the starts, the screen outline, and the seed facts) is kept, so nothing is asked
+  /// again.
   public mutating func startOver() {
     let alone = screenCornersAlone
     fit = start

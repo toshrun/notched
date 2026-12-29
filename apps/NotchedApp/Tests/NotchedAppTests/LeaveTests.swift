@@ -241,6 +241,24 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     try step.expectNothingWritten()
   }
 
+  /// With no seed the person is not asked for a handle only to be sent home.
+  @Test @MainActor func screenCornersWithNoSeedDoesNotAskForAHandle() throws {
+    _ = NSApplication.shared
+    let folder = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var asked = 0
+    let controller = AppController(
+      seeds: folder,
+      handle: {
+        asked += 1
+        return "tester"
+      }, showsWindows: false, reading: { _ in (nil, false) })
+    var leaves = 0
+    controller.onLeave = { leaves += 1 }
+    controller.start(display: display(), at: .screenCorners)
+    #expect(leaves == 1 && asked == 0)
+  }
+
   /// Esc in the Review of Screen corners run alone asks first, as the corners would be lost: a second Esc leaves with
   /// the seed as it was.
   @Test @MainActor func escInTheScreenCornersReviewAsksThenLeavesWritingNothing() throws {

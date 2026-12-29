@@ -213,7 +213,7 @@ extension FitSession {
     case .review where screenCornersAlone:
       content.target = "Review"
       content.goal = Self.screenCornersAloneGoal
-      content.keys = [KeyHint(keys: "⏎", action: "save")]
+      content.keys = [KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back")]
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."

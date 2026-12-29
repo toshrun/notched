@@ -136,6 +136,12 @@ public final class AppController {
   // MARK: the fit
 
   private func begin(_ display: DisplayFacts, at stage: Stage) {
+    // the corners are saved into the seed, so Screen corners alone has no file to change without one: back home, before
+    // a handle is asked for
+    if stage == .screenCorners, existingSeed(display.key, in: seeds) == nil {
+      leave()
+      return
+    }
     guard let handle = handle() else {
       leave()
       return
@@ -147,11 +153,6 @@ public final class AppController {
     }
     let reported = toPanel.apply(notchPoints)
     let existing = existingSeed(display.key, in: seeds)
-    // the corners are saved into the seed, so Screen corners alone has no file to change without one: back home
-    if stage == .screenCorners, existing == nil {
-      leave()
-      return
-    }
     let started = HandFit.start(
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)

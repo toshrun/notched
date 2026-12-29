@@ -58,7 +58,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
 
   /// The keys of a hole fit cannot reach the corners run alone: after Backspace, H and Return, the run is still the
   /// notch's screen corners, and the Review saves the corners alone, never a hole file.
-  @Test func theHoleKeysCannotTurnTheCornersRunAloneIntoAFitThatSaves() {
+  @Test func theHoleKeysCannotTurnTheCornersRunAloneIntoAHoleFile() {
     var s = session()
     s.start(at: .screenCorners)
     for key in [FitKey.back, .back, .back, .mode, .lock, .lock] { _ = s.press(key) }
@@ -127,7 +127,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(s.stage == .review)
     #expect(s.reviewStatusLine == FitSession.screenCornersAloneStatus)
     #expect(!s.reviewStatusLine.lowercased().contains("not saved"))
-    #expect(s.hud.keys == [KeyHint(keys: "⏎", action: "save")])
+    #expect(s.hud.keys == [KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back")])
     #expect(s.hud.actions == FitSession.actions, "Home asks first, as it does when something would be lost")
     #expect(s.hud.caption.isEmpty, "the trust caption is a saved seed's")
     _ = s.press(.refine)
