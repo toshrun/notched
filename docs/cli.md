@@ -10,7 +10,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 |---|---|---|
 | `identify` | Lists each display, the rectangle macOS reports, and any published profile (macOS) | `notched identify` |
 | `doctor` | Names this Mac's profile, what it is good for, and the next step, and on this Mac the display outline macOS reports (corners, notch, and its offset from the auxiliary areas); exits 4 (no profile) unless the display has no cut-out (stated by the catalogue, or only reported by macOS) | `notched doctor` |
-| `report` | Prints what macOS reports about the built-in display as a record (macOS) | `notched report --out record.json` |
+| `report` | Prints what macOS reports about the built-in display as a record, the outline macOS reports included (macOS) | `notched report --out record.json` |
 | `compare` | Sets a profile's box against the rectangle macOS reports, edge by edge | `notched compare PROFILE` |
 | `show` | Summarises a profile: key, status, errors, shape | `notched show vectors/profile-synthetic-seed.json` |
 | `validate` | Checks profiles, records (reported-geometry and visual-check), and catalogues against the schemas and the digest; `--profiles DIR` also checks a visual-check record against its profile, found by id and digest, or else by id alone (`profile-mismatch` when only an earlier digest is found, `profile-not-found` when no profile has the id) | `notched validate vectors/profile-synthetic-seed.json` |

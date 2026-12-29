@@ -31,7 +31,9 @@ extension ModelCoverage {
       guard let p else { return ["none", "-", "-"] }
       return ["`\(p.id)` (\(p.status.rawValue))", p.scope.rawValue, p.kind.rawValue]
     }
-    func recordCells(_ r: RecordCounts) -> [String] { [String(r.records), String(r.osBuilds), String(r.modes)] }
+    func recordCells(_ r: RecordCounts) -> [String] {
+      [String(r.records), String(r.osBuilds), String(r.modes), String(r.withOutline)]
+    }
 
     var out: [String] = [
       "# Model coverage", "",
@@ -42,7 +44,8 @@ extension ModelCoverage {
       "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",
     ]
     let header: [String] = [
-      "Model", "Identifier", "Panel (catalogue)", "Expected kind", "Records", "OS builds", "Modes", "Best profile",
+      "Model", "Identifier", "Panel (catalogue)", "Expected kind", "Records", "OS builds", "Modes", "With outline",
+      "Best profile",
       "Scope", "Profile kind", "Sources",
     ]
     func row(_ r: ModelCoverage.Row) -> [String] {
@@ -67,7 +70,9 @@ extension ModelCoverage {
         + "other than Apple Support.",
       "",
       "Records, OS builds, and Modes count distinct record ids, distinct OS builds, and distinct modes among the records "
-        + "read for the model. A record holds no device identity, so devices are never counted. Best profile is the most "
+        + "read for the model. With outline counts the distinct records whose outline macOS reported was read; one that "
+        + "holds only the reason it could not be read carries none. A record holds no device identity, so devices are "
+        + "never counted. Best profile is the most "
         + "trusted profile for the model with its status; Scope and Profile kind are that profile's own, and `-` means "
         + "no profile. Profile kind is read from the profile, never from Expected kind.",
       "", "## Not matching the catalogue", "",
@@ -77,8 +82,8 @@ extension ModelCoverage {
     } else {
       out += table(
         [
-          "Identifier", "Panel (profiles and records)", "Reason", "Records", "OS builds", "Modes", "Best profile",
-          "Scope", "Profile kind",
+          "Identifier", "Panel (profiles and records)", "Reason", "Records", "OS builds", "Modes", "With outline",
+          "Best profile", "Scope", "Profile kind",
         ],
         uncatalogued.map { u in
           ["`\(u.modelIdentifier)`", "\(u.panelWidth) × \(u.panelHeight)", u.reason.rawValue] + recordCells(u.records)

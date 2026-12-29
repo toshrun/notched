@@ -5,12 +5,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        A record is what macOS reports about one display, in one mode, on one OS build. `notched report --out FILE` writes it, and it is never edited by hand. It holds no serial number, host name, user name, or path. A record never changes a profile's status. The guide is `docs/contributing-profiles.md`.
+        A record is what macOS reports about one display, in one mode, on one OS build. `notched report --out FILE` writes it, and it is never edited by hand. It may hold the outline macOS reports for the display, fitted: numbers and fixed codes only. It holds no serial number, host name, user name, or path. A record never changes a profile's status. The guide is `docs/contributing-profiles.md`.
   - type: textarea
     id: record
     attributes:
       label: Record
-      description: The record file's contents, unchanged.
+      description: The record file's contents, unchanged; paste them here when `notched report --contribute` says the address left them out.
       render: json
     validations:
       required: true

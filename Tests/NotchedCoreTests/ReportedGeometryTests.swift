@@ -1,8 +1,12 @@
 import Foundation
 import NotchedCore
+import NotchedTestSupport
 import Testing
 
+/// The `reported-geometry/1` vectors: frozen, as the library no longer writes that schema.
 private let vectorDir = packageRoot.appendingPathComponent("vectors/reported-geometry-1")
+/// The `reported-geometry/2` vectors, built from inputs.
+private let v2VectorDir = packageRoot.appendingPathComponent("vectors/reported-geometry-2")
 private let writing = ProcessInfo.processInfo.environment["NOTCHED_WRITE_VECTORS"] == "1"
 
 /// The vectors are built with a fixed library version, so a version bump does not change them.
@@ -98,26 +102,39 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
 
   // MARK: vectors
 
-  @Test func recordVectorsRoundTrip() throws {
-    for (name, scaled) in [("record-synthetic-native.json", false), ("record-synthetic-scaled.json", true)] {
-      let r = try vectorRecord(scaled: scaled)
+  /// A `reported-geometry/1` record is never rewritten: it validates, keeps its schema, and re-encodes to the same
+  /// bytes and digest.
+  @Test func v1VectorsStayValidByteForByte() throws {
+    for (name, digest) in [
+      ("record-synthetic-native.json", pinnedDigests.native), ("record-synthetic-scaled.json", pinnedDigests.scaled),
+    ] {
       let url = vectorDir.appendingPathComponent(name)
-      if writing {
-        try FileManager.default.createDirectory(at: vectorDir, withIntermediateDirectories: true)
-        try Data(try r.fileBytes()).write(to: url)
-      }
       let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
-      let canonical = try r.fileBytes()
-      #expect(stored == canonical, "\(name) differs from this implementation")
       let report = validateReportedGeometry(bytes: stored)
       #expect(report.problems == [], "\(name)")
-      #expect(report.record == r)
-      #expect(try report.record?.fileBytes() == stored, "\(name) re-encodes byte for byte")
-      #expect(r.libraryVersion == "0.3.0")
+      let record = try #require(report.record)
+      #expect(record.schema == "reported-geometry/1" && record.outline == nil, "\(name)")
+      #expect(try record.fileBytes() == stored, "\(name) re-encodes byte for byte")
+      #expect(record.digest == "sha256:\(digest)", "\(name)")
+      #expect(try record.computedDigest() == record.digest, "\(name)")
+      #expect(record.libraryVersion == "0.3.0")
     }
-    #expect(
-      try vectorRecord(scaled: false).digest == "sha256:\(pinnedDigests.native)"
-        && vectorRecord(scaled: true).digest == "sha256:\(pinnedDigests.scaled)")
+  }
+
+  /// `reported-geometry/1` has no outline: a record that states it and holds one is refused, by name first.
+  @Test func aV1RecordWithAnOutlineIsRefusedByName() throws {
+    let v1 = try JSONValue.parse(
+      [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent("record-synthetic-native.json"))))
+    for outline in [ReportedOutlineFixture.read, .notRead(.noPath)] {
+      let report = validateReportedGeometry(edited(v1, ["outline"], to: outline.json))
+      #expect(report.record == nil)
+      #expect(report.problems.first?.hasPrefix("outline-needs-schema-2:") == true, "\(report.problems)")
+      #expect(report.problems.count > 1, "the schema's own violations follow")
+    }
+    // the same document stating reported-geometry/2 passes the schema; only its digest is then stale
+    let v2 = edited(
+      edited(v1, ["outline"], to: ReportedOutlineFixture.read.json), ["schema"], to: .string("reported-geometry/2"))
+    #expect(problems(v2).map { String($0.prefix { $0 != ":" }) } == ["digest-mismatch"])
   }
 
   /// Records written on real hardware are fixtures, not published records: they pin that a real OS build, refresh
@@ -167,7 +184,7 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
       ("an extra field in the key", edited(good, ["key", "serial"], to: .integer(1))),
       ("a missing field", edited(good, ["frame"], to: nil)),
       ("a missing key field", edited(good, ["mode", "native"], to: nil)),
-      ("a wrong schema", edited(good, ["schema"], to: .string("reported-geometry/2"))),
+      ("a wrong schema", edited(good, ["schema"], to: .string("reported-geometry/3"))),
       ("a zero refresh rate", edited(good, ["mode", "refreshRate"], to: .number(0))),
       ("a bad build", edited(good, ["os", "build"], to: .string("25b78"))),
       ("a bad version", edited(good, ["os", "version"], to: .string("26"))),
@@ -251,6 +268,9 @@ private let pinnedDigests = (
     #expect(try Self.schema()["$defs"]?["key"] == profile["$defs"]?["key"])
     #expect(try Self.schema()["$defs"]?["digest"] == profile["$defs"]?["digest"])
     #expect(try Self.schema()["$defs"]?["rect"] == profile["$defs"]?["rect"])
+    // the outline's fits are a profile's macos-bezel-path fits: one shape for both
+    #expect(try Self.schema()["$defs"]?["bezelPathFits"] == profile["$defs"]?["bezelPathFits"])
+    #expect(try Self.schema()["$defs"]?["bezelPieceFit"] == profile["$defs"]?["bezelPieceFit"])
   }
 
   /// Every object is closed, every string is bound by a pattern or a constant, and no property is named for a private
@@ -286,7 +306,7 @@ private let pinnedDigests = (
       }
     }
     walk(try Self.schema(), "#")
-    #expect(objects >= 7 && strings >= 7, "the walk reached the schema's objects and strings: \(objects), \(strings)")
+    #expect(objects >= 13 && strings >= 10, "the walk reached the schema's objects and strings: \(objects), \(strings)")
     let forbidden = try #require(
       try? NSRegularExpression(pattern: "serial|host|user|name|path|uuid", options: .caseInsensitive))
     for name in names where name != "modelIdentifier" {
@@ -294,6 +314,133 @@ private let pinnedDigests = (
         forbidden.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) == nil,
         "\(name) names a private field")
     }
-    #expect(names.contains("modelIdentifier") && names.contains("cutoutRectangle"))
+    #expect(names.contains("modelIdentifier") && names.contains("cutoutRectangle") && names.contains("reason"))
+  }
+
+  /// The outline holds numbers, booleans, and fixed codes only: its keys are exactly those of a read outline or of one
+  /// not read, each fit's keys are a fit's, and nothing in it is free text, a build, or a path.
+  @Test func theOutlineHoldsOnlyNumbersAndNamedCodes() throws {
+    let defs = try #require(try Self.schema()["$defs"])
+    let branches = try #require(defs["outline"]?["oneOf"]?.arrayValue)
+    func keys(_ s: JSONValue?) -> Set<String> { Set(s?["properties"]?.objectValue?.keys.map { $0 } ?? []) }
+    #expect(Set(branches.map(keys)) == [["read", "scale", "fits"], ["read", "reason"]])
+    for b in branches {
+      #expect(b["additionalProperties"] == .bool(false))
+      #expect(Set(b["required"]?.arrayValue?.compactMap(\.stringValue) ?? []) == keys(b))
+    }
+    let pieces: Set<String> = [
+      "topLeft", "topRight", "bottomLeft", "bottomRight", "leftShoulder", "rightShoulder", "leftLowerNotchCorner",
+      "rightLowerNotchCorner",
+    ]
+    #expect(keys(defs["bezelPathFits"]) == pieces)
+    for b in defs["bezelPieceFit"]?["oneOf"]?.arrayValue ?? [] {
+      #expect(keys(b).isSubset(of: ["curve", "radius", "exponent", "deviation"]))
+    }
+    // a record's outline, read or not: every leaf a number, a boolean, or a code the schema lists
+    let reasons = Set(
+      branches.flatMap { $0["properties"]?["reason"]?["enum"]?.arrayValue ?? [] }.compactMap(\.stringValue))
+    #expect(reasons.sorted() == ReportedOutline.Reason.allCases.map(\.rawValue).sorted())
+    let curves: Set<String> = ["square", "circular", "superellipse"]
+    func leaves(_ v: JSONValue, _ path: String) {
+      if let o = v.objectValue {
+        for (k, x) in o { leaves(x, "\(path)/\(k)") }
+      } else if let s = v.stringValue {
+        #expect(path.hasSuffix("/curve") ? curves.contains(s) : reasons.contains(s), "\(path) is \(s)")
+      } else {
+        #expect(v.doubleValue != nil || v.boolValue != nil, "\(path) is a number or a boolean")
+      }
+    }
+    for outline in [ReportedOutlineFixture.read] + ReportedOutline.Reason.allCases.map(ReportedOutline.notRead) {
+      let record = try ReportedGeometry(syntheticReportedInputs(), outline: outline, libraryVersion: "0.6.0")
+      let json = try #require(record.json["outline"])
+      leaves(json, "outline")
+      #expect(
+        Set(json.objectValue?.keys.map { $0 } ?? [])
+          == (outline.isRead ? ["read", "scale", "fits"] : ["read", "reason"]))
+    }
+  }
+}
+
+/// The digests of the two `reported-geometry/2` vectors, pinned: a change to the record's bytes must be intended.
+private let pinnedV2Digests = (
+  outline: "6895a2d5a43ed8b39227a130d0b51d445b14c6c1d448f3a764e3d511b57fa6c9",
+  notRead: "e8b312a56ef383c877764c13f05c0acd99a1f3f4ebb3c73332b8a1fde9cc47bb"
+)
+
+/// A record of `reported-geometry/2` holds the outline macOS reports, or the reason it could not be read.
+@Suite struct ReportedOutlineTests {
+  /// The v2 vectors are built with a fixed library version, so a version bump does not change them.
+  private func v2Record(_ outline: ReportedOutline) throws -> ReportedGeometry {
+    try ReportedGeometry(syntheticReportedInputs(), outline: outline, libraryVersion: "0.6.0")
+  }
+
+  @Test func aRecordWithAReadOutlineValidates() throws {
+    let r = try v2Record(ReportedOutlineFixture.read)
+    #expect(r.schema == "reported-geometry/2" && r.outline == ReportedOutlineFixture.read)
+    let json = r.json
+    #expect(json["schema"] == .string("reported-geometry/2"))
+    #expect(json["outline"]?["read"] == .bool(true) && json["outline"]?["scale"]?.doubleValue == 1)
+    #expect(json["outline"]?["fits"]?["topLeft"]?["exponent"]?.doubleValue == 4.03)
+    #expect(json["outline"]?["fits"]?["bottomLeft"] == .object(["curve": .string("square"), "deviation": .number(0)]))
+    let report = validateReportedGeometry(json)
+    #expect(report.ok, "\(report.problems)")
+    #expect(report.record == r)
+    let reread = validateReportedGeometry(bytes: try r.fileBytes())
+    #expect(reread.record?.outline == ReportedOutlineFixture.read, "the outline survives the file")
+    // the outline is sealed in the digest: a record without it hashes differently
+    let withoutOutline = try ReportedGeometry(syntheticReportedInputs(), libraryVersion: "0.6.0")
+    #expect(r.digest != withoutOutline.digest)
+  }
+
+  @Test func aRecordWithAReasonValidates() throws {
+    for reason in ReportedOutline.Reason.allCases {
+      let r = try v2Record(.notRead(reason))
+      let json = r.json
+      #expect(json["outline"] == .object(["read": .bool(false), "reason": .string(reason.rawValue)]))
+      let report = validateReportedGeometry(json)
+      #expect(report.ok, "\(reason): \(report.problems)")
+      #expect(report.record?.outline == .notRead(reason))
+    }
+    // a record with no outline is a valid reported-geometry/2 record too
+    let none = try ReportedGeometry(syntheticReportedInputs())
+    #expect(
+      none.schema == "reported-geometry/2" && none.json["outline"] == nil && validateReportedGeometry(none.json).ok)
+  }
+
+  /// An outline read with a reason, or not read with fits, is refused by the schema.
+  @Test func aMixedOutlineIsRefused() throws {
+    let good = try v2Record(ReportedOutlineFixture.read).json
+    for doc in [
+      edited(good, ["outline", "reason"], to: .string("no-path")),
+      edited(good, ["outline", "read"], to: .bool(false)),
+      edited(good, ["outline", "scale"], to: .number(0)),
+      edited(good, ["outline", "fits", "topLeft"], to: nil),
+      edited(good, ["outline"], to: .object(["read": .bool(false), "reason": .string("lost")])),
+    ] {
+      #expect(validateReportedGeometry(doc).record == nil)
+    }
+  }
+
+  @Test func v2VectorsRoundTrip() throws {
+    for (name, outline, digest) in [
+      ("record-synthetic-outline.json", ReportedOutlineFixture.read, pinnedV2Digests.outline),
+      ("record-synthetic-outline-not-read.json", ReportedOutline.notRead(.noPath), pinnedV2Digests.notRead),
+    ] {
+      let r = try v2Record(outline)
+      let url = v2VectorDir.appendingPathComponent(name)
+      if writing {
+        try FileManager.default.createDirectory(at: v2VectorDir, withIntermediateDirectories: true)
+        try Data(try r.fileBytes()).write(to: url)
+      }
+      let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
+      let encoded = try r.fileBytes()
+      #expect(stored == encoded, "\(name) differs from this implementation")
+      let report = validateReportedGeometry(bytes: stored)
+      #expect(report.problems == [], "\(name)")
+      #expect(report.record == r)
+      #expect(r.digest == "sha256:\(digest)", "\(name)")
+    }
+    let names = try FileManager.default.contentsOfDirectory(atPath: v2VectorDir.path).filter { $0.hasSuffix(".json") }
+    #expect(names.sorted() == ["record-synthetic-outline-not-read.json", "record-synthetic-outline.json"])
   }
 }
