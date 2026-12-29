@@ -11,7 +11,7 @@ import Testing
     let text: String
   }
 
-  /// The source with every comment, string, and character literal blanked to spaces, newlines kept, so offsets and
+  /// The source with every comment and string blanked to spaces, newlines kept, so offsets and
   /// line numbers stay those of the file and a `try` or a paren inside them is never read.
   static func blanked(_ source: String) -> [Character] {
     let c = Array(source)
@@ -43,46 +43,70 @@ import Testing
         blank(i..<j)
         i = j
       } else if c[i] == "\"" || c[i] == "#" {
-        // a string: `#`s, then `"` or `"""`; it ends at the same quotes and `#`s
-        var hashes = 0
-        var j = i
-        while j < c.count, c[j] == "#" {
-          hashes += 1
-          j += 1
-        }
-        guard j < c.count, c[j] == "\"" else {
+        let end = stringEnd(from: i, in: c)
+        if end > i {
+          blank(i..<end)
+          i = end
+        } else {
           i += 1
-          continue
         }
-        let triple = j + 2 < c.count && c[j + 1] == "\"" && c[j + 2] == "\""
-        let quotes = triple ? 3 : 1
-        var k = j + quotes
-        var end = c.count
-        while k < c.count {
-          if c[k] == "\\", hashes == 0 {
-            k += 2
-            continue
-          }
-          if c[k] == "\"", k + quotes <= c.count, (0..<quotes).allSatisfy({ c[k + $0] == "\"" }) {
-            let after = k + quotes
-            if after + hashes <= c.count, (0..<hashes).allSatisfy({ c[after + $0] == "#" }) {
-              end = after + hashes
-              break
-            }
-          }
-          if !triple, c[k] == "\n" {
-            end = k
-            break
-          }
-          k += 1
-        }
-        blank(i..<min(end, c.count))
-        i = max(end, i + 1)
       } else {
         i += 1
       }
     }
     return out
+  }
+
+  /// Where the string literal starting at `start` ends, or `start` when none starts there. A literal is `#`s, then `"`
+  /// or `"""`, and ends at the same quotes and `#`s; an interpolation inside it may hold strings of its own.
+  static func stringEnd(from start: Int, in c: [Character]) -> Int {
+    var hashes = 0
+    var j = start
+    while j < c.count, c[j] == "#" {
+      hashes += 1
+      j += 1
+    }
+    guard j < c.count, c[j] == "\"" else { return start }
+    let triple = j + 2 < c.count && c[j + 1] == "\"" && c[j + 2] == "\""
+    let quotes = triple ? 3 : 1
+    var k = j + quotes
+    while k < c.count {
+      if c[k] == "\\", (0..<hashes).allSatisfy({ k + 1 + $0 < c.count && c[k + 1 + $0] == "#" }) {
+        let open = k + 1 + hashes
+        if open < c.count, c[open] == "(" {
+          k = interpolationEnd(from: open, in: c)
+        } else {
+          k = open + 1
+        }
+        continue
+      }
+      if c[k] == "\"", k + quotes <= c.count, (0..<quotes).allSatisfy({ c[k + $0] == "\"" }) {
+        let after = k + quotes
+        if after + hashes <= c.count, (0..<hashes).allSatisfy({ c[after + $0] == "#" }) { return after + hashes }
+      }
+      if !triple, c[k] == "\n" { return k }
+      k += 1
+    }
+    return c.count
+  }
+
+  /// Where the interpolation whose `(` stands at `open` ends: after its matching `)`, skipping strings inside it.
+  private static func interpolationEnd(from open: Int, in c: [Character]) -> Int {
+    var depth = 0
+    var k = open
+    while k < c.count {
+      if c[k] == "\"" || c[k] == "#", case let end = stringEnd(from: k, in: c), end > k {
+        k = end
+        continue
+      }
+      if c[k] == "(" { depth += 1 }
+      if c[k] == ")" {
+        depth -= 1
+        if depth == 0 { return k + 1 }
+      }
+      k += 1
+    }
+    return c.count
   }
 
   private static func isWordCharacter(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
@@ -102,7 +126,9 @@ import Testing
     let before: Character = i > 0 ? c[i - 1] : " "
     switch ch {
     case "=": return next == "=" && before != "=" && before != "!" && before != "<" && before != ">"
-    case "!", "<", ">": return next == "=" && before != "="
+    case "!", "<", ">":
+      if next == "=" { return before != "=" }
+      return ch != "!" && before == " " && next == " "
     default: return false
     }
   }
@@ -134,8 +160,12 @@ import Testing
         case ",": if depth == 1 { break scan }
         default:
           if hasWord("try", at: k, in: c) {
-            if !comparison { break scan }  // a `try` before any comparison covers what follows
-            if tryAt == nil { tryAt = k }
+            if !comparison {
+              // a `try` at the top of the argument covers what follows; one inside a closure or call does not
+              if depth == 1 { break scan }
+            } else if tryAt == nil {
+              tryAt = k
+            }
           } else if isComparison(at: k, in: c) {
             comparison = true
           }
@@ -179,6 +209,26 @@ import Testing
     #expect(Self.refusals(in: "#expect(a == \"\\(1)\", \"== (try c)\")").isEmpty)
   }
 
+  @Test func aSpacedAngleBracketIsAComparison() {
+    #expect(Self.refusals(in: "#expect(a < (try b))").count == 1)
+    #expect(Self.refusals(in: "#expect(a > (try b))").count == 1)
+    #expect(Self.refusals(in: "#expect(a <= (try b))").count == 1)
+    #expect(Self.refusals(in: "#expect(Array<Int>(try b) == c)").isEmpty)
+  }
+
+  @Test func aTryInAClosureLeftOfTheComparisonDoesNotCoverTheRight() {
+    #expect(Self.refusals(in: "#expect(x.map { try f($0) } == (try y))").count == 1)
+    #expect(Self.refusals(in: "#expect(try x.map { try f($0) } == (try y))").isEmpty)
+  }
+
+  @Test func aStringInsideAnInterpolationIsBlankedWhole() {
+    #expect(Self.refusals(in: "#expect(a == \"\\(f(\"(try b)\"))\")").isEmpty)
+    #expect(Self.refusals(in: "#expect(a == #\"\\#(f(\"(try b)\"))\"#)").isEmpty)
+    #expect(Self.refusals(in: "#expect(a == \"\\(f(\"x\")) (try b)\")").isEmpty)
+    #expect(Self.refusals(in: "#expect(a == \"\\(f(\"(\")) (try b)\")").isEmpty)
+    #expect(Self.refusals(in: "#expect(a == #\"\\#(f(\"x\")) (try b)\"#)").isEmpty)
+  }
+
   @Test func aCallSplitOverSeveralLinesIsReadAsOne() {
     let source = "#expect(\n  a\n    == (try b),\n  \"why\")\n"
     #expect(Self.refusals(in: source) == [Refusal(line: 3, text: "#expect")])
@@ -195,12 +245,12 @@ import Testing
 
   // MARK: the files
 
-  @Test func noSwiftFileUnderTestsAppsOrExamplesHoldsOne() throws {
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      .deletingLastPathComponent()
-    var report: [String] = []
+  /// The refused lines of every Swift file under `folders` of `root`, each as `path:line: ...` with the fix, and how many
+  /// files were read.
+  static func report(root: URL, folders: [String]) throws -> (files: Int, lines: [String]) {
+    var lines: [String] = []
     var files = 0
-    for folder in ["Tests", "apps", "Examples"] {
+    for folder in folders {
       let base = root.appendingPathComponent(folder)
       guard
         let walk = FileManager.default.enumerator(
@@ -211,14 +261,37 @@ import Testing
         files += 1
         let source = try String(contentsOf: url, encoding: .utf8)
         for refusal in Self.refusals(in: source) {
-          let path = url.path.replacingOccurrences(of: root.path + "/", with: "")
-          report.append(
+          let path = url.resolvingSymlinksInPath().path.replacingOccurrences(
+            of: root.resolvingSymlinksInPath().path + "/", with: "")
+          lines.append(
             "\(path):\(refusal.line): Swift 6.0 refuses a `try` to the right of a comparison in \(refusal.text); "
               + "write `try` first: #expect(try a == (try b))")
         }
       }
     }
-    #expect(files > 0, "no Swift file found under Tests, apps, or Examples")
-    #expect(report.isEmpty, Comment(rawValue: report.joined(separator: "\n")))
+    return (files, lines)
+  }
+
+  @Test func theReportNamesTheFileAndTheLine() throws {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+      .appendingPathComponent("try-in-expect-\(UUID().uuidString)")
+    let folder = root.appendingPathComponent("Tests/Some")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try "func f() throws {\n  #expect(bytes == (try log.run.logBytes()))\n}\n"
+      .write(to: folder.appendingPathComponent("A.swift"), atomically: true, encoding: .utf8)
+    let result = try Self.report(root: root, folders: ["Tests"])
+    #expect(result.files == 1)
+    #expect(result.lines.count == 1)
+    #expect(result.lines.first?.hasPrefix("Tests/Some/A.swift:2: ") == true)
+    #expect(result.lines.first?.contains("#expect(try a == (try b))") == true)
+  }
+
+  @Test func noSwiftFileUnderTestsAppsOrExamplesHoldsOne() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let result = try Self.report(root: root, folders: ["Tests", "apps", "Examples"])
+    #expect(result.files > 0, "no Swift file found under Tests, apps, or Examples")
+    #expect(result.lines.isEmpty, Comment(rawValue: result.lines.joined(separator: "\n")))
   }
 }
