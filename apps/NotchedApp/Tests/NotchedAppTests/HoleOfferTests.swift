@@ -193,6 +193,19 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     #expect(!stated.quitIsTheNextStep)
   }
 
+  @Test func fitHoleIsFilledOnlyWhereASourceStatesAHole() {
+    #expect(HomeButtons.holeIsPrimary(on: .holeStated))
+    #expect(!HomeButtons.holeIsPrimary(on: .noNotch))
+  }
+
+  @Test func bothCardsSayMacOSReportsNoCutOut() {
+    let words = "No profile or seed yet, and macOS reports no cut-out."
+    #expect(
+      home(.noNotch(holeFacts(model: "MacBookAir10,1", rectangle: false)), model: "MacBookAir10,1").sourceLine == words)
+    #expect(home(.holeStated(holeFacts(model: "Mac17,10", rectangle: false)), model: "Mac17,10").sourceLine == words)
+    #expect(home(.ready(display())).sourceLine == "No profile or seed yet: only the rectangle macOS reports.")
+  }
+
   @Test @MainActor func theCardDrawsTheHoleButtonOnlyWhereOffered() throws {
     let a = holeFacts(model: "MacBookAir10,1", rectangle: false)
     let offered = HomeCard(state: home(.noNotch(a)))

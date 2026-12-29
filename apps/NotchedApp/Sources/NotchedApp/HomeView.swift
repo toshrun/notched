@@ -71,7 +71,7 @@ private struct StepRowView: View {
 
 /// The home screen's buttons, on one row at the bottom right, the primary rightmost: a step's own, the first step's
 /// (Fit outline, the primary) rightmost, and Displays settings where the display is scaled. No row with none.
-private struct HomeButtons: View {
+struct HomeButtons: View {
   let content: HomeState.Content
   let run: (HomeStep) -> Void
   let openSettings: () -> Void
@@ -90,6 +90,10 @@ private struct HomeButtons: View {
 
   /// The words on the hole fit's button.
   static let holeTitle = "Fit hole"
+
+  /// Whether Fit hole is the filled button on the blocked card for `edge`: only where a source states a hole. Elsewhere
+  /// most people have no hole to fit, so it is plain, and keeps its key.
+  static func holeIsPrimary(on edge: EdgeCase) -> Bool { edge == .holeStated }
 
   /// The width the buttons take side by side, with the gaps between.
   @MainActor var rowWidth: Double { NSHostingView(rootView: buttons).fittingSize.width }
@@ -118,7 +122,8 @@ private struct HomeButtons: View {
             .fixedSize().cardPart(.button("Open Displays Settings"))
         }
         if offersHole {
-          KeyedButton(title: Self.holeTitle, key: "1", primary: true, label: "Fit hole", action: fitHole)
+          KeyedButton(
+            title: Self.holeTitle, key: "1", primary: Self.holeIsPrimary(on: edge), label: "Fit hole", action: fitHole)
         }
       }
     }

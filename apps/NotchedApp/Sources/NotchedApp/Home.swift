@@ -123,7 +123,12 @@ struct HomeState: Equatable, Sendable {
     switch source {
     case .published: "Profile published with Notched"
     case .seed: "A seed saved on this Mac. It answers before a published hand fit."
-    case .neither: "No profile or seed yet: only the rectangle macOS reports."
+    case .neither:
+      // on these cards macOS reports no rectangle, so there is nothing it reports to name
+      switch content {
+      case .blocked(.noNotch), .blocked(.holeStated): "No profile or seed yet, and macOS reports no cut-out."
+      default: "No profile or seed yet: only the rectangle macOS reports."
+      }
     case nil: "No built-in display, so no outline to name."
     }
   }
