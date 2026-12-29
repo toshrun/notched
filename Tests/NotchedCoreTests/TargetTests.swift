@@ -157,7 +157,7 @@ func targetSession(
     document["photos"] = .array([.string("e")])
     let session = try Session.decode(.object(document))
     #expect(
-      session.targetSpec == (try TargetSpec.decode(.object(document))) && session.margin == 7 && session.pitch == 3)
+      try session.targetSpec == (try TargetSpec.decode(.object(document))) && session.margin == 7 && session.pitch == 3)
   }
 
   @Test func badTargetSessionsAreUsageErrors() throws {
