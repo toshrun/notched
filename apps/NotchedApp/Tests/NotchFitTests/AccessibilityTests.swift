@@ -221,7 +221,8 @@ import Testing
       #expect(label.contains(needle), "\(type) sets no accessibility label from \(needle)")
     }
     let toast = try declaration(of: "ToastCard")
-    #expect(toast.contains(#"accessibilityLabel("Close")"#), "the toast's close button has no label")
+    #expect(toast.contains("cardClose(") && toast.contains("Self.closeLabel"), "the toast's close button has no label")
+    #expect(try declaration(of: "CardCloseButton").contains(".accessibilityLabel(label)"), "the shared x has no label")
     #expect(try declaration(of: "EdgeCaseCard").contains(#"accessibilityLabel("Close")"#))
   }
 
