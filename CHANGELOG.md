@@ -4,6 +4,12 @@ All notable changes to Notched are listed here, newest first. The format follows
 
 Notched is 0.x: a minor release may break callers, and each break is listed under Changed. The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`; the other library types carry no promise.
 
+## Unreleased
+
+### Changed
+
+- **The notch fit cards honour VoiceOver, Increase Contrast, and Reduce Motion (#133).** Each step, chip, keycap, and key hint is named in words for VoiceOver; Increase Contrast draws a card's secondary text, ring, rules, and rims in the primary text's colour; Reduce Motion ends the HUD's fade. The toast, which never takes the keyboard, and an edge card's Open Displays Settings are also in a new Card menu (⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘M, ⌃⌥⌘W). Layout, words, and keys are unchanged.
+
 ## 0.5.0
 
 ### Added
