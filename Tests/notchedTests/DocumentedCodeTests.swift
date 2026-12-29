@@ -168,6 +168,13 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
     #expect(try #require(commandGroups(inHelp: help)["EVERYDAY"]).contains("doctor"))
   }
 
+  @Test func doctorHelpNamesExitZeroForAnUnknownCutout() throws {
+    let text = try help(["doctor", "--help"]).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(
+      text.contains("or when macOS reports none and nothing states one (then it says `cut-out unknown`)"), "\(text)")
+    #expect(text.contains("and 4 (no profile) otherwise"), "\(text)")
+  }
+
   @Test func jsonIsTakenByTheCommandsTheDocsSay() throws {
     let root = try help()
     var without = Set<String>()
