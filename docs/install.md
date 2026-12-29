@@ -11,7 +11,7 @@ swift run -c release notched --version
 ```
 
 ```
-0.4.0
+0.5.0
 ```
 
 The package has two programs, so a plain `swift run` stops with `multiple executable products available`. Name the product, as above, or run `.build/release/notched`.
@@ -34,7 +34,7 @@ notched: linked in /Users/someone/.local/bin
 notched-mcp: linked in /Users/someone/.local/bin
 PATH: /Users/someone/.local/bin is not on the PATH
 rc: /Users/someone/.zshrc has the marked line
-version: 0.4.0
+version: 0.5.0
 ```
 
 | Behaviour | Detail |
@@ -61,8 +61,8 @@ Each release has `notched-VERSION-macos-arm64.tar.gz` for Apple silicon and a `S
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-tar xzf notched-0.4.0-macos-arm64.tar.gz
-xattr -dr com.apple.quarantine notched-0.4.0
+tar xzf notched-0.5.0-macos-arm64.tar.gz
+xattr -dr com.apple.quarantine notched-0.5.0
 ```
 
-`shasum` prints `notched-0.4.0-macos-arm64.tar.gz: OK`. Removing the quarantine mark is the user's own decision. To link the programs, copy `scripts/install.sh` from a clone into `notched-0.4.0/` and run `sh notched-0.4.0/install.sh`; keep the folder where it is.
+`shasum` prints `notched-0.5.0-macos-arm64.tar.gz: OK`. Removing the quarantine mark is the user's own decision. To link the programs, copy `scripts/install.sh` from a clone into `notched-0.5.0/` and run `sh notched-0.5.0/install.sh`; keep the folder where it is.
