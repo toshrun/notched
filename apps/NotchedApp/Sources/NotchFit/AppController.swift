@@ -117,6 +117,8 @@ public final class AppController {
   private var toastCommands = 0
   /// Reads the active displays; a test hands in its own.
   private let displays: @MainActor () -> [DisplayFacts]
+  /// The centre the controller listens on: `.default` in the app, a test's own so no other test's post reaches it.
+  private let notifications: NotificationCenter
   /// The observer of screen changes, present only while a fit is open.
   private(set) var screenObserver: NSObjectProtocol?
   /// Opens a URL; a test hands in its own so no Settings window opens.
@@ -143,15 +145,16 @@ public final class AppController {
 
   init(
     seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
-    displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() }
+    displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() },
+    notifications: NotificationCenter = .default
   ) {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
     self.displays = displays
+    self.notifications = notifications
     // quitting leaves no toast and no timer
-    NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
-    {
+    notifications.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) {
       [weak self] _ in MainActor.assumeIsolated { self?.closeToast() }
     }
   }
@@ -287,13 +290,13 @@ public final class AppController {
     fit = nil
     fitDisplay = nil
     fitIsHoleOnly = false
-    if let token = screenObserver { NotificationCenter.default.removeObserver(token) }
+    if let token = screenObserver { notifications.removeObserver(token) }
     screenObserver = nil
   }
 
   private func watchScreens() {
     guard screenObserver == nil else { return }
-    screenObserver = NotificationCenter.default.addObserver(
+    screenObserver = notifications.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.displaysChanged() }

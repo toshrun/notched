@@ -17,6 +17,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Fixed
 
+- **No test reaches the real Notched folder (#143).** A screen-change post in one test made a Measure model in another create `Application Support/Notched`. `AppController` and every test's `AppModel` now listen on a notification centre they are given (`.default` in the app), and a test fails when one is left on the default. The CI step names the folder it finds.
+
 - **A fit closes safely when its display changes (#182).** A change to the built-in display's mode or presence during the notch fit, the hole fit, or the screen corners pauses the fit behind the existing scaled-mode, no-built-in-display, or no-notch card, which adds that the fit is kept; nothing is saved, and the fit goes on at the same stage with the same values when the display is back at its own mode. Closing the lid never saves; an external display coming or going changes nothing.
 
 ## 0.5.0

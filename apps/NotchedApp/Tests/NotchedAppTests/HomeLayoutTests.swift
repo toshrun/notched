@@ -292,7 +292,8 @@ struct HomeStillTests {
     _ = NSApplication.shared
     let seeds = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: seeds) }
-    let controller = AppController(seeds: seeds, handle: { "tester" }, showsWindows: false)
+    let controller = AppController(
+      seeds: seeds, handle: { "tester" }, showsWindows: false, notifications: NotificationCenter())
     controller.start(display: display(), at: .screenCorners)
     let fit = try #require(controller.fit)
     for _ in 0..<8 where fit.model.session.stage == .screenCorners {

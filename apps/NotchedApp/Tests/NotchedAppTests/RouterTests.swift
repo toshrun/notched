@@ -187,7 +187,8 @@ import Testing
     _ = NSApplication.shared
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let controller = AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
+    let controller = AppController(
+      seeds: folder, handle: { "tester" }, showsWindows: false, notifications: NotificationCenter())
     var shown = 0
     var measureStarts: [Bool] = []
     let router = assemble(

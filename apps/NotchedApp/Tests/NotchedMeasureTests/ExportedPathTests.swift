@@ -15,7 +15,7 @@ struct ExportedPathTests {
 
   /// A save records the path it wrote, and the file holds the profile's bytes.
   @Test func aSaveRecordsThePathOfTheFileItWrote() throws {
-    let model = try withTemporaryStorageRoot { AppModel() }
+    let model = try withTemporaryStorageRoot { AppModel(notifications: NotificationCenter()) }
     let profile = try syntheticProfile()
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -29,7 +29,7 @@ struct ExportedPathTests {
 
   /// A save that cannot write forgets the earlier path, so the note never names a file this save did not make.
   @Test func aFailedSaveClearsThePath() throws {
-    let model = try withTemporaryStorageRoot { AppModel() }
+    let model = try withTemporaryStorageRoot { AppModel(notifications: NotificationCenter()) }
     let profile = try syntheticProfile()
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -46,7 +46,7 @@ struct ExportedPathTests {
   /// The next report replaces the one the path was saved from, so the path goes with it. The log does not parse, so
   /// the reduction ends with no report, which is still the next report on screen.
   @Test func theNextReportClearsThePath() async throws {
-    let model = try withTemporaryStorageRoot { AppModel() }
+    let model = try withTemporaryStorageRoot { AppModel(notifications: NotificationCenter()) }
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let log = dir.appendingPathComponent("session.jsonl")

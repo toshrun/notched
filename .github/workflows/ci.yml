@@ -98,8 +98,14 @@ jobs:
       - name: No test wrote to the Notched or Notched Measure folder
         if: ${{ !cancelled() }}
         run: |
-          test ! -e "$HOME/Library/Application Support/Notched"
-          test ! -e "$HOME/Library/Application Support/Notched Measure"
+          found=0
+          for folder in "Notched" "Notched Measure"; do
+            if [ -e "$HOME/Library/Application Support/$folder" ]; then
+              echo "a test wrote to the real folder: $HOME/Library/Application Support/$folder"
+              found=1
+            fi
+          done
+          exit $found
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets

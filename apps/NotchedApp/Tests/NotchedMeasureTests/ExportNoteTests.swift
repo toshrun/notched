@@ -49,7 +49,7 @@ struct ExportNoteTests {
   /// The note appears under the buttons only once a save has happened.
   @Test @MainActor func theNoteShowsOnlyAfterASave() throws {
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       let profile = try syntheticProfile()
       @MainActor func pixels() throws -> Data {
         let rep = try render(
