@@ -21,6 +21,20 @@ extension JSONValue {
 
   /// Parses UTF-8 text.
   public static func parse(_ text: String) throws -> JSONValue { try parse(Array(text.utf8)) }
+
+  /// Parses `bytes` as a sequence of values separated by white space, such as two documents pasted one after the
+  /// other; empty when there is nothing but white space. Each value is parsed as `parse` parses one.
+  public static func parseSequence<Bytes: Collection>(_ bytes: Bytes) throws -> [JSONValue]
+  where Bytes.Element == UInt8 {
+    var p = Parser(bytes: Array(bytes))
+    var values: [JSONValue] = []
+    p.skipSpace()
+    while p.index < p.bytes.count {
+      values.append(try p.value(depth: 0))
+      p.skipSpace()
+    }
+    return values
+  }
 }
 
 private struct Parser {

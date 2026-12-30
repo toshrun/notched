@@ -95,9 +95,13 @@ public struct ScreenShape: Sendable, Equatable {
   /// `systemOutline`, the outline macOS reports, comes between a profile and the rectangle: with no usable notch or
   /// hole profile, a display that reports a notch takes the outline's notch and screen corners, still labelled
   /// `systemReported`. An outline read in another panel size is not used.
+  ///
+  /// `preferred`, the published `preferred.json` unless given, names the profile in use for a display that has more
+  /// than one.
   package init(
     key: ProfileKey, geometry: DisplayGeometry, reportedNotch: Rect<DisplayPoints>?, profiles: [Profile],
-    allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue, systemOutline: ScreenOutline? = nil
+    allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue, systemOutline: ScreenOutline? = nil,
+    preferred: Set<String> = PreferredProfiles.published
   ) {
     self.geometry = geometry
     size = CGSize(width: geometry.pointWidth, height: geometry.pointHeight)
@@ -109,7 +113,8 @@ public struct ScreenShape: Sendable, Equatable {
       }
     }
     let chosen = mostTrusted(
-      outlined.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key)
+      outlined.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key,
+      preferred: preferred)
     if let chosen, (try? NotchContour(profile: chosen)) != nil {
       corners = chosen.panel?.corners
       outline = .profile(chosen)
@@ -199,21 +204,22 @@ public struct ScreenShape: Sendable, Equatable {
 
   /// `model(identifier:mode:allowSeed:)` over the given `published` profiles and `catalogue`.
   package static func answer(
-    identifier id: String, mode: CGSize?, allowSeed: Bool, published: [Profile], catalogue: ModelCatalogue?
+    identifier id: String, mode: CGSize?, allowSeed: Bool, published: [Profile], catalogue: ModelCatalogue?,
+    preferred: Set<String> = PreferredProfiles.published
   ) -> ModelAnswer {
     let ofModel = published.filter { $0.key.modelIdentifier == id }
     let usable = ofModel.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
     let outlined = usable.filter { [.notch, .hole].contains($0.resolvedCutout.kind) }
-    if let best = mostTrusted(outlined) {
+    if let best = mostTrusted(outlined, preferred: preferred) {
       let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
       return .shape(
         ScreenShape(
           key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: outlined,
-          allowSeed: allowSeed))
+          allowSeed: allowSeed, preferred: preferred))
     }
     // a model stated to have no cut-out has the answer without an outline: `none`, `measured`. The stating profile is
     // a usable `none` profile, else the catalogue.
-    if let stated = mostTrusted(usable.filter { $0.resolvedCutout.kind == .noCutout }) {
+    if let stated = mostTrusted(usable.filter { $0.resolvedCutout.kind == .noCutout }, preferred: preferred) {
       return .shape(
         ScreenShape(
           key: stated.key,
