@@ -38,6 +38,8 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `reduce` | Reduces observer trial logs or a camera session to a profile | Takes a session's logs: [`measuring.md`](measuring.md) |
 | `models` | Which catalogued Mac models have profiles and records | `notched models --markdown` |
 | `release-assets` | Writes, or checks, the release files of every published profile | `notched release-assets --out assets` |
+| `compare-profiles` | Measures how far two profiles of one display are apart, where, and by how much each figure differs; says `agrees` at 1.5 px or less | `notched compare-profiles NEW.json` ([Reviewing profiles](reviewing-profiles.md)) |
+| `receive` | Takes the profile out of a submitted form's text, checks it, compares it with the published one in use, and with `--into DIR` writes it and the `preferred.json` entry | `scripts/receive-profile.sh N` ([Reviewing profiles](reviewing-profiles.md)) |
 | `mcp` | Runs the MCP server over standard input and output; `--root DIR` limits the files a client may name | `notched mcp` ([MCP server](mcp.md)) |
 
 ## Exit statuses

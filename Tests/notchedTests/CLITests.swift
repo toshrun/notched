@@ -1531,7 +1531,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let run = try runCLI(["release-assets", "--out", dir.appendingPathComponent("o").path, "--json"])
     #expect(run.status == 0, "\(run.stderr)")
     let published = packageRoot.appendingPathComponent("Sources/NotchedProfiles/Profiles")
-    let ids = try FileManager.default.contentsOfDirectory(atPath: published.path).filter { $0.hasSuffix(".json") }
+    // preferred.json sits beside the profiles and is not one
+    let ids = try FileManager.default.contentsOfDirectory(atPath: published.path).filter(isProfileFileName)
       .map { String($0.dropLast(5)) }.sorted()
     #expect(!ids.isEmpty)
     let doc = try JSONValue.parse(Array(run.stdout.utf8))
