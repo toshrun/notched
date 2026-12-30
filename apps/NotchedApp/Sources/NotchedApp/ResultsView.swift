@@ -45,14 +45,23 @@ struct ResultsCard: View {
           .fixedSize(horizontal: false, vertical: true)
       } else {
         VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-          ForEach(Array(state.rows.enumerated()), id: \.offset) { _, row in
+          ForEach(Array(state.shownRows.enumerated()), id: \.offset) { _, row in
             CardRow(
               title: row.kind.title, state: row.state, date: row.date, detail: row.goodFor,
               file: row.file.lastPathComponent, reason: row.unreadable)
           }
+          if state.hiddenCount > 0 {
+            Text(Self.moreNote(state.hiddenCount)).font(.system(size: Size.secondary))
+              .foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+          }
         }
       }
     }
+  }
+
+  /// What the card says of the rows it does not draw.
+  static func moreNote(_ count: Int) -> String {
+    "and \(count) more. Reveal in Finder selects them all."
   }
 
   /// What Start over removes and what it keeps, before it does anything.

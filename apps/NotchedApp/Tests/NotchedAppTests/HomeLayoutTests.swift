@@ -167,18 +167,24 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     }
   }
 
-  /// Measure's button is the optional one, left of the fit's and right of Results': Measure, or Continue measuring when a session stopped short, and
-  /// the fit's buttons keep the places and the primary they had.
-  @Test @MainActor func measureHasTheLeftmostButtonAndSaysWhenItGoesOn() throws {
+  /// The buttons run left to right as the steps do: Results, Measure (or Continue measuring when a session stopped
+  /// short), Fit corners, and the fit's primary, Fit outline, rightmost; each 8 pt from the next.
+  @Test @MainActor func resultsThenMeasureThenTheFitsButtonsAndSaysWhenMeasureGoesOn() throws {
     let plain = frames(of: HomeCard(state: home(.ready(display()))))
+    let results = try #require(plain[.button("Results")])
     let measure = try #require(plain[.button("Measure")])
     let corners = try #require(plain[.button("Fit corners")])
+    let outline = try #require(plain[.button("Fit outline")])
+    #expect(results.maxX < measure.minX && abs(measure.minX - results.maxX - 8) < 0.01, "Results is leftmost")
     #expect(measure.maxX < corners.minX && abs(corners.minX - measure.maxX - 8) < 0.01)
+    #expect(corners.maxX < outline.minX, "the fit's primary is rightmost")
     let saved = SavedSession(date: "2026-12-28", completed: 12, total: 80)
     let going = home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-28", unfinished: saved))
     let found = frames(of: HomeCard(state: going))
     #expect(found[.button("Continue measuring")] != nil && found[.button("Measure")] == nil)
     #expect(found[.button("Fit outline")] != nil, "the fit's primary button stays")
+    let again = try #require(found[.button("Results")])
+    #expect(again.maxX < (try #require(found[.button("Continue measuring")])).minX)
   }
 
   @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {

@@ -2,7 +2,7 @@
 
 For contributors who build, test, release, or check Notched on hardware. Profiles and reported records are data, not code: [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers making and submitting them, and [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) what a reviewer checks.
 
-Notched is a Swift package, with the Notched app as a package of its own in `apps/NotchedApp`: its NotchFit module is the hand fit, and its NotchedMeasure module is Notched Measure, the observer's session, report and inspector, run as the home screen's optional last step. The app needs macOS 15, for Measure. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
+Notched is a Swift package, with the Notched app as a package of its own in `apps/NotchedApp`: its NotchFit module is the hand fit, and its NotchedMeasure module is Notched Measure, the observer's session, report and inspector, run as the home screen's third step, which is optional; Results is the fourth. The app needs macOS 15, for Measure. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests
 

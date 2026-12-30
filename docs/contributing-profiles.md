@@ -78,7 +78,7 @@ Rung 3 is a Notched Measure session on the Mac being measured, with no camera ([
 1. Make a seed with Run probe, or import a row-mask file as one, or use the rung 2 seed.
 2. Run a session, about 90 minutes, from the seed.
 3. Write the panel description (see [Subpixel layout](measuring.md#subpixel-layout)): photograph a white area of the panel through a macro lens so the stripe order shows, compute `shasum -a 256 photo.heic`, and write the technology, layout name, verification `photo`, and the digest into a file. In the Report tab, choose Panel description for it. Without it the profile stays `seed`, and the report names the reason. Keep the photo outside the repository.
-4. Export the profile, and export the trial logs as its evidence.
+4. Export the profile, saving it in `~/Library/Application Support/Notched/measured`, and export the trial logs as its evidence.
 5. Validate it:
 
    ```sh

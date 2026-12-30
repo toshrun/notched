@@ -24,15 +24,18 @@ struct ResultRow: Equatable, Sendable {
       case .seed:
         "Answers for this Mac before a published hand fit, and the start of a Measure session."
       case .holeFit: "Starts a Measure session on a display with a hole, and never stands as the outline."
-      case .measured:
-        "Wins over a seed here, and goes to review with notched contribute."
+      case .measured: "What Measure exported. It goes to review with notched contribute."
       case .check: "Records how the outline sat on this screen. It never changes the profile it checks."
       }
     }
   }
 
-  /// What a file that cannot be read is good for.
-  static let unreadableGoodFor = "Nothing until it reads again: it is left as it is."
+  /// What a file of `kind` that cannot be read is good for, and what Start over does with it.
+  static func unreadableGoodFor(_ kind: Kind) -> String {
+    kind == .measured
+      ? "Nothing until it reads again. Start over keeps it."
+      : "Nothing until it reads again. Start over removes it."
+  }
 
   let kind: Kind
   let file: URL
@@ -43,7 +46,7 @@ struct ResultRow: Equatable, Sendable {
   /// Why the file cannot be read; nil for a file that was.
   var unreadable: String? = nil
 
-  var goodFor: String { unreadable == nil ? kind.goodFor : Self.unreadableGoodFor }
+  var goodFor: String { unreadable == nil ? kind.goodFor : Self.unreadableGoodFor(kind) }
 }
 
 /// What a key does on the Results screen.
@@ -76,6 +79,13 @@ struct ResultsState: Equatable, Sendable {
   var files: [URL] { rows.map(\.file) }
   var canStartOver: Bool { !removal.isEmpty }
 
+  /// The most rows the card draws; more would push its buttons past the bottom of a small screen.
+  static let maxRows = 5
+  /// The rows the card draws: the first `maxRows`, which keep the order seed, hole fit, measured profile, checks.
+  var shownRows: [ResultRow] { Array(rows.prefix(Self.maxRows)) }
+  /// The rows the card does not draw; Reveal in Finder still selects them.
+  var hiddenCount: Int { max(0, rows.count - Self.maxRows) }
+
   /// What the card says Start over keeps, one line each.
   static let kept = [
     "Profiles published with Notched.",
@@ -104,12 +114,18 @@ struct ResultsState: Equatable, Sendable {
     seeds.appendingPathComponent("\(prefix(of: key)).probe.json")
   }
 
+  /// The folder of measured profiles for the seeds folder `seeds`: `measured`, beside it. A profile above a seed in the
+  /// seeds folder itself would be skipped, and named, by every `notched` command.
+  static func measuredFolder(beside seeds: URL) -> URL {
+    seeds.deletingLastPathComponent().appendingPathComponent("measured", isDirectory: true)
+  }
+
   /// The folder of check records for the seeds folder `seeds`: `checks`, beside it, as `VisualCheckFolder` places it.
   static func checksFolder(beside seeds: URL) -> URL {
     seeds.deletingLastPathComponent().appendingPathComponent("checks", isDirectory: true)
   }
 
-  /// The files saved for the display `key`, read from the seeds folder `seeds` and the checks folder beside it. A file
+  /// The files saved for the display `key`, read from the seeds folder `seeds` and the measured and checks folders beside it. A file
   /// that cannot be read is a row of its own, with why.
   static func read(name: String, key: ProfileKey, seeds: URL) -> ResultsState {
     let fm = FileManager.default
@@ -136,19 +152,21 @@ struct ResultsState: Equatable, Sendable {
     let probe = probeRecordURL(key, in: seeds)
     if fm.fileExists(atPath: probe.path) { removal.append(probe) }
 
-    // a profile of this display beside the seeds that is above a seed: Measure's export, found by its status
-    let companions = [".previous.json", ".probe.json"]
-    for name in sortedNames(in: seeds)
-    where name.hasPrefix(prefix + ".") && name.hasSuffix(".json") && !companions.contains(where: name.hasSuffix)
-      && [seedFile, holeFile].allSatisfy({ $0.lastPathComponent != name })
-    {
-      let url = seeds.appendingPathComponent(name)
+    // Measure's export, saved in the measured folder beside the seeds: a valid profile of this display above a seed
+    let measured = measuredFolder(beside: seeds)
+    for name in sortedNames(in: measured) where name.hasSuffix(".json") {
+      let url = measured.appendingPathComponent(name)
       do {
         let profile = try loadProfile(atPath: url.path)
-        // a valid profile that is no more than a seed is not a result of its own
-        if profile.status > .seed { rows.append(resultRow(.measured, url, profile, profile.status.rawValue)) }
+        // a profile of another display, or one that is no more than a seed, is not a result of this one
+        if profile.key == key && profile.status > .seed {
+          rows.append(resultRow(.measured, url, profile, profile.status.rawValue))
+        }
       } catch {
-        rows.append(unreadableRow(.measured, at: url, error))
+        // Measure names an export `<display>-<kind>-<date>.json`: only a name that starts as this display's is its row
+        if name.hasPrefix(prefix + "-") || name.hasPrefix(prefix + ".") {
+          rows.append(unreadableRow(.measured, at: url, error))
+        }
       }
     }
 

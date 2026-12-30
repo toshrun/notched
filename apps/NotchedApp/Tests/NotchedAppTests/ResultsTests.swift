@@ -16,10 +16,12 @@ import UniformTypeIdentifiers
 @testable import NotchedApp
 @testable import NotchedMeasure
 
-/// The Application Support folder of a test: `Notched/seeds` and `Notched/checks` in a folder of its own, removed with it.
+/// The Application Support folder of a test: `Notched/seeds`, `Notched/measured` and `Notched/checks` in a folder of its
+/// own, removed with it.
 private final class Support {
   let root: URL
   var seeds: URL { SeedsFolder.url(applicationSupport: root) }
+  var measured: URL { ResultsState.measuredFolder(beside: seeds) }
   var checks: URL { VisualCheckFolder.url(applicationSupport: root) }
 
   init() throws { root = try temporaryFolder() }
@@ -38,11 +40,14 @@ private final class Support {
 
   func saveHole() throws { _ = try saveHoleSeed(try holeSeed("2026-12-21"), in: seeds) }
 
-  /// A measured profile beside the seeds, as a person leaves Measure's export there.
-  func saveMeasured() throws -> URL {
-    let url = seeds.appendingPathComponent("Mac17,2-3024x1964.measured.json")
-    try FileManager.default.createDirectory(at: seeds, withIntermediateDirectories: true)
-    try Data(try measuredFile().fileBytes()).write(to: url)
+  /// A measured profile in the measured folder, as a person leaves Measure's export there, under the name Measure
+  /// proposes: the profile's id.
+  @discardableResult
+  func saveMeasured(product: Int = 41052) throws -> URL {
+    let profile = try measuredFile(product: product)
+    let url = measured.appendingPathComponent("\(profile.id).json")
+    try FileManager.default.createDirectory(at: measured, withIntermediateDirectories: true)
+    try Data(try profile.fileBytes()).write(to: url)
     return url
   }
 
@@ -67,9 +72,10 @@ private final class Support {
 }
 
 /// A valid profile above a seed for Mac17,2: a measured one, which no bundled file is for this display.
-private func measuredFile() throws -> Profile {
+private func measuredFile(product: Int = 41052) throws -> Profile {
   var profile = try seed("2026-12-24")
-  profile.id = "Mac17,2-3024x1964-measured-2026-12-24"
+  profile.key.displayProduct = product
+  profile.id = "Mac17,2-3024x1964-measured-2026-12-24" + (product == 41052 ? "" : "-\(product)")
   profile.status = .measured
   profile.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
   profile.measurements = [
@@ -126,7 +132,7 @@ private let unreadableText = "{ this is not a profile"
     let support = try Support()
     _ = try saveSeed(try seed("2026-12-20"), in: support.seeds)
     try support.write(unreadableText, to: "Mac17,2-3024x1964.hole.json", in: support.seeds)
-    try support.write(unreadableText, to: "Mac17,2-3024x1964.measured.json", in: support.seeds)
+    try support.write(unreadableText, to: "Mac17,2-3024x1964-measured-2026-12-24.json", in: support.measured)
     try support.write(unreadableText, to: "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json", in: support.checks)
     let state = support.read()
     #expect(state.rows.map(\.kind) == [.seed, .holeFit, .measured, .check])
@@ -134,12 +140,29 @@ private let unreadableText = "{ this is not a profile"
     for row in state.rows.dropFirst() {
       let reason = try #require(row.unreadable, "\(row.kind): no reason")
       #expect(!reason.isEmpty)
-      #expect(row.goodFor == ResultRow.unreadableGoodFor)
+      #expect(row.goodFor == ResultRow.unreadableGoodFor(row.kind))
     }
-    // Start over removes the seed, the hole file and the record, which are this display's own; an unreadable file
-    // beside the seeds that is not named for a seed may be a measured profile, so it stays
+    // Start over removes the seed, the hole file and the record, which are this display's own; an unreadable file in
+    // the measured folder may be a person's export, so it stays
     #expect(state.removal.map(\.lastPathComponent).sorted().count == 3)
-    #expect(!state.removal.map(\.lastPathComponent).contains("Mac17,2-3024x1964.measured.json"))
+    #expect(!state.removal.map(\.lastPathComponent).contains("Mac17,2-3024x1964-measured-2026-12-24.json"))
+  }
+
+  /// The unreadable row says what Start over does with the file, and that is what it does.
+  @Test func anUnreadableRowSaysWhatStartOverDoesWithItAndThatIsWhatItDoes() throws {
+    #expect(ResultRow.unreadableGoodFor(.measured).hasSuffix("Start over keeps it."))
+    for kind in [ResultRow.Kind.seed, .holeFit, .check] {
+      #expect(ResultRow.unreadableGoodFor(kind).hasSuffix("Start over removes it."), "\(kind)")
+    }
+    let support = try Support()
+    try support.write(unreadableText, to: seedFileName(macKey), in: support.seeds)
+    try support.write(unreadableText, to: "Mac17,2-3024x1964-measured-2026-12-24.json", in: support.measured)
+    let state = support.read()
+    let removed = Set(state.removal.map(\.lastPathComponent))
+    for row in state.rows {
+      #expect(
+        removed.contains(row.file.lastPathComponent) == (row.kind != .measured), "\(row.kind): \(row.goodFor)")
+    }
   }
 
   @Test func aSeedThatIsNotAProfileIsUnreadableNotMissing() throws {
@@ -156,12 +179,60 @@ private let unreadableText = "{ this is not a profile"
     try support.saveProbe()
     // a valid profile of this display that is no more than a seed is a copy, not a result of its own
     let copy = try Data(try seed("2026-12-18").fileBytes())
-    try copy.write(to: support.seeds.appendingPathComponent("Mac17,2-3024x1964.backup.json"))
+    try FileManager.default.createDirectory(at: support.measured, withIntermediateDirectories: true)
+    try copy.write(to: support.measured.appendingPathComponent("Mac17,2-3024x1964.backup.json"))
     try support.write(unreadableText, to: "Mac99,9-100x100.json", in: support.seeds)
     try support.write(unreadableText, to: "Mac99,9-100x100-hand-fit.tester.check.json", in: support.checks)
     try support.write("not a check", to: "notes.txt", in: support.checks)
     let state = support.read()
     #expect(state.rows.map(\.kind) == [.seed])
+  }
+
+  /// A profile above a seed that another display of the same model and size saved is that display's result.
+  @Test func aMeasuredProfileOfAnotherDisplayOfTheSameSizeIsNoRow() throws {
+    let support = try Support()
+    try support.saveMeasured(product: 99)
+    #expect(support.read().rows.isEmpty)
+    let mine = try support.saveMeasured()
+    #expect(support.read().rows.map(\.file) == [mine])
+  }
+
+  /// A measured profile in the seeds folder is skipped, and named, by every `notched` command: it is not where an
+  /// export belongs, so it is no row.
+  @Test func aProfileAboveASeedInTheSeedsFolderIsNoMeasuredRow() throws {
+    let support = try Support()
+    try support.write(
+      String(decoding: try measuredFile().fileBytes(), as: UTF8.self), to: "Mac17,2-3024x1964.measured.json",
+      in: support.seeds)
+    #expect(support.read().rows.isEmpty)
+  }
+
+  @Test func theMeasuredLineMakesNoClaimTheCommandLineContradicts() {
+    #expect(!ResultRow.Kind.measured.goodFor.contains("Wins over"))
+    #expect(ResultRow.Kind.measured.goodFor.contains("notched contribute"))
+  }
+
+  @Test func theMeasuredFolderIsBesideTheSeeds() {
+    let support = URL(fileURLWithPath: "/Users/someone/Library/Application Support", isDirectory: true)
+    #expect(
+      ResultsState.measuredFolder(beside: SeedsFolder.url(applicationSupport: support)).path
+        == "/Users/someone/Library/Application Support/Notched/measured")
+  }
+
+  /// The card draws the first rows and says how many it did not; Reveal in Finder and Start over still hold them all.
+  @Test func manyRowsAreCappedAndTheRestCounted() throws {
+    let support = try Support()
+    try support.saveSeeds()
+    try support.saveHole()
+    try support.saveMeasured()
+    for day in 10..<18 { try support.saveCheck(date: "2026-12-\(day)") }
+    let state = support.read()
+    #expect(state.rows.count == 3 + 8)
+    #expect(state.shownRows == Array(state.rows.prefix(ResultsState.maxRows)))
+    #expect(state.hiddenCount == state.rows.count - ResultsState.maxRows)
+    #expect(state.files.count == state.rows.count, "Reveal in Finder selects every file")
+    #expect(state.removal.count > ResultsState.maxRows, "Start over still lists every file")
+    #expect(ResultsCard.moreNote(6) == "and 6 more. Reveal in Finder selects them all.")
   }
 
   /// Start over removes this display's seed, hole file, the copies beside them, the probe's answers and its check
@@ -209,7 +280,7 @@ private let unreadableText = "{ this is not a profile"
     _ = try saveSeed(try seed("2026-12-20"), in: support.seeds)
     #expect(try row().state == "1 file")
     try support.saveCheck()
-    try support.write(unreadableText, to: "Mac17,2-3024x1964.measured.json", in: support.seeds)
+    try support.write(unreadableText, to: "Mac17,2-3024x1964-measured-2026-12-24.json", in: support.measured)
     #expect(try row().state == "3 files")
   }
 }
@@ -341,7 +412,8 @@ private let unreadableText = "{ this is not a profile"
     rig.router.startOver()
     #expect(FileManager.default.fileExists(atPath: measured.path))
     #expect(FileManager.default.fileExists(atPath: log.path))
-    #expect(try files(in: rig.support.seeds) == [measured.lastPathComponent])
+    #expect(try files(in: rig.support.seeds).isEmpty)
+    #expect(try files(in: rig.support.measured) == [measured.lastPathComponent])
     guard case .home(let home) = rig.router.screen else {
       Issue.record("not home")
       return
@@ -464,16 +536,17 @@ private let smallVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 8
   }
   let seed = row(.seed, "Mac17,2-3024x1964.json", "seed", date: "2026-12-20")
   let hole = row(.holeFit, "Mac17,2-3024x1964.hole.json", "hole fit", date: "2026-12-21")
-  let measured = row(.measured, "Mac17,2-3024x1964.measured.json", "measured", date: "2026-12-24")
+  let measured = row(.measured, "Mac17,2-3024x1964-measured-2026-12-24.json", "measured", date: "2026-12-24")
   let check = row(.check, "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json", "1 of 2 fit", date: "2026-12-22")
   let broken = row(
-    .measured, "Mac17,2-3024x1964.measured.json", "unreadable",
-    why: "Mac17,2-3024x1964.measured.json is not a valid profile: schema: a required field is missing")
+    .measured, "Mac17,2-3024x1964-measured-2026-12-24.json", "unreadable",
+    why: "Mac17,2-3024x1964-measured-2026-12-24.json is not a valid profile: schema: a required field is missing")
   return [
     ("none", make([])),
     ("one", make([seed])),
     ("every", make([seed, hole, measured, check])),
     ("unreadable", make([seed, broken])),
+    ("many", make([seed, hole, measured, check, check, check, check])),
     ("long name", make([row(.seed, long, "seed", date: "2026-12-20")])),
     ("asking", make([seed, hole, check], removal: [seed.file, hole.file, check.file], asking: true)),
     ("notice", make([seed], notice: "Not removed: Mac17,2-3024x1964.json: you cannot remove it.")),
@@ -525,6 +598,21 @@ extension Support {
         "Profiles published with Notched.", "A measured profile.",
         "Measure's session logs: they are the evidence a profile stands on.",
       ])
+  }
+
+  /// Many records never push the buttons past the bottom of the smallest display: the card stops growing at the cap.
+  @Test @MainActor func manyRowsDoNotGrowTheCardPastTheCap() throws {
+    let states = try everyResults()
+    let height = { (s: ResultsState) in NSHostingView(rootView: ResultsCard(state: s)).fittingSize.height }
+    let many = try #require(states.first { $0.name == "many" }?.state)
+    #expect(many.hiddenCount == 2)
+    var more = many
+    more.rows += Array(repeating: many.rows[3], count: 20)
+    #expect(height(more) == height(many), "a row past the cap changes nothing but the count")
+    var capped = many
+    capped.rows = Array(many.rows.prefix(ResultsState.maxRows))
+    #expect(height(many) > height(capped), "the count line is drawn")
+    #expect(height(more) < smallVisible.height)
   }
 
   @Test @MainActor func aRowGrowsTheCardByItsLines() throws {
