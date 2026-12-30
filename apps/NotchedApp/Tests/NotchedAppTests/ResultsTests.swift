@@ -220,7 +220,7 @@ private let unreadableText = "{ this is not a profile"
   }
 
   /// The card draws the first rows and says how many it did not; Reveal in Finder and Start over still hold them all.
-  @Test func manyRowsAreCappedAndTheRestCounted() throws {
+  @Test @MainActor func manyRowsAreCappedAndTheRestCounted() throws {
     let support = try Support()
     try support.saveSeeds()
     try support.saveHole()
@@ -646,7 +646,7 @@ extension Support {
     #expect(Set(try buttons("none").keys) == ["Home"])
   }
 
-  @Test func theButtonNamesAreVerbsWithNoEllipsis() {
+  @Test @MainActor func theButtonNamesAreVerbsWithNoEllipsis() {
     for title in [
       ResultsCard.homeTitle, ResultsCard.revealTitle, ResultsCard.startOverTitle, ResultsCard.keepTitle,
     ] {
