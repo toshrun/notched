@@ -36,7 +36,7 @@ import Testing
       rows(state) == [
         StepRow(step: .notchOutline, state: "done", date: "2026-12-20"),
         StepRow(step: .screenCorners, state: "not saved yet"),
-        StepRow(step: .measure, state: "optional"),
+        StepRow(step: .measure, state: "optional"), StepRow(step: .results, state: "no files yet"),
       ])
   }
 
@@ -94,7 +94,7 @@ import Testing
     #expect(
       rows(state) == [
         StepRow(step: .notchOutline, state: "not done yet"), StepRow(step: .screenCorners, state: "not saved yet"),
-        StepRow(step: .measure, state: "optional"),
+        StepRow(step: .measure, state: "optional"), StepRow(step: .results, state: "no files yet"),
       ])
   }
 
@@ -106,7 +106,7 @@ import Testing
       rows(square) == [
         StepRow(step: .notchOutline, state: "not done yet"),
         StepRow(step: .screenCorners, state: "not saved yet", unavailableReason: HomeStep.noRoundedCorner),
-        StepRow(step: .measure, state: "optional"),
+        StepRow(step: .measure, state: "optional"), StepRow(step: .results, state: "no files yet"),
       ])
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: square.content) == nil)
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: square.content) == .run(.notchOutline))
@@ -158,13 +158,16 @@ import Testing
   /// Measure is optional: no session yet reads "optional", the day of the newest session reads "done", and a session
   /// that stopped before its last answer reads "in progress", says how far it got, and its button goes on with it.
   @Test func measureIsOptionalDoneOrInProgress() throws {
-    let none = rows(home(.ready(display())))?.last
+    let none = rows(home(.ready(display())))?.first { $0.step == .measure }
     #expect(none == StepRow(step: .measure, state: "optional"))
     #expect(none?.buttonTitle("Measure") == "Measure")
-    let done = rows(home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-27")))?.last
+    let done = rows(home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-27")))?.first {
+      $0.step == .measure
+    }
     #expect(done == StepRow(step: .measure, state: "done", date: "2026-12-27"))
     let saved = SavedSession(date: "2026-12-28", completed: 12, total: 80)
-    let going = rows(home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-28", unfinished: saved)))?.last
+    let history = MeasureHistory(lastDate: "2026-12-28", unfinished: saved)
+    let going = rows(home(.ready(display()), measure: history))?.first { $0.step == .measure }
     #expect(going?.state == "in progress" && going?.date == "2026-12-28" && going?.resumes == true)
     #expect(going?.detail == "A session stopped with 12 of 80 answers saved. Go on from there.")
     #expect(going?.buttonTitle("Measure") == "Continue measuring")

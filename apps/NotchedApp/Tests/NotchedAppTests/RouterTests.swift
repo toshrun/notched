@@ -79,7 +79,7 @@ import Testing
       Issue.record("home does not show the steps")
       return
     }
-    #expect(rows.last == StepRow(step: .measure, state: "done", date: "2026-12-27"))
+    #expect(rows.first { $0.step == .measure } == StepRow(step: .measure, state: "done", date: "2026-12-27"))
   }
 
   /// A session that stopped before its last answer: the step's button goes on with it, and the home screen says so.
@@ -220,7 +220,8 @@ import Testing
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: steps) == .run(.notchOutline))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: steps) == .run(.screenCorners))
     #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == .run(.measure))
-    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == .run(.results))
+    #expect(homeKeyAction(keyCode: 23, characters: "5", content: steps) == nil)
   }
 
   /// Esc always quits; Return presses Quit only where Quit is the filled button: no notch, which nothing on this Mac
@@ -261,8 +262,8 @@ import Testing
   }
 
   @Test func eachStepHasItsOwnKey() {
-    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "3"])
-    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners, nil])
+    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "3", "4"])
+    #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners, nil, nil])
   }
 }
 

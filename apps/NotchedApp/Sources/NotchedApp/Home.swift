@@ -10,13 +10,14 @@ import NotchedProfiles
 
 /// A step the home screen runs alone, and comes back to.
 enum HomeStep: CaseIterable, Equatable, Sendable {
-  case notchOutline, screenCorners, measure
+  case notchOutline, screenCorners, measure, results
 
   var title: String {
     switch self {
     case .notchOutline: "Notch outline"
     case .screenCorners: "Screen corners"
     case .measure: "Measure"
+    case .results: "Results"
     }
   }
 
@@ -26,6 +27,7 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     case .notchOutline: "Box, corners and shoulders, then the screen corners. Saves a seed."
     case .screenCorners: "The four corners of the screen alone, then Review."
     case .measure: "Optional. Measure the outline with an observer's session, then read its report and inspect it."
+    case .results: "What each saved file is good for. Reveal them in Finder, or start over."
     }
   }
 
@@ -35,11 +37,17 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     case .notchOutline: "Fit outline"
     case .screenCorners: "Fit corners"
     case .measure: "Measure"
+    case .results: "Results"
     }
   }
 
   /// What VoiceOver reads for its button: the step it runs.
-  var buttonLabel: String { self == .measure ? "Measure" : "Fit \(title.lowercased())" }
+  var buttonLabel: String {
+    switch self {
+    case .notchOutline, .screenCorners: "Fit \(title.lowercased())"
+    case .measure, .results: title
+    }
+  }
 
   /// The key that runs it from the home screen.
   var key: String {
@@ -47,18 +55,19 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     case .notchOutline: "1"
     case .screenCorners: "2"
     case .measure: "3"
+    case .results: "4"
     }
   }
 
   /// Why Screen corners cannot run on a screen whose every corner macOS reports square: no corner to fit.
   static let noRoundedCorner = "Every screen corner is square: nothing to fit."
 
-  /// Where the fit starts for it; nil for Measure, which is no stage of the fit.
+  /// Where the fit starts for it; nil for Measure and Results, which are no stage of the fit.
   var stage: Stage? {
     switch self {
     case .notchOutline: .box
     case .screenCorners: .screenCorners
-    case .measure: nil
+    case .measure, .results: nil
     }
   }
 
@@ -168,7 +177,7 @@ struct HomeState: Equatable, Sendable {
   init(
     verdict: DisplayVerdict, model: String, catalogue: ModelCatalogue?, macOS: String, published: [Profile],
     seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
-    measure: MeasureHistory = .none
+    measure: MeasureHistory = .none, results: Int = 0
   ) {
     let display = verdict.display
     holeFit = nil
@@ -210,6 +219,7 @@ struct HomeState: Equatable, Sendable {
             step: .screenCorners, state: "not saved yet",
             unavailableReason: cornersCanStart ? nil : HomeStep.noRoundedCorner),
           Self.measureRow(measure),
+          Self.resultsRow(files: results),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
     case .noNotch(let display):
@@ -232,6 +242,11 @@ struct HomeState: Equatable, Sendable {
         detail: "A session stopped with \(saved.words). Go on from there.", resumes: true)
     }
     return StepRow(step: .measure, state: history.lastDate == nil ? "optional" : "done", date: history.lastDate)
+  }
+
+  /// Results' row: how many files are saved for this display, by their count in words.
+  private static func resultsRow(files: Int) -> StepRow {
+    StepRow(step: .results, state: files == 0 ? "no files yet" : files == 1 ? "1 file" : "\(files) files")
   }
 
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
@@ -269,7 +284,8 @@ struct HomeState: Equatable, Sendable {
     return HomeState(
       verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: macOS, published: published,
       seed: key.flatMap { existingSeed($0, in: seeds) }, holeSeed: key.flatMap { existingHoleSeed($0, in: seeds) },
-      screenCorners: screenCorners, measure: measure)
+      screenCorners: screenCorners, measure: measure,
+      results: key.map { ResultsState.read(name: "", key: $0, seeds: seeds).rows.count } ?? 0)
   }
 }
 
