@@ -138,6 +138,10 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     var s = atScreenCorners()
     _ = s.press(.notMeasured)
     #expect(s.confirmingNotMeasured && s.hud.notice?.hasPrefix("Leave these corners unmeasured?") == true)
+    #expect(
+      s.hud.notice == "Leave these corners unmeasured? U or ⏎ leaves them · any other key keeps fitting",
+      "the question speaks of both corners of the pair")
+    #expect(s.hud.pointerHint == "Keys only · the lines follow the corners' own shape")
     #expect(s.activeScreenCornerPair == .top)
     _ = s.press(.notMeasured)
     #expect(!s.confirmingNotMeasured && s.hud.notice == nil)

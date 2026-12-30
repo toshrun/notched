@@ -259,7 +259,7 @@ extension FitSession {
       }
     }
     if confirmingNotMeasured {
-      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves it · any other key keeps fitting"
+      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves them · any other key keeps fitting"
     } else if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
@@ -305,7 +305,7 @@ extension FitSession {
     if backWorks { keys.append(KeyHint(keys: "⌫", action: "back")) }
     keys.append(KeyHint(keys: "U", action: "unmeasured"))
     content.keys = keys
-    content.pointerHint = "Keys only · the line follows the corner's own shape"
+    content.pointerHint = "Keys only · the lines follow the corners' own shape"
     content.value = hasScreenOutline ? screenCornerValue(pair) : "R \(p.radius) px"
     content.detail = screenCornerDetail(p)
     content.cornerChips = cornerChips
