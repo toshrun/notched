@@ -79,6 +79,37 @@ private func handFitProfile(
   ).sealed()
 }
 
+extension Profile {
+  /// This seed with its screen corners replaced by `corners`, and nothing of the notch changed: the contour, status,
+  /// scope, fingerprint, id, and the measurements it had are kept, and one `hand-fit` measurement of version
+  /// `screenCornersFitVersion` dates the corners (one an earlier save of the corners alone added is replaced). The
+  /// panel's technology and subpixel layout are kept; nil `corners` states none.
+  ///
+  /// - Parameters:
+  ///   - corners: the corners the person set, or nil for none stated.
+  ///   - date: YYYY-MM-DD.
+  ///   - contributor: the contributor's handle.
+  public func savingScreenCorners(_ corners: PanelCorners?, date: String, contributor: String) throws -> Profile {
+    var panel = self.panel ?? PanelConstruction()
+    panel.corners = corners
+    let stated = panel.technology != nil || panel.subpixelLayout != nil || panel.corners != nil
+    var measurements = self.measurements.filter { !$0.isScreenCornersSave }
+    measurements.append(
+      Measurement(method: .handFit, version: screenCornersFitVersion, date: date, contributor: contributor))
+    return try Profile(
+      id: id, key: key, fingerprint: fingerprint, contour: contour, coverage: coverage, status: status, scope: scope,
+      error: error, parallax: parallax, measurements: measurements, evidenceDigest: evidenceDigest,
+      observer: observer, alignment: alignment, instrumentVerification: instrumentVerification, cutout: cutout,
+      panel: stated ? panel : nil
+    ).sealed()
+  }
+}
+
+extension NotchedCore.Measurement {
+  /// Whether a save of the screen corners alone added it.
+  var isScreenCornersSave: Bool { method == .handFit && version == screenCornersFitVersion }
+}
+
 /// Whether `handle` is a valid contributor handle: letters, digits, `-` and `_`, starting with a letter or digit, at
 /// most 39 characters.
 public func isValidHandle(_ handle: String) -> Bool {

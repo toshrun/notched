@@ -208,11 +208,21 @@ struct SavedToast: Equatable {
   var depth: Int
   /// Whether a hole was saved, to its own file apart from the seed.
   var hole = false
+  /// How many screen corners the saved file states.
+  var corners = 0
+  /// Whether only the screen corners were saved, into the seed that was there, the notch as it was.
+  var cornersAlone = false
 
-  var title: String { hole ? "Hole fit saved" : "Seed saved" }
-  var tag: String { hole ? "Hole" : "Seed" }
-  var detail: String { "\(model) · hand fit\(hole ? ", hole" : "") · \(width) × \(depth) px" }
-  var note: String { hole ? Self.holeNote : Self.note }
+  var title: String { cornersAlone ? "Screen corners saved" : (hole ? "Hole fit saved" : "Seed saved") }
+  var tag: String { cornersAlone ? "Corners" : (hole ? "Hole" : "Seed") }
+  var detail: String {
+    let cornersText = corners == 0 ? "no screen corners set" : "\(corners) screen corner\(corners == 1 ? "" : "s") set"
+    if cornersAlone { return "\(model) · \(cornersText)" }
+    let own = "\(model) · hand fit\(hole ? ", hole" : "") · \(width) × \(depth) px"
+    return corners == 0 ? own : "\(own) · \(cornersText)"
+  }
+  var note: String { cornersAlone ? Self.cornersNote : (hole ? Self.holeNote : Self.note) }
+  static let cornersNote = "Saved in the seed. The notch is exactly as it was, and its date has not moved."
   static let note =
     "Below measured and not shown as the outline. \(SavedSeedNote.text). A Notched Measure session started from it measures the edge and reports its error."
   static let holeNote =
@@ -244,9 +254,10 @@ struct ToastCard: View {
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
-        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
-          .accessibilityHint("Card menu, Show Saved File in Finder")
-        if !toast.hole {
+        Button("Show in Finder", action: showInFinder).buttonStyle(
+          CardButtonStyle(primary: toast.hole || toast.cornersAlone)
+        ).accessibilityHint("Card menu, Show Saved File in Finder")
+        if !toast.hole && !toast.cornersAlone {
           Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
             .accessibilityHint("Card menu, Open in Notched Measure")
         }

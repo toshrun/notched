@@ -771,7 +771,7 @@ struct ReviewCard: View {
   let context: ReviewContext
   var perform: (FitKey) -> Void = { _ in }
   static let width = 520.0
-  /// The screen corners run alone, which save nothing.
+  /// The screen corners run alone, which save into the seed and change nothing else.
   private var alone: Bool { session.screenCornersAlone }
 
   var body: some View {
@@ -781,7 +781,7 @@ struct ReviewCard: View {
       HStack {
         Text(alone ? "Review screen corners" : "Review outline").font(.system(size: Size.heading, weight: .semibold))
         Spacer()
-        Text(alone ? "Not saved" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
+        Text(alone ? "Seed · Corners" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
           .system(size: Size.secondary, weight: .semibold)
         ).foregroundStyle(Palette.accent)
       }
@@ -809,26 +809,50 @@ struct ReviewCard: View {
     .fitCard(width: Self.width)
   }
 
-  /// The buttons: Start over and Home, Home's keys the session's (Return and Esc in the corners run alone).
+  /// The buttons: Start over and Home.
   var actions: [KeyHint] { session.hud.actions }
 
-  /// The keys listed above the buttons. Run alone, Return is the Home button's key, so only Backspace is listed.
+  /// The keys listed above the buttons.
   var keys: [KeyHint] {
     let back = KeyHint(keys: "⌫", action: "Back")
-    if alone { return [back] }
     let save =
       session.kind == .hole
       ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-      : (session.confirmingReplace ? "Replace seed" : "Save seed")
+      : (session.confirmingReplace ? "Replace seed" : (alone ? "Save corners" : "Save seed"))
     return [back, KeyHint(keys: "⏎", action: save)]
   }
 
-  /// The screen corners run alone: their rows, the goal, and the one line that says nothing is saved.
+  /// The screen corners run alone: their rows, where they save, the goal, and what stays as it was.
   @ViewBuilder private var aloneBody: some View {
     ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
+    savesTo
     GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
     Text(session.reviewStatusLine).font(.system(size: Size.secondary)).secondaryInk()
       .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// Where the Review saves, and what a file already there becomes.
+  @ViewBuilder private var savesTo: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(alone ? FitSession.savesScreenCornersAlone : FitSession.savesWithScreenCorners).font(
+        .system(size: Size.secondary, weight: .semibold)
+      ).secondaryInk()
+      Text(session.kind == .hole ? context.holePath : context.seedPath).font(
+        .system(size: Size.secondary, design: .monospaced)
+      )
+      .fixedSize(horizontal: false, vertical: true)
+      if session.kind == .hole {
+        if session.replacesHoleFile {
+          Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
+            .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+              horizontal: false, vertical: true)
+        }
+      } else if session.replacesSeed {
+        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
+          .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+            horizontal: false, vertical: true)
+      }
+    }
   }
 
   /// A whole fit: the outline's picture and values, the screen corners, where it saves, the goal, and what it is worth.
@@ -852,24 +876,7 @@ struct ReviewCard: View {
       }
     }
     ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
-    VStack(alignment: .leading, spacing: 3) {
-      Text("Saves to").font(.system(size: Size.secondary, weight: .semibold)).secondaryInk()
-      Text(session.kind == .hole ? context.holePath : context.seedPath).font(
-        .system(size: Size.secondary, design: .monospaced)
-      )
-      .fixedSize(horizontal: false, vertical: true)
-      if session.kind == .hole {
-        if session.replacesHoleFile {
-          Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
-            .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
-              horizontal: false, vertical: true)
-        }
-      } else if session.replacesSeed {
-        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-          .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
-            horizontal: false, vertical: true)
-      }
-    }
+    savesTo
     GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
     VStack(alignment: .leading, spacing: 3) {
       Text(session.reviewStatusLine).font(.system(size: Size.secondary)).secondaryInk()
