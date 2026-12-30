@@ -96,6 +96,7 @@ extension EnvironmentValues {
 struct CardBackground: ViewModifier {
   let width: Double
   @Environment(\.notchRadius) private var notchRadius
+  @Environment(\.ink) private var ink
 
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: NotchCard.radius(notch: notchRadius), style: .continuous)
@@ -103,7 +104,7 @@ struct CardBackground: ViewModifier {
       .padding(NotchCard.padding)
       .frame(width: width, alignment: .leading)
       .background(shape.fill(Palette.surface))
-      .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
+      .overlay(shape.strokeBorder(ink.rule, lineWidth: 1))
       .environment(\.colorScheme, .dark)
   }
 }
@@ -113,34 +114,41 @@ struct CardBackground: ViewModifier {
 /// It is the one material the apps draw, named in docs/design/rules.md.
 struct GlassBackground: ViewModifier {
   let width: Double
+  @Environment(\.ink) private var ink
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.window, style: .continuous)
     content
       .padding(RiggingNotched.Space.s4)
       .frame(width: width, alignment: .leading)
       .background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))
-      .overlay(shape.strokeBorder(Palette.glassEdge, lineWidth: 1))
+      .overlay(shape.strokeBorder(ink.increased ? Palette.paper : Palette.glassEdge, lineWidth: 1))
       .environment(\.colorScheme, .dark)
   }
 }
 
 extension View {
   /// A card attached to the notch, `width` points wide (`CardBackground`).
-  public func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)) }
-  func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)) }
+  public func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)).modifier(SystemInk()) }
+  func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)).modifier(SystemInk()) }
 
   /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. Over a
   /// picture that fills its well, the crop of a screen corner, it lies on the picture's outermost point.
-  func wellRim() -> some View {
-    overlay(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).strokeBorder(Palette.hairline, lineWidth: 1))
+  func wellRim() -> some View { modifier(WellRim()) }
+}
+
+private struct WellRim: ViewModifier {
+  @Environment(\.ink) private var ink
+  func body(content: Content) -> some View {
+    content.overlay(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).strokeBorder(ink.rule, lineWidth: 1))
   }
 }
 
 /// The rule between a card's rows: one point of the card's ring colour, drawn as a rectangle. A `Divider` would draw
 /// macOS's separator colour under it.
 public struct CardRule: View {
+  @Environment(\.ink) private var ink
   public init() {}
-  public var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
+  public var body: some View { Rectangle().fill(ink.rule).frame(height: 1) }
 }
 
 /// The goal sentence and one line per misfit, the same in the HUD and the Review card.
@@ -152,7 +160,7 @@ struct GoalLines: View {
       Text(goal).font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.paper)
         .fixedSize(horizontal: false, vertical: true)
       ForEach(Array(misfits.enumerated()), id: \.offset) { _, line in
-        Text(line).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+        Text(line).font(.system(size: Size.secondary)).secondaryInk()
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -161,6 +169,7 @@ struct GoalLines: View {
 
 struct StageStrip: View {
   let stages: [StageStep]
+  @Environment(\.ink) private var ink
   var body: some View {
     HStack(spacing: 6) {
       ForEach(stages, id: \.number) { s in
@@ -172,17 +181,20 @@ struct StageStrip: View {
                 Palette.ink)
             } else {
               Text("\(s.number)").font(.system(size: Size.caption, weight: .bold))
-                .foregroundStyle(s.state == .current ? Palette.ink : Palette.secondary)
+                .foregroundStyle(s.state == .current ? Palette.ink : ink.secondary)
             }
           }
           .frame(width: 16, height: 16)
           Text(s.title).font(.system(size: Size.caption, weight: s.state == .current ? .semibold : .regular))
-            .foregroundStyle(s.state == .current ? Palette.paper : Palette.secondary)
+            .foregroundStyle(s.state == .current ? Palette.paper : ink.secondary)
             .lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
+        .accessibilityElement(children: .ignore).accessibilityLabel(s.spoken(of: stages.count))
+        .accessibilityAddTraits(s.state == .current ? .isSelected : [])
         if s.number < stages.count { Spacer(minLength: 2) }
       }
     }
+    .accessibilityElement(children: .contain).accessibilityLabel("Steps")
   }
 }
 
@@ -209,12 +221,13 @@ public struct KeyCap: View {
   /// A keycap's height, and the side of a key of one glyph and of each keycap of a label of several keys.
   static let side = 18.0
   @Environment(\.onAccent) private var onAccent
+  @Environment(\.ink) private var ink
 
   /// The keys of `label`, one per keycap: its glyphs between spaces. "esc" is one key.
-  static func caps(_ label: String) -> [String] { label.split(separator: " ").map(String.init) }
+  nonisolated static func caps(_ label: String) -> [String] { label.split(separator: " ").map(String.init) }
 
   /// The keys of `label` in rows of at most two, in order: "← → ↑ ↓" is "← →" over "↑ ↓".
-  static func rows(_ label: String) -> [[String]] {
+  nonisolated static func rows(_ label: String) -> [[String]] {
     let keys = caps(label)
     return stride(from: 0, to: keys.count, by: 2).map { Array(keys[$0..<min($0 + 2, keys.count)]) }
   }
@@ -233,11 +246,11 @@ public struct KeyCap: View {
           }
         }
       }
-      .accessibilityElement(children: .ignore).accessibilityLabel(keys)
+      .accessibilityElement(children: .ignore).accessibilityLabel(SpokenKey.label(keys))
     } else if keys.count == 1 {
-      square(keys)
+      square(keys).accessibilityLabel(SpokenKey.name(keys))
     } else {
-      wide(keys)
+      wide(keys).accessibilityLabel(SpokenKey.name(keys))
     }
   }
 
@@ -259,7 +272,7 @@ public struct KeyCap: View {
   /// `content` on the key's fill, with its rim.
   private func drawn(_ content: some View) -> some View {
     content.background(Self.shape.fill(onAccent ? Palette.keyOnAccent : Palette.key))
-      .overlay(Self.shape.strokeBorder(onAccent ? Palette.keyRimOnAccent : Palette.keyRim, lineWidth: 1))
+      .overlay(Self.shape.strokeBorder(onAccent ? ink.keyRimOnAccent : ink.keyRim, lineWidth: 1))
   }
 }
 
@@ -279,7 +292,7 @@ public struct GroupHeading: View {
   public init(_ text: String) { self.text = text }
   public var body: some View {
     Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
-      .foregroundStyle(Palette.secondary)
+      .secondaryInk()
   }
 }
 
@@ -298,6 +311,7 @@ public struct StateChip: View {
 
   let text: String
   let standing: Standing
+  @Environment(\.ink) private var ink
   public init(_ text: String, standing: Standing = .alone) {
     self.text = text
     self.standing = standing
@@ -305,7 +319,7 @@ public struct StateChip: View {
 
   public var body: some View {
     Text(text).font(.system(size: Size.caption, weight: standing == .unselected ? .regular : .semibold))
-      .foregroundStyle(standing == .unselected ? Palette.secondary : Palette.paper)
+      .foregroundStyle(standing == .unselected ? ink.secondary : Palette.paper)
       .fixedSize().padding(.horizontal, 8).padding(.vertical, 2)
       .background(Capsule().fill(standing == .selected ? Palette.selected : Palette.chip))
   }
@@ -314,21 +328,24 @@ public struct StateChip: View {
 /// A chip that names a choice: filled with the accent when selected, else the chip fill with an even one-point rim.
 struct ChoiceChip: View {
   let chip: HUDChip
+  @Environment(\.ink) private var ink
   var body: some View {
     Text(chip.title).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
-      .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
+      .foregroundStyle(chip.selected ? Palette.ink : ink.secondary)
       .padding(.horizontal, 8).padding(.vertical, 2)
       .background(Capsule().fill(chip.selected ? Palette.accent : Palette.chip))
-      .overlay { if !chip.selected { CapsuleRim().fill(Palette.hairline, style: FillStyle(eoFill: true)) } }
+      .overlay { if !chip.selected { CapsuleRim().fill(ink.rule, style: FillStyle(eoFill: true)) } }
+      .accessibilityElement(children: .ignore).accessibilityLabel(chip.title)
+      .accessibilityAddTraits(chip.selected ? .isSelected : [])
   }
 }
 
 /// The text colour of a screen corner's state word; the word itself always sits beside it (R5).
-private func cornerStateColour(_ state: ScreenCornerState) -> Color {
+private func cornerStateColour(_ state: ScreenCornerState, ink: Ink) -> Color {
   switch state {
   case .fitting: Palette.accent
   case .fitted, .fromMacOS: Palette.paper
-  case .next, .waiting, .square, .notMeasured: Palette.secondary
+  case .next, .waiting, .square, .notMeasured: ink.secondary
   }
 }
 
@@ -336,19 +353,23 @@ private func cornerStateColour(_ state: ScreenCornerState) -> Color {
 /// library's selected fill (R6).
 struct CornerChips: View {
   let chips: [CornerChip]
+  @Environment(\.ink) private var ink
   var body: some View {
     HStack(spacing: 6) {
       ForEach(chips, id: \.id) { chip in
         VStack(spacing: 1) {
           Text(chip.name).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
-            .foregroundStyle(chip.selected ? Palette.paper : Palette.secondary)
+            .foregroundStyle(chip.selected ? Palette.paper : ink.secondary)
           Text(chip.state).font(.system(size: Size.caption, weight: .semibold))
-            .foregroundStyle(cornerStateColour(chip.status))
+            .foregroundStyle(cornerStateColour(chip.status, ink: ink))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 5)
         .background(
           RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous)
-            .fill(chip.selected ? Palette.selected : Palette.chip))
+            .fill(chip.selected ? Palette.selected : Palette.chip)
+        )
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(chip.name), \(chip.state)")
+        .accessibilityAddTraits(chip.selected ? .isSelected : [])
       }
     }
   }
@@ -376,7 +397,7 @@ struct ScreenCornerPanel: View {
       }
       VStack(alignment: .leading, spacing: Self.captionGap) {
         ScreenCornerInsetView(inset: inset)
-        Text(caption).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary)
+        Text(caption).font(.system(size: Size.caption)).secondaryInk()
       }
     }
     .frame(width: ScreenCornerInsetView.size.width, alignment: .leading)
@@ -389,6 +410,7 @@ struct ScreenCornerPanel: View {
 /// reaches them. It looks right at every nudge, so the fit is read on the panel's own corner.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
+  @Environment(\.ink) private var ink
   /// Points per panel px at the reference display: the real size on the screen.
   nonisolated static let pointsPerPixel = 0.5
   /// Times the real size.
@@ -430,7 +452,7 @@ struct ScreenCornerInsetView: View {
         edges.move(to: CGPoint(x: 0, y: y))
         edges.addLine(to: CGPoint(x: Self.size.width, y: y))
       }
-      context.stroke(edges, with: .color(Palette.secondary), lineWidth: 1)
+      context.stroke(edges, with: .color(ink.secondary), lineWidth: 1)
       for dot in inset.dots {
         context.fill(
           Path(CGRect(x: (dot.x - Double(crop.x)) * k, y: (dot.y - Double(crop.y)) * k, width: k, height: k)),
@@ -448,6 +470,7 @@ struct ScreenCornerInsetView: View {
 /// to share the corner title's row, with the marker whole inside it.
 struct ScreenMap: View {
   let corner: ScreenCornerID
+  @Environment(\.ink) private var ink
   /// The corners that are square.
   var squareCorners: Set<ScreenCornerID> = []
   nonisolated static let size = CGSize(width: 34, height: 24)
@@ -462,7 +485,7 @@ struct ScreenMap: View {
       context.stroke(
         Self.outline(
           screen, topLeft: radius(.topLeft), topRight: radius(.topRight), bottomRight: radius(.bottomRight),
-          bottomLeft: radius(.bottomLeft)), with: .color(Palette.secondary), lineWidth: 1)
+          bottomLeft: radius(.bottomLeft)), with: .color(ink.secondary), lineWidth: 1)
       let x = corner == .topLeft || corner == .bottomLeft ? screen.minX : screen.maxX
       let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
       context.fill(
@@ -542,6 +565,7 @@ struct ActionRow: View {
           }
         }
         .buttonStyle(CardButtonStyle(primary: index == actions.count - 1))
+        .accessibilityLabel(hint.action).accessibilityHint("Key \(SpokenKey.label(hint.keys))")
         .background(
           GeometryReader { proxy in
             Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
@@ -559,7 +583,7 @@ struct QuitCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text(FitSession.quitQuestion).font(.system(size: Size.heading, weight: .semibold))
-      Text(FitSession.quitNote).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      Text(FitSession.quitNote).font(.system(size: Size.secondary)).secondaryInk()
         .fixedSize(horizontal: false, vertical: true)
       ActionRow(actions: FitSession.quitActions, perform: perform)
     }
@@ -585,14 +609,14 @@ struct HUDCard: View {
           Text(hud.value).font(.system(size: Size.title, weight: .bold, design: .rounded)).monospacedDigit()
             .foregroundStyle(Palette.accent)
         }
-        Text(hud.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).monospacedDigit()
+        Text(hud.detail).font(.system(size: Size.secondary)).secondaryInk().monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
       }
       if let inset = hud.inset {
         GoalLines(goal: hud.goal, misfits: hud.misfits)
         ScreenCornerPanel(title: hud.cornerTitle, inset: inset, chips: hud.cornerChips)
         if let help = hud.help {
-          Text(help).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          Text(help).font(.system(size: Size.secondary)).secondaryInk()
             .fixedSize(horizontal: false, vertical: true)
         }
         CornerChips(chips: hud.cornerChips)
@@ -605,7 +629,7 @@ struct HUDCard: View {
             .monospacedDigit()
         }
         GoalLines(goal: hud.goal, misfits: hud.misfits)
-        Text(hud.pointerHint).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+        Text(hud.pointerHint).font(.system(size: Size.secondary)).secondaryInk()
           .fixedSize(horizontal: false, vertical: true)
       }
       FlowKeys(keys: hud.keys)
@@ -617,7 +641,7 @@ struct HUDCard: View {
             RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(Palette.noticeFill))
       }
       if !hud.caption.isEmpty {
-        Text(hud.caption).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+        Text(hud.caption).font(.system(size: Size.secondary)).secondaryInk()
       }
       ActionRow(actions: hud.actions, perform: perform)
     }
@@ -637,8 +661,9 @@ struct FlowKeys: View {
       ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
         HStack(spacing: 5) {
           KeyCap(keys: k.keys)
-          Text(k.action).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          Text(k.action).font(.system(size: Size.secondary)).secondaryInk()
         }
+        .accessibilityElement(children: .ignore).accessibilityLabel(SpokenKey.hint(action: k.action, keys: k.keys))
       }
     }
   }
@@ -726,14 +751,14 @@ struct ScreenCornerRows: View {
           ForEach(corners, id: \.label) { row in
             GridRow {
               Text(row.corner?.name ?? row.label).font(.system(size: Size.secondary))
-                .foregroundStyle(Palette.secondary)
+                .secondaryInk()
               Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit()
               StateChip(row.cornerState == .square ? "square" : row.detail)
             }
           }
         }
         if let back = rows.first(where: { $0.corner == nil }) {
-          Text(back.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          Text(back.detail).font(.system(size: Size.secondary)).secondaryInk()
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -746,7 +771,7 @@ struct ReviewCard: View {
   let context: ReviewContext
   var perform: (FitKey) -> Void = { _ in }
   static let width = 520.0
-  /// The screen corners run alone, which save nothing.
+  /// The screen corners run alone, which save into the seed and change nothing else.
   private var alone: Bool { session.screenCornersAlone }
 
   var body: some View {
@@ -756,11 +781,11 @@ struct ReviewCard: View {
       HStack {
         Text(alone ? "Review screen corners" : "Review outline").font(.system(size: Size.heading, weight: .semibold))
         Spacer()
-        Text(alone ? "Not saved" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
+        Text(alone ? "Seed · Corners" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
           .system(size: Size.secondary, weight: .semibold)
         ).foregroundStyle(Palette.accent)
       }
-      Text(context.display).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      Text(context.display).font(.system(size: Size.secondary)).secondaryInk()
       if alone {
         aloneBody
       } else {
@@ -784,26 +809,50 @@ struct ReviewCard: View {
     .fitCard(width: Self.width)
   }
 
-  /// The buttons: Start over and Home, Home's keys the session's (Return and Esc in the corners run alone).
+  /// The buttons: Start over and Home.
   var actions: [KeyHint] { session.hud.actions }
 
-  /// The keys listed above the buttons. Run alone, Return is the Home button's key, so only Backspace is listed.
+  /// The keys listed above the buttons.
   var keys: [KeyHint] {
     let back = KeyHint(keys: "⌫", action: "Back")
-    if alone { return [back] }
     let save =
       session.kind == .hole
       ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-      : (session.confirmingReplace ? "Replace seed" : "Save seed")
+      : (session.confirmingReplace ? "Replace seed" : (alone ? "Save corners" : "Save seed"))
     return [back, KeyHint(keys: "⏎", action: save)]
   }
 
-  /// The screen corners run alone: their rows, the goal, and the one line that says nothing is saved.
+  /// The screen corners run alone: their rows, where they save, the goal, and what stays as it was.
   @ViewBuilder private var aloneBody: some View {
     ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
+    savesTo
     GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
-    Text(session.reviewStatusLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+    Text(session.reviewStatusLine).font(.system(size: Size.secondary)).secondaryInk()
       .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// Where the Review saves, and what a file already there becomes.
+  @ViewBuilder private var savesTo: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(alone ? FitSession.savesScreenCornersAlone : FitSession.savesWithScreenCorners).font(
+        .system(size: Size.secondary, weight: .semibold)
+      ).secondaryInk()
+      Text(session.kind == .hole ? context.holePath : context.seedPath).font(
+        .system(size: Size.secondary, design: .monospaced)
+      )
+      .fixedSize(horizontal: false, vertical: true)
+      if session.kind == .hole {
+        if session.replacesHoleFile {
+          Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
+            .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+              horizontal: false, vertical: true)
+        }
+      } else if session.replacesSeed {
+        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
+          .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+            horizontal: false, vertical: true)
+      }
+    }
   }
 
   /// A whole fit: the outline's picture and values, the screen corners, where it saves, the goal, and what it is worth.
@@ -816,46 +865,30 @@ struct ReviewCard: View {
     VStack(spacing: 5) {
       ForEach(Array(session.reviewRows.filter { $0.group == nil }.enumerated()), id: \.offset) { _, row in
         HStack(alignment: .firstTextBaseline) {
-          Text(row.label).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).frame(
+          Text(row.label).font(.system(size: Size.secondary)).secondaryInk().frame(
             width: 96, alignment: .leading)
           Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit().frame(
             width: 84, alignment: .leading)
-          Text(row.detail).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+          Text(row.detail).font(.system(size: Size.secondary)).secondaryInk()
             .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
         }
       }
     }
     ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
-    VStack(alignment: .leading, spacing: 3) {
-      Text("Saves to").font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.secondary)
-      Text(session.kind == .hole ? context.holePath : context.seedPath).font(
-        .system(size: Size.secondary, design: .monospaced)
-      )
-      .fixedSize(horizontal: false, vertical: true)
-      if session.kind == .hole {
-        if session.replacesHoleFile {
-          Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
-            .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
-              horizontal: false, vertical: true)
-        }
-      } else if session.replacesSeed {
-        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-          .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary).fixedSize(
-            horizontal: false, vertical: true)
-      }
-    }
+    savesTo
     GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
     VStack(alignment: .leading, spacing: 3) {
-      Text(session.reviewStatusLine).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      Text(session.reviewStatusLine).font(.system(size: Size.secondary)).secondaryInk()
         .fixedSize(horizontal: false, vertical: true)
-      Text(session.hud.caption).font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
+      Text(session.hud.caption).font(.system(size: Size.secondary)).secondaryInk()
     }
   }
 }
 
 /// Everything in the window apart from the picture: the HUD or the Review card, placed under the apron.
 struct FitRootView: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ObservedObject var model: FitModel
   let layout: FitLayout
 
@@ -871,7 +904,7 @@ struct FitRootView: View {
       }
       .frame(maxHeight: FitLayout.height - top, alignment: .top)
       .opacity(model.arrowHeld ? 0.4 : 1)
-      .animation(.easeOut(duration: 0.12), value: model.arrowHeld)
+      .animation(CardMotion.dimming(reduceMotion: reduceMotion), value: model.arrowHeld)
       .padding(.top, top)
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)

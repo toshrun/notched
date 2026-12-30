@@ -16,12 +16,21 @@ swift build -c release
 .build/release/notched doctor
 ```
 
-`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches, and 0 for a display with no cut-out. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). The Measure app (`apps/Measure`) needs Xcode itself: its SwiftUI macros plugin is not in the Command Line Tools, and `sh scripts/measure-check.sh` skips it there with one line. [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
+`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches, and 0 for a display with no cut-out. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). The Notched app (`apps/NotchedApp`) needs macOS 15 and Xcode itself: Measure's SwiftUI macros plugin is not in the Command Line Tools. [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
+
+To save this Mac's own outline as a seed, the Notched app alone is enough, with no command line:
+
+1. Build it, signed with a certificate made once ([Build Notched](docs/checking.md#build-notched)): `(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)`.
+2. Open it: `open apps/NotchedApp/build/Notched.app`. The home screen names this Mac and the outline it has.
+3. Press Fit outline (key 1), fit the five stages against the notch, and press Return in Review. The seed is saved to `~/Library/Application Support/Notched/seeds`, and a card says so.
+4. Press Results (key 4) on the home screen: the saved seed is listed with what it is good for, with Reveal in Finder and Start over.
+
+Measure (key 3) is optional: a seed is enough for a first outline. `notched doctor` then names this Mac's profile, the seed included.
 
 ## In a Swift app
 
 ```swift
-// Package.swift: ScreenShape ships in 0.5.0; until it is tagged, use branch: "main"
+// Package.swift: ScreenShape ships in 0.5.0
 .package(url: "https://github.com/toshrun/notched", from: "0.5.0")
 // target dependency
 .product(name: "Notched", package: "notched")

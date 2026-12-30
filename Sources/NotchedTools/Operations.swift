@@ -88,11 +88,22 @@ public enum Operations {
 
   // MARK: reported geometry
 
-  /// The built-in display's record of what macOS reports. macOS only: elsewhere a `display` error.
+  /// The built-in display's record of what macOS reports, with the outline macOS reports for it
+  /// (``builtInOutline()``): what `report`, `get_reported_geometry`, and `compare` without a record file use. macOS
+  /// only: elsewhere a `display` error.
   @MainActor
   public static func reportedGeometryRecord() throws -> ReportedGeometry {
+    try reportedGeometryRecord(outline: builtInOutline())
+  }
+
+  /// The built-in display's record of what macOS reports, holding `outline` as a record keeps it; no outline when nil.
+  /// macOS only: elsewhere a `display` error.
+  @MainActor
+  public static func reportedGeometryRecord(outline: Result<ScreenOutline, OutlineFailure>?) throws
+    -> ReportedGeometry
+  {
     #if canImport(NotchedMac)
-      return try ReportedGeometry.builtIn()
+      return try ReportedGeometry.builtIn(outline: outline.map(ReportedOutline.init))
     #else
       throw NotchedError(.display, "reported geometry is read through macOS; it is not available on this platform")
     #endif
@@ -175,8 +186,21 @@ public enum Operations {
       area("top right area", r.auxiliaryTopRightArea, "pt"),
       r.cutoutRectangle == nil
         ? "reported rectangle: none reported" : area("reported rectangle", r.cutoutRectangle, "panel px"),
+      outlineLine(r.outline),
       "reported geometry: what macOS says, never the real outline",
     ].joined(separator: "\n")
+  }
+
+  /// The line of `notched report` for a record's outline.
+  static func outlineLine(_ outline: ReportedOutline?) -> String {
+    switch outline {
+    case .read(let scale, let fits)?:
+      let largest = fits.named.map(\.fit.deviation).max() ?? 0
+      return
+        "outline: reported by macOS, scale \(String(format: "%.3f", scale)), largest fit deviation \(String(format: "%.2f", largest)) px"
+    case .notRead(let reason)?: return "outline: not read (\(reason.rawValue))"
+    case nil: return "outline: none in this record"
+    }
   }
 
   /// `profile` against `record`: `notched compare --json`.

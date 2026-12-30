@@ -1,0 +1,777 @@
+// The app's state: the built-in display, the observer's settings, the seed, the session in progress, and reports.
+import AppKit
+import NotchedCore
+import NotchedMac
+import Observation
+
+@MainActor
+@Observable
+final class AppModel {
+  enum Activity: Equatable {
+    case idle
+    case probing
+    case measuring
+    case betweenBlocks(next: Int)
+    case showingTarget
+  }
+
+  var facts: DisplayFacts?
+  var screen: NSScreen?
+  var space: LinearDisplaySpace?
+  var problem: String?
+  var activity = Activity.idle
+  var seed: Profile? {
+    didSet { updateCarryOn() }
+  }
+  /// What the Session section offers besides Start a session: the newest unfinished log of the chosen seed kind, or
+  /// why it cannot carry on.
+  var carryOn = CarryOn.none
+  /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
+  /// launches: every launch starts on the notch seed, so a notched Mac never measures a hole by default.
+  var seedKind = CutoutKind.notch {
+    didSet { if seedKind != oldValue { refresh() } }
+  }
+  /// The kind of cut-out the probe measures. Read once at launch from the environment variable
+  /// `NOTCHED_MEASURE_PROBE_KIND` (`hole` for a hole on the top edge); every other value, and no value, is a notch.
+  /// Not a control: the app cannot tell what the display has.
+  let probeKind: CutoutKind
+  /// The kinds of seed saved for the display.
+  var availableSeedKinds: [CutoutKind] = []
+  var logs: [URL] = []
+  var selected: Set<URL> = []
+  var report: ObserverReport?
+  var reportLogs: [TrialLog] = []
+  /// The log files `report` was reduced from.
+  var reportURLs: [URL] = []
+  /// The panel description the report was reduced with; nil when the display has none.
+  var reportPanel: PanelConstruction?
+  /// Why the display's saved panel description was not used for the report; nil when it was, or there is none.
+  var reportPanelProblem: String?
+  var reducing = false
+  var message: String?
+  /// Where the report's profile was last saved; nil before a save, after a failed one, and once a new report shows.
+  var exportedPath: String?
+  /// The live estimate between blocks.
+  var estimate: ObserverReport?
+  var inspected: Profile?
+  /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
+  /// it was, or nothing runs.
+  var displayChange: DisplayChange?
+
+  /// Where the settings below are kept between launches.
+  @ObservationIgnored private let defaults: UserDefaults
+  /// Reads the built-in display: macOS's, or a test's.
+  @ObservationIgnored private let readDisplay: @MainActor () -> BuiltInReading?
+  /// Makes the stage a probe, session or camera target draws on, for its input, on the screen in its colour space: the
+  /// panel window, or a test's.
+  @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
+  /// The built-in display as the probe, session or camera target running found it; nil when none runs.
+  @ObservationIgnored private var runnerStart: DisplayState?
+  /// The screen-change observers, and the centre they are on, so `close` removes them.
+  @ObservationIgnored private var observers: [NSObjectProtocol] = []
+  @ObservationIgnored private var watched: NotificationCenter?
+  /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
+  @ObservationIgnored private var seedRefusal: String?
+  /// The newest unfinished log of the chosen seed kind, as last read; `carryOn` is worked out from it.
+  @ObservationIgnored private var unfinished: UnfinishedLog?
+  /// The last read that landed: the seed kind and the logs, each with its size and modification time, it was read
+  /// from, and what it found. A refresh that finds them unchanged, as a screen change does, or back again after a seed
+  /// kind change, replays no log and puts the found log back as `unfinished`.
+  @ObservationIgnored private var lastRead: (stamps: [String], found: UnfinishedLog?)?
+  /// The stamps of the read in flight, if any; a refresh that finds the same starts no second one.
+  @ObservationIgnored private var unfinishedReading: [String]?
+  /// Counts the reads started: a read whose number is no longer the latest is dropped when it lands, so a slow read of
+  /// logs that have since changed never overwrites a newer answer.
+  @ObservationIgnored private var unfinishedGeneration = 0
+  /// The read of the sessions folder in flight, which replays the newest unfinished log off the main thread; a test
+  /// awaits it.
+  @ObservationIgnored private(set) var offerTask: Task<Void, Never>?
+  /// Finds the newest unfinished log of a seed kind among the logs, off the main thread; a test holds a read here to
+  /// land it late.
+  @ObservationIgnored var readUnfinished: @Sendable ([URL], CutoutKind) async -> UnfinishedLog? = { logs, kind in
+    await Task.detached { Storage.newestUnfinishedLog(logs, kind: kind) }.value
+  }
+  /// The Carry on in flight, which locks, reads, replays and cuts the log off the main thread; a test awaits it. While
+  /// it runs a second Carry on is ignored.
+  @ObservationIgnored private(set) var carryOnTask: Task<Void, Never>?
+  /// The Continue the home screen asked for, which waits for the offer, then continues or says why not; a test awaits
+  /// it.
+  @ObservationIgnored private(set) var resumeTask: Task<Void, Never>?
+
+  var glass: CoverGlass? {
+    didSet { defaults.set(glass?.rawValue, forKey: "glass") }
+  }
+  var handle: String {
+    didSet {
+      defaults.set(handle, forKey: "handle")
+      updateCarryOn()
+    }
+  }
+  /// A row-mask file's path as typed, `~` allowed.
+  var maskFilePath: String {
+    didSet { defaults.set(maskFilePath, forKey: "maskFilePath") }
+  }
+  /// Whether the report's Details are open: closed until a person opens them, then as they left them, across
+  /// launches.
+  var reportDetailsOpen: Bool {
+    didSet { defaults.set(reportDetailsOpen, forKey: "reportDetailsOpen") }
+  }
+
+  /// The typed row-mask file path as a file URL, or nil when empty.
+  var maskFileURL: URL? {
+    let p = maskFilePath.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !p.isEmpty else { return nil }
+    return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+  }
+
+  private var probeRunner: ProbeRunner?
+  private var taskRunner: TaskRunner?
+  private var targetViewer: TargetViewer?
+  private var sessionLog: URL?
+
+  /// The model, reading the built-in display with `readDisplay` at launch and again each time `notifications` says the
+  /// screens or a screen's colour profile changed; its probe, sessions and camera targets draw on what `stage` makes.
+  init(
+    environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard,
+    readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default,
+    stage: @escaping @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage = {
+      PanelWindow(screen: $1, space: $2, input: $0)
+    }
+  ) {
+    probeKind = Self.probeKind(environment: environment)
+    self.defaults = defaults
+    self.readDisplay = readDisplay
+    makeStage = stage
+    glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
+    handle = defaults.string(forKey: "handle") ?? ""
+    maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
+    reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
+    refresh()
+    // a new colour profile posts only the second
+    for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
+      observers.append(
+        notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.screensChanged() }
+        })
+    }
+    watched = notifications
+  }
+
+  /// The model is done with: it stops watching the screens. `leave` does not, as the model may go on.
+  func close() {
+    for token in observers { watched?.removeObserver(token) }
+    observers = []
+  }
+
+  /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
+  nonisolated static func probeKind(environment: [String: String]) -> CutoutKind {
+    environment["NOTCHED_MEASURE_PROBE_KIND"] == "hole" ? .hole : .notch
+  }
+
+  /// What a session still needs before it can start, as the Measure tab lists it; empty when it can start.
+  var sessionNeeds: [String] {
+    var needs: [String] = []
+    if !ready { needs.append("the display check above to pass") }
+    if seed == nil { needs.append("a seed (run the probe, or fit one by hand with NotchFit)") }
+    if !handleValid { needs.append("a handle under Observer (letters, digits, - or _)") }
+    if glass == nil { needs.append("the display glass under Observer") }
+    return needs
+  }
+
+  var handleValid: Bool { handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil }
+
+  /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.
+  var alignment: Alignment { glass == .nanoTexture ? .fixed : .reflection }
+
+  /// Reads the display and the saved seed again, and says why a saved seed is refused: at launch, on Check again, and
+  /// when the seed's kind changes.
+  func refresh() { refresh(repeatingRefusal: true) }
+
+  /// Reads the display and the saved seed again; says why a saved seed is refused when `repeatingRefusal`, or else only
+  /// when the refusal is not the one read last, so a screen change neither repeats it nor hides another message.
+  private func refresh(repeatingRefusal: Bool) {
+    try? Storage.ensure()
+    logs = Storage.sessionLogs()
+    problem = nil
+    guard let reading = readDisplay() else {
+      facts = nil
+      problem = "No built-in display is active. Open the lid."
+      updateCarryOn()
+      return
+    }
+    let built = reading.facts
+    facts = built
+    availableSeedKinds = Storage.availableSeedKinds(built.key)
+    screen = reading.screen
+    space = reading.space
+    if !built.geometry.isNative {
+      problem =
+        "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
+    } else if built.fingerprint.reportedNotch == nil,
+      let lack = Storage.noNotchProblem(
+        chosen: seedKind, available: availableSeedKinds, holeFile: seedFileName(built.key, kind: .hole) ?? "")
+    {
+      problem = lack
+    } else if space == nil {
+      problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
+    }
+    // a hole seed that is gone (or never was) leaves the notch seed chosen
+    let settled = Storage.settledSeedKind(chosen: seedKind, available: availableSeedKinds)
+    if settled != seedKind {
+      seedKind = settled
+      return
+    }
+    let read = Storage.readSeed(built.key, kind: seedKind)
+    seed = read.seed
+    let known = seedRefusal
+    seedRefusal = read.refusal
+    if let refusal = read.refusal, repeatingRefusal || refusal != known {
+      message = "The saved seed is not used: \(refusal)."
+    }
+    findUnfinished()
+  }
+
+  /// Reads the sessions folder for the newest unfinished log of the chosen seed kind, and works out `carryOn` from it.
+  /// The read replays a log, which takes seconds for a long one, so it runs off the main thread, and Carry on is not
+  /// offered until it lands. While a probe, session or camera target runs the answer is left as it was: the log a
+  /// session writes is read once it ends.
+  private func findUnfinished() {
+    if activity == .idle {
+      let stamps = [seedKind.rawValue] + logs.map(Self.stamp)
+      if let lastRead, stamps == lastRead.stamps {
+        unfinished = lastRead.found
+        // a read in flight for other logs would land after this answer: it is dropped
+        if unfinishedReading != nil {
+          unfinishedGeneration += 1
+          unfinishedReading = nil
+        }
+      } else if stamps != unfinishedReading {
+        unfinishedGeneration += 1
+        let generation = unfinishedGeneration
+        unfinishedReading = stamps
+        unfinished = nil
+        let logs = logs
+        let kind = seedKind
+        let read = readUnfinished
+        offerTask = Task { [weak self] in
+          let found = await read(logs, kind)
+          guard let self, generation == self.unfinishedGeneration else { return }
+          self.unfinished = found
+          self.lastRead = (stamps, found)
+          self.unfinishedReading = nil
+          self.updateCarryOn()
+        }
+      }
+    }
+    updateCarryOn()
+  }
+
+  /// A log's path, size and modification time, which change whenever a line is written to it.
+  private static func stamp(_ url: URL) -> String {
+    let a = try? FileManager.default.attributesOfItem(atPath: url.path)
+    let modified = (a?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+    return "\(url.path) \((a?[.size] as? Int) ?? -1) \(modified)"
+  }
+
+  /// What a session started now would record of the display, the seed and the observer; nil without a display, a
+  /// colour space or a seed.
+  private var sessionFit: SessionFit? {
+    guard let f = facts, let space, let seed else { return nil }
+    return SessionFit.startedNow(key: f.key, colourProfile: space.name, seed: seed, observer: handle)
+  }
+
+  /// Works out `carryOn` from the log last read and the display, seed and handle as they are now.
+  private func updateCarryOn() {
+    carryOn = sessionFit.map { Storage.carryOn(unfinished, fit: $0) } ?? .none
+  }
+
+  var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
+
+  /// Why Probe a file and Run probe are dimmed while a session runs or waits between blocks; nil when they are not, or
+  /// when the display or a hole seed dims them as well, which the Display section's problem line or the picker shows.
+  var probeWait: String? {
+    switch activity {
+    case .measuring, .betweenBlocks: ready && seedKind != .hole ? "Finish the session to run a probe." : nil
+    case .idle, .probing, .showingTarget: nil
+    }
+  }
+
+  /// The screens changed: the Display section reads the display again, a refused seed is named again only when the
+  /// refusal is new, and a runner up follows the built-in display's screen while there is one, stops while the display
+  /// differs from the one it started on, and carries on once back.
+  private func screensChanged() {
+    refresh(repeatingRefusal: false)
+    let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
+    guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
+    displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    // a new mode resizes the screen; with no built-in display, `screen` is the one last read
+    let frame = facts == nil ? nil : screen?.frame
+    if let displayChange {
+      // placed first, so the card is laid out on the screen as it is now
+      if let frame { runner.place(frame: frame) }
+      runner.displayChanged(displayChange)
+    } else if let frame {
+      runner.displayBack(frame: frame)
+    }
+  }
+
+  /// The runner ended: nothing is held any more.
+  private func runnerEnded() {
+    runnerStart = nil
+    displayChange = nil
+  }
+
+  // MARK: seed
+
+  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a row-mask file.
+  func startProbe(from maskFile: URL? = nil) {
+    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch,
+      activity == .idle
+    else { return }
+    var start: RowMask
+    if let url = maskFile {
+      guard let data = FileManager.default.contents(atPath: url.path) else {
+        message = "No file at \(url.path)."
+        return
+      }
+      guard let m = RowMask.decodeJSON([UInt8](data)), m.panelWidth == f.key.panelWidth,
+        m.panelHeight == f.key.panelHeight
+      else {
+        message =
+          "\(url.lastPathComponent) is not a row-mask file for this "
+          + "\(f.key.panelWidth)×\(f.key.panelHeight) panel."
+        return
+      }
+      start = m
+    } else {
+      let s = f.fingerprint.scale
+      let r = PixelRect(
+        x: Int((n.x * s).rounded()), y: 0, width: Int((n.width * s).rounded()), height: Int((n.height * s).rounded()))
+      start = probeStart(
+        reported: r, model: f.key.modelIdentifier, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight,
+        radius: Double(r.height) / 4)
+    }
+    start.model = f.key.modelIdentifier
+    activity = .probing
+    runnerStart = DisplayState(f, space: space)
+    let stage: (PanelInput) -> Stage = { [makeStage] in makeStage($0, screen, space) }
+    probeRunner = ProbeRunner(start: start, kind: probeKind, stage: stage) { [weak self] probe in
+      guard let self else { return }
+      self.activity = .idle
+      self.probeRunner = nil
+      self.runnerEnded()
+      guard let probe else {
+        self.message = "Probe left without saving."
+        return
+      }
+      let kept = Storage.probeRecordNote(
+        Result { () throws(WriteFailure) in try Storage.saveProbeRecord(probe.record(date: today()), key: f.key) })
+      let contributor = self.handleValid ? self.handle : "observer"
+      let outcome: ProbeSeedOutcome
+      do {
+        outcome = try probeSeedOutcome(
+          probe, kind: self.probeKind, key: f.key, fingerprint: f.fingerprint, contributor: contributor, date: today())
+      } catch {
+        self.message = "The probe result is not a valid seed: \(error)"
+        return
+      }
+      switch outcome {
+      case .problems(let problems):
+        self.message =
+          "No seed saved: " + problems.joined(separator: "; ")
+          + ".\n\nProbe again, or use \(ButtonName.probeFile.title) to start from a closer outline." + kept
+      case .seed(let p):
+        do {
+          try Storage.saveSeed(p, kind: self.probeKind)
+          // a hole seed has a file of its own: the notch seed in use stays, and the picker offers the hole
+          if self.seedKind == self.probeKind { self.seed = p } else { self.refresh() }
+          self.message =
+            "Seed saved: \(probe.placed) of \(probe.edgeCount) edges placed"
+            + (probe.unresolved.isEmpty ? "." : "; \(probe.unresolved.count) kept their start value.") + kept
+        } catch {
+          self.message = "The probe result is not a valid seed: \(error)"
+        }
+      }
+    }
+    probeRunner?.begin()
+  }
+
+  /// Shows the frames of the camera session file `url` full screen on the built-in display: the session's target,
+  /// drawn by the same core functions `notched target` uses. Nothing is recorded.
+  func showCameraTarget(_ url: URL) {
+    guard ready, let f = facts, let screen, let space, activity == .idle else { return }
+    do {
+      guard let data = FileManager.default.contents(atPath: url.path) else {
+        message = "No file at \(url.path)."
+        return
+      }
+      let spec = try TargetSpec.decode(try JSONValue.parse([UInt8](data)))
+      if let problem = TargetViewerState.problem(session: spec.key, display: f.key) {
+        message = problem
+        return
+      }
+      let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
+      let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
+      activity = .showingTarget
+      runnerStart = DisplayState(f, space: space)
+      targetViewer = TargetViewer(
+        space: space, plan: plan, key: f.key,
+        done: { [weak self] in
+          self?.activity = .idle
+          self?.targetViewer = nil
+          self?.runnerEnded()
+        }, stage: { makeStage($0, screen, space) })
+      targetViewer?.begin()
+    } catch {
+      activity = .idle
+      message = (error as? NotchedError)?.message ?? "\(error)"
+    }
+  }
+
+  /// Uses a row-mask file directly as the seed, without probing.
+  func importSeed(_ url: URL) {
+    guard seedKind == .notch, let f = facts else { return }
+    guard let data = FileManager.default.contents(atPath: url.path) else {
+      message = "No file at \(url.path)."
+      return
+    }
+    guard let m = RowMask.decodeJSON([UInt8](data)) else {
+      message = "\(url.lastPathComponent) is not a row-mask file."
+      return
+    }
+    guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {
+      message = "That mask is for a \(m.panelWidth)×\(m.panelHeight) panel."
+      return
+    }
+    let problems = seedProblems(m)
+    guard problems.isEmpty else {
+      message = "That mask can't seed a session: " + problems.joined(separator: "; ") + "."
+      return
+    }
+    do {
+      let p = try seedProfile(
+        from: m, key: f.key, fingerprint: f.fingerprint, method: .rowMask,
+        contributor: handleValid ? handle : "observer", date: today())
+      try Storage.saveSeed(p)
+      seed = p
+      message = "Seed imported. A probe from it gives a closer start."
+    } catch {
+      message = "That mask does not make a valid seed: \(error)"
+    }
+  }
+
+  // MARK: session
+
+  /// The header of a session started now on display `f`, in colour space `space`, from `seed`, behind `glass`.
+  func sessionHeader(
+    _ f: DisplayFacts, space: LinearDisplaySpace, seed: Profile, glass: CoverGlass
+  ) throws -> SessionHeader {
+    var rng = SystemRandomNumberGenerator()
+    return SessionHeader(
+      date: today(), observer: handle, simulated: false, glass: glass, alignment: alignment,
+      // the stripe layout is assumed, not read from the panel: recorded so a corrected one can re-reduce the log
+      colourProfile: space.name, subpixels: .assumed,
+      key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
+      plan: try samplePlan(
+        contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight, seedKind: seedKind),
+      seed: rng.next())
+  }
+
+  func startSession() {
+    guard ready, let f = facts, let screen, let space, let seed, handleValid, let glass else { return }
+    do {
+      let header = try sessionHeader(f, space: space, seed: seed, glass: glass)
+      let run = try ObserverRun(header: header)
+      let url = Storage.newSessionURL(date: header.date)
+      let log: SessionLog
+      do { log = try SessionLog.create(run: run, at: url) } catch {
+        activity = .idle
+        message = Storage.logCreateMessage(error)
+        return
+      }
+      begin(log, url: url, facts: f, screen: screen, space: space)
+    } catch {
+      activity = .idle
+      let reason = (error as? NotchedError)?.message ?? "\(error)"
+      message = Storage.sessionStartMessage(
+        reason: reason, kind: seedKind, holeFile: seedFileName(f.key, kind: .hole) ?? "")
+    }
+  }
+
+  /// Carries on the offered unfinished session in its own file, from the next trial, after "close one eye" and the
+  /// block's alignment. The log is locked, read and checked again first; when it cannot carry on, a message says why
+  /// and that its answers are untouched.
+  func carryOnSession() {
+    guard carryOnTask == nil, ready, seed != nil, handleValid, glass != nil,
+      case .offered(let url, _, _, _, _) = carryOn, let fit = sessionFit
+    else { return }
+    carryOnTask = Task { [weak self] in
+      let carried = await Task.detached {
+        CarriedOn(Result { () throws(WriteFailure) in try SessionLog.carryOn(at: url, fit: fit).log })
+      }.value
+      guard let self else { return }
+      self.carryOnTask = nil
+      switch carried.result {
+      case .success(let log):
+        // the display may have gone while the log was read: the lock goes with the log, and nothing runs
+        guard self.ready, self.activity == .idle, let f = self.facts, let screen = self.screen, let space = self.space
+        else { return }
+        self.begin(log, url: url, facts: f, screen: screen, space: space)
+      case .failure(let error):
+        self.message = Storage.carryOnFailedMessage(error)
+        self.findUnfinished()
+      }
+    }
+  }
+
+  /// Runs the session written to `log` at `url` on display `f`, drawn on `screen` in `space`.
+  private func begin(_ log: SessionLog, url: URL, facts f: DisplayFacts, screen: NSScreen, space: LinearDisplaySpace) {
+    sessionLog = url
+    activity = .measuring
+    estimate = nil
+    runnerStart = DisplayState(f, space: space)
+    taskRunner = TaskRunner(
+      log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
+      onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
+    taskRunner?.beginBlock()
+  }
+
+  /// The read of the logs in flight, if any: the one that sets `carryOn` when it lands.
+  private var pendingOffer: Task<Void, Never>? { unfinishedReading == nil ? nil : offerTask }
+
+  /// Continues the session the home screen offered, by the rules the Session section's Continue follows: once the
+  /// offer is worked out, the offered session continues; otherwise a message says why not. The home screen reads the
+  /// offer by the same rules, so it offers no session the Session section would refuse.
+  func resumeSavedSession() {
+    guard resumeTask == nil else { return }
+    resumeTask = Task { [weak self] in
+      // a read dropped for a newer one lands first; the newer is waited for in turn
+      while let read = self?.pendingOffer { await read.value }
+      guard let self else { return }
+      defer { self.resumeTask = nil }
+      guard self.activity == .idle else { return }
+      guard self.ready else {
+        self.message = "The saved session continues once the display check above passes."
+        return
+      }
+      switch self.carryOn {
+      case .offered:
+        guard self.sessionNeeds.isEmpty else {
+          self.message = "To continue the saved session: \(self.sessionNeeds.joined(separator: "; "))."
+          return
+        }
+        self.carryOnSession()
+        await self.carryOnTask?.value
+      case .notOffered:
+        self.message = Storage.carryOnLine(self.carryOn)
+      case .none:
+        self.message = "No unfinished session is saved."
+      }
+    }
+  }
+
+  /// Leaves the step: a probe, session or camera target on the panel is put away, nothing more is written, and
+  /// nothing is reduced. A session's log holds every answer given, and its lock goes at once, so the home screen and the
+  /// next visit offer to continue it.
+  func leave() {
+    // a pause after the last answer may keep the runner, and so its writer, a moment longer
+    (taskRunner?.log.sink as? LogWriter)?.release()
+    for runner in [probeRunner, taskRunner, targetViewer] as [DisplayHolding?] { runner?.leave() }
+    probeRunner = nil
+    taskRunner = nil
+    targetViewer = nil
+    activity = .idle
+    runnerEnded()
+    logs = Storage.sessionLogs()
+  }
+
+  func continueSession() {
+    activity = .measuring
+    taskRunner?.beginBlock()
+  }
+
+  private func blockEnded(next: Int) {
+    activity = .betweenBlocks(next: next)
+    guard let url = sessionLog else { return }
+    reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
+  }
+
+  /// The session ended: reduced and shown as the report, or, when it stopped on an answer that could not be saved, a
+  /// message saying where it stopped and what is on disk, left for the person to reduce, so no later message hides it.
+  private func sessionFinished(_ failure: WriteFailure?) {
+    let failed = (taskRunner?.log.run.completed ?? 0) + 1
+    // the lock goes now, not when the runner ends after this call, so the log can be offered to carry on
+    (taskRunner?.log.sink as? LogWriter)?.release()
+    activity = .idle
+    taskRunner = nil
+    runnerEnded()
+    logs = Storage.sessionLogs()
+    findUnfinished()
+    if let failure {
+      let exists = FileManager.default.fileExists(atPath: failure.file.path)
+      if exists { selected = [failure.file] }
+      message = Storage.sessionStoppedMessage(failure, failed: failed, fileExists: exists)
+      return
+    }
+    if let url = sessionLog {
+      selected = [url]
+      reduceSelected()
+    }
+  }
+
+  // MARK: reports
+
+  func reduceSelected() {
+    let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    guard !urls.isEmpty else { return }
+    reduceForReport(urls)
+  }
+
+  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs, when the
+  /// reduction completes, so a panel saved while a reduction runs applies to the report on screen, not to the one
+  /// pending.
+  private func reduceForReport(_ urls: [URL]) {
+    reduceInBackground(urls) { [weak self] result in
+      self?.reportURLs = urls
+      self?.report = result.report
+      self?.exportedPath = nil
+      self?.reportLogs = result.logs
+      self?.reportPanel = result.panel
+      self?.reportPanelProblem = result.panelProblem
+    }
+  }
+
+  /// What a background reduction produced. `panelProblem` says why the display's saved panel description, which no
+  /// longer decodes, was left out of the reduction.
+  private struct Reduced {
+    var report: ObserverReport?
+    var logs: [TrialLog]
+    var panel: PanelConstruction?
+    var panelProblem: String?
+  }
+
+  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (Reduced) -> Void) {
+    reducing = true
+    Task.detached {
+      var result = Reduced(report: nil, logs: [], panel: nil, panelProblem: nil)
+      var failure: String?
+      do {
+        let logs = try urls.map { url -> TrialLog in
+          guard let data = FileManager.default.contents(atPath: url.path) else {
+            throw NotchedError(.file, "cannot read the log")
+          }
+          return try TrialLog.parse([UInt8](data))
+        }
+        // the display's saved panel description, whichever logs are chosen
+        var panel: PanelConstruction?
+        var problem: String?
+        do { panel = try logs.first.flatMap { try Storage.loadPanel($0.header.key) } } catch { problem = "\(error)" }
+        result = Reduced(
+          report: try reduceObserverLogs(logs, panel: panel), logs: logs, panel: panel, panelProblem: problem)
+      } catch {
+        failure = "\(error)"
+      }
+      let r = result
+      let failed = failure
+      await MainActor.run {
+        self.reducing = false
+        if let m = failed { self.message = "Reduction failed: \(m)" }
+        done(r)
+      }
+    }
+  }
+
+  func export(profile: Profile) {
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = "\(profile.id).json"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    export(profile: profile, to: url)
+  }
+
+  /// Writes `profile` to `url` and records the path in `exportedPath`; on a failed write clears it and says why.
+  func export(profile: Profile, to url: URL) {
+    do {
+      try Data(try profile.fileBytes()).write(to: url, options: .atomic)
+      exportedPath = url.path
+    } catch {
+      exportedPath = nil
+      message = "Could not save: \(error)"
+    }
+  }
+
+  /// Stores a panel description file for the display of the reported sessions and reduces them again with it.
+  func choosePanel() {
+    guard let key = reportLogs.first?.header.key else { return }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    panel.message = "A panel description: technology and subpixel layout, with how the layout was verified"
+    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+      return
+    }
+    do {
+      try Storage.savePanel([UInt8](data), key: key)
+      // the logs the report came from, not the current selection, which may be another display's
+      reduceForReport(reportURLs)
+    } catch {
+      message = "Not a panel description: \(error)"
+    }
+  }
+
+  func exportLogs() {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.prompt = "Export logs here"
+    guard panel.runModal() == .OK, let dir = panel.url else { return }
+    let urls = Array(selected)
+    if let failed = Storage.exportMessage(Storage.exportLogs(urls, to: dir), total: urls.count) { message = failed }
+  }
+
+  func inspect() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+      return
+    }
+    do {
+      let r = try validateProfile(bytes: [UInt8](data))
+      guard r.ok, let p = r.profile else {
+        message = "Not a valid profile: " + r.problems.prefix(3).joined(separator: "; ")
+        return
+      }
+      inspected = p
+    } catch {
+      message = "Not a profile: \(error)"
+    }
+  }
+}
+
+/// A log carried on off the main thread, handed to the main actor once: the background task that made it keeps no
+/// reference, so nothing else touches its writer.
+private final class CarriedOn: @unchecked Sendable {
+  let result: Result<SessionLog, WriteFailure>
+  init(_ result: Result<SessionLog, WriteFailure>) { self.result = result }
+}
+
+/// A probe over `start` for a cut-out of `kind`: a hole on the top edge probes every row.
+func makeProbe(start: RowMask, kind: CutoutKind) -> Probe {
+  Probe(start: start, rows: defaultProbeRows(start, kind: kind))
+}
+
+/// What a finished probe makes: the reasons it cannot seed a session, or the seed profile, stating a hole on the top
+/// edge when `kind` is a hole and a notch otherwise.
+enum ProbeSeedOutcome {
+  case problems([String])
+  case seed(Profile)
+}
+
+func probeSeedOutcome(
+  _ probe: Probe, kind: CutoutKind, key: ProfileKey, fingerprint: Fingerprint, contributor: String, date: String
+) throws -> ProbeSeedOutcome {
+  let problems = probe.seedProblems(updated: date, kind: kind)
+  guard problems.isEmpty else { return .problems(problems) }
+  return .seed(
+    try seedProfile(
+      from: probe.result(updated: date), key: key, fingerprint: fingerprint, method: .probe, contributor: contributor,
+      date: date, cutout: kind == .hole ? .hole(.topEdge) : nil))
+}

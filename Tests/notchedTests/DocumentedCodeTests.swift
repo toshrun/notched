@@ -127,6 +127,37 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
   return (kinds, identifiers, proListed)
 }
 
+/// The anchor GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens.
+func anchor(ofHeading heading: String) -> String {
+  String(
+    heading.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" }
+      .map { $0 == " " ? "-" : $0 })
+}
+
+/// The anchors of the headings of `text`, outside code fences.
+func headingAnchors(in text: String) -> Set<String> {
+  var fenced = false
+  var found = Set<String>()
+  for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    if line.hasPrefix("```") { fenced.toggle() }
+    guard !fenced, line.hasPrefix("#") else { continue }
+    let title = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+    found.insert(anchor(ofHeading: title))
+  }
+  return found
+}
+
+/// The `(path.md#anchor)` links of `text`, each as the path and the anchor.
+func anchorLinks(in text: String) -> [(path: String, anchor: String)] {
+  let regex = try! NSRegularExpression(pattern: #"\]\(([^)#\s]*\.md)#([^)\s]+)\)"#)
+  return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+    guard let path = Range(match.range(at: 1), in: text), let anchor = Range(match.range(at: 2), in: text) else {
+      return nil
+    }
+    return (String(text[path]), String(text[anchor]))
+  }
+}
+
 /// The docs say what the code does: the command table, the options, the exit statuses, the model count, and the list
 /// of MCP tools. Each check names the drift it finds.
 @Suite struct DocumentedCodeTests {
@@ -166,6 +197,13 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
     #expect(help.contains("Start with `notched doctor`"), "\(help)")
     #expect(Set(commandGroups(inHelp: help).keys).isSuperset(of: ["EVERYDAY"]))
     #expect(try #require(commandGroups(inHelp: help)["EVERYDAY"]).contains("doctor"))
+  }
+
+  @Test func doctorHelpNamesExitZeroForAnUnknownCutout() throws {
+    let text = try help(["doctor", "--help"]).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(
+      text.contains("or when macOS reports none and nothing states one (then it says `cut-out unknown`)"), "\(text)")
+    #expect(text.contains("and 4 (no profile) otherwise"), "\(text)")
   }
 
   @Test func jsonIsTakenByTheCommandsTheDocsSay() throws {
@@ -312,6 +350,61 @@ func catalogueClaims(in text: String) -> (kinds: [String: String], identifiers: 
       #expect(Set(listed) == real, "\(path) lists \(Set(listed).sorted()); the server has \(real.sorted())")
       #expect(listed.count == real.count, "\(path) lists a tool twice")
     }
+  }
+
+  /// A link to another page's heading breaks when the heading is renamed: it named "Signing the apps" after the heading
+  /// became "Signing the app".
+  @Test func everyLinkToAnotherPagesHeadingFindsTheHeading() throws {
+    var seen = 0
+    for path in try Self.guides() + ["CONTRIBUTING.md"] {
+      let directory = (path as NSString).deletingLastPathComponent
+      for link in anchorLinks(in: try document(path)) {
+        let target = ((directory as NSString).appendingPathComponent(link.path) as NSString).standardizingPath
+        seen += 1
+        #expect(
+          headingAnchors(in: try document(target)).contains(link.anchor),
+          "\(path) links \(link.path)#\(link.anchor): no such heading")
+      }
+    }
+    #expect(seen >= 10, "only \(seen) heading links found")
+  }
+
+  @Test func theAnchorHelpersFollowGitHub() {
+    #expect(anchor(ofHeading: "Signing the app") == "signing-the-app")
+    #expect(anchor(ofHeading: "Checks (on hardware), 2") == "checks-on-hardware-2")
+    #expect(headingAnchors(in: "# A b\n```\n# not one\n```\n## C") == ["a-b", "c"])
+    let links = anchorLinks(in: "see [x](../CONTRIBUTING.md#signing-the-apps) and [y](https://e.com/a) [z](b.md)")
+    #expect(links.map(\.path) == ["../CONTRIBUTING.md"] && links.map(\.anchor) == ["signing-the-apps"])
+  }
+
+  /// The README's quick start gets a person from install to a saved seed in the Notched app alone: build, open, fit and
+  /// save, then Results, in that order, with the build script and the seeds folder it names real.
+  @Test func theReadmeQuickStartGoesFromBuildToASavedSeedInTheAppAlone() throws {
+    let readme = try document("README.md")
+    let marker = try #require(readme.range(of: "the Notched app alone is enough"), "the app-alone quick start is gone")
+    let steps = readme[marker.upperBound...].split(separator: "\n").filter { $0.first?.isNumber == true }.prefix(4)
+    #expect(steps.count == 4, "\(steps.count) numbered steps")
+    let words = [
+      ["Build it", "build-app.sh"], ["Open it", "Notched.app"], ["Fit outline", "saved to", "seeds"],
+      ["Results", "listed"],
+    ]
+    for (step, expected) in zip(steps, words) {
+      for word in expected { #expect(step.contains(word), "step `\(step.prefix(40))` lacks `\(word)`") }
+    }
+    let script = packageRoot.appendingPathComponent("apps/NotchedApp/scripts/build-app.sh").path
+    #expect(FileManager.default.fileExists(atPath: script), "the README's build script is gone")
+    let seedsFolder = seedsFolders(in: String(steps[2])).first
+    #expect(seedsFolder == "Notched/seeds", "the README's seed goes to \(seedsFolder ?? "no folder")")
+  }
+
+  /// A measured profile in the seeds folder is skipped, and named, by every `notched` command: the docs never send an
+  /// export there, and send it to the `measured` folder beside it, where the Results screen reads it.
+  @Test func theDocsSendMeasuresExportToTheMeasuredFolderNotTheSeedsFolder() throws {
+    let checking = try document("docs/checking.md")
+    #expect(checking.contains("Application Support/Notched/measured"))
+    #expect(!checking.contains("such as Measure's export saved there"))
+    #expect(!checking.contains("Wins over a seed here"))
+    #expect(try document("docs/measuring.md").contains("Application Support/Notched/measured"))
   }
 
   @Test func theHelpersCatchDrift() {

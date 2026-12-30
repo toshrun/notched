@@ -10,10 +10,10 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 |---|---|---|
 | `identify` | Lists each display, the rectangle macOS reports, and any published profile (macOS) | `notched identify` |
 | `doctor` | Names this Mac's profile, what it is good for, and the next step, and on this Mac the display outline macOS reports (corners, notch, and its offset from the auxiliary areas); exits 4 (no profile) unless the display has no cut-out (stated by the catalogue, or only reported by macOS) | `notched doctor` |
-| `report` | Prints what macOS reports about the built-in display as a record (macOS) | `notched report --out record.json` |
+| `report` | Prints what macOS reports about the built-in display as a record, the outline macOS reports included (macOS) | `notched report --out record.json` |
 | `compare` | Sets a profile's box against the rectangle macOS reports, edge by edge | `notched compare PROFILE` |
 | `show` | Summarises a profile: key, status, errors, shape | `notched show vectors/profile-synthetic-seed.json` |
-| `validate` | Checks profiles, records, and catalogues against the schemas and the digest | `notched validate vectors/profile-synthetic-seed.json` |
+| `validate` | Checks profiles, records (reported-geometry and visual-check), and catalogues against the schemas and the digest; `--profiles DIR` also checks a visual-check record against its profile, found by id and digest, or else by id alone (`profile-mismatch` when only an earlier digest is found, `profile-not-found` when no profile has the id) | `notched validate vectors/profile-synthetic-seed.json` |
 | `contribute` | Validates a profile, then opens the "Submit a profile" form with its digest and validation filled in, and the display when this Mac is the profile's; posts nothing | `notched contribute vectors/profile-synthetic-seed.json --no-open` |
 | `export` | Writes the outline as SVG, SVG path data, or points, or a coverage raster | `notched export vectors/profile-synthetic-seed.json --format svg-path --offset 8` |
 
@@ -38,6 +38,8 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 | `reduce` | Reduces observer trial logs or a camera session to a profile | Takes a session's logs: [`measuring.md`](measuring.md) |
 | `models` | Which catalogued Mac models have profiles and records | `notched models --markdown` |
 | `release-assets` | Writes, or checks, the release files of every published profile | `notched release-assets --out assets` |
+| `compare-profiles` | Measures how far two profiles of one display are apart, where, and by how much each figure differs; says `agrees` at 1.5 px or less | `notched compare-profiles NEW.json` ([Reviewing profiles](reviewing-profiles.md)) |
+| `receive` | Takes the profile out of a submitted form's text, checks it, compares it with the published one in use, and with `--into DIR` writes it and the `preferred.json` entry | `scripts/receive-profile.sh N` ([Reviewing profiles](reviewing-profiles.md)) |
 | `mcp` | Runs the MCP server over standard input and output; `--root DIR` limits the files a client may name | `notched mcp` ([MCP server](mcp.md)) |
 
 ## Exit statuses

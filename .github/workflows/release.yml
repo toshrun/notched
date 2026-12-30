@@ -1,6 +1,6 @@
 name: release
 
-# Runs when a tag such as 0.4.0 is pushed. Attaches one archive and SHA256SUMS to a draft release; publishing the
+# Runs when a tag such as 0.5.0 is pushed. Attaches one archive and SHA256SUMS to a draft release; publishing the
 # draft is a manual step (CONTRIBUTING.md, Releasing).
 on:
   push:

@@ -98,17 +98,17 @@ public func captureReportedInputs(_ id: CGDirectDisplayID) -> ReportedInputs? {
 }
 
 extension ReportedGeometry {
-  /// The built-in display's record, in its active mode. Throws `display` when no built-in display is active, macOS
-  /// reports no native mode or screen for it, or the reported values make no record.
+  /// The built-in display's record, in its active mode, holding `outline` when given. Throws `display` when no
+  /// built-in display is active, macOS reports no native mode or screen for it, or the reported values make no record.
   @MainActor
-  public static func builtIn() throws -> ReportedGeometry {
+  public static func builtIn(outline: ReportedOutline? = nil) throws -> ReportedGeometry {
     var ids = [CGDirectDisplayID](repeating: 0, count: 32)
     var count: UInt32 = 0
     guard CGGetActiveDisplayList(32, &ids, &count) == .success,
       let id = ids.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }),
       let reading = readDisplay(id)
     else { throw NotchedError(.display, "no built-in display is active") }
-    return try ReportedGeometry(try reading.recordInputs())
+    return try ReportedGeometry(try reading.recordInputs(), outline: outline)
   }
 }
 

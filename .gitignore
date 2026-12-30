@@ -7,6 +7,5 @@ DerivedData/
 profiles/local/
 
 # The signed app bundle
-apps/Measure/build/
 apps/NotchedApp/build/
 *.xcodeproj/xcuserdata/

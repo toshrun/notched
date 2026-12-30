@@ -39,7 +39,7 @@ private func advance(_ s: inout FitSession, to stage: Stage) {
 
 /// Every stage of both fits, each in the state that makes its card tallest: with a question showing, every corner in
 /// some state, and the longest line of each.
-private func everyCard() -> [(name: String, session: FitSession)] {
+func everyCard() -> [(name: String, session: FitSession)] {
   var out: [(String, FitSession)] = []
   func add(_ name: String, _ s: FitSession) {
     out.append((name, s))
@@ -83,8 +83,8 @@ private func everyCard() -> [(name: String, session: FitSession)] {
     var detail = review
     _ = detail.press(.refine)
     add("detail \(tag)", detail)
-    // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review has one Home (⏎ esc)
-    // and the line that says nothing is saved
+    // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review saves the corners and
+    // asks before Home
     var alone = replacing(outline: outline)
     alone.start(at: .screenCorners)
     add("screen corners alone \(tag)", alone)

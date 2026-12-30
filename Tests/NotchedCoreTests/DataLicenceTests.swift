@@ -59,8 +59,8 @@ struct DataLicenceTests {
     #expect(SHA256.hash([UInt8](bytes)).hex == pinnedDigest)
   }
 
-  /// No page or form names CC0 outside one sentence: `earlierSentence`, which `README.md` and the Unreleased section of
-  /// `CHANGELOG.md` may hold. Entries of `CHANGELOG.md` below the Unreleased section are past and skipped. The match is
+  /// No page or form names CC0 outside one sentence: `earlierSentence`, which `README.md` and the newest section of
+  /// `CHANGELOG.md` may hold. Entries of `CHANGELOG.md` below the newest section are past and skipped. The match is
   /// case-insensitive and covers "CC0", "CC-0", "CC Zero" and "public domain dedication". "CC0" is a whole word, so a
   /// hex digest that happens to contain "cc0" passes.
   @Test("No page or form names CC0 outside the earlier-release sentence")
@@ -73,8 +73,8 @@ struct DataLicenceTests {
     for file in files {
       var lines = try text(file).components(separatedBy: "\n")
       if file == "CHANGELOG.md" {
-        // Keep the Unreleased section: up to the next version heading.
-        let end = lines.dropFirst().firstIndex { $0.hasPrefix("## ") && !$0.hasPrefix("## Unreleased") }
+        // Keep the newest section, the release in preparation: up to the next version heading.
+        let end = lines.indices.filter { lines[$0].hasPrefix("## ") }.dropFirst().first
         lines = Array(lines[..<(end ?? lines.count)])
       }
       for (index, line) in lines.enumerated() {

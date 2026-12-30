@@ -89,9 +89,7 @@ jobs:
       - run: swift test -c release
       - name: Build and test the examples
         run: swift test --package-path Examples -c release
-      - name: Build and test the Measure app
-        run: sh scripts/measure-check.sh
-      - name: Build and test the Notched app
+      - name: Build and test the Notched app, Measure included
         working-directory: apps/NotchedApp
         run: |
           swift build
@@ -100,8 +98,14 @@ jobs:
       - name: No test wrote to the Notched or Notched Measure folder
         if: ${{ !cancelled() }}
         run: |
-          test ! -e "$HOME/Library/Application Support/Notched"
-          test ! -e "$HOME/Library/Application Support/Notched Measure"
+          found=0
+          for folder in "Notched" "Notched Measure"; do
+            if [ -e "$HOME/Library/Application Support/$folder" ]; then
+              echo "a test wrote to the real folder: $HOME/Library/Application Support/$folder"
+              found=1
+            fi
+          done
+          exit $found
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets
@@ -117,7 +121,7 @@ jobs:
   macos-floor:
     name: macOS floor (Xcode 16.0, Swift 6.0, macOS 13 target)
     # The stated floor: Package.swift and the README say Swift 6.0 and macOS 13. Xcode 16.0 ships Swift 6.0 and the
-    # manifests' `.macOS(.v13)` sets the deployment target, so an API newer than macOS 13 without an availability
+    # manifests' `.macOS(.v13)` sets the deployment target (the Notched app's is macOS 15, for Measure), so an API newer than macOS 13 without an availability
     # check, or language use newer than Swift 6.0, fails here. Builds only: the `macos` job runs the tests.
     runs-on: macos-15
     timeout-minutes: 60

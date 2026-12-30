@@ -35,7 +35,9 @@ struct NotchedCommand: ParsableCommand {
         ]),
       CommandGroup(name: "Advanced: design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Advanced: measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
-      CommandGroup(name: "Advanced: maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
+      CommandGroup(
+        name: "Advanced: maintenance",
+        subcommands: [Models.self, ReleaseAssetsCommand.self, CompareProfiles.self, Receive.self, Mcp.self]),
     ])
 
   /// Runs the command; parse errors exit 2, failures 1. `--json` is read from the parsed options; a command line the
@@ -193,9 +195,10 @@ struct Doctor: ParsableCommand {
     abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
     discussion: """
       Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
-      plain words, what that status is good for, and one next step. Exits 0 when a profile matches or the catalogue \
-      states the model has no cut-out (then the report says `none`, `measured`), and 4 (no profile) otherwise; the \
-      report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches, when the catalogue \
+      states the model has no cut-out (then the report says `none`, `measured`), or when macOS reports none and \
+      nothing states one (then it says `cut-out unknown`), and 4 (no profile) otherwise; the report is printed either \
+      way. --record reads a reported-geometry record file instead of this Mac's own \
       display, so the command also runs where macOS is not available.
       """)
 
@@ -289,29 +292,64 @@ private func cornersText(_ corners: PanelCorners) -> String {
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Check profiles, reported-geometry records, and model catalogues against their schemas and the semantic rules, the digest included."
+      "Check profiles, reported-geometry and visual-check records, and model catalogues against their schemas and the semantic rules, the digest included."
   )
 
   @Argument(help: "Profile, record, or catalogue files.") var profiles: [String]
+  @Option(
+    name: .customLong("profiles"),
+    help: "A directory of profiles to check a visual-check record against, found by its profile id and digest.")
+  var profilesDirectory: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
+    if let directory = profilesDirectory {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory) else {
+        throw NotchedError(.file, "--profiles \(directory) does not exist")
+      }
+      guard isDirectory.boolValue else {
+        throw NotchedError(.file, "--profiles \(directory) is a file, not a folder")
+      }
+    }
     var items: [JSONValue] = []
     var allOK = true
     for path in profiles {
       let bytes = try readFile(path)
-      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ReportedGeometry.schemaName {
+      if let document = try? JSONValue.parse(bytes), let schema = document["schema"]?.stringValue,
+        ReportedGeometry.schemaNames.contains(schema)
+      {
         let report = validateReportedGeometry(document)
         allOK = allOK && report.ok
         var o: [String: JSONValue] = [
           "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
-          "schema": .string(ReportedGeometry.schemaName),
+          "schema": .string(schema),
         ]
         if let r = report.record { o["id"] = .string(r.id) }
         items.append(.object(o))
         if !json {
           print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
           for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == VisualCheck.schemaName {
+        let report = validateVisualCheck(document)
+        var problems = report.problems
+        if let directory = profilesDirectory, let record = report.record {
+          problems += record.problems(among: validProfiles(in: directory))
+        }
+        let ok = problems.isEmpty
+        allOK = allOK && ok
+        var o: [String: JSONValue] = [
+          "file": .string(path), "ok": .bool(ok), "problems": .array(problems.map(JSONValue.string)),
+          "schema": .string(VisualCheck.schemaName),
+        ]
+        if let r = report.record { o["profileId"] = .string(r.profileID) }
+        items.append(.object(o))
+        if !json {
+          print("\(path): " + (ok ? "valid record, a check of \(report.record!.profileID)" : "invalid record"))
+          for problem in problems { print("  \(problem)") }
         }
         continue
       }
@@ -353,13 +391,14 @@ struct Report: ParsableCommand {
     abstract: "Print what macOS reports about the built-in display in its current mode, as a reported-geometry record.",
     discussion: """
       Reported geometry is what macOS says, never the real outline, and it never raises a profile's status. Changes no \
-      display mode. A record holds no serial number, host name, user name, path, or date. --out writes the record's \
-      file; standard output still gets the text or the JSON.
+      display mode. The record keeps the outline macOS reports, fitted (the eight pieces and the scale), or the named \
+      reason it could not be read. A record holds no serial number, host name, user name, path, or date. --out \
+      writes the record's file; standard output still gets the text or the JSON.
       """)
 
   @Flag(
     help:
-      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file) and \"form\" (the form's address)."
+      "Print JSON: {\"ok\": true, \"record\": ...}; with --contribute also \"file\" (the record's file), \"form\" (the form's address), and \"recordInForm\" (whether the address carries the record)."
   )
   var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
@@ -377,7 +416,7 @@ struct Report: ParsableCommand {
       } else {
         print(Operations.reportText(record))
       }
-      if !noOpen { openForm(form) }
+      if !noOpen { openForm(form.address) }
       return
     }
     if let out { try writeOutput(try record.fileBytes(), to: out) }
@@ -391,14 +430,15 @@ struct Report: ParsableCommand {
 
 extension Report {
   /// `--contribute`: writes the record's file, says what it holds and where the form is, and returns the file's path
-  /// and the pre-filled form's address. Nothing is posted.
-  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: String) {
+  /// and the pre-filled form. When the record does not fit in the form's address, says to paste the file. Nothing is
+  /// posted.
+  func contributeRecord(_ record: ReportedGeometry) throws -> (file: String, form: RecordForm) {
     let path = out ?? "\(record.id).json"
     try writeOutput(try record.fileBytes(), to: path)
-    let url = try Operations.contributionURL(record: record, version: Notched.version)
-    let lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
+    let form = try Operations.contributionURL(record: record, version: Notched.version)
+    let lines = Operations.contributionLines(record: record, file: path, form: form)
     FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
-    return (path, url)
+    return (path, form)
   }
 }
 
@@ -494,6 +534,82 @@ struct Compare: ParsableCommand {
       printJSON(comparison.json)
     } else {
       print(Operations.compareText(comparison))
+    }
+  }
+}
+
+struct CompareProfiles: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "compare-profiles",
+    abstract: "Measure how far two profiles of one display are apart, and say whether they agree.",
+    discussion: """
+      Prints the largest distance between the two outlines in panel pixels and where it is, and the differences in \
+      width, height, lower corners, shoulders, and screen corners, the second profile's minus the first's. They agree \
+      at \(ProfileComparison.agreementTolerance) px or less: two units of one model differ by about a pixel. With one \
+      file, the first is the published profile in use for its display; none published exits 4. Profiles of two \
+      displays exit 2. The exit status is 0 whether or not they agree; read `agrees`.
+      """)
+
+  @Argument(help: "A profile file; the published profile in use for its display when SECOND is omitted.")
+  var first: String
+  @Argument(help: "A second profile file, measured against FIRST.") var second: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let a = try loadValidProfile(first)
+    let (reference, candidate): (Profile, Profile)
+    if let second {
+      (reference, candidate) = (a, try loadValidProfile(second))
+    } else {
+      guard let inUse = mostTrusted(Operations.profiles(in: []), for: a.key) else {
+        throw NotchedError(.noProfile, "no profile published for \(a.key.described)")
+      }
+      (reference, candidate) = (inUse, a)
+    }
+    let comparison = try compareProfiles(reference, candidate)
+    if json {
+      printJSON(comparison.json)
+    } else {
+      print(comparison.text)
+    }
+  }
+}
+
+struct Receive: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Take the profile out of a submitted \"Submit a profile\" form's text, check it, and compare it.",
+    discussion: """
+      Reads the form's text on standard input, up to \(Operations.receiveLimit) bytes: its "### Profile file" section, \
+      or the whole text when it has no section. The text is read, never run, and no path in it is used. A text that \
+      is too long, not UTF-8, not JSON, of another schema, or that names a path or holds a second profile is refused \
+      in one sentence, exit 1. The profile is compared with the published profile in use for its display, and \
+      preferred.json must name that one when the two are of equal status or disagree, so the new one never takes \
+      over quietly. With --into DIR the profile is written to DIR/<id>.json, the entry to DIR/preferred.json, and \
+      DIR's profiles and preferred.json are the published ones compared with.
+      """)
+
+  @Argument(help: "-, for standard input.") var input: String
+  @Option(help: "A folder of published profiles to write the profile and the preferred.json entry into.")
+  var into: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    guard input == "-" else { throw NotchedError(.usage, "receive reads standard input: give -") }
+    var text: [UInt8] = []
+    while text.count <= Operations.receiveLimit {
+      let chunk = FileHandle.standardInput.readData(ofLength: 65536)
+      if chunk.isEmpty { break }
+      text += chunk
+    }
+    let published = try into.map(strictProfiles(in:)) ?? Operations.profiles(in: [])
+    let preferred = try into.map { try PreferredProfiles.read(folder: $0) } ?? PreferredProfiles.published
+    let received = try Operations.receive(text: text, published: published, preferred: preferred)
+    let written = try into.map { try Operations.writeReceived(received, into: $0) }
+    if json {
+      printJSON(
+        Operations.receiveJSON(received, file: written?.file, wrotePreferred: written?.wrotePreferred ?? false))
+    } else {
+      print(Operations.receiveText(received, file: written?.file, wrotePreferred: written?.wrotePreferred ?? false))
     }
   }
 }
@@ -1442,6 +1558,8 @@ extension Show: JSONOutput {}
 extension Validate: JSONOutput {}
 extension Report: JSONOutput {}
 extension Compare: JSONOutput {}
+extension CompareProfiles: JSONOutput {}
+extension Receive: JSONOutput {}
 extension Contribute: JSONOutput {}
 extension Target: JSONOutput {}
 extension Reduce: JSONOutput {}

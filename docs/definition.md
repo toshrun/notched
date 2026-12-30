@@ -50,11 +50,11 @@ Code that presents geometry as the real outline requires an `AuthoritativeProfil
 
 Reported geometry is what macOS says about a display, in one mode, on one OS build. It is a second data product beside the profile, and the two never share a type: a record is `ReportedGeometry`, a profile is `Profile`, and neither converts to the other. A record never raises a profile's status, and a profile never needs one. The two meet only through the panel key: a record and a profile with equal keys are for the same panel.
 
-`notched report` writes a record of the built-in display; `notched compare` sets a profile's bounding box against a record's rectangle per edge, as figures and never as a verdict. A record is a JSON document, schema [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json), `reported-geometry/1`. Every object is closed, every key is required, and no field holds free text: every string has a fixed pattern or value.
+`notched report` writes a record of the built-in display; `notched compare` sets a profile's bounding box against a record's rectangle per edge, as figures and never as a verdict. A record is a JSON document, schema [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json), `reported-geometry/2`. Every object is closed, every key but `outline` is required, and no field holds free text: every string has a fixed pattern or value. A `reported-geometry/1` record, which has no `outline`, stays valid: it is read and written back with the same bytes and digest, never rewritten as `/2`.
 
 | Field | Meaning, unit | Source |
 | --- | --- | --- |
-| `schema` | `reported-geometry/1` | |
+| `schema` | `reported-geometry/2`; `reported-geometry/1` in a record made before the outline | |
 | `id` | `reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH` and `-HZhz` when the refresh rate is known; numbers in their shortest form, such as `736.5` | derived from the fields below |
 | `key` | model identifier, panel size in pixels, display vendor and product: the profile key | the same reader as a profile's |
 | `os` | `version`, patch left out when 0, and `build` | `ProcessInfo`, `kern.osversion` |
@@ -64,6 +64,7 @@ Reported geometry is what macOS says about a display, in one mode, on one OS bui
 | `safeAreaInsets` | `top`, `left`, `bottom`, `right`, points | `NSScreen.safeAreaInsets` |
 | `auxiliaryTopLeftArea`, `auxiliaryTopRightArea` | rectangles, points; null on a display that reports no notch | `NSScreen.auxiliaryTopLeftArea`, `auxiliaryTopRightArea` |
 | `cutoutRectangle` | the notch rectangle the frame, the top inset, and the areas imply, in panel pixels, cut to the panel; null when macOS reports none; the derivation is below | derived |
+| `outline` | optional, `reported-geometry/2` only. Read: `{"read": true, "scale": S, "fits": {...}}`, the factor that normalised the path to the frame at 0.001, and each of the eight pieces' curve, radius, exponent and largest deviation in panel pixels, as a profile's `macos-bezel-path` measurement stores `scale` and `fits`. Not read: `{"read": false, "reason": CODE}`, with CODE one of `no-path`, `not-a-bezier-path`, `unequal-scales`, `not-closed`, `degenerate-frame`, `missing-piece`, `irregular-piece`, `unrecognised-piece`. Absent when the record holds none. Reported geometry like the rest: it never raises a profile's status | the outline macOS reports (`NSScreen`'s private bezel path), read and fitted as `notched doctor` does |
 | `libraryVersion` | `Notched.version` when the record was made | |
 | `digest` | `sha256:` and 64 hex digits | below |
 
@@ -75,6 +76,7 @@ The digest is the SHA-256 of the compact canonical JSON of the record without `d
 
 | Problem | Meaning |
 | --- | --- |
+| `outline-needs-schema-2` | a `reported-geometry/1` record holds an `outline`; named ahead of the schema's violations |
 | `areas-unpaired` | one auxiliary area is null and the other is not |
 | `native-mismatch` | `mode.native` disagrees with the framebuffer and the key's panel size |
 | `id-mismatch` | `id` is not the id the fields give |
@@ -84,6 +86,22 @@ The digest is the SHA-256 of the compact canonical JSON of the record without `d
 `cutoutRectangle` derives from the other fields in two steps. In points, from the display's top-left, the notch starts at x = the `auxiliaryTopLeftArea` width, y = 0, with width = the `frame` width minus the widths of both areas and height = `safeAreaInsets.top`; there is no notch (`cutoutRectangle` is null) when either area is null, the top inset is not above 0, or the width is not above 0. In panel pixels, x and width are scaled by `panelWidth` over `mode.pointWidth`, y and height by `panelHeight` over `mode.pointHeight`, each edge is cut to the panel, and every edge and size is rounded to 0.001. For the synthetic native record, areas 664 pt wide on each side, a 32 pt top inset, and a 1512 × 982 pt frame on a 3024 × 1964 px panel give 184 × 32 pt at (664, 0), which is 368 × 64 px at (1328, 0). A record whose mode, frame, areas, or insets changed needs this rectangle recomputed, or `notched validate` reports `rectangle-mismatch`.
 
 A record holds no serial number, host name, user name, home or other path, machine identifier, or date. A command that makes one reads the display's mode and properties and never changes the mode. A record of this Mac is made by running `notched report`.
+
+## Published profile in use
+
+A display can have more than one published profile: a second hand fit, or a measured profile beside a seed. `Sources/NotchedProfiles/Profiles/preferred.json` names, for a display, the id of the one in use:
+
+```json
+{
+  "preferred": [
+    "Mac17,2-3024x1964-hand-fit-2026-11-07"
+  ]
+}
+```
+
+The ids are sorted, one a line; the display is the named profile's own. The named profile is used for its display, whatever the status or date of the others; a display with no entry uses its most trusted profile. `preferred.json` is not a profile: every reader of a folder of profiles skips the file of that name, and `scripts/embed-profiles.sh` compiles it into `NotchedCore`, so `ScreenShape`, `Notch`, `doctor`, `models`, and the MCP server choose alike. A person's own seed still answers before the published profile in use when that one is a `seed`, and a published `measured` or better in use still wins over any seed (see [Seeds](agents.md#seeds)).
+
+A display needs an entry when two of its published profiles have the same status, since the date no longer decides, or when their outlines disagree. A test fails without it, and when an entry names no published profile or a display has two. Two outlines agree when the largest distance between them, the symmetric Hausdorff distance sampled at every vertex and edge midpoint of both, is at most 1.5 panel pixels: two units of one model differ by about a pixel. `notched compare-profiles` gives that distance, the part of the outline where it is, and the differences in width, height, lower corners, shoulders, and screen corners. `notched receive` writes the entry that keeps the published profile in use whenever a submitted one would need it, so a new outline never takes over until the owner changes that line. Two outlines are never averaged, and two that agree raise no status.
 
 ## Hand fit
 
@@ -145,6 +163,28 @@ The edge line is a line one panel pixel wide on the last visible pixels of the d
 - **Styles.** `crisp` is for judging. `glow` is the crisp line widened with a soft falloff 4 px either side, never below the crisp value, to find the outline, and is never for judging: its result carries `forJudging` false.
 
 The test vectors are in [`vectors/edge-line-1`](../vectors/README.md).
+
+## Visual check
+
+A visual check is a record of what one person saw when a profile's outline was drawn over the real display: per segment, whether the drawn edge fits the housing. It is an opinion about a profile and never a measurement: it names the profile by `profileId` and `profileDigest`, never changes the profile, and never raises its `status`. Like a reported-geometry record, it shares no type with `Profile`: the library reads a profile's id, digest, and key to make a record and returns no profile. A record is a JSON document, schema [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), `visual-check-1`, in canonical form with its own `digest` (the SHA-256 of the compact canonical form without the `digest` field).
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `visual-check-1` |
+| `profileId`, `profileDigest` | the profile that was drawn, by id and by the digest of its exact content |
+| `display` | the profile key: model identifier, panel size in pixels, display vendor and product |
+| `mode` | `framebufferWidth`, `framebufferHeight`, `native` (the framebuffer is the panel's size), and `scale` (framebuffer pixels per point) |
+| `osBuild` | `kern.osversion`, such as `25B78` |
+| `handle` | a pseudonymous handle, the pattern of a measurement's contributor |
+| `date` | `YYYY-MM-DD` |
+| `style` | `crisp`, a hairline edge to judge by, or `glow`, a soft edge that is not for judging |
+| `segments` | a list of `{segment, result}` and, for a segment that does not fit, an optional `misfit` |
+
+- `segment` is one of `top-edge`, `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, `cutout-bottom`, `cutout-ring` (the ring round a hole), `corner-top-left`, `corner-top-right`, `corner-bottom-right`, `corner-bottom-left`.
+- `result` is `fits`, `does-not-fit`, or `not-checked`.
+- `misfit` is `gap` (unlit visible pixels between the line and the housing), `hidden` (the line is missing or under the housing), `doubled` (two separate lines with a dark row between them: the profile's edge doubles back, or runs 2 px or more from the housing in two places; a brightness split across two neighbouring rows at a fractional edge is normal and is a fit), or `step`, and only a segment whose `result` is `does-not-fit` has one; the schema refuses it elsewhere.
+
+A `glow` record is labelled not for judging: every segment is `not-checked`, and a glow record that marks any segment is refused (`glow-not-for-judging`). A segment is listed at most once (`segment-duplicate`). Against a profile, a record is also refused for a segment the profile cannot have (`segment-not-in-profile`), by the profile's cut-out kind: the top edge belongs to every profile and so does each of the four corners, but a corner marked `fits` or `does-not-fit` needs the profile to state that corner in `panel.corners` (square counts as stated), and one it leaves out, or a profile with no `panel.corners`, is refused; `not-checked` stays valid for any corner; `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, and `cutout-bottom` only to a notch; `cutout-ring` only to a hole. A record kept for a profile is named `<profile-id>.<date>.<handle>.check.json` and lives in `Application Support/Notched/checks`, beside `seeds`. A record is never written over an earlier one: when that name is in use, the number `2`, then `3`, and so on, goes before `.check.json` (`<profile-id>.<date>.<handle>.2.check.json`). The vectors are in [`vectors/visual-check-1/`](../vectors/visual-check-1).
 
 ## Model catalogue
 
@@ -228,7 +268,7 @@ An entry of `models`:
 | `modelIdentifier`, `name`, `identifierSources` | As in the catalogue |
 | `panel` | `width`, `height`, and `sources`, as in the catalogue; `null` when the catalogue has none |
 | `expectedCutout` | `kind` and `sources`; `null` when the catalogue has none |
-| `records` | `records`, `osBuilds`, and `modes`: distinct record ids, `os.build` values, and `mode` objects among the records of the row; 0 for none |
+| `records` | `records`, `osBuilds`, `modes`, and `withOutline`: distinct record ids, `os.build` values, and `mode` objects among the records of the row, and distinct ids among those whose `outline` was read (one holding only a `reason` carries none); 0 for none |
 | `cutoutUnknown` | `true` when the row has no `expectedCutout` and no profile: nobody has recorded its cut-out. Apart from `profile: null`, which a model with a known cut-out can have too |
 | `profile` | The best profile, or `null` when the row has none |
 
@@ -276,6 +316,17 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
 | `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` named `rgb-stripe` or `bgr-stripe` whose `verification` is `photo` |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
+
+A visual-check record has its own named problems, reported by `validateVisualCheck` and, against a profile, by `notched validate --profiles DIR`:
+
+| Name | When |
+| --- | --- |
+| `glow-not-for-judging` | `style` `glow` with any segment whose `result` is not `not-checked` |
+| `segment-duplicate` | a segment listed more than once |
+| `digest-mismatch` | the digest does not match the canonical serialisation |
+| `profile-mismatch` | against a profile: another id, display key, or digest (a record of an earlier digest of the profile) |
+| `profile-not-found` | against a folder: no profile with the record's id |
+| `segment-not-in-profile` | against a profile: a segment its cut-out kind cannot have, or a corner marked `fits` or `does-not-fit` that `panel.corners` leaves out |
 
 ## Shapes each tool handles
 

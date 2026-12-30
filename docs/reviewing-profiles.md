@@ -4,7 +4,7 @@ For a reviewer of a pull request that adds a profile or a reported record: the c
 
 Run each check from the repository root with `notched` built and on the `PATH` ([Install](install.md)). FILE is the submitted profile or record.
 
-Checks 7 and 8 need the checkout. With a `notched` from a release archive, check 7 reads the published profiles from `Notched_NotchedProfiles.bundle/Profiles` beside the executable instead of `Sources/NotchedProfiles/Profiles`, which does not exist there and gives exit 1 with `cannot read`; the bundle's `Profiles` folder also holds a `README.md`, which `release-assets` ignores.
+Checks 7 and 8 need the checkout. With a `notched` from a release archive, check 7 reads the published profiles from `Notched_NotchedProfiles.bundle/Profiles` beside the executable instead of `Sources/NotchedProfiles/Profiles`, which does not exist there and gives exit 1 with `cannot read`; the bundle's `Profiles` folder also holds a `README.md` and `preferred.json`, which `release-assets` ignores.
 
 1. **Validate.**
 
@@ -59,8 +59,16 @@ Checks 7 and 8 need the checkout. With a `notched` from a release archive, check
    git diff --name-status origin/main...HEAD -- Sources/NotchedProfiles/Profiles records
    ```
 
-   Expected: every line starts with `A`. A line starting with `M`, `D`, or `R` edits or removes a published file; a new measurement is a new file. The `README.md` files in the two folders are the exception.
+   Expected: every line starts with `A`. A line starting with `M`, `D`, or `R` edits or removes a published file; a new measurement is a new file. The `README.md` files in the two folders are the exception, and so is an `M` line for `preferred.json`, which check 10 explains.
 
-9. **Tests.** The continuous integration run is green: the bundled profiles are valid and seed or better, and the coverage table matches.
+9. **Tests.** The continuous integration run is green: the bundled profiles are valid and seed or better, the coverage table matches, and every display with two published profiles that need an entry in `preferred.json` has one.
+
+10. **Compare.** A profile only. A new profile for a display that already has one is measured against the published profile in use:
+
+    ```sh
+    notched compare-profiles FILE
+    ```
+
+    Expected: the first line says `agrees` or `disagrees`, the largest distance in panel pixels, and the part of the outline where it is; the lines after it give the differences in width, height, lower corners, shoulders, and screen corners. Exit 4 means no profile of that display is published, and nothing needs comparing. When the two are of equal status or disagree (more than 1.5 px apart), `Sources/NotchedProfiles/Profiles/preferred.json` must name the published one, so it stays in use: `scripts/receive-profile.sh` writes that line, and only the owner changes it to the new id, after reading the comparison. A more trusted profile that agrees needs no entry, and is used once merged.
 
 Evidence is never committed. A reviewer who asked for it deletes the copy once the review is done.

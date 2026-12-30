@@ -2,23 +2,22 @@
 
 For contributors who build, test, release, or check Notched on hardware. Profiles and reported records are data, not code: [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers making and submitting them, and [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) what a reviewer checks.
 
-Notched is a Swift package, with Notched Measure and the Notched app (its NotchFit module included) as packages of their own in `apps/Measure` and `apps/NotchedApp`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
+Notched is a Swift package, with the Notched app as a package of its own in `apps/NotchedApp`: its NotchFit module is the hand fit, and its NotchedMeasure module is Notched Measure, the observer's session, report and inspector, run as the home screen's third step, which is optional; Results is the fourth. The app needs macOS 15, for Measure. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests
 
-Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and the Notched app built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), `commits` (pull requests only: checks the sha256 of go-template's `scripts/check-commits.sh`, `scripts/check-attribution.sh` and `scripts/git-hooks/commit-msg`, copies kept in this repository byte for byte as pinned in `ci.yml`, then checks every commit message and the added lines for attribution; a change to a copy moves its sha256 in `ci.yml` in the same pull request), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, the Notched app, then the release files written and checked), `macos-floor` (the package, its tests, the examples and the Notched app built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target of the libraries, the stated floor, and macOS 15 for the app), `commits` (pull requests only: checks the sha256 of go-template's `scripts/check-commits.sh`, `scripts/check-attribution.sh` and `scripts/git-hooks/commit-msg`, copies kept in this repository byte for byte as pinned in `ci.yml`, then checks every commit message and the added lines for attribution; a change to a copy moves its sha256 in `ci.yml` in the same pull request), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
 
 ```sh
 swift test -c release
 swift test --package-path Examples -c release
-sh scripts/measure-check.sh
 (cd apps/NotchedApp && swift build && swift test)
 swift run -c release notched release-assets --out release-assets
 swift run -c release notched release-assets --check release-assets
 (cd release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Notched Measure needs Xcode, not only the Command Line Tools: its SwiftUI macros plugin ships in Xcode. `sh scripts/measure-check.sh` builds and tests it when the active developer directory has the plugin and otherwise prints one `measure: skipped` line and exits 0; it prints `measure: built and tested` when it runs.
+The Notched app needs Xcode, not only the Command Line Tools: Measure's SwiftUI macros plugin ships in Xcode. The app's tests include every Measure test, in the `NotchedMeasureTests` target.
 
 To run the `linux` job's steps, run the same `swift test -c release` and the three release-assets lines (with `sha256sum -c`) in the `swift:6.0.3` container, for example:
 
@@ -26,11 +25,11 @@ To run the `linux` job's steps, run the same `swift test -c release` and the thr
 docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release && swift run -c release notched release-assets --out release-assets && swift run -c release notched release-assets --check release-assets && (cd release-assets && sha256sum -c SHA256SUMS)'
 ```
 
-The blocks leave out the artifact uploads, the check that the tests left the `Notched` and `Notched Measure` folders absent, and the `lint` and `assets-compare` jobs.
+The blocks leave out the artifact uploads, the check that the tests left the `Notched` and `Notched Measure` folders absent (`Notched Measure` is where the app keeps its sessions, panel descriptions and camera targets, as the app of that name did), and the `lint` and `assets-compare` jobs.
 
 After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, run `sh scripts/embed-profiles.sh`: the library carries a compiled-in copy, and `EmbeddedDataTests` fail when it differs from the files. Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit module's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The shared design library is vendored in `vendor/Rigging` (see `docs/design/rules.md`). The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read: with only the earlier variable set, the four tests skip without a message. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
-`.gitattributes` merges `CHANGELOG.md` by keeping both sides' lines, so two pull requests adding a line under Unreleased do not conflict. After a merge, read the Unreleased section for a line kept twice or a heading repeated.
+`.gitattributes` merges `CHANGELOG.md` by keeping both sides' lines, so two pull requests adding a line under the newest section do not conflict. After a merge, read the newest section for a line kept twice or a heading repeated.
 
 ## Documentation pictures
 
@@ -40,48 +39,47 @@ After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, r
 
 ## Dependencies
 
-Notched has one remote dependency, swift-argument-parser, pinned in four `Package.resolved` files: the root package, `Examples`, `apps/Measure` and `apps/NotchedApp`. Dependabot updates only the GitHub Actions; it does not update the Swift packages, because its updater runs on Linux, where the three packages that use `NotchedMac` cannot resolve. To move the pin, on macOS, update all four in one commit and run the macOS job's steps above:
+Notched has one remote dependency, swift-argument-parser, pinned in three `Package.resolved` files: the root package, `Examples` and `apps/NotchedApp`. Dependabot updates only the GitHub Actions; it does not update the Swift packages, because its updater runs on Linux, where the three packages that use `NotchedMac` cannot resolve. To move the pin, on macOS, update all three in one commit and run the macOS job's steps above:
 
 ```sh
 swift package update
 swift package update --package-path Examples
-swift package update --package-path apps/Measure
 swift package update --package-path apps/NotchedApp
 ```
 
 ## Releasing
 
-A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
+A release is a tag named like the version (`0.5.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
 
-1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift` and `CFBundleShortVersionString` in `apps/Measure/Resources/Info.plist` and `apps/NotchedApp/Resources/Info.plist` to the same version, add the version's section to `CHANGELOG.md`, commit, and land the commit on `main` through a pull request. Wait for the `ci` run on `main` to pass.
+1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift` and `CFBundleShortVersionString` in `apps/NotchedApp/Resources/Info.plist` to the same version, add the version's section to `CHANGELOG.md`, commit, and land the commit on `main` through a pull request. Wait for the `ci` run on `main` to pass.
 2. Fetch, then check the committed script and the version committed on `origin/main`, not working-copy edits; exit 0 is required:
 
    ```sh
-   git fetch origin && git show origin/main:scripts/check-release-version.sh | sh -s -- 0.4.0 origin/main
+   git fetch origin && git show origin/main:scripts/check-release-version.sh | sh -s -- 0.5.0 origin/main
    ```
 
-3. Tag the commit `origin/main` points at and push the tag: `git tag 0.4.0 origin/main && git push origin 0.4.0`.
-4. The workflow checks the tag against `Notched.version` and both `CFBundleShortVersionString` values, runs `swift test -c release` and writes and checks the release files on Linux (`swift:6.0.3`) and on macOS (the default Xcode of the `macos-26` runner image), compares them byte for byte, and attaches `notched-0.4.0-macos-arm64.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
+3. Tag the commit `origin/main` points at and push the tag: `git tag 0.5.0 origin/main && git push origin 0.5.0`.
+4. The workflow checks the tag against `Notched.version` and both `CFBundleShortVersionString` values, runs `swift test -c release` and writes and checks the release files on Linux (`swift:6.0.3`) and on macOS (the default Xcode of the `macos-26` runner image), compares them byte for byte, and attaches `notched-0.5.0-macos-arm64.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
 
-The archive is for macOS on Apple silicon (arm64), the architecture of the `macos-26` runner that builds it; an Intel Mac builds from a checkout. It holds `notched` and `notched-mcp` (both built on that runner and not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binaries read them from their own folder, so the three stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.4.0-macos-arm64.tar.gz` and `SHA256SUMS`.
+The archive is for macOS on Apple silicon (arm64), the architecture of the `macos-26` runner that builds it; an Intel Mac builds from a checkout. It holds `notched` and `notched-mcp` (both built on that runner and not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binaries read them from their own folder, so the three stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.5.0-macos-arm64.tar.gz` and `SHA256SUMS`.
 
 To check a download:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-tar xzf notched-0.4.0-macos-arm64.tar.gz
-(cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
+tar xzf notched-0.5.0-macos-arm64.tar.gz
+(cd notched-0.5.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests, and Notched Measure (macOS 15) is left out. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
+Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests. The Notched app, which holds Measure, targets macOS 15 and is built there too. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
 
-## Signing the apps
+## Signing the app
 
-`apps/Measure/scripts/build-app.sh` and `apps/NotchedApp/scripts/build-app.sh` sign each app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. Both apps need no permissions, and neither captures the screen. Build and open each from its folder:
+`apps/NotchedApp/scripts/build-app.sh` signs the app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. The app needs no permissions, and does not capture the screen. Build and open it from its folder:
 
-[`docs/checking.md`](docs/checking.md#build-notched) owns the build commands for both apps ([Notched Measure](docs/checking.md#build-notched-measure)).
+[`docs/checking.md`](docs/checking.md#build-notched) owns the build command.
 
-Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes its seeds under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 
@@ -101,9 +99,9 @@ The checks below need a Mac with a notch.
 | A shape on screen follows the outline | Run NotchHalo (`Examples`), then `screencapture -x capture.png` and `notched validate-shape PROFILE --image capture.png --ink HEX` with the halo's colour (a P3 display writes P3 captures; the colour is converted to sRGB first) | `maxDeviation` is the halo's outer offset from the outline, within 0.5 px (exit 3 is expected; add `--tolerance` at the offset to see exit 0); `traced.sourceColorSpace` names the capture's colour space |
 | Row-mask checks | `NOTCHED_ROW_MASK=<path to a row-mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
 
-### Measure app
+### Measure step
 
-Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-in display at its default size:
+Build the app signed (see [Signing the app](#signing-the-app)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -137,7 +135,7 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 
 ### NotchFit in the Notched app
 
-Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and press 1 on its home screen to run Notch outline, then on the built-in display at its default size, with True Tone off:
+Build Notched signed (see [Signing the app](#signing-the-app)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -148,7 +146,7 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
 | Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
 | Shoulders | Without an outline start: Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
-| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting ("Top left, 1 of 4"), with a small map of the screen at the right end of that row marking the corner, and shows a 100 × 34 px crop of the panel at that corner at 8 times its size, a drawing of the line being fitted (violet the pixels it lights, grey the side it takes as glass, black the side it takes as bezel), with the caption "8× magnified · 1 px a square" alone right under it; the goal line reads "Goal: round each screen corner to the bezel. → until the violet line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."; the four chips read fitting and not set yet, then `set · R 71` once set, or square for a corner macOS reports square; with no outline, Return on a corner never nudged asks "Leave this corner unmeasured?" (U or Return leaves it, another key keeps fitting); → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner unmeasured and its chip reads left unmeasured; the Review lists the four corners under Screen corners, reads "not measured" for an unmeasured one, and says Backspace goes back to set it. The active corner's curve is drawn on the panel's own corner on a flat grey patch with a large arrow pointing at it, where the fit is judged (the crop looks right at every nudge), and the corners confirmed are saved with the fit, as `panel.corners`, when Review saves (run alone from the home screen, the stage saves nothing) |
+| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting ("Top left, 1 of 4"), with a small map of the screen at the right end of that row marking the corner, and shows a 100 × 34 px crop of the panel at that corner at 8 times its size, a drawing of the line being fitted (violet the pixels it lights, grey the side it takes as glass, black the side it takes as bezel), with the caption "8× magnified · 1 px a square" alone right under it; the goal line reads "Goal: round each screen corner to the bezel. → until the violet line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."; the four chips read fitting and not set yet, then `set · R 71` once set, or square for a corner macOS reports square; with no outline, Return on a corner never nudged asks "Leave this corner unmeasured?" (U or Return leaves it, another key keeps fitting); → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner unmeasured and its chip reads left unmeasured; the Review lists the four corners under Screen corners, reads "not measured" for an unmeasured one, and says Backspace goes back to set it. The active corner's curve is drawn on the panel's own corner on a flat grey patch with a large arrow pointing at it, where the fit is judged (the crop looks right at every nudge), and the corners confirmed are saved with the fit, as `panel.corners`, when Review saves (run alone from the home screen, Review saves only the corners into the seed that is there and leaves the notch as it was) |
 | Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and while the sides are mirrored both follow; hovering changes nothing |
 | Sides apart | S in Box, Tab, then the arrows and a drag on each side; save and open it again | Only the focused side moves and the HUD names it; the reopened fit shows both sides as saved, and Backspace in Box returns each edge to where the fit started |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |
@@ -159,8 +157,11 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | Nothing cut off | Look at the HUD and the Review in every stage, with a question showing (esc, or a second save) | The last row of keys is whole; where the card is taller than the window, it scrolls |
 | A second save keeps the first | Run it again and save | The first Return in Review asks for a second; afterwards `<model>-<width>x<height>.previous.json` holds the earlier seed |
 | The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
-| A session starts from it | Open Notched Measure | Its Seed section names the hand fit, and a session can start |
+| A session starts from it | Open the Measure step from the home screen | Its Seed section names the hand fit, and a session can start |
 | A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, and nothing is fitted |
+| Mode change during a fit | In each stage, choose another size in System Settings > Displays, then the default size again | The fit hides and the scaled card says the fit is kept; at the default size the fit returns at the same stage with the same values; nothing is saved |
+| Lid closed during a fit | In each stage, close the lid with an external display attached, then open it | The fit waits with nothing saved and crashes nowhere; opening the lid returns to the same stage |
+| External display during a fit | Plug in or unplug an external display mid-fit | The fit is not disturbed |
 | External display | Make an external display main | The outline and HUD open on the built-in display only |
 | Full screen | Run it with an app in full screen | The outline stays over the notch, the pointer is hidden, and a drag shows it |
 
@@ -168,7 +169,7 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 
 | Check | How | Expected |
 | --- | --- | --- |
-| Preview of a seed | Save a seed with the Measure app's probe, then `notched design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
+| Preview of a seed | Save a seed with the Measure step's probe, then `notched design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
 | Adapters on screen | Draw a `DesignShape` in a SwiftUI view and a `CAShapeLayer(path:)` in an AppKit view over the notch's frame | Both shapes line up with the preview; the AppKit one is not upside down |
 
 ### MCP server and clients

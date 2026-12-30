@@ -2,6 +2,7 @@ import Foundation
 import Notched
 import NotchedCore
 import NotchedProfiles
+import NotchedTestSupport
 import Testing
 
 #if canImport(QuartzCore)
@@ -50,6 +51,36 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
 }
 
 @Suite struct ScreenShapeTests {
+  /// A visual check of the profile in use, of every result, changes neither the trust nor the profile `ScreenShape`
+  /// names.
+  @Test func aVisualCheckChangesNothingAShapeSays() throws {
+    let seed = try syntheticSeed()
+    func shape() -> ScreenShape {
+      ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [seed], allowSeed: true)
+    }
+    let before = shape()
+    let outlineBefore = before.visibleOutline()
+    for result in VisualCheckResult.allCases {
+      _ = try VisualCheck(
+        of: seed, mode: .init(framebufferWidth: 3024, framebufferHeight: 1964, native: true, scale: 2), osBuild: "0A0",
+        handle: "test", date: "2026-11-03", style: .crisp,
+        segments: [VisualCheckEntry(segment: .topEdge, result: result)])
+    }
+    // a record that marks every segment as not fitting
+    _ = try VisualCheck(
+      of: seed, mode: .init(framebufferWidth: 3024, framebufferHeight: 1964, native: true, scale: 2), osBuild: "0A0",
+      handle: "test", date: "2026-11-03", style: .crisp,
+      segments: VisualCheckSegment.allCases.filter { $0 != .cutoutRing }.map {
+        VisualCheckEntry(segment: $0, result: .doesNotFit)
+      })
+    let after = shape()
+    #expect(
+      after.visibleOutline() == outlineBefore && before.visibleOutline() == outlineBefore && !outlineBefore.isEmpty)
+    #expect(after.trust == before.trust && after.profileID == before.profileID)
+    #expect(after.profileDigest == before.profileDigest && after.profileDigest == seed.digest)
+    #expect(after.cutout == before.cutout && after.unmeasuredCorners == before.unmeasuredCorners)
+  }
+
   @Test func withoutAProfileTheShapeIsTheReportedRectangleInPoints() throws {
     let shape = ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true)
     #expect(shape.cutout == .notch)
@@ -84,6 +115,30 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
       key: key, geometry: geometry, reportedNotch: reported, profiles: [seed, measured], allowSeed: true)
     #expect(shape.trust == .measured(errorPixels: 0.4))
     #expect(shape.profileID == measured.id)
+  }
+
+  /// A later hand fit of the same display that disagrees, added beside the published one with the entry `receive`
+  /// writes, changes nothing `ScreenShape` returns; without the entry the later one would be used, as the date
+  /// decided before.
+  @Test func aLaterHandFitThatDisagreesKeepsTheShape() throws {
+    let a = try syntheticSeed()
+    let b = try movedOutward(a, by: 3, id: "test-later-hand-fit", date: "2026-12-01") { $0.kind == .corner }
+    func shape(_ profiles: [Profile], _ preferred: Set<String>) -> ScreenShape {
+      ScreenShape(
+        key: key, geometry: geometry, reportedNotch: reported, profiles: profiles, allowSeed: true,
+        preferred: preferred)
+    }
+    let before = shape([a], [])
+    let after = shape([a, b], [a.id])
+    #expect(after.profileID == a.id && after.profileDigest == a.digest && after.trust == before.trust)
+    #expect(after.visibleOutline() == before.visibleOutline() && !before.visibleOutline().isEmpty)
+    #expect(after.cutoutOutline() == before.cutoutOutline())
+    let unguarded = shape([a, b], [])
+    #expect(unguarded.profileID == b.id && unguarded.cutoutOutline() != before.cutoutOutline())
+    let model = ScreenShape.answer(
+      identifier: key.modelIdentifier, mode: nil, allowSeed: true, published: [a, b], catalogue: nil,
+      preferred: [a.id])
+    #expect(model.shape?.profileID == a.id)
   }
 
   @Test func trustIsOrdered() {
