@@ -184,7 +184,8 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(found[.button("Continue measuring")] != nil && found[.button("Measure")] == nil)
     #expect(found[.button("Fit outline")] != nil, "the fit's primary button stays")
     let again = try #require(found[.button("Results")])
-    #expect(again.maxX < (try #require(found[.button("Continue measuring")])).minX)
+    let continuing = try #require(found[.button("Continue measuring")])
+    #expect(again.maxX < continuing.minX)
   }
 
   @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {
