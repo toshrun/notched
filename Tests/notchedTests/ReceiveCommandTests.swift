@@ -266,6 +266,13 @@ private func laterHandFit() throws -> Profile {
     let message = try box.git(["log", "-1", "--format=%B", "profile/7"])
     #expect(message.contains("disagrees: largest distance"), "\(message)")
     #expect(message.contains("at the left lower corner") && message.hasSuffix("Closes #7"), "\(message)")
+    // the message is the pull request's description: it names the file within the repository, and no folder of this
+    // computer
+    #expect(message.contains("wrote Sources/NotchedProfiles/Profiles/\(later.id).json"), "\(message)")
+    let scratchFolder = box.root.resolvingSymlinksInPath().path
+    for absolute in [box.root.path, scratchFolder, NSHomeDirectory(), "/Users/", "/home/", "/private/", "/var/"] {
+      #expect(!message.contains(absolute), "the message names \(absolute): \(message)")
+    }
   }
 
   @Test func theScriptStopsOnARefusedProfile() throws {

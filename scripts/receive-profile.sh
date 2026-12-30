@@ -81,8 +81,10 @@ build() {
 }
 bin=${NOTCHED_BIN:-$(build)}
 
-profiles=$wt/Sources/NotchedProfiles/Profiles
-"$bin" receive - --into "$profiles" <"$work/form.txt" >"$work/received.txt" || die "issue $issue: not received"
+# run in the worktree with a folder relative to it, so the text, which becomes the commit's message, names no folder
+# of this computer
+(cd "$wt" && "$bin" receive - --into Sources/NotchedProfiles/Profiles) <"$work/form.txt" >"$work/received.txt" ||
+  die "issue $issue: not received"
 id=$(sed -n '1s/^received \([A-Za-z0-9,._-]*\) .*/\1/p' "$work/received.txt")
 [ -n "$id" ] || die "issue $issue: receive printed no profile id"
 
