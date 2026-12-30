@@ -5,16 +5,18 @@ import NotchFit
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import NotchedProfiles
 
 /// A step the home screen runs alone, and comes back to.
 enum HomeStep: CaseIterable, Equatable, Sendable {
-  case notchOutline, screenCorners
+  case notchOutline, screenCorners, measure
 
   var title: String {
     switch self {
     case .notchOutline: "Notch outline"
     case .screenCorners: "Screen corners"
+    case .measure: "Measure"
     }
   }
 
@@ -23,6 +25,7 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Box, corners and shoulders, then the screen corners. Saves a seed."
     case .screenCorners: "The four corners of the screen alone, then Review."
+    case .measure: "Optional. Measure the outline with an observer's session, then read its report and inspect it."
     }
   }
 
@@ -31,30 +34,36 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Fit outline"
     case .screenCorners: "Fit corners"
+    case .measure: "Measure"
     }
   }
 
   /// What VoiceOver reads for its button: the step it runs.
-  var buttonLabel: String { "Fit \(title.lowercased())" }
+  var buttonLabel: String { self == .measure ? "Measure" : "Fit \(title.lowercased())" }
 
   /// The key that runs it from the home screen.
   var key: String {
     switch self {
     case .notchOutline: "1"
     case .screenCorners: "2"
+    case .measure: "3"
     }
   }
 
   /// Why Screen corners cannot run on a screen whose every corner macOS reports square: no corner to fit.
   static let noRoundedCorner = "Every screen corner is square: nothing to fit."
 
-  /// Where the fit starts for it.
-  var stage: Stage {
+  /// Where the fit starts for it; nil for Measure, which is no stage of the fit.
+  var stage: Stage? {
     switch self {
     case .notchOutline: .box
     case .screenCorners: .screenCorners
+    case .measure: nil
     }
   }
+
+  /// The words on the button of Measure when a session stopped before its last answer, and its label for VoiceOver.
+  static let continueTitle = "Continue measuring"
 }
 
 /// A rung of the trust ladder, lit when the outline stands on it.
@@ -73,6 +82,13 @@ struct StepRow: Equatable, Sendable {
   /// Why the step cannot run now, in one line: the row is dimmed with it, and its button and key do nothing. Nil when it
   /// can run.
   var unavailableReason: String? = nil
+  /// What the row says of the step in place of its own words; nil to say them.
+  var detail: String? = nil
+  /// The step's button carries on a session that stopped before its last answer, in place of starting one.
+  var resumes = false
+
+  /// The words on the row's button, `title` for a step that starts.
+  func buttonTitle(_ title: String) -> String { resumes ? HomeStep.continueTitle : title }
 }
 
 struct HomeState: Equatable, Sendable {
@@ -151,7 +167,8 @@ struct HomeState: Equatable, Sendable {
   ///     when each starts from a typical shape.
   init(
     verdict: DisplayVerdict, model: String, catalogue: ModelCatalogue?, macOS: String, published: [Profile],
-    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    measure: MeasureHistory = .none
   ) {
     let display = verdict.display
     holeFit = nil
@@ -192,6 +209,7 @@ struct HomeState: Equatable, Sendable {
           StepRow(
             step: .screenCorners, state: "not saved yet",
             unavailableReason: cornersCanStart ? nil : HomeStep.noRoundedCorner),
+          Self.measureRow(measure),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
     case .noNotch(let display):
@@ -203,6 +221,17 @@ struct HomeState: Equatable, Sendable {
       holeFit = display
     case .scaled: content = .blocked(.scaled)
     }
+  }
+
+  /// Measure's row: optional until a session was run, then done on the day of the newest, or in progress when that one
+  /// stopped before its last answer, with the button to go on.
+  private static func measureRow(_ history: MeasureHistory) -> StepRow {
+    if let saved = history.unfinished {
+      return StepRow(
+        step: .measure, state: "in progress", date: saved.date,
+        detail: "A session stopped with \(saved.words). Go on from there.", resumes: true)
+    }
+    return StepRow(step: .measure, state: history.lastDate == nil ? "optional" : "done", date: history.lastDate)
   }
 
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
@@ -225,20 +254,22 @@ struct HomeState: Equatable, Sendable {
       }
     }
     return read(
-      verdict: verdict, seeds: seeds, model: model, macOS: macOS, published: published, screenCorners: corners)
+      verdict: verdict, seeds: seeds, model: model, macOS: macOS, published: published, screenCorners: corners,
+      measure: MeasureHistory.read())
   }
 
   /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, and `screenCorners` the screen
   /// corners a fit starts from.
   static func read(
     verdict: DisplayVerdict, seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
-    published: [Profile] = BundledProfiles.all, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    published: [Profile] = BundledProfiles.all, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    measure: MeasureHistory = .none
   ) -> HomeState {
     let key = verdict.display?.key
     return HomeState(
       verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: macOS, published: published,
       seed: key.flatMap { existingSeed($0, in: seeds) }, holeSeed: key.flatMap { existingHoleSeed($0, in: seeds) },
-      screenCorners: screenCorners)
+      screenCorners: screenCorners, measure: measure)
   }
 }
 

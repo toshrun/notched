@@ -164,6 +164,8 @@ final class TargetViewer: PanelInput, DisplayHolding {
     showHeld()
   }
 
+  func leave() { panel.close() }
+
   private func showHeld() {
     guard let held else { return }
     panel.showText(

@@ -40,7 +40,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
 @Suite(.serialized) struct HoleOfferTests {
   @MainActor private func controller(_ folder: URL) -> AppController {
     _ = NSApplication.shared
-    return AppController(seeds: folder, handle: { "tester" }, showsWindows: false)
+    return AppController(seeds: folder, handle: { "tester" }, showsWindows: false, notifications: NotificationCenter())
   }
 
   /// Mac17,10 with no rectangle: the hole fit opens at Place, a circle on the centre line near the top, and H does not
@@ -113,7 +113,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     let app = controller(folder)
     var shown = 0
     let router = assemble(
-      controller: app,
+      controller: app, startMeasure: { _ in },
       readHome: { HomeState.read(verdict: DisplayVerdict(displays: [air]), seeds: folder, macOS: "macOS 26.2") },
       showHome: { _, _ in shown += 1 }, hideHome: {}, bringToFront: {})
     router.launch()
@@ -136,7 +136,7 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
     defer { try? FileManager.default.removeItem(at: folder) }
     let app = controller(folder)
     let router = assemble(
-      controller: app,
+      controller: app, startMeasure: { _ in },
       readHome: { HomeState.read(verdict: .ready(display()), seeds: folder, macOS: "macOS 26.2", published: []) },
       showHome: { _, _ in }, hideHome: {}, bringToFront: {})
     router.launch()

@@ -81,7 +81,8 @@ struct SessionLogTests {
       let bytes = try contents(sink.url)
       #expect(bytes.split(separator: 0x0a).count == 5 && bytes.last == 0x0a)
       #expect(try TrialLog.parse(bytes).trials.count == 4)
-      #expect(try bytes == (try log.run.logBytes()))
+      let logged = try log.run.logBytes()
+      #expect(bytes == logged)
     }
   }
 
@@ -108,8 +109,10 @@ struct SessionLogTests {
       var replay = SessionDriver()
       for r in log.run.records { #expect(replay.answer(&plain, with: r.answer) == nil) }
       let bytes = try contents(sink.url)
-      #expect(try bytes == (try contents(url)))
-      #expect(try bytes == (try log.run.logBytes()))
+      let plainBytes = try contents(url)
+      let logged = try log.run.logBytes()
+      #expect(bytes == plainBytes)
+      #expect(bytes == logged)
     }
   }
 

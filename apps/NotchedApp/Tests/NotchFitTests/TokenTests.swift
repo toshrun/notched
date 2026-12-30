@@ -17,10 +17,10 @@ struct TokenTests {
     try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
   }
 
-  /// Every Swift file under the sources of both apps, as name and text.
+  /// Every Swift file under the sources of the app and its modules, as name and text.
   private static func sources() throws -> [(name: String, text: String)] {
     var found: [(String, String)] = []
-    for app in ["apps/NotchedApp/Sources", "apps/Measure/Sources"] {
+    for app in ["apps/NotchedApp/Sources"] {
       let base = root.appendingPathComponent(app)
       let walker = try #require(FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil))
       for case let url as URL in walker where url.pathExtension == "swift" {
@@ -63,7 +63,7 @@ struct TokenTests {
   @Test func theRetiredTokenFilesStayGone() {
     for path in [
       "docs/design/tokens.json", "scripts/gen-tokens.py", "apps/NotchedApp/Sources/NotchFit/Tokens.generated.swift",
-      "apps/Measure/Sources/NotchedMeasure/Tokens.generated.swift",
+      "apps/NotchedApp/Sources/NotchedMeasure/Tokens.generated.swift",
     ] {
       #expect(!FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path), "\(path) is back")
     }

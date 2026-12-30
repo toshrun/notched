@@ -117,7 +117,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     let window = try bytes(NSColor(Look.window))
     #expect(window != [0, 0, 0], "the library's window colour is not full black")
     try withTemporaryStorageRoot {
-      for (name, view) in tabs(AppModel(), inspecting: try syntheticProfile()) {
+      for (name, view) in tabs(AppModel(notifications: NotificationCenter()), inspecting: try syntheticProfile()) {
         let image = try #require(try render(view, size: Self.tabSize).cgImage)
         for (x, y) in [(image.width - 3, 2), (2, image.height - 3), (image.width - 3, image.height - 3)] {
           let pixel = try self.pixel(image, x, y)
@@ -175,7 +175,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   @Test @MainActor func theReportTabsButtonsSitAtTheRightWithThePrimaryLast() throws {
     let accent = try bytes(NSColor(Look.accent))
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
       #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
       let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
@@ -200,7 +200,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     let window = try bytes(NSColor(Look.window))
     let padding = try windowPadding()
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
       /// The columns, in points, where the buttons' row draws other than the window colour, from the pane's left: the
       /// split's divider is at 279 pt in the tab, the window's padding further right.
@@ -231,7 +231,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   @Test @MainActor func theReportTabsPaneIsInsetFromTheDivider() throws {
     let window = try bytes(NSColor(Look.window))
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
       let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
       let data = try pixels(image)
@@ -260,7 +260,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   @Test @MainActor func theReportTabsContentKeepsFourPointsFromTheWindowsEdges() throws {
     let window = try bytes(NSColor(Look.window))
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
       let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
       let data = try pixels(image)
@@ -429,7 +429,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     /// Lets SwiftUI take in a change of first responder.
     func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
     func fields(in view: NSView) -> [NSTextField] {
-      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+      ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap { fields(in: $0) }
     }
     let text = try #require(fields(in: view).first, "the field is an NSTextField under the hosting view")
     for (side, edge) in try sides() { #expect(near(edge, rim), "unfocused, the \(side) rim is \(edge), not \(rim)") }
@@ -575,7 +575,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     let rim = try blend(Look.wellRim, over: fill)
     func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= 2 } }
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       let profile = try syntheticProfile()
       model.inspected = profile
       // the tab 10 pt in from every edge of the picture, so the well's rim has the window outside it
@@ -623,7 +623,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     let primary = try blend(Look.text, over: window)
     func near(_ a: [Int], _ b: [Int], within: Int) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= within } }
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       model.inspected = try syntheticProfile()
       let image = try #require(try render(inWindow(InspectorTab(model: model)), size: Self.tabSize).cgImage)
       let data = try pixels(image)
@@ -729,7 +729,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     onALightSystem {
       let alert = NSAlert()
       #expect(!isDark(alert.window), "an alert is light here, so the next checks mean something")
-      AppDelegate().applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+      MeasureStep.applyAppearance()
       #expect(isDark(NSAlert().window), "an alert")
       #expect(isDark(NSOpenPanel()), "a file panel")
       let stage = NSWindow(
@@ -799,7 +799,7 @@ struct SnapshotTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
-      let model = AppModel(defaults: defaults)
+      let model = AppModel(defaults: defaults, notifications: NotificationCenter())
       // the Measure tab tall enough to show it whole, down to its last buttons
       let heights = ["measure": 1040.0, "inspector": 620]
       for (name, view) in tabs(model, inspecting: try syntheticProfile()) {
@@ -867,7 +867,7 @@ struct SnapshotTests {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try withTemporaryStorageRoot {
-      let model = AppModel()
+      let model = AppModel(notifications: NotificationCenter())
       let profile = try syntheticProfile()
       for (name, path, height) in [("before", nil, 72), ("after", "/Users/observer/Documents/\(profile.id).json", 112)]
         as [(String, String?, Double)]

@@ -29,6 +29,12 @@ struct SessionLog {
     return SessionLog(run: run, sink: try LogWriter(url: url, first: header))
   }
 
+  /// The log at `url` carried on from its last whole line: the run replayed from it, new lines appended after it.
+  static func resume(at url: URL) throws -> SessionLog {
+    let read = try Storage.readSession(at: url)
+    return SessionLog(run: read.run, sink: LogWriter(resuming: url, committed: read.prefix.byteCount))
+  }
+
   /// Whether the last write reached the file.
   var lastWriteSaved: Bool { failure == nil }
 

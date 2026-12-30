@@ -3,6 +3,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import NotchedProfiles
 import Testing
 
@@ -60,11 +61,12 @@ func holeSeed(_ date: String) throws -> Profile {
 /// The home screen for `verdict`, on macOS 26.2, from the given files and the screen corners macOS reports.
 func home(
   _ verdict: DisplayVerdict, published: [Profile] = [], seed: Profile? = nil, holeSeed: Profile? = nil,
-  model: String = "Mac17,2", screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+  model: String = "Mac17,2", screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+  measure: MeasureHistory = .none
 ) -> HomeState {
   HomeState(
     verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: "macOS 26.2", published: published,
-    seed: seed, holeSeed: holeSeed, screenCorners: screenCorners)
+    seed: seed, holeSeed: holeSeed, screenCorners: screenCorners, measure: measure)
 }
 
 /// A screen whose four corners macOS reports square: Screen corners has nothing to fit on it.

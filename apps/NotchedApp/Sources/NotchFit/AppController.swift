@@ -117,6 +117,8 @@ public final class AppController {
   private var toastCommands = 0
   /// Reads the active displays; a test hands in its own.
   private let displays: @MainActor () -> [DisplayFacts]
+  /// The centre the controller listens on: `.default` in the app, a test's own so no other test's post reaches it.
+  private let notifications: NotificationCenter
   /// The observer of screen changes, present only while a fit is open.
   private(set) var screenObserver: NSObjectProtocol?
   /// Opens a URL; a test hands in its own so no Settings window opens.
@@ -131,6 +133,8 @@ public final class AppController {
   /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
   public var onLeave: @MainActor () -> Void = {}
+  /// The saved card's primary button asks for the Measure step; the card is closed first.
+  public var onOpenMeasure: @MainActor () -> Void = {}
 
   /// - Parameters:
   ///   - seeds: the folder seeds and hole files are read from and saved in.
@@ -141,15 +145,16 @@ public final class AppController {
 
   init(
     seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
-    displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() }
+    displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() },
+    notifications: NotificationCenter = .default
   ) {
     self.seeds = seeds
     self.handle = handle
     self.showsWindows = showsWindows
     self.displays = displays
+    self.notifications = notifications
     // quitting leaves no toast and no timer
-    NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
-    {
+    notifications.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) {
       [weak self] _ in MainActor.assumeIsolated { self?.closeToast() }
     }
   }
@@ -285,13 +290,13 @@ public final class AppController {
     fit = nil
     fitDisplay = nil
     fitIsHoleOnly = false
-    if let token = screenObserver { NotificationCenter.default.removeObserver(token) }
+    if let token = screenObserver { notifications.removeObserver(token) }
     screenObserver = nil
   }
 
   private func watchScreens() {
     guard screenObserver == nil else { return }
-    screenObserver = NotificationCenter.default.addObserver(
+    screenObserver = notifications.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.displaysChanged() }
@@ -433,10 +438,8 @@ public final class AppController {
     // the earlier toast and its timer go first: one toast is up, the newest, and its timer is its own
     closeToast()
     let openMeasure: () -> Void = { [weak self] in
-      if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.iamramtin.notched.measure") {
-        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-      }
       self?.closeToast()
+      self?.onOpenMeasure()
     }
     let showInFinder: () -> Void = { [weak self] in
       NSWorkspace.shared.activateFileViewerSelecting([file])

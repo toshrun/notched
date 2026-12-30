@@ -20,12 +20,14 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
 @MainActor private final class Step {
   let folder: URL
   let controller: AppController
+  /// The controller's own centre: a post here reaches this step alone.
+  let centre = NotificationCenter()
   var leaves = 0
 
   init(handle: String? = "tester") throws {
     _ = NSApplication.shared
     folder = try temporaryFolder()
-    controller = AppController(seeds: folder, handle: { handle }, showsWindows: false)
+    controller = AppController(seeds: folder, handle: { handle }, showsWindows: false, notifications: centre)
     controller.onLeave = { [unowned self] in leaves += 1 }
   }
 
@@ -157,7 +159,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     step.controller.start(display: display(), at: .box)
     try returnThroughReview(try step.fit, step)
     let timer = try #require(step.controller.dismiss)
-    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    step.centre.post(name: NSApplication.willTerminateNotification, object: nil)
     #expect(step.controller.toast == nil && step.controller.dismiss == nil && timer.isCancelled)
   }
 

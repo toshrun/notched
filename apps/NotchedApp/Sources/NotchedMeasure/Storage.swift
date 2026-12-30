@@ -234,6 +234,31 @@ enum Storage {
     return urls.filter { $0.pathExtension == "jsonl" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
   }
 
+  /// The day a session log's name starts with, YYYY-MM-DD; nil for a name that does not start with one.
+  static func logDate(_ url: URL) -> String? {
+    let name = url.lastPathComponent
+    guard name.count >= 10 else { return nil }
+    let day = String(name.prefix(10))
+    return day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil ? nil : day
+  }
+
+  /// A session log read up to its last whole line, and the run that carries on from it. Throws when the log does not
+  /// parse or its trials are not the ones its header's run would ask.
+  static func readSession(at url: URL) throws -> (prefix: TrialLogPrefix, run: ObserverRun) {
+    guard let data = FileManager.default.contents(atPath: url.path) else {
+      throw NotchedError(.file, "no file at \(url.path)")
+    }
+    let prefix = try TrialLog.parseWholeLines([UInt8](data))
+    return (prefix, try ObserverRun(continuing: prefix.log))
+  }
+
+  /// The session `url` holds when it stopped before its last answer; nil when it is complete or cannot be read.
+  static func unfinishedSession(at url: URL) -> SavedSession? {
+    guard let read = try? readSession(at: url), read.run.completed < read.run.totalTrials else { return nil }
+    return SavedSession(
+      date: logDate(url) ?? read.prefix.log.header.date, completed: read.run.completed, total: read.run.totalTrials)
+  }
+
   static func newSessionURL(date: String) -> URL {
     var n = 1
     var url = sessions.appendingPathComponent("\(date)-\(n).jsonl")
@@ -314,6 +339,14 @@ final class LogWriter: LineSink {
       throw WriteFailure(file: url, error: error)
     }
     committed = UInt64(first.count)
+  }
+
+  /// Opens the log at `url` to carry on after its first `committed` bytes, the whole lines a read of it found; what
+  /// follows them, a line a crash cut short, is cut off by the first `append`.
+  init(resuming url: URL, committed: Int, write: @escaping Write = { try $0.write(contentsOf: $1) }) {
+    self.url = url
+    self.write = write
+    self.committed = UInt64(committed)
   }
 
   func append(_ bytes: [UInt8]) throws(WriteFailure) {

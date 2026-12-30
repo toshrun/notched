@@ -11,6 +11,8 @@ import Testing
 /// A fit whose screens the test sets, windows made and never shown.
 @MainActor private final class Rig {
   let folder: URL
+  /// The controller's own centre: a post here reaches this rig alone.
+  let centre = NotificationCenter()
   let controller: AppController
   var screens: [DisplayFacts]
   var leaves = 0
@@ -21,7 +23,8 @@ import Testing
     screens = [fitted]
     let box = Box()
     controller = AppController(
-      seeds: folder, handle: { "tester" }, showsWindows: false, displays: { box.screens })
+      seeds: folder, handle: { "tester" }, showsWindows: false, displays: { box.screens },
+      notifications: centre)
     box.rig = self
     self.box = box
     controller.onLeave = { [unowned self] in leaves += 1 }
@@ -119,13 +122,13 @@ private let external = DisplayFacts(
     let fit = try #require(rig.controller.fit)
     #expect(rig.controller.screenObserver != nil)
     rig.screens = []
-    NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    rig.centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
     #expect(fit.isPaused)
     rig.controller.closeCard()
     #expect(rig.controller.screenObserver == nil)
     let heard = rig.controller.screenChanges
     rig.screens = [display()]
-    NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    rig.centre.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
     #expect(rig.controller.screenChanges == heard)
     #expect(rig.controller.fit == nil && rig.controller.card == nil)
   }

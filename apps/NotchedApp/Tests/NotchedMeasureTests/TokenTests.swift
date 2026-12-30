@@ -11,7 +11,7 @@ struct TokenTests {
     .deletingLastPathComponent().deletingLastPathComponent()
 
   /// Every Swift file under `folders`, the app's sources unless named, as name and text.
-  private static func sources(in folders: [String] = ["apps/Measure/Sources"]) throws -> [(
+  private static func sources(in folders: [String] = ["apps/NotchedApp/Sources/NotchedMeasure"]) throws -> [(
     name: String, text: String
   )] {
     var found: [(String, String)] = []
@@ -27,7 +27,7 @@ struct TokenTests {
 
   /// The lines of the sources under `folders` that are code, the app's unless named, each with its file and line
   /// number.
-  private static func codeLines(in folders: [String] = ["apps/Measure/Sources"]) throws -> [(
+  private static func codeLines(in folders: [String] = ["apps/NotchedApp/Sources/NotchedMeasure"]) throws -> [(
     place: String, line: String
   )] {
     try sources(in: folders).flatMap { name, text in
@@ -136,7 +136,7 @@ struct TokenTests {
   /// No button in Notched Measure or the Notched app ends in an ellipsis: no string literal in either app's sources,
   /// or in the HUD the fit draws from NotchFitCore, ends in one.
   @Test func noButtonEndsInAnEllipsis() throws {
-    let folders = ["apps/Measure/Sources", "apps/NotchedApp/Sources", "Sources/NotchFitCore"]
+    let folders = ["apps/NotchedApp/Sources", "Sources/NotchFitCore"]
     let ellipsis = try Regex(#"(…|\.\.\.)""#)
     let lines = try Self.codeLines(in: folders)
     #expect(lines.contains { $0.place.hasPrefix("apps/NotchedApp/") }, "the Notched app's sources are read")

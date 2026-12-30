@@ -62,6 +62,9 @@ final class AppModel {
   @ObservationIgnored private let makeStage: @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage
   /// The built-in display as the probe, session or camera target running found it; nil when none runs.
   @ObservationIgnored private var runnerStart: DisplayState?
+  /// The screen-change observers, and the centre they are on, so `close` removes them.
+  @ObservationIgnored private var observers: [NSObjectProtocol] = []
+  @ObservationIgnored private var watched: NotificationCenter?
   /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
   @ObservationIgnored private var seedRefusal: String?
 
@@ -113,10 +116,18 @@ final class AppModel {
     refresh()
     // a new colour profile posts only the second
     for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
-      _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.screensChanged() }
-      }
+      observers.append(
+        notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.screensChanged() }
+        })
     }
+    watched = notifications
+  }
+
+  /// The model is done with: it stops watching the screens. `leave` does not, as the model may go on.
+  func close() {
+    for token in observers { watched?.removeObserver(token) }
+    observers = []
   }
 
   /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
@@ -382,20 +393,63 @@ final class AppModel {
         message = Storage.logCreateMessage(error)
         return
       }
-      sessionLog = url
-      activity = .measuring
-      estimate = nil
-      runnerStart = DisplayState(f, space: space)
-      taskRunner = TaskRunner(
-        log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-        onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
-      taskRunner?.beginBlock()
+      launchSession(log: log, url: url, facts: f, screen: screen, space: space)
     } catch {
       activity = .idle
       let reason = (error as? NotchedError)?.message ?? "\(error)"
       message = Storage.sessionStartMessage(
         reason: reason, kind: seedKind, holeFile: seedFileName(f.key, kind: .hole) ?? "")
     }
+  }
+
+  /// Starts `log`'s session on the panel, at its first block or, for a log that holds answers, where they end.
+  private func launchSession(
+    log: SessionLog, url: URL, facts f: DisplayFacts, screen: NSScreen, space: LinearDisplaySpace
+  ) {
+    sessionLog = url
+    activity = .measuring
+    estimate = nil
+    runnerStart = DisplayState(f, space: space)
+    taskRunner = TaskRunner(
+      log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
+      onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
+    taskRunner?.beginBlock()
+  }
+
+  /// Carries on the newest session from its log, which holds the answers already given; says why when it cannot.
+  /// Needs the display check to pass and the display the session was measured on; the handle and glass are the log's own.
+  func resumeSavedSession() {
+    guard activity == .idle else { return }
+    guard ready, let f = facts, let screen, let space else {
+      message = "The saved session carries on once the display check above passes."
+      return
+    }
+    guard let url = Storage.sessionLogs().first, Storage.unfinishedSession(at: url) != nil else {
+      message = "No unfinished session is saved."
+      return
+    }
+    do {
+      let log = try SessionLog.resume(at: url)
+      guard log.run.header.key == f.key else {
+        message = "The saved session was measured on another display (\(log.run.header.key.modelIdentifier))."
+        return
+      }
+      launchSession(log: log, url: url, facts: f, screen: screen, space: space)
+    } catch {
+      message = "The saved session cannot be carried on: \((error as? NotchedError)?.message ?? "\(error)")."
+    }
+  }
+
+  /// Leaves the step: a probe, session or camera target on the panel is put away, nothing more is written, and
+  /// nothing is reduced. A session's log holds every answer given, so the session carries on from it.
+  func leave() {
+    for runner in [probeRunner, taskRunner, targetViewer] as [DisplayHolding?] { runner?.leave() }
+    probeRunner = nil
+    taskRunner = nil
+    targetViewer = nil
+    activity = .idle
+    runnerEnded()
+    logs = Storage.sessionLogs()
   }
 
   func continueSession() {

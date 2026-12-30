@@ -12,9 +12,12 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Changed
 
+- **Notched Measure is the home screen's last, optional step (#143).** `apps/Measure` is gone: its session, report and inspector are the `NotchedMeasure` module of `apps/NotchedApp`, opened with Measure (key 3) on the home screen, and no second app is built or signed. Its tests moved with it, none removed. The app now needs macOS 15, as Measure did. A session saved by the old app opens, and a session left in the middle keeps every answer: the home screen reads "in progress" and its button, Continue measuring, carries the session on from its log. The measuring method and the file formats are unchanged.
 - **The notch fit cards honour VoiceOver, Increase Contrast, and Reduce Motion (#133).** Each step, chip, keycap, and key hint is named in words for VoiceOver; Increase Contrast draws a card's secondary text, ring, rules, and rims in the primary text's colour; Reduce Motion ends the HUD's fade. The toast, which never takes the keyboard, and an edge card's Open Displays Settings are also in a new Card menu (⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘M, ⌃⌥⌘W). Layout, words, and keys are unchanged.
 
 ### Fixed
+
+- **No test reaches the real Notched folder (#143).** A screen-change post in one test made a Measure model in another create `Application Support/Notched`. `AppController` and every test's `AppModel` now listen on a notification centre they are given (`.default` in the app), and a test fails when one is left on the default. The CI step names the folder it finds. `MeasureStep` takes the centre it gives its model, and the test scan also fails a model or step built outside a temporary storage root.
 
 - **A fit closes safely when its display changes (#182).** A change to the built-in display's mode or presence during the notch fit, the hole fit, or the screen corners pauses the fit behind the existing scaled-mode, no-built-in-display, or no-notch card, which adds that the fit is kept; nothing is saved, and the fit goes on at the same stage with the same values when the display is back at its own mode. Closing the lid never saves; an external display coming or going changes nothing.
 

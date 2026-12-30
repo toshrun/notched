@@ -128,4 +128,6 @@ protocol DisplayHolding: AnyObject {
   func displayChanged(_ change: DisplayChange)
   /// The display is as the runner started on, its screen at `frame`: follow it, and offer Return on a card that shows.
   func displayBack(frame: CGRect)
+  /// The step is left: put the stage away, call nothing back, write nothing.
+  func leave()
 }

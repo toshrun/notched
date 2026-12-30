@@ -252,7 +252,7 @@ struct ReportDigestTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
-      let model = AppModel(defaults: defaults)
+      let model = AppModel(defaults: defaults, notifications: NotificationCenter())
       // the storage root's closure runs on the test's main actor, where the view is hosted
       func height() -> Double {
         MainActor.assumeIsolated {
@@ -280,12 +280,15 @@ struct ReportDigestTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
-      let model = AppModel(defaults: defaults)
+      let model = AppModel(defaults: defaults, notifications: NotificationCenter())
       #expect(!model.reportDetailsOpen, "closed at first")
       model.reportDetailsOpen = true
-      #expect(AppModel(defaults: defaults).reportDetailsOpen, "open at the next launch")
+      #expect(
+        AppModel(defaults: defaults, notifications: NotificationCenter()).reportDetailsOpen, "open at the next launch")
       model.reportDetailsOpen = false
-      #expect(!AppModel(defaults: defaults).reportDetailsOpen, "closed again at the next launch")
+      #expect(
+        !AppModel(defaults: defaults, notifications: NotificationCenter()).reportDetailsOpen,
+        "closed again at the next launch")
     }
   }
 
