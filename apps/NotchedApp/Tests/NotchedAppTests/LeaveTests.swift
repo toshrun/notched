@@ -225,12 +225,65 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     let bytes = try Data(contentsOf: url)
     step.controller.start(display: display(), at: .screenCorners)
     let session = try step.fit.model.session
-    let decisions = Dictionary(uniqueKeysWithValues: session.screenCorners.map { ($0.id, $0.decision) })
-    #expect(decisions[.topLeft] == .confirmed && decisions[.topRight] == .confirmed)
+    #expect(session.screenCornerPair(.top).decision == .confirmed)
     #expect(session.screenCornerShape(.topRight)?.radius == 60)
-    #expect(session.screenCornerState(.bottomLeft) == .square)
+    #expect(session.screenCornerState(.bottom) == .square)
     #expect(session.screenCornerShape(.topLeft)?.radius == 60)
     #expect(try Data(contentsOf: url) == bytes)
+    #expect(try files(in: step.folder) == [seedFileName(macKey)])
+  }
+
+  /// A seed 0.5.0 saved with its top corners fitted apart (decision 251.14): saved beside `step`'s folder, with its
+  /// bytes.
+  @MainActor private func apartSeed(in step: Step) throws -> (url: URL, bytes: Data) {
+    let saved = try seed("2026-12-01").savingScreenCorners(
+      PanelCorners(
+        topLeft: .superellipse(radius: 72.413, exponent: 4.035), topRight: .superellipse(radius: 70.188, exponent: 4),
+        bottomLeft: .square, bottomRight: .square),
+      date: "2026-12-20", contributor: "tester")
+    let url = try saveSeed(saved, in: step.folder)
+    return (url, try Data(contentsOf: url))
+  }
+
+  /// A seed whose two sides differ opens both at their mean and says so; leaving writes nothing.
+  @Test @MainActor func aSeedSavedApartOpensAtTheMeanSaysSoAndLeavingWritesNothing() throws {
+    let step = try Step()
+    let (url, bytes) = try apartSeed(in: step)
+    step.controller.start(display: display(), at: .screenCorners)
+    let fit = try step.fit
+    let session = fit.model.session
+    #expect(session.screenCornerShape(.topLeft) == .superellipse(radius: 71, exponent: 4))
+    #expect(session.screenCornerShape(.topRight) == session.screenCornerShape(.topLeft))
+    #expect(session.hud.detail == "saved apart, opened at their mean")
+    try returnToReview(fit)
+    let line = fit.model.session.reviewRows.first { $0.label == "Saved apart" }?.detail
+    #expect(
+      line
+        == "Top corners saved as R 72.413 · n 4.035 and R 70.188 · n 4: both open at R 71 · n 4. The seed changes only when saved."
+    )
+    #expect(try Data(contentsOf: url) == bytes, "opening and moving write nothing")
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(fit.handle(try keyEvent(code: 53, characters: "\u{1b}")))
+    #expect(step.leaves == 1)
+    #expect(try Data(contentsOf: url) == bytes, "leaving writes nothing")
+    #expect(try files(in: step.folder) == [seedFileName(macKey)])
+  }
+
+  /// Starting over opens the seed again at the mean, and writes nothing.
+  @Test @MainActor func startingOverOnASeedSavedApartWritesNothing() throws {
+    let step = try Step()
+    let (url, bytes) = try apartSeed(in: step)
+    step.controller.start(display: display(), at: .screenCorners)
+    let fit = try step.fit
+    fit.apply(.right, shift: false)
+    fit.apply(.startOver, shift: false)
+    #expect(fit.model.session.screenCornerShape(.topRight)?.radius == 71)
+    #expect(fit.model.session.hud.detail == "saved apart, opened at their mean")
+    #expect(try Data(contentsOf: url) == bytes)
+    fit.model.perform(fitKey(for: try #require(fit.model.session.hud.actions.last)))
+    fit.model.perform(fitKey(for: try #require(FitSession.quitActions.first { $0.action == "Start over" })))
+    #expect(step.leaves == 0 && fit.model.session.stage == .screenCorners)
+    #expect(try Data(contentsOf: url) == bytes, "starting over from the quit card writes nothing")
     #expect(try files(in: step.folder) == [seedFileName(macKey)])
   }
 
