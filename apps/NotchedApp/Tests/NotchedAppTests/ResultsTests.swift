@@ -268,20 +268,29 @@ private let unreadableText = "{ this is not a profile"
         == VisualCheckFolder.url(applicationSupport: support))
   }
 
+  /// The home screen's rows agree with each other: a saved seed alone, or a hole fit alone, is the outline done and one
+  /// file in Results, never the outline done beside "no files yet".
   @Test func theHomeRowCountsTheFiles() throws {
-    let support = try Support()
-    func row() throws -> StepRow {
+    func rows(_ support: Support) throws -> [HomeStep: StepRow] {
       let state = HomeState.read(
         verdict: .ready(display()), seeds: support.seeds, macOS: "macOS 26.2", published: [])
       guard case .steps(_, let rows) = state.content else { throw CocoaError(.fileReadUnknown) }
-      return try #require(rows.first { $0.step == .results })
+      return Dictionary(uniqueKeysWithValues: rows.map { ($0.step, $0) })
     }
-    #expect(try row().state == "no files yet")
+    let support = try Support()
+    #expect(try rows(support)[.notchOutline]?.state == "not done yet")
+    #expect(try rows(support)[.results]?.state == "no files yet")
     _ = try saveSeed(try seed("2026-12-20"), in: support.seeds)
-    #expect(try row().state == "1 file")
+    #expect(try rows(support)[.notchOutline]?.state == "done")
+    #expect(try rows(support)[.results]?.state == "1 file")
     try support.saveCheck()
     try support.write(unreadableText, to: "Mac17,2-3024x1964-measured-2026-12-24.json", in: support.measured)
-    #expect(try row().state == "3 files")
+    #expect(try rows(support)[.results]?.state == "3 files")
+
+    let hole = try Support()
+    try hole.saveHole()
+    #expect(try rows(hole)[.notchOutline]?.state == "done")
+    #expect(try rows(hole)[.results]?.state == "1 file")
   }
 }
 

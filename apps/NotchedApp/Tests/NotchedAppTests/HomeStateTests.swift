@@ -37,7 +37,8 @@ import Testing
         StepRow(step: .notchOutline, state: "done", date: "2026-12-20"),
         StepRow(step: .screenCorners, state: "not set yet"),
         StepRow(step: .measure, state: "optional"),
-        StepRow(step: .results, state: "no files yet"),
+        // the seed saved here is a file Results lists; the published profile came with Notched and is none
+        StepRow(step: .results, state: "1 file"),
       ])
   }
 
