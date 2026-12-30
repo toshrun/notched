@@ -41,6 +41,8 @@ final class FitWindowController {
   private var buttonDown = false
   private var cursorParked = false
   private var cancellable: AnyCancellable?
+  /// True while the display no longer suits the fit: the windows are away and no key sets or saves anything.
+  private(set) var isPaused = false
   /// The observers `observeScreenChanges()` adds, each with its centre, removed by `close()`.
   private(set) var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
   /// Called with the profile's session when Return saves, and when the fit closes without saving.
@@ -104,6 +106,7 @@ final class FitWindowController {
 
   /// Parks or frees the pointer again whenever the screens, the active app or the space change, until `close()`.
   func observeScreenChanges() {
+    guard observers.isEmpty else { return }
     let workspace = NSWorkspace.shared.notificationCenter
     let observed = [
       (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification),
@@ -116,6 +119,22 @@ final class FitWindowController {
       }
       observers.append((center, token))
     }
+  }
+
+  /// Takes the fit off the screen, keeping its session, until `resume()`.
+  func pause() {
+    guard !isPaused else { return }
+    isPaused = true
+    unpark()
+    window.orderOut(nil)
+    cornersWindow.orderOut(nil)
+  }
+
+  /// Puts the paused fit back, at the stage it was left.
+  func resume() {
+    guard isPaused else { return }
+    isPaused = false
+    show()
   }
 
   func close() {
@@ -208,6 +227,7 @@ final class FitWindowController {
   }
 
   func apply(_ key: FitKey, shift: Bool) {
+    guard !isPaused else { return }
     switch model.session.press(key, shift: shift) {
     case .none: break
     case .save: onSave(model.session)
@@ -220,7 +240,7 @@ final class FitWindowController {
   /// While an app is in full screen the menu bar is hidden, and the pointer near the top would slide it down over the
   /// outline: hide the pointer and park it below the band until a drag brings it back.
   func updateFullScreen() {
-    guard
+    guard !isPaused,
       let screen = NSScreen.screens.first(where: {
         ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
       })

@@ -100,6 +100,14 @@ final class AppRouter {
     }
   }
 
+  /// Runs the hole fit from a home screen whose blocked card offers it; anything else is ignored.
+  func fitHole() {
+    guard case .home(let state) = screen, let display = state.holeFit else { return }
+    screen = .step(.notchOutline)
+    hideHome()
+    startStep(display, .place)
+  }
+
   /// A step was left, saved or not: home, read again.
   func leave() {
     guard case .step = screen else { return }
@@ -156,6 +164,7 @@ func assemble(
 final class HomePresenter {
   private var window: HomeWindow?
   var run: (HomeStep) -> Void = { _ in }
+  var fitHole: () -> Void = {}
 
   /// Shows `state` on a new window: in front, the app is activated and the window takes the keyboard; in place, the
   /// window takes the old one's place in the window order and is the app's key window, and the app stays where it is.
@@ -167,7 +176,8 @@ final class HomePresenter {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
           NSWorkspace.shared.open(url)
         }
-      })
+      },
+      fitHole: { [weak self] in self?.fitHole() })
     // with no display at all nothing is drawn; the next display change draws it
     guard let screen = NSScreen.screens.first(where: { isBuiltIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first
     else {
@@ -175,10 +185,13 @@ final class HomePresenter {
     }
     let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
     made.onKey = { [weak self] event in
-      let action = homeKeyAction(for: event, content: state.content)
+      let action = homeKeyAction(for: event, content: state.content, fitsHole: state.holeFit != nil)
       switch action {
       case .run(let step):
         self?.run(step)
+        return true
+      case .fitHole:
+        self?.fitHole()
         return true
       case .quit:
         NSApp.terminate(nil)
@@ -242,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     measure.onLeave = { [weak router] in router?.leave() }
     presenter.run = { [weak router] in router?.run($0) }
     self.measure = measure
+    presenter.fitHole = { [weak router] in router?.fitHole() }
     self.controller = controller
     self.router = router
   }

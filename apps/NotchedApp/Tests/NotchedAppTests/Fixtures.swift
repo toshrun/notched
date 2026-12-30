@@ -84,3 +84,19 @@ func temporaryFolder() throws -> URL {
 func files(in folder: URL) throws -> [String] {
   try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
 }
+
+/// A 16-inch built-in display at its default size, keyed `model`, with or without a reported rectangle: simulated
+/// facts, as no such Mac has been tested.
+func holeFacts(model: String, rectangle: Bool, scaled: Bool = false) -> DisplayFacts {
+  let geometry = DisplayGeometry(
+    panelWidth: 3472, panelHeight: 2266, framebufferWidth: scaled ? 3840 : 3472,
+    framebufferHeight: scaled ? 2506 : 2266,
+    pointWidth: scaled ? 1920 : 1736, pointHeight: scaled ? 1253 : 1133)
+  return DisplayFacts(
+    displayID: 0x7fff_ff02, isMain: true, isBuiltIn: true, name: "Built-in Liquid Retina XDR Display",
+    key: ProfileKey(
+      modelIdentifier: model, panelWidth: 3472, panelHeight: 2266, displayVendor: 1552, displayProduct: 1),
+    fingerprint: Fingerprint(
+      reportedNotch: rectangle ? Rect(x: 770, y: 0, width: 196, height: 32) : nil, scale: geometry.scale),
+    geometry: geometry)
+}

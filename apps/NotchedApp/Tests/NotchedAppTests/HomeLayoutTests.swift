@@ -38,6 +38,7 @@ private func longestModelIdentifier() throws -> String {
     ("no-built-in-display", home(.noBuiltInDisplay)),
     ("scaled", home(.scaled(display(mode: (3600, 2338), points: (1800, 1169))), published: [try publishedProfile()])),
     ("no-notch", home(.noNotch(display(notch: false)))),
+    ("hole-stated", home(.holeStated(holeFacts(model: "Mac17,10", rectangle: false)), model: "Mac17,10")),
     ("longest profile", home(.ready(long), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
     ("longest blocked", home(.noBuiltInDisplay, model: longestModel)),
     (
@@ -144,7 +145,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
       let expected: Int
       switch state.content {
       case .steps(_, let rows): expected = rows.count
-      case .blocked(let edge): expected = edge.opensDisplaySettings ? 1 : 0
+      case .blocked(let edge): expected = (edge.opensDisplaySettings ? 1 : 0) + (state.holeFit == nil ? 0 : 1)
       }
       #expect(buttons.count == expected, "\(name): \(buttons.count) buttons, not \(expected)")
       guard let first = buttons.first else { continue }
@@ -267,9 +268,8 @@ struct HomeStillTests {
     let folder = try #require(shotsFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let wanted = [
-      "profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled",
-      "measure-in-progress",
-      "measure-done",
+      "profile", "seed", "neither", "no-built-in-display", "screen-corners-unavailable", "scaled", "no-notch",
+      "hole-stated", "measure-in-progress", "measure-done",
     ]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))

@@ -1,6 +1,7 @@
 // The app's menu: ⌘Q quits Notched from home and from any step; File and Edit serve the Measure window. Nothing is saved on the way out: a seed or hole file is
 // written only by Return in Review.
 import AppKit
+import NotchFit
 
 @MainActor
 func makeAppMenu() -> NSMenu {
@@ -26,5 +27,6 @@ func makeAppMenu() -> NSMenu {
   edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
   edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
   editItem.submenu = edit
+  main.addItem(CardCommands.shared.menuItem())
   return main
 }
