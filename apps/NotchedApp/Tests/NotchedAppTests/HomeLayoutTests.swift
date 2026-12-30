@@ -5,6 +5,7 @@ import ImageIO
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import NotchedProfiles
 import Rigging
 import SwiftUI
@@ -40,8 +41,20 @@ private func longestModelIdentifier() throws -> String {
     ("no-built-in-display", home(.noBuiltInDisplay)),
     ("scaled", home(.scaled(display(mode: (3600, 2338), points: (1800, 1169))), published: [try publishedProfile()])),
     ("no-notch", home(.noNotch(display(notch: false)))),
+    ("hole-stated", home(.holeStated(holeFacts(model: "Mac17,10", rectangle: false)), model: "Mac17,10")),
     ("longest profile", home(.ready(long), published: [try publishedProfile()], seed: try seed("2026-12-20"))),
     ("longest blocked", home(.noBuiltInDisplay, model: longestModel)),
+    (
+      "measure-in-progress",
+      home(
+        .ready(display()), seed: try seed("2026-12-20"),
+        measure: MeasureHistory(
+          lastDate: "2026-12-28", unfinished: SavedSession(date: "2026-12-28", completed: 12, total: 80)))
+    ),
+    (
+      "measure-done",
+      home(.ready(display()), seed: try seed("2026-12-20"), measure: MeasureHistory(lastDate: "2026-12-28"))
+    ),
   ]
 }
 
@@ -148,7 +161,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
       let expected: Int
       switch state.content {
       case .steps(_, let rows): expected = rows.count
-      case .blocked(let edge): expected = edge.opensDisplaySettings ? 1 : 0
+      case .blocked(let edge): expected = (edge.opensDisplaySettings ? 1 : 0) + (state.holeFit == nil ? 0 : 1)
       }
       #expect(buttons.count == expected, "\(name): \(buttons.count) buttons, not \(expected)")
       guard let first = buttons.first else { continue }
@@ -161,6 +174,20 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
       let close = try #require(frames(of: card)[.close])
       #expect(abs(last.maxX - close.maxX) < 0.01, "\(name): the x and the buttons share a right edge")
     }
+  }
+
+  /// Measure's button is the leftmost, optional one: Measure, or Continue measuring when a session stopped short, and
+  /// the fit's buttons keep the places and the primary they had.
+  @Test @MainActor func measureHasTheLeftmostButtonAndSaysWhenItGoesOn() throws {
+    let plain = frames(of: HomeCard(state: home(.ready(display()))))
+    let measure = try #require(plain[.button("Measure")])
+    let corners = try #require(plain[.button("Fit corners")])
+    #expect(measure.maxX < corners.minX && abs(corners.minX - measure.maxX - 8) < 0.01)
+    let saved = SavedSession(date: "2026-12-28", completed: 12, total: 80)
+    let going = home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-28", unfinished: saved))
+    let found = frames(of: HomeCard(state: going))
+    #expect(found[.button("Continue measuring")] != nil && found[.button("Measure")] == nil)
+    #expect(found[.button("Fit outline")] != nil, "the fit's primary button stays")
   }
 
   @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {
@@ -190,9 +217,9 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   /// accessibility tree only for a running assistive client, so a unit test reads the labels the views are given.
   @Test @MainActor func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
-    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners"])
+    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners", "Measure"])
     #expect(ToastCard.closeLabel == "Close")
-    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners"])
+    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners", "Measure"])
   }
 
   /// A step whose button is long makes the row too wide for 448 pt: the card is wider by exactly the row and its
@@ -205,7 +232,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(width > HomeCard.width, "the card is \(width) pt")
     let found = frames(of: card)
     let buttons = found.filter { if case .button = $0.key { true } else { false } }.map(\.value)
-    #expect(buttons.count == 2)
+    #expect(buttons.count == 3)
     #expect(Set(buttons.map { $0.midY.rounded() }).count == 1, "the buttons wrapped")
     let first = try #require(buttons.min { $0.minX < $1.minX })
     let last = try #require(buttons.max { $0.maxX < $1.maxX })
@@ -258,7 +285,7 @@ struct HomeStillTests {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let wanted = [
       "profile", "seed", "neither", "corners-four", "corners-two", "corners-none", "no-built-in-display",
-      "screen-corners-unavailable", "scaled",
+      "screen-corners-unavailable", "scaled", "no-notch", "hole-stated", "measure-in-progress", "measure-done",
     ]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))
@@ -292,7 +319,8 @@ struct HomeStillTests {
     // Screen corners saves into a seed, so one is there; reading it back takes minutes in a debug build, so it is not
     _ = try saveSeed(try seed("2026-12-20"), in: seeds)
     let controller = AppController(
-      seeds: seeds, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) })
+      seeds: seeds, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) },
+      notifications: NotificationCenter())
     controller.start(display: display(), at: .screenCorners)
     let fit = try #require(controller.fit)
     for _ in 0..<8 where fit.model.session.stage == .screenCorners {

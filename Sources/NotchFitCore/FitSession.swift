@@ -57,6 +57,8 @@ public struct FitSession: Equatable, Sendable {
   public private(set) var target = Target.width
   /// Whether a notch or a hole is being fitted. Switching keeps both fits.
   public private(set) var kind = FitKind.notch
+  /// Whether only a hole is fitted: macOS reports no rectangle, so there is no notch to fit, and H switches to none.
+  public let holeOnly: Bool
   /// The hole fit, kept while a notch is fitted.
   public private(set) var hole: HoleFit
   /// Where the hole fit began.
@@ -131,6 +133,7 @@ public struct FitSession: Equatable, Sendable {
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
     self.outlineSource = outlineSource
+    holeOnly = false
     self.reported = reported
     self.start = start
     fit = start
@@ -141,6 +144,33 @@ public struct FitSession: Equatable, Sendable {
     self.hole = holeStart
     self.holeStart = holeStart
     self.replacesHoleFile = replacesHoleFile
+  }
+
+  /// A session that fits only a hole, for a display on which macOS reports no rectangle: it begins at the hole's Place,
+  /// H switches to no notch fit, and starting over comes back to Place. Nothing of a notch is saved from it.
+  /// - Parameters:
+  ///   - hole: the hole fit to start from (`HoleFit.startWithoutRectangle`, or the saved hole file's fit).
+  ///   - replacesHoleFile: whether a hole file for this display is already saved.
+  public init(holeOnly hole: HoleFit, replacesHoleFile: Bool = false) {
+    let centre = Double(hole.panelWidth) / 2
+    // nothing reported: an empty rectangle at the top of the centre line, which nothing reads
+    reported = Rect(x: centre, y: 0, width: 0, height: 0)
+    start = HandFit(panelWidth: hole.panelWidth, panelHeight: hole.panelHeight, halfWidth: 0, depth: 0)
+    fit = start
+    screenOutline = nil
+    savedCorners = nil
+    screenCorners = Self.screenCornerStarts(
+      screenOutline: nil, panelWidth: hole.panelWidth, panelHeight: hole.panelHeight)
+    seedUnread = false
+    startedFromSeed = false
+    outlineSource = nil
+    replacesSeed = false
+    holeOnly = true
+    self.hole = hole
+    holeStart = hole
+    self.replacesHoleFile = replacesHoleFile
+    kind = .hole
+    stage = .place
   }
 
   /// The step a key moves a value by: 1 px, or 4 px with shift.
@@ -197,7 +227,7 @@ public struct FitSession: Equatable, Sendable {
     case .blink:
       blinking.toggle()
     case .mode:
-      if stage == (kind == .notch ? .box : .place) { switchKind() }
+      if !holeOnly, stage == (kind == .notch ? .box : .place) { switchKind() }
     case .sides:
       if kind == .notch, [.box, .corners, .shoulders].contains(stage) {
         if fit.sides == .mirrored { fit.split() } else { fit.mirror(from: side) }
@@ -262,15 +292,15 @@ public struct FitSession: Equatable, Sendable {
   }
 
   /// Discards every value set since the start, each screen corner's nudge and decision included, and returns to the
-  /// first stage of the run: Box, or the first rounded corner for the screen corners run alone, which stays alone. What the session was
-  /// made from (the reported box, the starts, the screen outline, and the seed facts) is kept, so nothing is asked
-  /// again.
+  /// first stage of the run: Box, or the first rounded corner for the screen corners run alone, which stays alone.
+  /// What the session was made from (the reported box, the starts, the screen outline, and the seed facts) is kept, so
+  /// nothing is asked again.
   public mutating func startOver() {
     let alone = screenCornersAlone
     fit = start
-    stage = .box
+    stage = holeOnly ? .place : .box
     target = .width
-    kind = .notch
+    kind = holeOnly ? .hole : .notch
     hole = holeStart
     holeTarget = .move
     side = .right

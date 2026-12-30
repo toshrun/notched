@@ -5,16 +5,18 @@ import NotchFit
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 import NotchedProfiles
 
 /// A step the home screen runs alone, and comes back to.
 enum HomeStep: CaseIterable, Equatable, Sendable {
-  case notchOutline, screenCorners
+  case notchOutline, screenCorners, measure
 
   var title: String {
     switch self {
     case .notchOutline: "Notch outline"
     case .screenCorners: "Screen corners"
+    case .measure: "Measure"
     }
   }
 
@@ -23,6 +25,7 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Box, corners and shoulders, then the screen corners. Saves a seed."
     case .screenCorners: "The four corners of the screen alone, then Review."
+    case .measure: "Optional. Measure the outline with an observer's session, then read its report and inspect it."
     }
   }
 
@@ -31,17 +34,19 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     switch self {
     case .notchOutline: "Fit outline"
     case .screenCorners: "Fit corners"
+    case .measure: "Measure"
     }
   }
 
   /// What VoiceOver reads for its button: the step it runs.
-  var buttonLabel: String { "Fit \(title.lowercased())" }
+  var buttonLabel: String { self == .measure ? "Measure" : "Fit \(title.lowercased())" }
 
   /// The key that runs it from the home screen.
   var key: String {
     switch self {
     case .notchOutline: "1"
     case .screenCorners: "2"
+    case .measure: "3"
     }
   }
 
@@ -51,13 +56,17 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
   /// Why Screen corners cannot run with no seed saved: the corners are saved into it.
   static let noSeed = "Fit the notch outline first: the screen corners are saved in its seed."
 
-  /// Where the fit starts for it.
-  var stage: Stage {
+  /// Where the fit starts for it; nil for Measure, which is no stage of the fit.
+  var stage: Stage? {
     switch self {
     case .notchOutline: .box
     case .screenCorners: .screenCorners
+    case .measure: nil
     }
   }
+
+  /// The words on the button of Measure when a session stopped before its last answer, and its label for VoiceOver.
+  static let continueTitle = "Continue measuring"
 }
 
 /// A rung of the trust ladder, lit when the outline stands on it.
@@ -76,6 +85,13 @@ struct StepRow: Equatable, Sendable {
   /// Why the step cannot run now, in one line: the row is dimmed with it, and its button and key do nothing. Nil when it
   /// can run.
   var unavailableReason: String? = nil
+  /// What the row says of the step in place of its own words; nil to say them.
+  var detail: String? = nil
+  /// The step's button carries on a session that stopped before its last answer, in place of starting one.
+  var resumes = false
+
+  /// The words on the row's button, `title` for a step that starts.
+  func buttonTitle(_ title: String) -> String { resumes ? HomeStep.continueTitle : title }
 }
 
 struct HomeState: Equatable, Sendable {
@@ -97,10 +113,10 @@ struct HomeState: Equatable, Sendable {
     case blocked(EdgeCase)
 
     /// Quitting is the one next step: the steps cannot run, and neither Displays settings nor opening the lid would
-    /// bring them back. Return then quits, as the x does.
+    /// bring them back, and the hole fit is not offered as the next one. Return then quits, as the x does.
     var quitIsTheNextStep: Bool {
       guard case .blocked(let edge) = self else { return false }
-      return !edge.opensDisplaySettings && edge != .noBuiltInDisplay
+      return !edge.opensDisplaySettings && edge != .noBuiltInDisplay && edge != .holeStated
     }
   }
 
@@ -113,6 +129,8 @@ struct HomeState: Equatable, Sendable {
   /// The rung of the trust ladder the outline stands on; nil with no built-in display.
   var trust: ProfileStatus?
   var content: Content
+  /// The built-in display the hole fit can run on from the blocked card that offers it; nil when the card offers none.
+  var holeFit: DisplayFacts?
 
   /// The trust ladder, reported to validated, the outline's rung lit; empty with no built-in display.
   var ladder: [TrustRung] {
@@ -124,7 +142,12 @@ struct HomeState: Equatable, Sendable {
     switch source {
     case .published: "Profile published with Notched"
     case .seed: "A seed saved on this Mac. It answers before a published hand fit."
-    case .neither: "No profile or seed yet: only the rectangle macOS reports."
+    case .neither:
+      // on these cards macOS reports no rectangle, so there is nothing it reports to name
+      switch content {
+      case .blocked(.noNotch), .blocked(.holeStated): "No profile or seed yet, and macOS reports no cut-out."
+      default: "No profile or seed yet: only the rectangle macOS reports."
+      }
     case nil: "No built-in display, so no outline to name."
     }
   }
@@ -147,9 +170,11 @@ struct HomeState: Equatable, Sendable {
   ///     when each starts from a typical shape.
   init(
     verdict: DisplayVerdict, model: String, catalogue: ModelCatalogue?, macOS: String, published: [Profile],
-    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    seed: Profile?, holeSeed: Profile?, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    measure: MeasureHistory = .none
   ) {
     let display = verdict.display
+    holeFit = nil
     let model = display?.key.modelIdentifier ?? model
     name = catalogue?.model(model)?.name ?? "This Mac"
     var detailParts: [String] = [model]
@@ -186,9 +211,16 @@ struct HomeState: Equatable, Sendable {
           Self.cornersRow(
             saved: savedScreenCornersNote(in: seed ?? holeSeed),
             unavailableReason: !cornersCanStart ? HomeStep.noRoundedCorner : (seed == nil ? HomeStep.noSeed : nil)),
+          Self.measureRow(measure),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
-    case .noNotch: content = .blocked(.noNotch)
+    case .noNotch(let display):
+      content = .blocked(.noNotch)
+      // the hole fit needs the panel's own size, as every fit does; a scaled display offers none
+      holeFit = display.geometry.isNative ? display : nil
+    case .holeStated(let display):
+      content = .blocked(.holeStated)
+      holeFit = display
     case .scaled: content = .blocked(.scaled)
     }
   }
@@ -202,30 +234,53 @@ struct HomeState: Equatable, Sendable {
     return StepRow(step: .screenCorners, state: state, date: saved.date, unavailableReason: unavailableReason)
   }
 
+  /// Measure's row: optional until a session was run, then done on the day of the newest, or in progress when that one
+  /// stopped before its last answer, with the button to go on.
+  private static func measureRow(_ history: MeasureHistory) -> StepRow {
+    if let saved = history.unfinished {
+      return StepRow(
+        step: .measure, state: "in progress", date: saved.date,
+        detail: "A session stopped with \(saved.words). Go on from there.", resumes: true)
+    }
+    return StepRow(step: .measure, state: history.lastDate == nil ? "optional" : "done", date: history.lastDate)
+  }
+
   /// The home screen for this Mac now: its displays, the published profiles, the seeds in `seeds`, and the screen
   /// outline macOS reports.
   @MainActor
-  static func read(seeds: URL) -> HomeState {
-    let verdict = DisplayVerdict(displays: activeDisplayFacts())
+  static func read(seeds: URL) -> HomeState { read(displays: activeDisplayFacts(), seeds: seeds) }
+
+  /// The home screen for `displays`: the verdict on them, with a stated hole read from the catalogue, then
+  /// `read(verdict:seeds:...)`.
+  @MainActor
+  static func read(
+    displays: [DisplayFacts], seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
+    published: [Profile] = BundledProfiles.all
+  ) -> HomeState {
+    let verdict = DisplayVerdict(
+      displays: displays, statesHole: { BundledCatalogue.catalogue?.statesHole(for: $0.modelIdentifier) == true })
     let corners = verdict.display.flatMap { display in
       outlineStartingFit(of: display, seed: existingSeed(display.key, in: seeds)).map {
         ScreenCornerOrigin.corners(of: $0)
       }
     }
-    return read(verdict: verdict, seeds: seeds, screenCorners: corners)
+    return read(
+      verdict: verdict, seeds: seeds, model: model, macOS: macOS, published: published, screenCorners: corners,
+      measure: MeasureHistory.read())
   }
 
   /// The home screen for `verdict`, with the seed and hole fit read from `seeds`, and `screenCorners` the screen
   /// corners a fit starts from.
   static func read(
     verdict: DisplayVerdict, seeds: URL, model: String = hardwareModel(), macOS: String = macOSVersion(),
-    published: [Profile] = BundledProfiles.all, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil
+    published: [Profile] = BundledProfiles.all, screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
+    measure: MeasureHistory = .none
   ) -> HomeState {
     let key = verdict.display?.key
     return HomeState(
       verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: macOS, published: published,
       seed: key.flatMap { existingSeed($0, in: seeds) }, holeSeed: key.flatMap { existingHoleSeed($0, in: seeds) },
-      screenCorners: screenCorners)
+      screenCorners: screenCorners, measure: measure)
   }
 }
 
@@ -233,7 +288,7 @@ extension DisplayVerdict {
   /// The built-in display, when one is active.
   var display: DisplayFacts? {
     switch self {
-    case .ready(let d), .noNotch(let d), .scaled(let d): d
+    case .ready(let d), .noNotch(let d), .holeStated(let d), .scaled(let d): d
     case .noBuiltInDisplay: nil
     }
   }

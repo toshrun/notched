@@ -58,7 +58,7 @@ private struct StepRowView: View {
             .lineLimit(1).fixedSize()
         }
       }
-      Text(row.step.detail).font(.system(size: Size.secondary))
+      Text(row.detail ?? row.step.detail).font(.system(size: Size.secondary))
         .foregroundStyle(works ? Palette.secondary : Palette.faint)
         .fixedSize(horizontal: false, vertical: true)
       if let reason = row.unavailableReason {
@@ -71,19 +71,29 @@ private struct StepRowView: View {
 
 /// The home screen's buttons, on one row at the bottom right, the primary rightmost: a step's own, the first step's
 /// (Fit outline, the primary) rightmost, and Displays settings where the display is scaled. No row with none.
-private struct HomeButtons: View {
+struct HomeButtons: View {
   let content: HomeState.Content
   let run: (HomeStep) -> Void
   let openSettings: () -> Void
+  /// Whether the blocked card offers the hole fit.
+  var offersHole = false
+  var fitHole: () -> Void = {}
   /// The words on a step's button.
   var title: (HomeStep) -> String = \.buttonTitle
 
   var isEmpty: Bool {
     switch content {
     case .steps: false
-    case .blocked(let edge): !edge.opensDisplaySettings
+    case .blocked(let edge): !edge.opensDisplaySettings && !offersHole
     }
   }
+
+  /// The words on the hole fit's button.
+  static let holeTitle = "Fit hole"
+
+  /// Whether Fit hole is the filled button on the blocked card for `edge`: only where a source states a hole. Elsewhere
+  /// most people have no hole to fit, so it is plain, and keeps its key.
+  static func holeIsPrimary(on edge: EdgeCase) -> Bool { edge == .holeStated }
 
   /// The width the buttons take side by side, with the gaps between.
   @MainActor var rowWidth: Double { NSHostingView(rootView: buttons).fittingSize.width }
@@ -102,14 +112,18 @@ private struct HomeButtons: View {
         // the whole fit is the first thing to run, so its button is the primary, and the last
         ForEach(rows.reversed(), id: \.step) { row in
           KeyedButton(
-            title: title(row.step), key: row.step.key, primary: row.step == .notchOutline,
-            works: row.unavailableReason == nil, label: row.step.buttonLabel
+            title: row.buttonTitle(title(row.step)), key: row.step.key, primary: row.step == .notchOutline,
+            works: row.unavailableReason == nil, label: row.resumes ? HomeStep.continueTitle : row.step.buttonLabel
           ) { run(row.step) }
         }
       case .blocked(let edge):
         if edge.opensDisplaySettings {
           Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
             .fixedSize().cardPart(.button("Open Displays Settings"))
+        }
+        if offersHole {
+          KeyedButton(
+            title: Self.holeTitle, key: "1", primary: Self.holeIsPrimary(on: edge), label: "Fit hole", action: fitHole)
         }
       }
     }
@@ -121,6 +135,7 @@ struct HomeCard: View {
   var run: (HomeStep) -> Void
   var quit: () -> Void
   var openSettings: () -> Void
+  var fitHole: () -> Void
   /// This card's width: `Self.width`, or wider when its row of buttons does not fit in it. Measured once, here.
   let cardWidth: Double
   /// The words on a step's button: a step whose button is longer widens the card, as a step added later can.
@@ -128,15 +143,19 @@ struct HomeCard: View {
 
   @MainActor init(
     state: HomeState, run: @escaping (HomeStep) -> Void = { _ in }, quit: @escaping () -> Void = {},
-    openSettings: @escaping () -> Void = {}, buttonTitle: @escaping (HomeStep) -> String = \.buttonTitle
+    openSettings: @escaping () -> Void = {}, fitHole: @escaping () -> Void = {},
+    buttonTitle: @escaping (HomeStep) -> String = \.buttonTitle
   ) {
     self.buttonTitle = buttonTitle
     self.state = state
     self.run = run
     self.quit = quit
     self.openSettings = openSettings
+    self.fitHole = fitHole
     cardWidth = Self.width(
-      forButtons: HomeButtons(content: state.content, run: { _ in }, openSettings: {}, title: buttonTitle).rowWidth)
+      forButtons: HomeButtons(
+        content: state.content, run: { _ in }, openSettings: {}, offersHole: state.holeFit != nil, title: buttonTitle
+      ).rowWidth)
   }
 
   /// The card's width, while its row of buttons fits in it; a row that no longer fits makes the card wider.
@@ -148,7 +167,9 @@ struct HomeCard: View {
   private let clearOfTheX = CardCloseButton.side + CardCloseButton.clearance
 
   var body: some View {
-    let buttons = HomeButtons(content: state.content, run: run, openSettings: openSettings, title: buttonTitle)
+    let buttons = HomeButtons(
+      content: state.content, run: run, openSettings: openSettings, offersHole: state.holeFit != nil, fitHole: fitHole,
+      title: buttonTitle)
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       VStack(alignment: .leading, spacing: 3) {
         // the x is at the top right: the title keeps clear of it
@@ -197,21 +218,26 @@ struct HomeCard: View {
 /// What a key does on the home screen.
 enum HomeKeyAction: Equatable {
   case run(HomeStep)
+  /// The hole fit, from a blocked card that offers it.
+  case fitHole
   case quit
 }
 
 /// The action of the key with `characters` (`keyCode` for Return and Esc) on a home screen showing `content`: a step's
-/// key runs it while the steps show and its row can run; Esc quits, and Return too where Quit is the next step. A
+/// key runs it while the steps show and its row can run; the hole fit's key, 1, runs it where the blocked card offers it
+/// (`fitsHole`), and Return too on the card of a stated hole; Esc quits, and Return too where Quit is the next step. A
 /// key held down does nothing (`isRepeat`): Esc held to leave a step must not quit the app once home shows.
 func homeKeyAction(
-  keyCode: UInt16, characters: String?, isRepeat: Bool = false, content: HomeState.Content
+  keyCode: UInt16, characters: String?, isRepeat: Bool = false, content: HomeState.Content, fitsHole: Bool = false
 ) -> HomeKeyAction? {
   if isRepeat { return nil }
   switch keyCode {
   case 53: return .quit
   case 36, 76:
+    if fitsHole, content == .blocked(.holeStated) { return .fitHole }
     return content.quitIsTheNextStep ? .quit : nil
   default:
+    if fitsHole, case .blocked = content { return characters == "1" ? .fitHole : nil }
     guard case .steps(_, let rows) = content, let step = HomeStep.allCases.first(where: { $0.key == characters }),
       rows.first(where: { $0.step == step })?.unavailableReason == nil
     else { return nil }
@@ -221,9 +247,10 @@ func homeKeyAction(
 
 /// The action of the key `event` on a home screen showing `content`: its key code, characters and whether it is held
 /// down, read as `homeKeyAction(keyCode:characters:isRepeat:content:)` reads them.
-func homeKeyAction(for event: NSEvent, content: HomeState.Content) -> HomeKeyAction? {
+func homeKeyAction(for event: NSEvent, content: HomeState.Content, fitsHole: Bool = false) -> HomeKeyAction? {
   homeKeyAction(
-    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, isRepeat: event.isARepeat, content: content)
+    keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, isRepeat: event.isARepeat, content: content,
+    fitsHole: fitsHole)
 }
 
 /// The home screen's window: borderless and clear, no shadow, the card's own size, hung under the notch as an edge

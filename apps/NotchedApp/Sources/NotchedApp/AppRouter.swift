@@ -6,6 +6,7 @@ import NotchFit
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedMeasure
 
 /// The command line: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in DIR
 /// instead of the default seeds folder.
@@ -54,6 +55,7 @@ final class AppRouter {
   private let hideHome: @MainActor () -> Void
   private let startStep: @MainActor (DisplayFacts, Stage) -> Void
   private let bringToFront: @MainActor () -> Void
+  private let startMeasure: @MainActor (Bool) -> Void
   /// `notched://fit` came before the home screen showed.
   private var fitRequested = false
 
@@ -63,11 +65,13 @@ final class AppRouter {
   ///   - hideHome: takes it away while a step runs.
   ///   - startStep: starts the fit on a display at a stage.
   ///   - bringToFront: puts the app in front of other apps, as a link asks.
+  ///   - startMeasure: opens Measure, carrying on the saved session when asked.
   init(
     readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void,
     hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void,
-    bringToFront: @escaping @MainActor () -> Void
+    bringToFront: @escaping @MainActor () -> Void, startMeasure: @escaping @MainActor (Bool) -> Void = { _ in }
   ) {
+    self.startMeasure = startMeasure
     self.readHome = readHome
     self.showHome = showHome
     self.hideHome = hideHome
@@ -86,10 +90,22 @@ final class AppRouter {
 
   /// Runs `step` from a home screen whose steps show; anything else is ignored.
   func run(_ step: HomeStep) {
-    guard case .home(let state) = screen, case .steps(let display, _) = state.content else { return }
+    guard case .home(let state) = screen, case .steps(let display, let rows) = state.content else { return }
     screen = .step(step)
     hideHome()
-    startStep(display, step.stage)
+    if let stage = step.stage {
+      startStep(display, stage)
+    } else {
+      startMeasure(rows.first { $0.step == step }?.resumes ?? false)
+    }
+  }
+
+  /// Runs the hole fit from a home screen whose blocked card offers it; anything else is ignored.
+  func fitHole() {
+    guard case .home(let state) = screen, let display = state.holeFit else { return }
+    screen = .step(.notchOutline)
+    hideHome()
+    startStep(display, .place)
   }
 
   /// A step was left, saved or not: home, read again.
@@ -125,17 +141,21 @@ final class AppRouter {
   }
 }
 
-/// The router over `controller`: a step it runs starts the fit, and every way out of the fit comes back home.
+/// The router over `controller` and `startMeasure`: a fit step starts the fit, Measure opens its window (carrying the saved
+/// session on when asked, or when the saved card's button asks), and every way out of either comes back home.
 @MainActor
 func assemble(
-  controller: AppController, readHome: @escaping @MainActor () -> HomeState,
+  controller: AppController, startMeasure: @escaping @MainActor (Bool) -> Void,
+  readHome: @escaping @MainActor () -> HomeState,
   showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void, hideHome: @escaping @MainActor () -> Void,
   bringToFront: @escaping @MainActor () -> Void
 ) -> AppRouter {
   let router = AppRouter(
     readHome: readHome, showHome: showHome, hideHome: hideHome,
-    startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront)
+    startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront,
+    startMeasure: startMeasure)
   controller.onLeave = { [weak router] in router?.leave() }
+  controller.onOpenMeasure = { [weak router] in router?.run(.measure) }
   return router
 }
 
@@ -144,6 +164,7 @@ func assemble(
 final class HomePresenter {
   private var window: HomeWindow?
   var run: (HomeStep) -> Void = { _ in }
+  var fitHole: () -> Void = {}
 
   /// Shows `state` on a new window: in front, the app is activated and the window takes the keyboard; in place, the
   /// window takes the old one's place in the window order and is the app's key window, and the app stays where it is.
@@ -155,7 +176,8 @@ final class HomePresenter {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
           NSWorkspace.shared.open(url)
         }
-      })
+      },
+      fitHole: { [weak self] in self?.fitHole() })
     // with no display at all nothing is drawn; the next display change draws it
     guard let screen = NSScreen.screens.first(where: { isBuiltIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first
     else {
@@ -163,10 +185,13 @@ final class HomePresenter {
     }
     let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
     made.onKey = { [weak self] event in
-      let action = homeKeyAction(for: event, content: state.content)
+      let action = homeKeyAction(for: event, content: state.content, fitsHole: state.holeFit != nil)
       switch action {
       case .run(let step):
         self?.run(step)
+        return true
+      case .fitHole:
+        self?.fitHole()
         return true
       case .quit:
         NSApp.terminate(nil)
@@ -210,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var router: AppRouter?
   private let presenter = HomePresenter()
   private var controller: AppController?
+  private var measure: MeasureStep?
 
   init(options: LaunchOptions) {
     self.options = options
@@ -220,10 +246,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let handle = options.handle
     let controller = AppController(seeds: seeds, handle: { contributorHandle(remembering: handle) })
     let presenter = presenter
+    let measure = MeasureStep()
     let router = assemble(
-      controller: controller, readHome: { HomeState.read(seeds: seeds) }, showHome: { presenter.show($0, $1) },
+      controller: controller, startMeasure: { [weak measure] in measure?.show(resume: $0) },
+      readHome: { HomeState.read(seeds: seeds) },
+      showHome: { presenter.show($0, $1) },
       hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
+    measure.onLeave = { [weak router] in router?.leave() }
     presenter.run = { [weak router] in router?.run($0) }
+    self.measure = measure
+    presenter.fitHole = { [weak router] in router?.fitHole() }
     self.controller = controller
     self.router = router
   }
