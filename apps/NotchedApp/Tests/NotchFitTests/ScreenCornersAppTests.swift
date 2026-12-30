@@ -219,7 +219,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let (image, found) = try captionInk()
     let ink = try #require(found, "the panel draws no caption")
     #expect((2.0...4.0).contains(ScreenCornerPanel.captionGap))
-    // the crop's last row is the lowest flat grey in the picture; the render pads the panel by 20 pt, 40 px
+    // the crop's last row is the lowest slack grey in the picture; the render pads the panel by 20 pt, 40 px
     let cropBottom = try #require(try cropRows(image), "the crop's glass is drawn").upperBound
     // from the crop to the first ink, in points: the gap, and the room a line of 11 pt text keeps above its digits
     let gap = (Double(ink.minY) - Double(cropBottom)) / 2
