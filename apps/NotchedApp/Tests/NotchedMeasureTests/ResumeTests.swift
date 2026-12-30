@@ -166,7 +166,7 @@ struct MeasureStepTests {
       NSApp.appearance = NSAppearance(named: .aqua)
       let before = NSApp.appearance
       defer { NSApp.appearance = nil }
-      let step = MeasureStep(defaults: defaults)
+      let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
       var left = 0
       step.onLeave = { left += 1 }
       step.show()
@@ -187,7 +187,7 @@ struct MeasureStepTests {
       let suite = "NotchedMeasureTests.step.\(UUID().uuidString)"
       let defaults = try #require(UserDefaults(suiteName: suite))
       defer { defaults.removePersistentDomain(forName: suite) }
-      let step = MeasureStep(defaults: defaults)
+      let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
       var left = 0
       step.onLeave = { left += 1 }
       step.show()

@@ -394,6 +394,7 @@ struct DisplayPauseTests {
         status: .seed, scope: .device,
         measurements: [Measurement(method: .probe, version: "0.1.0", date: "2026-11-07", contributor: "t")]
       ).sealed())
+    // the caller's storage root
     let model = AppModel(
       defaults: defaults, readDisplay: { reader.reading }, notifications: centre,
       stage: { input, _, _ in

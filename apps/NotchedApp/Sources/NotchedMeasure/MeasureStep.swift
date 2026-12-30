@@ -51,13 +51,17 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Called once the window is gone, every way out: the window closed, or the step left.
   public var onLeave: @MainActor () -> Void = {}
   private let defaults: UserDefaults
+  private let notifications: NotificationCenter
   private var window: NSWindow?
   private var model: AppModel?
   private var appearanceBefore: NSAppearance?
 
-  /// - Parameter defaults: where the step keeps its settings between launches.
-  public init(defaults: UserDefaults = .standard) {
+  /// - Parameters:
+  ///   - defaults: where the step keeps its settings between launches.
+  ///   - notifications: the centre the step's model listens on for display changes; `.default` in the app.
+  public init(defaults: UserDefaults = .standard, notifications: NotificationCenter = .default) {
     self.defaults = defaults
+    self.notifications = notifications
   }
 
   /// Every window the step opens is dark, whatever the system's appearance: its window with its title bar, the stage,
@@ -74,7 +78,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     appearanceBefore = NSApp.appearance
     Self.applyAppearance()
     MeasureSettings.carryOver(from: MeasureSettings.oldDomain, into: defaults)
-    let model = AppModel(defaults: defaults)
+    let model = AppModel(defaults: defaults, notifications: notifications)
     self.model = model
     let host = NSHostingController(rootView: ContentView(model: model).frame(minWidth: 760, minHeight: 620))
     let made = NSWindow(contentViewController: host)
