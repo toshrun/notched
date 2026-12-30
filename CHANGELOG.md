@@ -8,6 +8,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Added
 
+- **A Results screen shows what each saved file is good for (#144).** The home screen's fourth step, Results (key 4), lists this Mac's seed, hole fit, measured profile and visual check records, each with one line on what it is good for; a file that cannot be read is a row with its reason. Reveal in Finder selects them, and Start over asks once, lists the files it removes (the seed, hole file, `.previous` copies, probe answers and check records), and keeps published profiles, a measured profile and Measure's session logs. The README quick start takes a person from install to a saved seed in the app alone, and the docs name one app.
 - **The hole fit opens on a Mac that reports no notch (#185).** Where macOS reports no rectangle, the Notched app's card offers Fit hole (key 1): on a Mac17,10 to Mac17,13, whose source states a hole, the card says so, Fit hole is the filled button and Return presses it; on any other Mac the person says so by pressing it, and the button is plain. The card says macOS reports no cut-out. The fit starts from a 40 px circle centred near the top, H switches to no notch fit, and the result goes to the `.hole.json` file, never the seed. A hole fit on such a Mac goes on while the display's mode is the one it began with, and pauses when the mode or presence changes (#182). Not verified on real hardware.
 
 ### Changed

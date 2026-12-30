@@ -73,13 +73,13 @@ tar xzf notched-0.5.0-macos-arm64.tar.gz
 
 Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests. The Notched app, which holds Measure, targets macOS 15 and is built there too. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
 
-## Signing the apps
+## Signing the app
 
 `apps/NotchedApp/scripts/build-app.sh` signs the app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. The app needs no permissions, and does not capture the screen. Build and open it from its folder:
 
 [`docs/checking.md`](docs/checking.md#build-notched) owns the build command.
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes its seeds under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 
@@ -101,7 +101,7 @@ The checks below need a Mac with a notch.
 
 ### Measure step
 
-Build the app signed (see [Signing the apps](#signing-the-apps)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
+Build the app signed (see [Signing the app](#signing-the-app)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ Build the app signed (see [Signing the apps](#signing-the-apps)), open it, and p
 
 ### NotchFit in the Notched app
 
-Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
+Build Notched signed (see [Signing the app](#signing-the-app)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
 
 | Check | How | Expected |
 | --- | --- | --- |
