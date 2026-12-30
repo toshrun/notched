@@ -35,7 +35,7 @@ import Testing
     #expect(
       rows(state) == [
         StepRow(step: .notchOutline, state: "done", date: "2026-12-20"),
-        StepRow(step: .screenCorners, state: "not saved yet"),
+        StepRow(step: .screenCorners, state: "not set yet"),
         StepRow(step: .measure, state: "optional"),
       ])
   }
@@ -46,6 +46,47 @@ import Testing
     #expect(state.trust == .seed && lit(state) == [.seed])
     #expect(state.profileID == nil)
     #expect(rows(state)?.first == StepRow(step: .notchOutline, state: "done", date: "2026-12-20"))
+  }
+
+  /// A seed with `corners` saved on `day` by the Screen corners step alone, over a notch fitted on 2026-12-01.
+  private func seedWith(corners: PanelCorners?, on day: String) throws -> Profile {
+    try seed("2026-12-01").savingScreenCorners(corners, date: day, contributor: "tester")
+  }
+
+  private let round = PanelCorner(curve: .circular, radius: 60)
+
+  /// With four, two, and no corners saved, the home row says how many are set and gives the day they were saved; the
+  /// notch's own day does not move with them.
+  @Test func theScreenCornersRowSaysHowManyAreSetAndWhen() throws {
+    let four = PanelCorners(topLeft: round, topRight: round, bottomLeft: .square, bottomRight: round)
+    let two = PanelCorners(topLeft: round, bottomRight: .square)
+    for (corners, state) in [(four, "4 of 4 set"), (two, "2 of 4 set"), (nil, "none set")] as [(PanelCorners?, String)]
+    {
+      let saved = try seedWith(corners: corners, on: "2026-12-20")
+      let shown = try #require(rows(home(.ready(display()), seed: saved)))
+      #expect(shown[0] == StepRow(step: .notchOutline, state: "done", date: "2026-12-01"), "\(state)")
+      #expect(shown[1] == StepRow(step: .screenCorners, state: state, date: "2026-12-20"), "\(state)")
+    }
+    // a seed that never stated corners has no day to give for them
+    #expect(rows(home(.ready(display()), seed: try seed("2026-12-01")))?[1].date == nil)
+  }
+
+  /// A whole fit saves its corners with it, on the fit's own day.
+  @Test func cornersSavedWithTheFitAreDatedByTheFit() throws {
+    var wholeFit = try seed("2026-12-05")
+    wholeFit.panel = PanelConstruction(corners: PanelCorners(topLeft: round, topRight: round))
+    let row = try #require(rows(home(.ready(display()), seed: wholeFit))?[1])
+    #expect(row == StepRow(step: .screenCorners, state: "2 of 4 set", date: "2026-12-05"))
+  }
+
+  /// With no seed the row says so and does not run: the corners are saved into the seed.
+  @Test func screenCornersNeedASeedToSaveInto() throws {
+    let none = home(.ready(display()))
+    #expect(rows(none)?[1].unavailableReason == HomeStep.noSeed)
+    #expect(homeKeyAction(keyCode: 19, characters: "2", content: none.content) == nil)
+    let seeded = home(.ready(display()), seed: try seed("2026-12-01"))
+    #expect(rows(seeded)?[1].unavailableReason == nil)
+    #expect(homeKeyAction(keyCode: 19, characters: "2", content: seeded.content) == .run(.screenCorners))
   }
 
   @Test func theNewestOfTheSeedAndTheHoleFitDatesTheFit() throws {
@@ -93,7 +134,8 @@ import Testing
     #expect(state.trust == .reported && lit(state) == [.reported])
     #expect(
       rows(state) == [
-        StepRow(step: .notchOutline, state: "not done yet"), StepRow(step: .screenCorners, state: "not saved yet"),
+        StepRow(step: .notchOutline, state: "not done yet"),
+        StepRow(step: .screenCorners, state: "not set yet", unavailableReason: HomeStep.noSeed),
         StepRow(step: .measure, state: "optional"),
       ])
   }
@@ -105,15 +147,15 @@ import Testing
     #expect(
       rows(square) == [
         StepRow(step: .notchOutline, state: "not done yet"),
-        StepRow(step: .screenCorners, state: "not saved yet", unavailableReason: HomeStep.noRoundedCorner),
+        StepRow(step: .screenCorners, state: "not set yet", unavailableReason: HomeStep.noRoundedCorner),
         StepRow(step: .measure, state: "optional"),
       ])
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: square.content) == nil)
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: square.content) == .run(.notchOutline))
     var oneRound = squareCorners
     oneRound[.bottomLeft] = .typical
-    let round = home(.ready(display()), screenCorners: oneRound)
-    #expect(rows(round)?[1] == StepRow(step: .screenCorners, state: "not saved yet"))
+    let round = home(.ready(display()), seed: try seed("2026-12-20"), screenCorners: oneRound)
+    #expect(rows(round)?[1] == StepRow(step: .screenCorners, state: "not set yet"))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: round.content) == .run(.screenCorners))
   }
 

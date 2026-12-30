@@ -22,9 +22,11 @@ import Testing
     folder = try temporaryFolder()
     screens = [fitted]
     let box = Box()
+    // Screen corners saves into a seed, so one is there; reading it back takes minutes in a debug build, so it is not
+    if stage == .screenCorners { _ = try saveSeed(try seed("2026-12-01"), in: folder) }
     controller = AppController(
-      seeds: folder, handle: { "tester" }, showsWindows: false, displays: { box.screens },
-      notifications: centre)
+      seeds: folder, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) },
+      displays: { box.screens }, notifications: centre)
     box.rig = self
     self.box = box
     controller.onLeave = { [unowned self] in leaves += 1 }

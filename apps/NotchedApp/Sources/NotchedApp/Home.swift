@@ -53,6 +53,9 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
   /// Why Screen corners cannot run on a screen whose every corner macOS reports square: no corner to fit.
   static let noRoundedCorner = "Every screen corner is square: nothing to fit."
 
+  /// Why Screen corners cannot run with no seed saved: the corners are saved into it.
+  static let noSeed = "Fit the notch outline first: the screen corners are saved in its seed."
+
   /// Where the fit starts for it; nil for Measure, which is no stage of the fit.
   var stage: Stage? {
     switch self {
@@ -196,7 +199,7 @@ struct HomeState: Equatable, Sendable {
     }
     switch verdict {
     case .ready(let display):
-      let done = [seed, holeSeed].compactMap { $0?.measurements.map(\.date).max() }.max()
+      let done = [seed, holeSeed].compactMap { $0.flatMap(notchFitDate(of:)) }.max()
       // the fit would start Screen corners on the first rounded corner, so with none it cannot
       let cornersCanStart = FitSession.hasRoundedScreenCorner(
         screenOutline: screenCorners, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
@@ -205,10 +208,9 @@ struct HomeState: Equatable, Sendable {
         [
           done.map { StepRow(step: .notchOutline, state: "done", date: $0) }
             ?? StepRow(step: .notchOutline, state: "not done yet"),
-          // no file holds screen corners yet, so there is no date to show for them
-          StepRow(
-            step: .screenCorners, state: "not saved yet",
-            unavailableReason: cornersCanStart ? nil : HomeStep.noRoundedCorner),
+          Self.cornersRow(
+            saved: savedScreenCornersNote(in: seed ?? holeSeed),
+            unavailableReason: !cornersCanStart ? HomeStep.noRoundedCorner : (seed == nil ? HomeStep.noSeed : nil)),
           Self.measureRow(measure),
         ])
     case .noBuiltInDisplay: content = .blocked(.noBuiltInDisplay)
@@ -221,6 +223,15 @@ struct HomeState: Equatable, Sendable {
       holeFit = display
     case .scaled: content = .blocked(.scaled)
     }
+  }
+
+  /// The Screen corners row: how many corners the saved file states, and the day they were saved.
+  static func cornersRow(saved: SavedScreenCornersNote?, unavailableReason: String?) -> StepRow {
+    guard let saved else {
+      return StepRow(step: .screenCorners, state: "not set yet", unavailableReason: unavailableReason)
+    }
+    let state = saved.set == 0 ? "none set" : "\(saved.set) of 4 set"
+    return StepRow(step: .screenCorners, state: state, date: saved.date, unavailableReason: unavailableReason)
   }
 
   /// Measure's row: optional until a session was run, then done on the day of the newest, or in progress when that one

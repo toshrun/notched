@@ -83,8 +83,8 @@ func everyCard() -> [(name: String, session: FitSession)] {
     var detail = review
     _ = detail.press(.refine)
     add("detail \(tag)", detail)
-    // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review has one Home (⏎ esc)
-    // and the line that says nothing is saved
+    // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review saves the corners and
+    // asks before Home
     var alone = replacing(outline: outline)
     alone.start(at: .screenCorners)
     add("screen corners alone \(tag)", alone)

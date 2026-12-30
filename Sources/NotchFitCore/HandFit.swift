@@ -18,6 +18,10 @@ public let outlineFitVersion = "0.3.0"
 /// The version recorded for the `macos-bezel-path` measurement: the tool version that read and fitted the outline.
 public let outlineReadVersion = "0.1.0"
 
+/// The version recorded for the `hand-fit` measurement a save of the screen corners alone adds to a seed: it dates the
+/// corners and leaves the notch's own date as it was.
+public let screenCornersFitVersion = "0.4.0"
+
 /// Whether a fit's sides are tied together or set separately.
 public enum Sides: Equatable, Sendable {
   /// Both sides take every value; the notch is symmetric about the centre line.

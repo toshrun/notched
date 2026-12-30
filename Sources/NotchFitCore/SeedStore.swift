@@ -86,3 +86,31 @@ public enum SavedSeedNote {
 public func savedScreenCorners(seed: Profile?, holeFile: Profile?) -> PanelCorners? {
   seed == nil ? holeFile?.panel?.corners : seed?.panel?.corners
 }
+
+/// What a saved file says of the screen corners: how many it states, and the day they were last saved.
+public struct SavedScreenCornersNote: Equatable, Sendable {
+  /// The corners the file states: round or square, never one left out.
+  public var set: Int
+  /// YYYY-MM-DD; nil when the file says no day for them.
+  public var date: String?
+
+  public init(set: Int, date: String?) {
+    self.set = set
+    self.date = date
+  }
+}
+
+/// What `profile` says of the screen corners, or nil with no profile, or when it states none and no save of them says
+/// so. The day is the fit's when the corners were saved with it, or the save of the corners alone.
+public func savedScreenCornersNote(in profile: Profile?) -> SavedScreenCornersNote? {
+  guard let profile else { return nil }
+  let set = profile.panel?.corners?.named.filter { $0.corner != nil }.count ?? 0
+  let alone = profile.measurements.filter { $0.isScreenCornersSave }.map(\.date).max()
+  if set > 0 { return SavedScreenCornersNote(set: set, date: alone ?? profile.measurements.map(\.date).max()) }
+  return alone.map { SavedScreenCornersNote(set: 0, date: $0) }
+}
+
+/// The day the notch in `profile` was last fitted: the saves of the screen corners alone leave it as it was.
+public func notchFitDate(of profile: Profile) -> String? {
+  profile.measurements.filter { !$0.isScreenCornersSave }.map(\.date).max()
+}
