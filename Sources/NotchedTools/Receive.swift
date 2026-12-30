@@ -58,9 +58,14 @@ extension Operations {
     }
     guard values.count <= 1 else { throw refuse("the text holds a second profile") }
     guard let document = values.first else { throw refuse("the text holds no profile") }
+    // a path written with JSON escapes (`\/Users\/`) reads as one only once parsed
+    if strings(in: document).contains(where: { s in pathMarkers.contains { s.contains($0) } }) {
+      throw refuse("the profile names a file path, which a published profile never holds")
+    }
     guard let object = document.objectValue else { throw refuse("the text holds JSON that is not a profile") }
     if let schema = object["schema"]?.stringValue, !Profile.supportedSchemaVersions.contains(schema) {
-      throw refuse("the text holds \(documentKind(schema: schema)) (schema \(schema)), not a profile")
+      // the schema is the stranger's own text: at most 64 characters of it are named
+      throw refuse("the text holds \(documentKind(schema: schema)) (schema \(schema.prefix(64))), not a profile")
     }
     let report: ProfileReport
     do {
@@ -111,12 +116,21 @@ extension Operations {
     return (profile.joined(separator: "\n"), digest)
   }
 
-  /// What a document of another schema is, in words.
+  /// What a document of another schema is, in words. The catalogue is named by its schema's prefix: the catalogue's
+  /// types stay out of every tool but `models` and `validate`, which a test of the catalogue holds.
   static func documentKind(schema: String) -> String {
     if ReportedGeometry.schemaNames.contains(schema) { return "a reported-geometry record" }
     if schema == VisualCheck.schemaName { return "a visual check" }
-    if schema == ModelCatalogue.schemaName { return "a model catalogue" }
+    if schema.hasPrefix("model-catalogue/") { return "a model catalogue" }
     return "another kind of document"
+  }
+
+  /// Every string of `value`, keys included, at any depth.
+  static func strings(in value: JSONValue) -> [String] {
+    if let s = value.stringValue { return [s] }
+    if let a = value.arrayValue { return a.flatMap(strings(in:)) }
+    if let o = value.objectValue { return o.flatMap { [$0.key] + strings(in: $0.value) } }
+    return []
   }
 
   /// Writes the received profile into `folder` as `<id>.json`, and, when an entry is needed, adds it to the folder's

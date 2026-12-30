@@ -73,6 +73,25 @@ private func refusal(_ text: [UInt8], published: [Profile] = []) throws -> Strin
     let message = try refusal(try bytes(record))
     #expect(message.contains("a reported-geometry record (schema reported-geometry/2), not a profile"), "\(message)")
     #expect(try refusal(Array(#"{"schema": "profile/9"}"#.utf8)).contains("another kind of document"))
+    let catalogue = packageRoot.appendingPathComponent("Sources/NotchedProfiles/Catalogue/models.json").path
+    #expect(try refusal(try bytes(catalogue)).contains("a model catalogue (schema model-catalogue/1), not a profile"))
+  }
+
+  /// A refusal that names the stranger's own text is still one sentence on one line.
+  @Test func aRefusalNamingTheTextIsOneSentence() throws {
+    let message = try refusal(Array(#"{"schema": "first. Second sentence\nthird line"}"#.utf8))
+    #expect(message.contains("(schema first; Second sentence third line)"), "\(message)")
+  }
+
+  /// A path written with JSON escapes is a path once read, in any string of the profile.
+  @Test(arguments: [#"\/Users\/someone\/x"#, #"\u002fhome\u002fsomeone"#, #"C:\\x"#])
+  func anEscapedPathIsRefused(_ escaped: String) throws {
+    let text = String(decoding: try bytes(seedPath), as: UTF8.self)
+    let withPath = text.replacingOccurrences(of: #""contributor": "test""#, with: #""contributor": "\#(escaped)""#)
+    #expect(withPath != text)
+    #expect(
+      try refusal(Array(withPath.utf8))
+        == "refused: the profile names a file path, which a published profile never holds")
   }
 
   @Test(arguments: ["/Users/someone/seed.json", "/home/someone/x", "~/x", #"C:\\x"#, "/private/var/x", "/tmp/x"])
