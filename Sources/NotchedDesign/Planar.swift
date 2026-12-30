@@ -244,22 +244,41 @@ public func winding<S>(_ p: Point<S>, _ loops: [Loop<S>]) -> Int {
 /// The largest distance from any vertex or edge midpoint of `a` to the nearest point of `b`, and back: the
 /// symmetric Hausdorff distance between two sets of loops, sampled at vertices and midpoints.
 public func hausdorff<S>(_ a: [Loop<S>], _ b: [Loop<S>], closed: Bool = true) -> Double {
-  func oneWay(_ from: [Loop<S>], _ to: [Loop<S>]) -> Double {
+  farthestPoint(a, b, closed: closed).distance
+}
+
+/// The symmetric Hausdorff distance `hausdorff(_:_:closed:)` gives, and the sample point that reaches it: a vertex or
+/// an edge midpoint of `a` or of `b`, whichever lies farthest from the other. The point is nil when no sample reaches
+/// a distance above 0, or when one side has no segment, where the distance is infinite (0 when both are empty).
+public func farthestPoint<S>(_ a: [Loop<S>], _ b: [Loop<S>], closed: Bool = true) -> (
+  distance: Double, point: Point<S>?
+) {
+  func oneWay(_ from: [Loop<S>], _ to: [Loop<S>]) -> (Double, Point<S>?) {
     let index = Boundary(loops: to, closed: closed, cell: 2)
-    guard index.count > 0 else { return from.isEmpty ? 0 : .infinity }
+    guard index.count > 0 else { return (from.isEmpty ? 0 : .infinity, nil) }
     var worst = 0.0
+    var at: Point<S>?
+    func sample(_ p: Point<S>) {
+      let d = index.nearest(p.x, p.y).distance
+      if d > worst {
+        worst = d
+        at = p
+      }
+    }
     for loop in from {
       let m = closed ? loop.count : loop.count - 1
       for i in loop.indices {
-        worst = max(worst, index.nearest(loop[i].x, loop[i].y).distance)
+        sample(loop[i])
         if i < m {
           let a = loop[i]
           let b = loop[(i + 1) % loop.count]
-          worst = max(worst, index.nearest((a.x + b.x) / 2, (a.y + b.y) / 2).distance)
+          sample(Point(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2))
         }
       }
     }
-    return worst
+    return (worst, at)
   }
-  return max(oneWay(a, b), oneWay(b, a))
+  let there = oneWay(a, b)
+  let back = oneWay(b, a)
+  return back.0 > there.0 ? (back.0, back.1) : (there.0, there.1)
 }

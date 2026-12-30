@@ -52,9 +52,7 @@ public struct ReportedComparison: Equatable, Sendable {
     height = (y1 - y0) - rectangle.height
   }
 
-  static func describe(_ k: ProfileKey) -> String {
-    "model \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), vendor \(k.displayVendor), product \(k.displayProduct)"
-  }
+  static func describe(_ k: ProfileKey) -> String { k.described }
 
   /// The comparison as JSON: the profile, the record, and `difference`; no verdict.
   public var json: JSONValue {
