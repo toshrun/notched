@@ -87,6 +87,22 @@ The digest is the SHA-256 of the compact canonical JSON of the record without `d
 
 A record holds no serial number, host name, user name, home or other path, machine identifier, or date. A command that makes one reads the display's mode and properties and never changes the mode. A record of this Mac is made by running `notched report`.
 
+## Published profile in use
+
+A display can have more than one published profile: a second hand fit, or a measured profile beside a seed. `Sources/NotchedProfiles/Profiles/preferred.json` names, for a display, the id of the one in use:
+
+```json
+{
+  "preferred": [
+    "Mac17,2-3024x1964-hand-fit-2026-11-07"
+  ]
+}
+```
+
+The ids are sorted, one a line; the display is the named profile's own. The named profile is used for its display, whatever the status or date of the others; a display with no entry uses its most trusted profile. `preferred.json` is not a profile: every reader of a folder of profiles skips the file of that name, and `scripts/embed-profiles.sh` compiles it into `NotchedCore`, so `ScreenShape`, `Notch`, `doctor`, `models`, and the MCP server choose alike. A person's own seed still answers before the published profile in use when that one is a `seed`, and a published `measured` or better in use still wins over any seed (see [Seeds](agents.md#seeds)).
+
+A display needs an entry when two of its published profiles have the same status, since the date no longer decides, or when their outlines disagree. A test fails without it, and when an entry names no published profile or a display has two. Two outlines agree when the largest distance between them, the symmetric Hausdorff distance sampled at every vertex and edge midpoint of both, is at most 1.5 panel pixels: two units of one model differ by about a pixel. `notched compare-profiles` gives that distance, the part of the outline where it is, and the differences in width, height, lower corners, shoulders, and screen corners. `notched receive` writes the entry that keeps the published profile in use whenever a submitted one would need it, so a new outline never takes over until the owner changes that line. Two outlines are never averaged, and two that agree raise no status.
+
 ## Hand fit
 
 Schema 0.3's `hand-fit` method records a shape set by eye against the housing, with no camera and no reduction:
