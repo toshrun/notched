@@ -547,6 +547,14 @@ private let smallVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 8
   let hole = row(.holeFit, "Mac17,2-3024x1964.hole.json", "hole fit", date: "2026-12-21")
   let measured = row(.measured, "Mac17,2-3024x1964-measured-2026-12-24.json", "measured", date: "2026-12-24")
   let check = row(.check, "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json", "1 of 2 fit", date: "2026-12-22")
+  // Visual Check names a record `<profile-id>.<date>.<handle>.check.json`: one file per check, each of its own date
+  let checks = [
+    ("2026-12-22", "1 of 2 fit"), ("2026-12-23", "2 of 2 fit"), ("2026-12-26", "1 of 2 fit"),
+    ("2026-12-29", "2 of 2 fit"),
+  ]
+  .map { (date: String, state: String) in
+    row(.check, "Mac17,2-3024x1964-hand-fit-2026-12-20.\(date).tester.check.json", state, date: date)
+  }
   let broken = row(
     .measured, "Mac17,2-3024x1964-measured-2026-12-24.json", "unreadable",
     why: "Mac17,2-3024x1964-measured-2026-12-24.json is not a valid profile: schema: a required field is missing")
@@ -555,7 +563,7 @@ private let smallVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 8
     ("one", make([seed])),
     ("every", make([seed, hole, measured, check])),
     ("unreadable", make([seed, broken])),
-    ("many", make([seed, hole, measured, check, check, check, check])),
+    ("many", make([seed, hole, measured] + checks)),
     ("long name", make([row(.seed, long, "seed", date: "2026-12-20")])),
     ("asking", make([seed, hole, check], removal: [seed.file, hole.file, check.file], asking: true)),
     ("notice", make([seed], notice: "Not removed: Mac17,2-3024x1964.json: you cannot remove it.")),
