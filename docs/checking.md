@@ -6,7 +6,7 @@ The commands assume `notched` is installed ([Install](install.md)) and are run f
 
 ## One-time setup
 
-Notched is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
+Notched, the one app, is signed with a stable certificate. It needs no permission: it draws on the screen and reads display facts, and never captures the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
 Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
@@ -20,7 +20,7 @@ Run `security find-identity -v -p codesigning` first. The build scripts sign wit
 
    The listing has a numbered line with the certificate's hash and `"Notched Development"` in quotes, and ends with the number of valid identities found.
 
-To remove the certificate and its key later, once neither app is built any more:
+To remove the certificate and its key later, once Notched is built no more:
 
 ```sh
 security delete-identity -c "Notched Development"
@@ -40,7 +40,7 @@ Build Notched with the certificate's name:
 built build/Notched.app
 ```
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen that runs NotchFit's notch fit and screen corners. Open it at the home screen, or at the fit:
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen with four steps: the notch outline and the screen corners of the fit, Measure, and Results. Open it at the home screen, or at the fit:
 
 ```sh
 open apps/NotchedApp/build/Notched.app
@@ -51,7 +51,22 @@ notched fit
 
 ### Measure
 
-Notched Measure is the home screen's last step, optional, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+Notched Measure is an optional step of the home screen, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+
+### Results
+
+Results (key 4) lists what the other steps saved for this Mac's built-in display, each file with one line on what it is good for:
+
+| File | Good for |
+|---|---|
+| Seed | Answers for this Mac before a published hand fit, and the start of a Measure session |
+| Hole fit | Starts a Measure session on a display with a hole, and never stands as the outline |
+| Measured profile | What Measure exported, which goes to review with `notched contribute` |
+| Visual check | Records how the outline sat on this screen, and never changes the profile it checks |
+
+The seed and the hole fit are the files in the seeds folder named for this display. A measured profile is a valid profile of this display above `seed` in `~/Library/Application Support/Notched/measured`, beside the seeds folder: save Measure's export there, and not in the seeds folder, where every `notched` command skips it and names it in a warning. A profile there that is no more than a seed, or is another display's, is not listed. A visual check is a record in `~/Library/Application Support/Notched/checks`. A file that cannot be read is a row of its own, with the reason, and the row says whether Start over removes it: it does for a seed, hole fit or visual check, and keeps a measured profile. With no file saved, the screen says so.
+
+Reveal in Finder (key R) selects the files. Start over (key S) asks once, on the same card, and lists the files it removes: this display's seed and hole file, the `.previous` copies kept beside them, the probe's answers, and its visual checks. It keeps profiles published with Notched, a measured profile, and Measure's session logs, which are the evidence a profile stands on. Esc keeps everything; Return removes the listed files and returns to the home screen, read again. Where no file could be removed, the card stays and names the file and why.
 
 ## Display conditions
 
@@ -143,7 +158,7 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 notched fit
 ```
 
-Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (the Measure step shares it; the handle, glass and other settings of the old Notched Measure app, kept under `com.iamramtin.notched.measure`, are copied over the first time Measure opens, never over a value already there); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
+Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (the Measure step shares it; a handle, glass and other settings that Notched Measure saved under `com.iamramtin.notched.measure` before it became a step are copied over the first time Measure opens, never over a value already there); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Goal: every violet mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
 2. **Corners.** Goal: every violet mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.

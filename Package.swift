@@ -30,7 +30,7 @@ var targets: [Target] = [
   // pictures built in memory (and, on macOS, encoded by ImageIO) for tests; not a product
   .target(name: "NotchedTestSupport", dependencies: ["NotchedCore", "NotchedDesign"], path: "Tests/Support"),
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
-  .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
+  .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedProfiles"]),
   .testTarget(
     name: "NotchFitCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore", "NotchedTestSupport"]),
   .testTarget(
@@ -86,7 +86,8 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
 targets += [
   .target(name: "Notched", dependencies: umbrellaDependencies),
   .testTarget(
-    name: "ScreenShapeTests", dependencies: ["Notched", "NotchedCore", "NotchFitCore", "NotchedProfiles"],
+    name: "ScreenShapeTests",
+    dependencies: ["Notched", "NotchedCore", "NotchFitCore", "NotchedProfiles", "NotchedTestSupport"],
     path: "Tests/ScreenShapeTests"),
   .target(name: "NotchedTools", dependencies: toolsDependencies),
   // the `notched` command; a module named notched would share its build folder with Notched on a case-insensitive disk

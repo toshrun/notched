@@ -19,7 +19,7 @@ private struct TrustLadder: View {
 }
 
 /// A button with its key: its keycap shows while the key works. One that cannot work now is dimmed, with no keycap.
-private struct KeyedButton: View {
+struct KeyedButton: View {
   let title: String
   let key: String
   var primary = false
@@ -41,31 +41,50 @@ private struct KeyedButton: View {
   }
 }
 
-/// A step's row: only words. Its title and state chip, the day it was last done as meta at the top right, what it fits
-/// under them, and the reason it cannot run now, when it cannot, under what it fits.
-private struct StepRowView: View {
-  let row: StepRow
+/// A row of the card: only words. Its title and state chip, the day as meta at the top right, what it is under them,
+/// the file's name under that when it has one, and the reason it cannot be used, when it cannot, last.
+struct CardRow: View {
+  let title: String
+  let state: String
+  var date: String? = nil
+  let detail: String
+  var file: String? = nil
+  var reason: String? = nil
   var body: some View {
-    let works = row.unavailableReason == nil
+    let works = reason == nil
     VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 8) {
-        Text(row.step.title).font(.system(size: Size.body, weight: .semibold))
+        Text(title).font(.system(size: Size.body, weight: .semibold))
           .foregroundStyle(works ? Palette.paper : Palette.faint).lineLimit(1).fixedSize()
-        StateChip(row.state)
+        StateChip(state)
         Spacer(minLength: 0)
-        if let date = row.date {
+        if let date {
           Text(date).font(.system(size: Size.caption)).foregroundStyle(Palette.secondary).monospacedDigit()
             .lineLimit(1).fixedSize()
         }
       }
-      Text(row.detail ?? row.step.detail).font(.system(size: Size.secondary))
-        .foregroundStyle(works ? Palette.secondary : Palette.faint)
+      Text(detail).font(.system(size: Size.secondary)).foregroundStyle(works ? Palette.secondary : Palette.faint)
         .fixedSize(horizontal: false, vertical: true)
-      if let reason = row.unavailableReason {
+      if let file {
+        // one line, as the name is one word: too long, it loses its middle, never its end
+        Text(file).font(.system(size: Size.caption, design: .monospaced)).foregroundStyle(Palette.faint)
+          .lineLimit(1).truncationMode(.middle)
+      }
+      if let reason {
         Text(reason).font(.system(size: Size.secondary)).foregroundStyle(Palette.paper)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
+  }
+}
+
+/// A step's row: its title, state, day, and what it fits, with the reason it cannot run now when it cannot.
+private struct StepRowView: View {
+  let row: StepRow
+  var body: some View {
+    CardRow(
+      title: row.step.title, state: row.state, date: row.date, detail: row.detail ?? row.step.detail,
+      reason: row.unavailableReason)
   }
 }
 
@@ -266,7 +285,7 @@ final class HomeWindow: NSWindow {
 
   /// The window for `card` on a display whose frame is `screen` and whose frame below the menu bar is `visible`, made
   /// and placed, not shown.
-  static func make(_ card: HomeCard, screen: CGRect, visible: CGRect) -> HomeWindow {
+  static func make<Card: View>(_ card: Card, screen: CGRect, visible: CGRect) -> HomeWindow {
     let hosting = NSHostingView(rootView: card)
     let size = hosting.fittingSize
     let window = HomeWindow(

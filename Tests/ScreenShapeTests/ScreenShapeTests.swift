@@ -2,6 +2,7 @@ import Foundation
 import Notched
 import NotchedCore
 import NotchedProfiles
+import NotchedTestSupport
 import Testing
 
 #if canImport(QuartzCore)
@@ -114,6 +115,30 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
       key: key, geometry: geometry, reportedNotch: reported, profiles: [seed, measured], allowSeed: true)
     #expect(shape.trust == .measured(errorPixels: 0.4))
     #expect(shape.profileID == measured.id)
+  }
+
+  /// A later hand fit of the same display that disagrees, added beside the published one with the entry `receive`
+  /// writes, changes nothing `ScreenShape` returns; without the entry the later one would be used, as the date
+  /// decided before.
+  @Test func aLaterHandFitThatDisagreesKeepsTheShape() throws {
+    let a = try syntheticSeed()
+    let b = try movedOutward(a, by: 3, id: "test-later-hand-fit", date: "2026-12-01") { $0.kind == .corner }
+    func shape(_ profiles: [Profile], _ preferred: Set<String>) -> ScreenShape {
+      ScreenShape(
+        key: key, geometry: geometry, reportedNotch: reported, profiles: profiles, allowSeed: true,
+        preferred: preferred)
+    }
+    let before = shape([a], [])
+    let after = shape([a, b], [a.id])
+    #expect(after.profileID == a.id && after.profileDigest == a.digest && after.trust == before.trust)
+    #expect(after.visibleOutline() == before.visibleOutline() && !before.visibleOutline().isEmpty)
+    #expect(after.cutoutOutline() == before.cutoutOutline())
+    let unguarded = shape([a, b], [])
+    #expect(unguarded.profileID == b.id && unguarded.cutoutOutline() != before.cutoutOutline())
+    let model = ScreenShape.answer(
+      identifier: key.modelIdentifier, mode: nil, allowSeed: true, published: [a, b], catalogue: nil,
+      preferred: [a.id])
+    #expect(model.shape?.profileID == a.id)
   }
 
   @Test func trustIsOrdered() {

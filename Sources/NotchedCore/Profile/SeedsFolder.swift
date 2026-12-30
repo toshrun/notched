@@ -86,16 +86,20 @@ extension SeedsFolder {
   }
 }
 
-/// `published` and the `seeds`, with the one rule for which answers: a person's own seed answers before a published
-/// profile at `seed`, which is dropped for that display, since both are only hand fits; a published profile at
-/// `measured` or better wins over any seed, so a seed for that display is dropped. Whatever the dates. A published
-/// profile below `seed` (`reported`) never outranks a seed. Seeds of one display keep their order, and the newest is
-/// then the most trusted.
-public func addingSeeds(_ seeds: [Profile], to published: [Profile]) -> [Profile] {
+/// `published` and the `seeds`, with the one rule for which answers: a person's own seed answers before the published
+/// profile in use for its display (`mostTrusted(_:for:preferred:)`) when that one is a `seed`, and then every published
+/// profile of that display at `seed` or better is dropped, since the one in use is only a hand fit; when the profile in
+/// use is `measured` or better, it wins over any seed, and a seed for that display is dropped. Whatever the dates. A
+/// published profile below `seed` (`reported`) never outranks a seed. Seeds of one display keep their order, and the
+/// newest is then the most trusted. With no entry in `preferred`, the profile in use is the most trusted one.
+public func addingSeeds(
+  _ seeds: [Profile], to published: [Profile], preferred: Set<String> = PreferredProfiles.published
+) -> [Profile] {
   let kept = seeds.filter { seed in
-    !published.contains { $0.key == seed.key && $0.status > seed.status }
+    guard let inUse = mostTrusted(published, for: seed.key, preferred: preferred) else { return true }
+    return inUse.status <= seed.status
   }
   return published.filter { profile in
-    !(profile.status == .seed && kept.contains { $0.key == profile.key })
+    !(profile.status >= .seed && kept.contains { $0.key == profile.key })
   } + kept
 }

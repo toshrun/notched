@@ -47,6 +47,11 @@ public struct ProfileKey: Equatable, Hashable, Sendable {
     self.displayVendor = displayVendor
     self.displayProduct = displayProduct
   }
+
+  /// The display in words: `model Mac17,2, panel 3024×1964, vendor 1552, product 41227`.
+  public var described: String {
+    "model \(modelIdentifier), panel \(panelWidth)×\(panelHeight), vendor \(displayVendor), product \(displayProduct)"
+  }
 }
 
 /// What macOS reported when the profile was made, for matching it to a display.

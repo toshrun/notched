@@ -18,11 +18,11 @@ public enum ReleaseAssets {
   /// Why a profile with no cut-out has no outline or picture.
   static let noneReason = "cutout kind none: no contour"
 
-  /// Whether a file of a folder is a profile file: a `.json` file other than a digests file, and not a dot-file
-  /// (Finder writes `.DS_Store`). The release command reads its source folder and `check` reads a written set by this
-  /// one rule.
+  /// Whether a file of a folder is a profile file: a `.json` file other than a digests file and `preferred.json`, and
+  /// not a dot-file (Finder writes `.DS_Store`). The release command reads its source folder and `check` reads a
+  /// written set by this one rule.
   public static func isProfileSource(_ name: String) -> Bool {
-    !name.hasPrefix(".") && name.hasSuffix(".json") && !name.hasSuffix(".digests.json")
+    !name.hasPrefix(".") && isProfileFileName(name) && !name.hasSuffix(".digests.json")
   }
 
   /// What the set of `sources` (a file name and the file's bytes each) holds: per profile `<id>.json` (the source

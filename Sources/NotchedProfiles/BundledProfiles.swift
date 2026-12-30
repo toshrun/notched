@@ -61,8 +61,8 @@ public enum BundledProfiles {
     return report.profile
   }
 
-  /// The published profile for the display with `key`: the most trusted, then the most recently measured; nil when
-  /// none is published for it.
+  /// The published profile in use for the display with `key`: the one `preferred.json` names, else the most trusted,
+  /// then the most recently measured; nil when none is published for it.
   public static func profile(for key: ProfileKey) -> Profile? { mostTrusted(all, for: key) }
 
   private final class Marker {}
