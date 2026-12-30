@@ -133,7 +133,8 @@ private let unreadableText = "{ this is not a profile"
     _ = try saveSeed(try seed("2026-12-20"), in: support.seeds)
     try support.write(unreadableText, to: "Mac17,2-3024x1964.hole.json", in: support.seeds)
     try support.write(unreadableText, to: "Mac17,2-3024x1964-measured-2026-12-24.json", in: support.measured)
-    try support.write(unreadableText, to: "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json", in: support.checks)
+    try support.write(
+      unreadableText, to: "Mac17,2-3024x1964-hand-fit-2026-12-20.2026-12-22.tester.check.json", in: support.checks)
     let state = support.read()
     #expect(state.rows.map(\.kind) == [.seed, .holeFit, .measured, .check])
     #expect(state.rows.map(\.state) == ["seed", "unreadable", "unreadable", "unreadable"])
@@ -178,7 +179,7 @@ private let unreadableText = "{ this is not a profile"
     try support.saveSeeds()
     try support.saveProbe()
     // a valid profile of this display that is no more than a seed is a copy, not a result of its own
-    let copy = try Data(try seed("2026-12-18").fileBytes())
+    let copy = Data(try seed("2026-12-18").fileBytes())
     try FileManager.default.createDirectory(at: support.measured, withIntermediateDirectories: true)
     try copy.write(to: support.measured.appendingPathComponent("Mac17,2-3024x1964.backup.json"))
     try support.write(unreadableText, to: "Mac99,9-100x100.json", in: support.seeds)
@@ -546,7 +547,8 @@ private let smallVisible = CGRect(x: 0, y: 80, width: 1470, height: 956 - 38 - 8
   let seed = row(.seed, "Mac17,2-3024x1964.json", "seed", date: "2026-12-20")
   let hole = row(.holeFit, "Mac17,2-3024x1964.hole.json", "hole fit", date: "2026-12-21")
   let measured = row(.measured, "Mac17,2-3024x1964-measured-2026-12-24.json", "measured", date: "2026-12-24")
-  let check = row(.check, "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json", "1 of 2 fit", date: "2026-12-22")
+  let check = row(
+    .check, "Mac17,2-3024x1964-hand-fit-2026-12-20.2026-12-22.tester.check.json", "1 of 2 fit", date: "2026-12-22")
   // Visual Check names a record `<profile-id>.<date>.<handle>.check.json`: one file per check, each of its own date
   let checks = [
     ("2026-12-22", "1 of 2 fit"), ("2026-12-23", "2 of 2 fit"), ("2026-12-26", "1 of 2 fit"),
@@ -608,7 +610,7 @@ extension Support {
     #expect(
       asking.removedNames == [
         "Mac17,2-3024x1964.json", "Mac17,2-3024x1964.hole.json",
-        "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json",
+        "Mac17,2-3024x1964-hand-fit-2026-12-20.2026-12-22.tester.check.json",
       ])
     #expect(
       ResultsState.kept == [
@@ -620,6 +622,10 @@ extension Support {
   /// Many records never push the buttons past the bottom of the smallest display: the card stops growing at the cap.
   @Test @MainActor func manyRowsDoNotGrowTheCardPastTheCap() throws {
     let states = try everyResults()
+    // each row is a file of its own, as the folder holds it: a repeated file is no state the app can show
+    for (name, state) in states {
+      #expect(Set(state.rows.map(\.file)).count == state.rows.count, "\(name): two rows name one file")
+    }
     let height = { (s: ResultsState) in NSHostingView(rootView: ResultsCard(state: s)).fittingSize.height }
     let many = try #require(states.first { $0.name == "many" }?.state)
     #expect(many.hiddenCount == 2)
