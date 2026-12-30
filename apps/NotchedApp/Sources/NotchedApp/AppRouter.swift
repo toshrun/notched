@@ -40,6 +40,20 @@ enum HomePlacement: Equatable {
   case inPlace
 }
 
+/// What the Results screen needs of the world: the files read for a display, the card drawn, Finder, and the removal.
+/// Each stands in for an effect, so a test replaces it.
+struct ResultsPorts {
+  /// The files saved for the display `key` of the Mac named `name`.
+  var read: @MainActor (_ name: String, _ key: ProfileKey) -> ResultsState = { name, key in
+    ResultsState(name: name, key: key, rows: [], removal: [])
+  }
+  var show: @MainActor (ResultsState) -> Void = { _ in }
+  /// Selects the files in Finder.
+  var reveal: @MainActor ([URL]) -> Void = { _ in }
+  /// Removes the files; the failures, one line each, empty when every one went.
+  var remove: @MainActor ([URL]) -> [String] = { _ in [] }
+}
+
 @MainActor
 final class AppRouter {
   enum Screen: Equatable {
@@ -47,6 +61,8 @@ final class AppRouter {
     case launching
     case home(HomeState)
     case step(HomeStep)
+    /// The files saved for the display, and whether Start over asks.
+    case results(ResultsState)
   }
 
   private(set) var screen = Screen.launching
@@ -56,6 +72,7 @@ final class AppRouter {
   private let startStep: @MainActor (DisplayFacts, Stage) -> Void
   private let bringToFront: @MainActor () -> Void
   private let startMeasure: @MainActor (Bool) -> Void
+  private let results: ResultsPorts
   /// `notched://fit` came before the home screen showed.
   private var fitRequested = false
 
@@ -66,12 +83,15 @@ final class AppRouter {
   ///   - startStep: starts the fit on a display at a stage.
   ///   - bringToFront: puts the app in front of other apps, as a link asks.
   ///   - startMeasure: opens Measure, carrying on the saved session when asked.
+  ///   - results: reads, draws, reveals and removes what the Results screen shows.
   init(
     readHome: @escaping @MainActor () -> HomeState, showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void,
     hideHome: @escaping @MainActor () -> Void, startStep: @escaping @MainActor (DisplayFacts, Stage) -> Void,
-    bringToFront: @escaping @MainActor () -> Void, startMeasure: @escaping @MainActor (Bool) -> Void = { _ in }
+    bringToFront: @escaping @MainActor () -> Void, startMeasure: @escaping @MainActor (Bool) -> Void = { _ in },
+    results: ResultsPorts = ResultsPorts()
   ) {
     self.startMeasure = startMeasure
+    self.results = results
     self.readHome = readHome
     self.showHome = showHome
     self.hideHome = hideHome
@@ -91,6 +111,10 @@ final class AppRouter {
   /// Runs `step` from a home screen whose steps show; anything else is ignored.
   func run(_ step: HomeStep) {
     guard case .home(let state) = screen, case .steps(let display, let rows) = state.content else { return }
+    if step == .results {
+      openResults(of: state.name, display)
+      return
+    }
     screen = .step(step)
     hideHome()
     if let stage = step.stage {
@@ -98,6 +122,51 @@ final class AppRouter {
     } else {
       startMeasure(rows.first { $0.step == step }?.resumes ?? false)
     }
+  }
+
+  /// Shows the files saved for `display`, read now, in place of the home screen.
+  private func openResults(of name: String, _ display: DisplayFacts) {
+    let state = results.read(name, display.key)
+    screen = .results(state)
+    hideHome()
+    results.show(state)
+  }
+
+  /// Leaves the Results screen for the home screen, read again.
+  func closeResults() {
+    guard case .results = screen else { return }
+    refreshHome(.front)
+  }
+
+  /// Selects the files of the Results screen in Finder; with none, nothing.
+  func reveal() {
+    guard case .results(let state) = screen, !state.rows.isEmpty else { return }
+    results.reveal(state.files)
+  }
+
+  /// Start over: the first call asks, on the card, what it removes and keeps; the next removes it and comes home read
+  /// again. A removal that fails in part stays on the Results screen, read again, and says which file and why.
+  func startOver() {
+    guard case .results(let state) = screen, state.canStartOver else { return }
+    guard state.asking else { return showResults(state.asking(true)) }
+    let failures = results.remove(state.removal)
+    guard failures.isEmpty else {
+      var again = results.read(state.name, state.key)
+      again.notice = "Not removed: " + failures.joined(separator: " ")
+      return showResults(again)
+    }
+    refreshHome(.front)
+  }
+
+  /// Start over's question answered no: the files stay, and the list shows again.
+  func keepFiles() {
+    guard case .results(let state) = screen, state.asking else { return }
+    showResults(state.asking(false))
+  }
+
+  private func showResults(_ state: ResultsState) {
+    screen = .results(state)
+    results.show(state)
   }
 
   /// Runs the hole fit from a home screen whose blocked card offers it; anything else is ignored.
@@ -130,7 +199,7 @@ final class AppRouter {
     switch screen {
     case .launching: fitRequested = true
     // `run` starts nothing unless home shows the steps
-    case .home, .step: run(.notchOutline)
+    case .home, .step, .results: run(.notchOutline)
     }
   }
 
@@ -148,12 +217,12 @@ func assemble(
   controller: AppController, startMeasure: @escaping @MainActor (Bool) -> Void,
   readHome: @escaping @MainActor () -> HomeState,
   showHome: @escaping @MainActor (HomeState, HomePlacement) -> Void, hideHome: @escaping @MainActor () -> Void,
-  bringToFront: @escaping @MainActor () -> Void
+  bringToFront: @escaping @MainActor () -> Void, results: ResultsPorts = ResultsPorts()
 ) -> AppRouter {
   let router = AppRouter(
     readHome: readHome, showHome: showHome, hideHome: hideHome,
     startStep: { [weak controller] in controller?.start(display: $0, at: $1) }, bringToFront: bringToFront,
-    startMeasure: startMeasure)
+    startMeasure: startMeasure, results: results)
   controller.onLeave = { [weak router] in router?.leave() }
   controller.onOpenMeasure = { [weak router] in router?.run(.measure) }
   return router
@@ -165,6 +234,32 @@ final class HomePresenter {
   private var window: HomeWindow?
   var run: (HomeStep) -> Void = { _ in }
   var fitHole: () -> Void = {}
+  /// Answers a key or button of the Results screen.
+  var resultsAction: (ResultsKeyAction) -> Void = { _ in }
+
+  /// Shows the Results screen on a new window, in place of whichever window shows now; the app is already in front.
+  func showResults(_ state: ResultsState) {
+    let card = ResultsCard(state: state, act: { [weak self] in self?.resultsAction($0) })
+    guard let screen = NSScreen.screens.first(where: { isBuiltIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first
+    else {
+      return
+    }
+    let made = HomeWindow.make(card, screen: screen.frame, visible: screen.visibleFrame)
+    made.onKey = { [weak self] event in
+      guard
+        let action = resultsKeyAction(
+          keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, isRepeat: event.isARepeat,
+          state: state)
+      else { return false }
+      self?.resultsAction(action)
+      return true
+    }
+    let old = window
+    window = made
+    NSApp.activate(ignoringOtherApps: true)
+    made.makeKeyAndOrderFront(nil)
+    old?.orderOut(nil)
+  }
 
   /// Shows `state` on a new window: in front, the app is activated and the window takes the keyboard; in place, the
   /// window takes the old one's place in the window order and is the app's key window, and the app stays where it is.
@@ -251,11 +346,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       controller: controller, startMeasure: { [weak measure] in measure?.show(resume: $0) },
       readHome: { HomeState.read(seeds: seeds) },
       showHome: { presenter.show($0, $1) },
-      hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) })
+      hideHome: { presenter.hide() }, bringToFront: { NSApp.activate(ignoringOtherApps: true) },
+      results: ResultsPorts(
+        read: { ResultsState.read(name: $0, key: $1, seeds: seeds) }, show: { presenter.showResults($0) },
+        reveal: { NSWorkspace.shared.activateFileViewerSelecting($0) }, remove: { ResultsState.remove($0) }))
     measure.onLeave = { [weak router] in router?.leave() }
     presenter.run = { [weak router] in router?.run($0) }
     self.measure = measure
     presenter.fitHole = { [weak router] in router?.fitHole() }
+    presenter.resultsAction = { [weak router] action in
+      switch action {
+      case .home: router?.closeResults()
+      case .reveal: router?.reveal()
+      case .startOver: router?.startOver()
+      case .keep: router?.keepFiles()
+      }
+    }
     self.controller = controller
     self.router = router
   }
