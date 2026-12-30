@@ -511,6 +511,22 @@ extension Support {
     #expect(height(two) > height(fewer))
   }
 
+  /// The card draws `removedNames` and `kept` line by line (the height test above), so these are its text: every file
+  /// it removes by name, and what it keeps in words.
+  @Test @MainActor func theQuestionNamesEachRemovedFileAndWhatItKeeps() throws {
+    let asking = try #require(try everyResults().first { $0.name == "asking" }?.state)
+    #expect(
+      asking.removedNames == [
+        "Mac17,2-3024x1964.json", "Mac17,2-3024x1964.hole.json",
+        "Mac17,2-3024x1964-hand-fit-2026-12-20.tester.check.json",
+      ])
+    #expect(
+      ResultsState.kept == [
+        "Profiles published with Notched.", "A measured profile.",
+        "Measure's session logs: they are the evidence a profile stands on.",
+      ])
+  }
+
   @Test @MainActor func aRowGrowsTheCardByItsLines() throws {
     let states = try everyResults()
     let height = { (s: ResultsState) in NSHostingView(rootView: ResultsCard(state: s)).fittingSize.height }

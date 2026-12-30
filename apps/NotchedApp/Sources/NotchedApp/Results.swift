@@ -83,6 +83,9 @@ struct ResultsState: Equatable, Sendable {
     "Measure's session logs: they are the evidence a profile stands on.",
   ]
 
+  /// The lines the Start over card lists as removed: each file's name.
+  var removedNames: [String] { removal.map(\.lastPathComponent) }
+
   /// This state asking, or not.
   func asking(_ asks: Bool) -> ResultsState {
     var copy = self

@@ -61,8 +61,8 @@ struct ResultsCard: View {
       TagPill(text: "Start over")
       Text("Remove these files?").font(.system(size: Size.heading, weight: .semibold))
       VStack(alignment: .leading, spacing: 2) {
-        ForEach(state.removal, id: \.self) { url in
-          Text(url.lastPathComponent).font(.system(size: Size.caption, design: .monospaced))
+        ForEach(state.removedNames, id: \.self) { name in
+          Text(name).font(.system(size: Size.caption, design: .monospaced))
             .lineLimit(1).truncationMode(.middle)
         }
       }
