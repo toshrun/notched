@@ -1,6 +1,6 @@
-// The Screen corners stage's violet curves, drawn over the whole screen so each lies on the glass's own corner, on a flat
-// grey patch with a large arrow pointing at the corner being fitted. The window ignores the pointer and keys; the fit
-// window above it takes them.
+// The Screen corners stage's yellow curves, drawn over the whole screen so each lies on the glass's own corner, on a
+// slack grey patch with a large arrow pointing at the corner being fitted. The window ignores the pointer and keys; the
+// fit window above it takes them.
 import AppKit
 import NotchFitCore
 import NotchedCore
@@ -12,8 +12,8 @@ final class ScreenCornersWindow: NSWindow {
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// One 1 px line per corner in the mark colour: the active corner's, and each confirmed rounded corner's. Under them a
-/// flat grey patch round the active corner, and over them an arrow in the accent pointing at it.
+/// One 1 px line per corner in the fit line's yellow: the active corner's, and each confirmed rounded corner's. Under
+/// them a slack grey patch round the active corner, and over them an arrow in the same yellow pointing at it.
 @MainActor
 final class ScreenCornersView: NSView {
   /// The arrow's shaft width, the head's length and the head's width, in points.
@@ -54,7 +54,7 @@ final class ScreenCornersView: NSView {
         fromPanel: Point(
           x: Double(guides.patch.x + guides.patch.width), y: Double(guides.patch.y + guides.patch.height)))
       grey.frame = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
-      grey.backgroundColor = Palette.screenGreyCG
+      grey.backgroundColor = Palette.slackCG
       layer?.addSublayer(grey)
       patch = grey
     }
@@ -67,7 +67,7 @@ final class ScreenCornersView: NSView {
       let l = CAShapeLayer()
       l.path = path
       l.fillColor = nil
-      l.strokeColor = Palette.accentCG
+      l.strokeColor = Palette.fitLineCG
       // 1 panel px
       l.lineWidth = 1 / CGFloat(layout.scale)
       layer?.addSublayer(l)
@@ -77,7 +77,7 @@ final class ScreenCornersView: NSView {
       let l = CAShapeLayer()
       l.path = Self.arrowPath(
         tail: layout.screenPoint(fromPanel: guides.tail), tip: layout.screenPoint(fromPanel: guides.tip))
-      l.fillColor = Palette.accentCG
+      l.fillColor = Palette.fitLineCG
       l.strokeColor = nil
       layer?.addSublayer(l)
       arrow = l

@@ -8,9 +8,12 @@ import SwiftUI
 /// The HUD's names for the Rigging library's colours (RiggingNotched.Dark).
 public enum Palette {
   private typealias D = RiggingNotched.Dark
-  /// The primary button, selection, and measurement lines.
+  /// The primary button, selection, and the current step.
   public static let accent = D.hudBtnAccent
-  public static let accentCG = RiggingCG.cg(D.stageOutline)
+  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrow, the crop's
+  /// lit px and the map's marker, the dots in Review's previews, and the value being fitted. Not in the library.
+  public static let fitLine = NotchedColour.fitLine
+  public static let fitLineCG = RiggingCG.cg(NotchedColour.fitLine)
   /// Ink on the accent.
   public static let ink = D.hudBtnAccentInk
   /// A card at the notch: pure black.
@@ -46,11 +49,10 @@ public enum Palette {
   public static let centreLine = D.hudAccentText
   /// A screen preview: a screen is black.
   public static let stage = D.stageNotch
-  /// The glass side of a screen corner's crop, and the patch under the corner on the panel: not in the library.
-  public static let screenGrey = NotchedColour.screenGrey
-  public static let screenGreyCG = RiggingCG.cg(NotchedColour.screenGrey)
-  /// The housing's silhouette in a preview: the fit's slack grey, which the library lacks.
+  /// The housing's silhouette in a preview, the glass side of a screen corner's crop, and the patch under the corner on
+  /// the panel: the fit's slack grey, which the library lacks.
   public static let slack = NotchedColour.slack
+  public static let slackCG = RiggingCG.cg(NotchedColour.slack)
   /// A toast's glass.
   public static let glass = D.glassPanel
   public static let glassEdge = D.glassEdge
@@ -405,7 +407,7 @@ struct ScreenCornerPanel: View {
 }
 
 /// A fixed crop of the panel at the active corner, 8 times its size on the screen: one square per panel px. A drawing
-/// of the line being fitted, not a view of the panel: the violet squares are the px the curve lights, grey is the side
+/// of the line being fitted, not a view of the panel: the yellow squares are the px the curve lights, grey is the side
 /// the curve takes as glass, black the side it takes as bezel, and the two screen edges run as lines where the crop
 /// reaches them. It looks right at every nudge, so the fit is read on the panel's own corner.
 struct ScreenCornerInsetView: View {
@@ -439,7 +441,7 @@ struct ScreenCornerInsetView: View {
             CGRect(x: Double(start) * k, y: Double(row) * k, width: Double(column - start) * k, height: k))
         }
       }
-      context.fill(glass, with: .color(Palette.screenGrey))
+      context.fill(glass, with: .color(Palette.slack))
       // the screen's edges, where the crop reaches them
       var edges = Path()
       let right = Double(inset.panelWidth - crop.x) * k
@@ -456,7 +458,7 @@ struct ScreenCornerInsetView: View {
       for dot in inset.dots {
         context.fill(
           Path(CGRect(x: (dot.x - Double(crop.x)) * k, y: (dot.y - Double(crop.y)) * k, width: k, height: k)),
-          with: .color(Palette.accent))
+          with: .color(Palette.fitLine))
       }
     }
     .frame(width: Self.size.width, height: Self.size.height)
@@ -490,7 +492,7 @@ struct ScreenMap: View {
       let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
       context.fill(
         Path(ellipseIn: CGRect(x: x - marker, y: y - marker, width: 2 * marker, height: 2 * marker)),
-        with: .color(Palette.accent))
+        with: .color(Palette.fitLine))
     }
     .frame(width: Self.size.width, height: Self.size.height)
     // the rim is under the drawing: the marker sits on the map's corner, whole
@@ -607,7 +609,7 @@ struct HUDCard: View {
           Text(hud.target).font(.system(size: Size.heading, weight: .semibold))
           Spacer()
           Text(hud.value).font(.system(size: Size.title, weight: .bold, design: .rounded)).monospacedDigit()
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.fitLine)
         }
         Text(hud.detail).font(.system(size: Size.secondary)).secondaryInk().monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
@@ -695,7 +697,7 @@ struct OutlinePreview: View {
       context.fill(path, with: .color(Palette.slack))
       for d in fit.dots {
         let origin = p(Double(d.column), Double(d.row))
-        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.accent))
+        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.fitLine))
       }
       var centre = Path()
       centre.move(to: p(fit.centre, -4))
@@ -730,7 +732,7 @@ struct HolePreview: View {
       context.fill(path, with: .color(Palette.slack))
       for d in hole.dots {
         let origin = p(Double(d.column), Double(d.row))
-        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.accent))
+        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.fitLine))
       }
     }
     .frame(width: size.width, height: size.height)

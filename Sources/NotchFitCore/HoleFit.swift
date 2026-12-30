@@ -275,7 +275,7 @@ public struct HoleFit: Equatable, Sendable {
     return out
   }
 
-  /// The accent mark for `target`: the middle of the edge it moves, or, moving the box, the lower right of the outline at
+  /// The target mark for `target`: the middle of the edge it moves, or, moving the box, the lower right of the outline at
   /// 45°. The direction points out of the hole.
   public func marks(for target: HoleTarget) -> [TargetMark] {
     let c = centre
@@ -297,7 +297,8 @@ public struct HoleFit: Equatable, Sendable {
   // MARK: picture
 
   /// RGBA bytes, row-major, for the panel pixels in `window`: the apron in black `apronDistance` px round the hole,
-  /// slack grey inside it, and the dots in the accent unless `dotsVisible` is false. Pixels beyond the apron are clear.
+  /// slack grey inside it, and the dots in the fit line's yellow unless `dotsVisible` is false. Pixels beyond the apron
+  /// are clear.
   public func raster(window: PixelRect, apronDistance: Double, dotsVisible: Bool = true) -> [UInt8] {
     var out = [UInt8](repeating: 0, count: window.width * window.height * 4)
     let model = model
