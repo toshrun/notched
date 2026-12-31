@@ -316,7 +316,7 @@ struct Pixels {
     let wells: [(String, Double, AnyView)] = [
       ("the outline preview", 0.4, AnyView(OutlinePreview(fit: review.fit))),
       ("the hole preview", 0.4, AnyView(HolePreview(hole: review.hole))),
-      ("the screen map", 0.5, AnyView(ScreenMap(corner: .topRight))),
+      ("the screen map", 0.5, AnyView(ScreenMap(corners: [.topLeft, .topRight]))),
     ]
     for (name, along, view) in wells {
       let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: along)
@@ -377,7 +377,7 @@ struct Pixels {
       let rim = ring(over: inside)
       #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "the rim at the \(side) is \(pixels), over \(inside)")
     }
-    #expect(under == [black, [0x80, 0x80, 0x80, 255]], "the sides show bezel and glass: \(under)")
+    #expect(under == [black, [0x55, 0x55, 0x5c, 255]], "the sides show bezel and glass: \(under)")
   }
 
   /// A keycap is the library's key fill with an even one-point rim of the library's keycap line on all four sides.

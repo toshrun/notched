@@ -137,6 +137,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
 
   /// The library's violet, as the pictures hold it.
   static let accent = [0xb5, 0xa6, 0xf2]
+  /// The fit line's yellow, `NotchedColour.fitLine`, as the pictures hold it.
+  static let fitLine = [0xff, 0xe5, 0x00]
   /// The library's HUD text, as the pictures hold it.
   static let paper = [0xf7, 0xf5, 0xff]
   /// How close a pixel is to the accent to count as it. Secondary text (#c9c3e3) fading into black comes within 24 of
@@ -148,6 +150,13 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let part = try #require(
       image.cropping(to: CGRect(x: columns.lowerBound, y: 0, width: columns.count, height: image.height)))
     return try count(part, near: Self.accent, tolerance: Self.accentTolerance)
+  }
+
+  /// How many pixels of `image` in `columns` are the fit line's yellow.
+  func fitLine(in image: CGImage, columns: Range<Int>) throws -> Int {
+    let part = try #require(
+      image.cropping(to: CGRect(x: columns.lowerBound, y: 0, width: columns.count, height: image.height)))
+    return try count(part, near: Self.fitLine, tolerance: Self.accentTolerance)
   }
 
   /// Steps a session to `stage` with a few edits, as a person would.
@@ -186,15 +195,16 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
-    // the value is drawn in the accent, in the card's right half and nowhere in its left
+    // the value is drawn in the fit line's yellow, in the card's right half and nowhere in its left, with no accent
     let left = 0..<(image.width / 2)
     let right = (image.width / 2)..<image.width
     var noValue = s.hud
     // a space keeps the line's height, so nothing else moves
     noValue.value = " "
     let valueless = try render(HUDCard(hud: noValue))
-    #expect(try accent(in: image, columns: right) - accent(in: valueless, columns: right) > 100, "the value")
-    #expect(try accent(in: image, columns: left) == accent(in: valueless, columns: left))
+    #expect(try fitLine(in: image, columns: right) - fitLine(in: valueless, columns: right) > 100, "the value")
+    #expect(try fitLine(in: image, columns: left) == fitLine(in: valueless, columns: left))
+    #expect(try accent(in: image, columns: right) == accent(in: valueless, columns: right), "no accent in the value")
     // the selected chip is filled with the accent, in the card's left half and nowhere in its right
     var noSelection = s.hud
     for i in noSelection.chips.indices { noSelection.chips[i].selected = false }
@@ -251,7 +261,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     _ = s.press(.left)
     let image = try render(OutlinePreview(fit: s.fit))
     #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
-    #expect(try count(image, near: [0xb5, 0xa6, 0xf2], tolerance: 4) > 200)
+    #expect(try count(image, near: [0xff, 0xe5, 0x00], tolerance: 4) > 200)
     #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
   }
 
@@ -282,9 +292,9 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(image.width == 1080 && image.height == 200)
     // the dot beside the side's top: panel column 1327, row 10
     let dot = try pixel(image, 1327 - band.x, 10)
-    #expect(dot == [0xb5, 0xa6, 0xf2, 255])
+    #expect(dot == [0xff, 0xe5, 0x00, 255])
     #expect(try pixel(image, 1512 - band.x, 30) == [0x55, 0x55, 0x5c, 255])
-    #expect(try pixel(image, 1327 - band.x, 11) == [0xb5, 0xa6, 0xf2, 255], "every pixel along the side")
+    #expect(try pixel(image, 1327 - band.x, 11) == [0xff, 0xe5, 0x00, 255], "every pixel along the side")
   }
 }
 

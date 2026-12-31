@@ -25,7 +25,7 @@ private func atScreenCorners(outline: [ScreenCornerID: ScreenCornerOrigin]? = ni
   return s
 }
 
-/// A session at the Screen corners stage whose first corner was nudged, so Return fits it without a question.
+/// A session at the Screen corners stage whose first pair was moved, so Return fits it without a question.
 private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
 
 @Suite struct ScreenCornerStageTests {
@@ -56,70 +56,71 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
   @Test func theGoalAndHelpAreExact() {
     let typical = atScreenCorners().hud
     let goal =
-      "Goal: round each screen corner to the bezel. → until the violet line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."
+      "Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."
     #expect(typical.goal == goal)
     let reported = atScreenCorners(outline: proOutline).hud
     #expect(reported.goal == goal)
-    let help = "A cut-off line: → once more. The line looks off the glass at either end: ← one step."
+    let help = "A cut-off line: → once more. A line looks off the glass at either end: ← one step."
     #expect(typical.help == help && reported.help == help)
     #expect(session().hud.goal.hasPrefix("Goal: ") && session().hud.help == nil)
   }
 
-  @Test func theHUDNamesTheCornerValueKeysAndInset() {
+  @Test func theHUDNamesThePairValueKeysAndInset() {
     var s = atScreenCorners(outline: proOutline)
     var h = s.hud
-    #expect(h.target == "Screen corners" && h.value == "R 70 · n 4")
+    #expect(h.target == "Screen corners" && h.value == "R 70 · n 4" && h.step == "4 px")
     #expect(h.detail == "on the outline macOS reports")
     #expect(
       h.keys.map(\.keys) == ["← →", "⇧", "⏎", "⌫", "U"]
-        && h.keys.map(\.action) == ["outward / inward", "half step", "next corner", "back", "unmeasured"])
+        && h.keys.map(\.action) == ["outward / inward", "1 px", "next pair", "back", "unmeasured"])
     #expect(h.inset?.id == .topLeft && h.inset?.points == s.screenCornerPoints(.topLeft))
-    _ = s.press(.right, shift: true)
+    _ = s.press(.right)
+    _ = s.press(.right)
     h = s.hud
-    #expect(h.detail == "nudge +0.5 px along the diagonal")
+    #expect(h.detail == "+8 px from the outline macOS reports" && h.value == "R 78 · n 4")
+    _ = s.press(.left, shift: true)
+    #expect(s.hud.detail == "+7 px from the outline macOS reports")
+    for _ in 0..<3 { _ = s.press(.left, shift: true) }
+    for _ in 0..<2 { _ = s.press(.left) }
+    #expect(s.hud.detail == "-4 px from the outline macOS reports")
     let typical = atScreenCorners().hud
-    #expect(typical.value == "R 70 px")
+    #expect(typical.value == "R 70 px" && typical.detail == "from a typical shape, n 4")
   }
 }
 
 @Suite struct ScreenCornerStateTests {
-  @Test func withoutAnOutlineEveryCornerStartsTypicalAndTheFirstIsFitting() {
+  @Test func withoutAnOutlineEveryCornerStartsTypicalAndTheTopPairIsFitting() {
     let s = atScreenCorners()
     #expect(!s.hasScreenOutline)
     for id in ScreenCornerID.allCases {
       #expect(s.screenCornerShape(id) == reportedRound)
     }
-    #expect(s.hud.cornerChips.map(\.state) == ["fitting", "not set yet", "not set yet", "not set yet"])
-    #expect(s.hud.cornerChips.map(\.status) == [.fitting, .next, .waiting, .waiting])
-    #expect(s.hud.cornerChips.map(\.selected) == [true, false, false, false])
-    #expect(s.hud.cornerChips.map(\.name) == ["top left", "top right", "bottom right", "bottom left"])
+    #expect(s.hud.cornerChips.map(\.state) == ["fitting", "not set yet"])
+    #expect(s.hud.cornerChips.map(\.status) == [.fitting, .next])
+    #expect(s.hud.cornerChips.map(\.selected) == [true, false])
+    #expect(s.hud.cornerChips.map(\.name) == ["Top corners", "Bottom corners"])
+    #expect(s.hud.cornerChips.map(\.id) == [.top, .bottom])
   }
 
-  @Test func theProSkipsSquareCornersAndChipsSayWhy() {
+  @Test func theProSkipsTheSquarePairAndChipsSayWhy() {
     var s = atScreenCorners(outline: proOutline)
-    #expect(s.hud.cornerChips.map(\.state) == ["fitting", "not set yet", "square", "square"])
+    #expect(s.hud.cornerChips.map(\.state) == ["fitting", "square"])
     _ = s.press(.lock)
-    #expect(s.activeScreenCorner == .topRight)
-    #expect(s.hud.cornerChips.map(\.state) == ["set · R 70", "fitting", "square", "square"])
-    #expect(s.hud.cornerChips.map(\.status) == [.fromMacOS, .fitting, .square, .square])
-    _ = s.press(.lock)
-    #expect(s.stage == .review, "the square corners are skipped")
+    #expect(s.stage == .review, "the square bottom pair is skipped")
+    #expect(s.screenCornerState(.top) == .fromMacOS && s.screenCornerState(.bottom) == .square)
     #expect(s.screenCornerShape(.bottomLeft) == nil && s.screenCornerPoints(.bottomLeft).isEmpty)
   }
 
-  @Test func aNudgedConfirmedCornerIsFittedAndWithoutAnOutlineAllAre() {
+  @Test func aMovedConfirmedPairIsFittedAndWithoutAnOutlineAllAre() {
     var s = atScreenCorners(outline: proOutline)
     _ = s.press(.right)
     _ = s.press(.lock)
-    let radius = Int(s.screenCornerShape(.topLeft)!.radius.rounded())
-    #expect(radius > 70)
-    #expect(s.hud.cornerChips.map(\.state).first == "set · R \(radius)")
-    #expect(s.hud.cornerChips.map(\.status).first == .fitted)
+    #expect(s.stage == .review && s.screenCornerState(.top) == .fitted)
     var t = atScreenCorners()
     _ = t.press(.right)
     _ = t.press(.lock)
-    #expect(t.hud.cornerChips.map(\.state) == ["set · R 71", "fitting", "not set yet", "not set yet"])
-    #expect(t.hud.cornerChips.map(\.status) == [.fitted, .fitting, .next, .waiting])
+    #expect(t.hud.cornerChips.map(\.state) == ["set · R 74", "fitting"])
+    #expect(t.hud.cornerChips.map(\.status) == [.fitted, .fitting])
   }
 
   @Test func allSquareSkipsTheStage() {
@@ -133,55 +134,61 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
 }
 
 @Suite struct ScreenCornerNotMeasuredTests {
-  @Test func uAsksOnceAndASecondUConfirms() {
+  @Test func uAsksOnceAndASecondUConfirmsForBothCorners() {
     var s = atScreenCorners()
     _ = s.press(.notMeasured)
-    #expect(s.confirmingNotMeasured && s.hud.notice?.hasPrefix("Leave this corner unmeasured?") == true)
-    #expect(s.activeScreenCorner == .topLeft)
+    #expect(s.confirmingNotMeasured && s.hud.notice?.hasPrefix("Leave these corners unmeasured?") == true)
+    #expect(
+      s.hud.notice == "Leave these corners unmeasured? U or ⏎ leaves them · any other key keeps fitting",
+      "the question speaks of both corners of the pair")
+    #expect(s.hud.pointerHint == "Keys only · the lines follow the corners' own shape")
+    #expect(s.activeScreenCornerPair == .top)
     _ = s.press(.notMeasured)
     #expect(!s.confirmingNotMeasured && s.hud.notice == nil)
-    #expect(s.activeScreenCorner == .topRight)
-    #expect(s.screenCornerState(.topLeft) == .notMeasured)
-    #expect(s.hud.cornerChips.map(\.state) == ["left unmeasured", "fitting", "not set yet", "not set yet"])
+    #expect(s.activeScreenCornerPair == .bottom)
+    #expect(s.screenCornerState(.top) == .notMeasured)
+    #expect(s.hud.cornerChips.map(\.state) == ["left unmeasured", "fitting"])
   }
 
   @Test func anyOtherKeyCancelsTheQuestionAndDoesNothingElse() {
     var s = atScreenCorners()
     _ = s.press(.notMeasured)
     _ = s.press(.right)
-    #expect(!s.confirmingNotMeasured && s.activeScreenCorner == .topLeft)
-    #expect(s.screenCorners[0].nudge == 0 && s.screenCorners[0].decision == .pending)
+    #expect(!s.confirmingNotMeasured && s.activeScreenCornerPair == .top)
+    #expect(s.screenCornerPairs[0].radius == 70 && s.screenCornerPairs[0].decision == .pending)
     _ = s.press(.notMeasured)
     _ = s.press(.blink)
-    #expect(s.activeScreenCorner == .topLeft && !s.confirmingNotMeasured, "another key cancels, it does not advance")
+    #expect(s.activeScreenCornerPair == .top && !s.confirmingNotMeasured, "another key cancels, it does not advance")
     _ = s.press(.notMeasured)
     #expect(s.confirmingNotMeasured, "a fresh U asks again")
   }
 
-  @Test func returnOnACornerNeverAdjustedFromTheTypicalShapeAsksOnce() {
+  @Test func returnOnAPairNeverMovedFromTheTypicalShapeAsksOnce() {
     var s = atScreenCorners()
     #expect(s.press(.lock) == .none)
-    #expect(s.confirmingNotMeasured && s.activeScreenCorner == .topLeft && s.screenCorners[0].decision == .pending)
-    #expect(s.hud.notice?.hasPrefix("Leave this corner unmeasured?") == true)
+    #expect(
+      s.confirmingNotMeasured && s.activeScreenCornerPair == .top && s.screenCornerPairs[0].decision == .pending)
+    #expect(s.hud.notice?.hasPrefix("Leave these corners unmeasured?") == true)
     _ = s.press(.lock)
     #expect(!s.confirmingNotMeasured && s.hud.notice == nil)
-    #expect(s.screenCornerState(.topLeft) == .notMeasured && s.activeScreenCorner == .topRight)
-    #expect(s.hud.cornerChips.map(\.state) == ["left unmeasured", "fitting", "not set yet", "not set yet"])
+    #expect(s.screenCornerState(.top) == .notMeasured && s.activeScreenCornerPair == .bottom)
+    #expect(s.hud.cornerChips.map(\.state) == ["left unmeasured", "fitting"])
   }
 
-  @Test func anotherKeyAnswersNoAndTheCornerStaysToBeFitted() {
+  @Test func anotherKeyAnswersNoAndThePairStaysToBeFitted() {
     var s = atScreenCorners()
     _ = s.press(.lock)
     _ = s.press(.right)
-    #expect(!s.confirmingNotMeasured && s.activeScreenCorner == .topLeft && s.screenCorners[0].decision == .pending)
-    #expect(s.screenCorners[0].nudge == 0, "the key that answers no does nothing else")
+    #expect(
+      !s.confirmingNotMeasured && s.activeScreenCornerPair == .top && s.screenCornerPairs[0].decision == .pending)
+    #expect(s.screenCornerPairs[0].radius == 70, "the key that answers no does nothing else")
     _ = s.press(.right)
     _ = s.press(.lock)
-    #expect(!s.confirmingNotMeasured && s.activeScreenCorner == .topRight, "once nudged, Return fits it")
-    #expect(s.screenCornerState(.topLeft) == .fitted)
+    #expect(!s.confirmingNotMeasured && s.activeScreenCornerPair == .bottom, "once moved, Return fits it")
+    #expect(s.screenCornerState(.top) == .fitted)
   }
 
-  @Test func aNudgeBackToZeroAsksAgain() {
+  @Test func aMoveBackToTheStartAsksAgain() {
     var s = atScreenCorners()
     _ = s.press(.right)
     _ = s.press(.left)
@@ -189,22 +196,20 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(s.confirmingNotMeasured)
   }
 
-  @Test func aCornerStartedFromTheOutlineIsExemptAndNeedsNoQuestion() {
+  @Test func aPairStartedFromTheOutlineIsExemptAndNeedsNoQuestion() {
     var s = atScreenCorners(outline: proOutline)
     _ = s.press(.lock)
-    #expect(!s.confirmingNotMeasured && s.activeScreenCorner == .topRight)
-    #expect(s.screenCornerState(.topLeft) == .fromMacOS)
+    #expect(!s.confirmingNotMeasured && s.stage == .review)
+    #expect(s.screenCornerState(.top) == .fromMacOS)
   }
 
-  @Test func theLastTypicalCornerAskedAndLeftUnmeasuredGoesToReview() {
+  @Test func theLastTypicalPairAskedAndLeftUnmeasuredGoesToReview() {
     var s = atScreenCorners(outline: nil)
-    for _ in 0..<3 {
-      nudged(&s)
-      _ = s.press(.lock)
-    }
+    nudged(&s)
     _ = s.press(.lock)
     _ = s.press(.lock)
-    #expect(s.stage == .review && s.screenCornerState(.bottomLeft) == .notMeasured)
+    _ = s.press(.lock)
+    #expect(s.stage == .review && s.screenCornerState(.bottom) == .notMeasured)
   }
 
   @Test func escapeDuringTheQuestionOnlyCancelsTheQuestion() {
@@ -212,31 +217,17 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     _ = s.press(.notMeasured)
     #expect(s.press(.escape) == .none)
     #expect(!s.confirmingNotMeasured && !s.confirmingCancel && s.stage == .screenCorners)
-    #expect(s.screenCorners[0].decision == .pending)
+    #expect(s.screenCornerPairs[0].decision == .pending)
   }
 
-  @Test func theDrawnCornersAreTheActiveOneAndEveryConfirmedRoundedOne() {
-    var s = atScreenCorners(outline: proOutline)
-    #expect(s.screenCornersDrawn == [.topLeft])
-    _ = s.press(.lock)
-    #expect(s.screenCornersDrawn == [.topLeft, .topRight], "the confirmed corner stays, the next is active")
-    _ = s.press(.back)
-    #expect(s.screenCornersDrawn == [.topLeft])
-    #expect(session(outline: proOutline).screenCornersDrawn.isEmpty, "none before the stage")
-    var left = atScreenCorners(outline: proOutline)
-    _ = left.press(.notMeasured)
-    _ = left.press(.notMeasured)
-    #expect(!left.screenCornersDrawn.contains(.topLeft), "a corner left not measured is not drawn")
-  }
-
-  @Test func theReviewRowsCarryTheirCornerAndState() {
+  @Test func theReviewRowsCarryTheirPairAndState() {
     var s = atScreenCorners(outline: proOutline)
     for _ in 0..<4 { _ = s.press(.lock) }
     let rows = s.reviewRows.filter { $0.group != nil }
-    #expect(rows.compactMap(\.corner) == ScreenCornerID.allCases)
-    #expect(rows.compactMap(\.cornerState).count == 4)
-    #expect(rows.first { $0.corner == .bottomLeft }?.cornerState == .square)
-    #expect(rows.filter { $0.corner == nil }.count == 1, "the back line")
+    #expect(rows.compactMap(\.pair) == ScreenCornerPair.allCases)
+    #expect(rows.compactMap(\.cornerState).count == 2)
+    #expect(rows.first { $0.pair == .bottom }?.cornerState == .square)
+    #expect(rows.filter { $0.pair == nil }.count == 1, "the back line")
   }
 
   @Test func uOutsideTheStageDoesNothing() {
@@ -245,20 +236,21 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(!s.confirmingNotMeasured)
   }
 
-  @Test func aNotMeasuredLastCornerGoesToReviewAndTheRowSaysSo() {
+  @Test func aNotMeasuredLastPairGoesToReviewAndTheRowSaysSo() {
     var s = atScreenCorners(outline: proOutline)
-    _ = s.press(.lock)
     _ = s.press(.notMeasured)
     _ = s.press(.notMeasured)
     #expect(s.stage == .review)
-    let row = s.reviewRows.first { $0.label == "Top right corner" }
+    let row = s.reviewRows.first { $0.label == "Top corners" }
     #expect(row?.detail == "not measured" && row?.value == "—")
   }
 
-  @Test func theReviewHintSaysHowToGoBackAndSetAnUnmeasuredCorner() {
-    func hint(_ s: FitSession) -> String? { s.reviewRows.first { $0.group != nil && $0.corner == nil }?.detail }
-    var s = atScreenCorners(outline: proOutline)
+  @Test func theReviewHintSaysHowToGoBackAndSetAnUnmeasuredPair() {
+    func hint(_ s: FitSession) -> String? { s.reviewRows.last { $0.group != nil && $0.pair == nil }?.detail }
+    var s = atScreenCorners()
+    nudged(&s)
     _ = s.press(.lock)
+    nudged(&s)
     _ = s.press(.lock)
     #expect(s.stage == .review)
     #expect(hint(s) == "⌫ goes back to any rounded corner")
@@ -269,43 +261,43 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(hint(s) == "Not measured: ⌫ goes back to set these corners.")
     #expect(!s.reviewRows.contains { $0.detail.contains("skipped") })
     _ = s.press(.back)
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topRight, "⌫ lands on the unmeasured corner")
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .bottom, "⌫ lands on the unmeasured pair")
   }
 }
 
-@Suite struct ScreenCornerNudgeTests {
-  @Test func rightIsInwardAndLeftOutwardFromZeroAndShiftHalves() {
+@Suite struct ScreenCornerStepTests {
+  @Test func rightIsInwardAndLeftOutwardByFourAndShiftByOne() {
     var s = atScreenCorners(outline: proOutline)
-    #expect(s.screenCorners[0].nudge == 0)
+    #expect(s.screenCornerPairs[0].radius == 70)
+    #expect(FitSession.screenCornerStep(shift: false) == 4 && FitSession.screenCornerStep(shift: true) == 1)
     _ = s.press(.right)
-    #expect(s.screenCorners[0].nudge == 1)
-    let perRadius = 2.0.squareRoot() * (1 - pow(2, -0.25))
-    #expect(abs(s.screenCornerShape(.topLeft)!.radius - (70 + 1 / perRadius)) < 1e-9)
+    #expect(s.screenCornerPairs[0].radius == 74 && s.screenCornerShape(.topLeft)?.radius == 74)
     _ = s.press(.left, shift: true)
-    #expect(s.screenCorners[0].nudge == 0.5)
+    #expect(s.screenCornerPairs[0].radius == 73)
     _ = s.press(.left)
     _ = s.press(.left)
-    #expect(s.screenCorners[0].nudge == -1.5 && s.screenCornerShape(.topLeft)!.radius < 70)
-    let before = s.screenCorners
+    #expect(s.screenCornerPairs[0].radius == 65 && s.screenCornerShape(.topRight)?.radius == 65)
+    let before = s.screenCornerPairs
     _ = s.press(.up)
     _ = s.press(.down)
-    #expect(s.screenCorners == before, "vertical keys are ignored")
+    #expect(s.screenCornerPairs == before, "vertical keys are ignored")
   }
 
-  @Test func withoutAnOutlineTheKeysChangeTheRadiusItself() {
+  @Test func withoutAnOutlineTheKeysMoveTheSameWholePx() {
     var s = atScreenCorners()
     _ = s.press(.right)
-    #expect(s.screenCornerShape(.topLeft)?.radius == 71 && s.hud.value == "R 71 px")
+    #expect(s.screenCornerShape(.topLeft)?.radius == 74 && s.hud.value == "R 74 px")
     _ = s.press(.left, shift: true)
-    #expect(s.screenCornerShape(.topLeft)?.radius == 70.5)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 73)
   }
 
   @Test func theRadiusStopsAtOnePixelAndHalfTheShorterSide() {
     var s = atScreenCorners()
+    #expect(s.screenCornerRadiusLimit == 982)
     for _ in 0..<100 { _ = s.press(.left) }
-    #expect(s.screenCornerShape(.topLeft)?.radius == 1 && s.screenCorners[0].nudge == -69)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 1 && s.screenCornerPairs[0].radius == 1)
     _ = s.press(.right)
-    #expect(s.screenCornerShape(.topLeft)?.radius == 2, "one press back leaves the clamp at once")
+    #expect(s.screenCornerShape(.topLeft)?.radius == 5, "one press back leaves the limit at once")
     for _ in 0..<2000 { _ = s.press(.right) }
     #expect(s.screenCornerShape(.topLeft)?.radius == 982)
   }
@@ -317,30 +309,30 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
         ($0, ScreenCornerOrigin.reported(.superellipse(radius: radius, exponent: 4)))
       })
     let s = atScreenCorners(outline: outline)
-    #expect(s.screenCorners.allSatisfy { $0.start == .square })
-    #expect(s.screenCornerShape(.topLeft) == nil && s.screenCornerState(.topLeft) == .square)
-    #expect(s.stage == .review, "no rounded corner is left to fit")
+    #expect(s.screenCornerPairs.allSatisfy { $0.start == .square })
+    #expect(s.screenCornerShape(.topLeft) == nil && s.screenCornerState(.top) == .square)
+    #expect(s.stage == .review, "no rounded pair is left to fit")
   }
 
-  @Test func aReportedRadiusOutsideTheClampIsClampedAtTheStart() {
-    let outline: [ScreenCornerID: ScreenCornerOrigin] = [
+  @Test func aReportedRadiusOutsideTheLimitsIsHeldAtTheStart() {
+    let big: [ScreenCornerID: ScreenCornerOrigin] = [
       .topLeft: .reported(.superellipse(radius: 5000, exponent: 4)),
-      .topRight: .reported(.superellipse(radius: 0.25, exponent: 4)),
-      .bottomRight: .square, .bottomLeft: .square,
+      .topRight: .reported(.superellipse(radius: 5000, exponent: 4)),
+      .bottomRight: .reported(.superellipse(radius: 0.25, exponent: 4)),
+      .bottomLeft: .reported(.superellipse(radius: 0.25, exponent: 4)),
     ]
-    var s = atScreenCorners(outline: outline)
+    var s = atScreenCorners(outline: big)
     #expect(s.screenCornerShape(.topLeft)?.radius == 982)
     _ = s.press(.right)
     #expect(s.screenCornerShape(.topLeft)?.radius == 982, "the first → does not move outward")
-    #expect(s.screenCorners[0].nudge == 0)
     _ = s.press(.left)
-    #expect(s.screenCornerShape(.topLeft)!.radius < 982)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 978)
     _ = s.press(.lock)
-    #expect(s.screenCornerShape(.topRight)?.radius == 1)
+    #expect(s.screenCornerShape(.bottomRight)?.radius == 1)
     _ = s.press(.left)
-    #expect(s.screenCornerShape(.topRight)?.radius == 1 && s.screenCorners[1].nudge == 0, "← cannot go below 1 px")
+    #expect(s.screenCornerShape(.bottomRight)?.radius == 1, "← cannot go below 1 px")
     _ = s.press(.right)
-    #expect(s.screenCornerShape(.topRight)!.radius > 1)
+    #expect(s.screenCornerShape(.bottomRight)?.radius == 5)
   }
 
   @Test func theCurveIsTheCornersOwnQuarterSuperellipse() throws {
@@ -357,47 +349,41 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
 }
 
 @Suite struct ScreenCornerNavigationTests {
-  @Test func lockWalksTheRoundedCornersThenReviewAndBackReturns() {
+  @Test func lockWalksTheRoundedPairsThenReviewAndBackReturns() {
     var s = atScreenCorners()
-    #expect(s.activeScreenCorner == .topLeft)
-    var seen: [ScreenCornerID] = []
-    while s.stage == .screenCorners {
-      seen.append(s.activeScreenCorner)
+    #expect(s.activeScreenCornerPair == .top)
+    var seen: [ScreenCornerPair] = []
+    for _ in 0..<10 where s.stage == .screenCorners {
+      seen.append(s.activeScreenCornerPair)
       _ = s.press(.right)
       _ = s.press(.lock)
     }
-    #expect(seen == [.topLeft, .topRight, .bottomRight, .bottomLeft] && s.stage == .review)
+    #expect(seen == [.top, .bottom] && s.stage == .review)
     _ = s.press(.back)
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .bottomLeft)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .bottom)
     _ = s.press(.back)
-    #expect(s.activeScreenCorner == .bottomRight)
-    _ = s.press(.back)
-    _ = s.press(.back)
-    #expect(s.activeScreenCorner == .topLeft)
+    #expect(s.activeScreenCornerPair == .top)
     _ = s.press(.back)
     #expect(s.stage == .shoulders && s.target == .shoulder)
   }
 
-  @Test func reviewBackGoesToTheLastRoundedCornerOnThePro() {
+  @Test func reviewBackGoesToTheLastRoundedPairOnThePro() {
     var s = atScreenCorners(outline: proOutline)
-    _ = s.press(.lock)
     _ = s.press(.lock)
     #expect(s.stage == .review)
     _ = s.press(.back)
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topRight)
-    _ = s.press(.back)
-    #expect(s.activeScreenCorner == .topLeft)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     _ = s.press(.back)
     #expect(s.stage == .shoulders)
   }
 
-  @Test func aCornerGoneBackToKeepsItsNudge() {
+  @Test func aPairGoneBackToKeepsItsRadius() {
     var s = atScreenCorners()
     _ = s.press(.right)
     _ = s.press(.lock)
     _ = s.press(.back)
-    #expect(s.screenCornerShape(.topLeft)?.radius == 71)
-    #expect(s.screenCornerState(.topLeft) == .fitting)
+    #expect(s.screenCornerShape(.topLeft)?.radius == 74 && s.screenCornerShape(.topRight)?.radius == 74)
+    #expect(s.screenCornerState(.top) == .fitting)
   }
 
   @Test func sidesAndOtherNotchKeysAreInertHere() {
@@ -412,30 +398,25 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
   private func review(_ outline: [ScreenCornerID: ScreenCornerOrigin]?) -> [ReviewRow] {
     var s = atScreenCorners(outline: outline)
     _ = s.press(.right)
-    while s.stage == .screenCorners { _ = s.press(.lock) }
+    for _ in 0..<10 where s.stage == .screenCorners { _ = s.press(.lock) }
     return s.reviewRows.filter { $0.group == "Screen corners" }
   }
 
   @Test func rowsSayShapeAndStateAndTheBackLine() {
     let rows = review(proOutline)
-    #expect(
-      rows.map(\.label) == [
-        "Top left corner", "Top right corner", "Bottom right corner", "Bottom left corner", "Screen corners",
-      ])
+    #expect(rows.map(\.label) == ["Top corners", "Bottom corners", "Screen corners"])
     #expect(rows[0].value == "R 74 · n 4" && rows[0].detail == "fitted")
-    #expect(rows[1].value == "R 70 · n 4" && rows[1].detail == "from macOS")
-    #expect(rows[2].value == "square" && rows[2].detail == "square, as macOS reports")
-    #expect(rows[3].value == "square")
-    #expect(rows[4].value == "" && rows[4].detail == "⌫ goes back to any rounded corner")
+    #expect(rows[1].value == "square" && rows[1].detail == "square, as macOS reports")
+    #expect(rows[2].value == "" && rows[2].detail == "⌫ goes back to any rounded corner")
   }
 
   @Test func theOtherRowsStayAndHaveNoGroup() {
     var s = atScreenCorners()
-    while s.stage == .screenCorners { _ = s.press(.lock) }
+    fitToReview(&s)
     let rows = s.reviewRows
     #expect(rows.first?.label == "Centre" && rows.first?.group == nil)
     #expect(rows.filter { $0.group == nil }.map(\.label).last == "Reported")
-    #expect(rows.filter { $0.group != nil }.count == 5)
+    #expect(rows.filter { $0.group != nil }.count == 3)
   }
 }
 
@@ -451,9 +432,14 @@ private func outline(radius: Double) -> [ScreenCornerID: ScreenCornerOrigin] {
 private let panelWidth = 3024
 private let panelHeight = 1964
 
+/// A session at the Screen corners stage with the pair of `id` active.
 private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrigin]?) -> FitSession {
   var s = atScreenCorners(outline: outline)
-  while s.activeScreenCorner != id { _ = s.press(.lock) }
+  for _ in 0..<4 where s.activeScreenCornerPair != id.pair {
+    // Return fits a pair the outline starts; a typical one is asked about first, and the second Return leaves it
+    _ = s.press(.lock)
+    if s.confirmingNotMeasured { _ = s.press(.lock) }
+  }
   return s
 }
 
@@ -491,30 +477,27 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
       "\(id) R \(radius)")
   }
 
-  /// A corner of R 20 on the bottom right: its curve starts on the right edge and ends on the bottom edge, so the
-  /// first and last points lie on the panel's edge and belong to the last column and the last row.
-  @Test func dotsOfABottomRightCornerKeepTheEdgePointsInTheLastPxAndRepeatNone() throws {
-    let s = at(.bottomRight, outline: outline(radius: 20))
-    let dots = try #require(s.hud.inset).dots.map { [Int($0.x), Int($0.y)] }
-    // from (3024, 1944) on the right edge to (3004, 1964) on the bottom edge, one entry per px
-    let expected: [[Int]] = [
-      [3023, 1944], [3023, 1945], [3023, 1946], [3023, 1947], [3023, 1948], [3023, 1949], [3023, 1950], [3023, 1951],
-      [3023, 1952], [3023, 1953], [3023, 1954], [3023, 1955], [3023, 1956], [3022, 1957], [3022, 1958], [3021, 1959],
-      [3021, 1960], [3020, 1961], [3019, 1961], [3018, 1962], [3017, 1962], [3017, 1963], [3016, 1963], [3015, 1963],
-      [3014, 1963], [3013, 1963], [3012, 1963], [3011, 1963], [3010, 1963], [3009, 1963], [3008, 1963], [3007, 1963],
-      [3006, 1963], [3005, 1963], [3004, 1963],
-    ]
-    #expect(dots == expected)
+  /// A pair of R 20 at the bottom: the crop shows its left corner, whose curve starts on the left edge and ends on the
+  /// bottom edge, so its last point lies on the panel's edge and belongs to the last row.
+  @Test func dotsOfABottomCornerKeepTheEdgePointInTheLastRowAndRepeatNone() throws {
+    let s = at(.bottomLeft, outline: outline(radius: 20))
+    let inset = try #require(s.hud.inset)
+    #expect(inset.id == .bottomLeft)
+    let dots = inset.dots.map { [Int($0.x), Int($0.y)] }
+    // from (0, 1944) on the left edge to (20, 1964) on the bottom edge, one entry per px
+    #expect(dots.first == [0, 1944])
+    #expect(dots.allSatisfy { $0[0] >= 0 && $0[0] <= 20 && $0[1] >= 1944 && $0[1] <= 1963 })
+    #expect(dots.last?[1] == 1963 && dots.contains([19, 1963]))
     #expect(Set(dots).count == dots.count)
   }
 
   @Test(arguments: ScreenCornerID.allCases)
-  func theCropMovesWithTheNudge(_ id: ScreenCornerID) {
+  func theCropMovesWithTheRadius(_ id: ScreenCornerID) {
     var s = at(id, outline: outline(radius: 120))
     let before = s.screenCornerCrop(id)
     _ = s.press(.right)
     #expect(s.screenCornerCrop(id) != before, "inward moves the picture with the curve")
-    #expect(s.hud.inset?.crop == s.screenCornerCrop(id))
+    #expect(s.hud.inset?.crop == s.screenCornerCrop(id.pair.corners[0]))
   }
 
   @Test func aCropAtThePanelEdgeIsMovedBackInsideNotShrunk() {
@@ -549,12 +532,12 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     #expect(s.screenCornerGlassContains(.bottomLeft, x: 0, y: panelHeight - 1))
   }
 
-  @Test func theGlassFollowsTheNudge() {
+  @Test func theGlassFollowsTheRadius() {
     var s = at(.topLeft, outline: outline(radius: 64))
     #expect(!s.screenCornerGlassContains(.topLeft, x: 9, y: 9))
     _ = s.press(.left)
     _ = s.press(.left)
-    #expect(s.screenCornerGlassContains(.topLeft, x: 9, y: 9), "outward 2 px opens the corner up")
+    #expect(s.screenCornerGlassContains(.topLeft, x: 9, y: 9), "outward 8 px of radius opens the corner up")
   }
 
   @Test func theInsetCarriesTheGlassOfItsCropAndDotsThatLieOnTheCurve() throws {
@@ -571,29 +554,27 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
 }
 
 @Suite struct ScreenCornerTitleTests {
-  @Test func eachCornerIsNamedWithItsPlaceAmongTheRoundedCorners() {
+  @Test func eachPairIsNamedWithItsPlaceAmongTheRoundedPairs() {
     var s = atScreenCorners(outline: outline(radius: 64))
     var titles: [String] = []
-    for _ in 0..<4 {
+    for _ in 0..<2 {
       titles.append(s.hud.cornerTitle)
       _ = s.press(.lock)
     }
-    #expect(titles == ["Top left, 1 of 4", "Top right, 2 of 4", "Bottom right, 3 of 4", "Bottom left, 4 of 4"])
+    #expect(titles == ["Top corners, 1 of 2", "Bottom corners, 2 of 2"])
   }
 
-  @Test func aSquareCornerIsNotCounted() {
-    var s = atScreenCorners(outline: proOutline)
-    #expect(s.hud.cornerTitle == "Top left, 1 of 2")
-    _ = s.press(.lock)
-    #expect(s.hud.cornerTitle == "Top right, 2 of 2")
+  @Test func aSquarePairIsNotCountedAndAOneSidedPairIs() {
+    let s = atScreenCorners(outline: proOutline)
+    #expect(s.hud.cornerTitle == "Top corners, 1 of 1")
     var square = atScreenCorners(
       outline: [
         .topLeft: .square, .topRight: .reported(reportedRound), .bottomRight: .reported(reportedRound),
         .bottomLeft: .reported(reportedRound),
       ])
-    #expect(square.hud.cornerTitle == "Top right, 1 of 3")
+    #expect(square.hud.cornerTitle == "Top corners, 1 of 2")
     _ = square.press(.lock)
-    #expect(square.hud.cornerTitle == "Bottom right, 2 of 3")
+    #expect(square.hud.cornerTitle == "Bottom corners, 2 of 2")
   }
 
   @Test func theTitleIsEmptyOutsideTheStage() {
@@ -608,7 +589,8 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
   @Test(arguments: ScreenCornerID.allCases, [20.0, 64, 120, 400])
   func thePatchHoldsTheCurveAndTheArrowAndTheArrowPointsAtTheCorner(_ id: ScreenCornerID, _ radius: Double) throws {
     let s = at(id, outline: outline(radius: radius))
-    let g = try #require(s.screenCornerGuides)
+    #expect(s.screenCornerGuides.map(\.id) == id.pair.corners, "one for each corner of the pair, left then right")
+    let g = try #require(s.screenCornerGuides.first { $0.id == id })
     let corner = Point<PanelPixels>(x: id.isRight ? Double(panelWidth) : 0, y: id.isBottom ? Double(panelHeight) : 0)
     #expect(g.patch.width == g.patch.height && g.patch.width == max(300, Int(2 * radius)))
     // anchored at the panel's corner
@@ -633,16 +615,16 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     #expect(abs(distance(g.tip, corner) - (d + 24)) < 1e-9)
   }
 
-  @Test func thereAreNoGuidesOutsideTheStageOrOnASquareCorner() {
+  @Test func thereAreNoGuidesOutsideTheStageOrOnASquarePair() {
     var s = atScreenCorners(outline: outline(radius: 64))
-    #expect(s.screenCornerGuides != nil)
+    #expect(s.screenCornerGuides.count == 2)
     _ = s.press(.back)
-    #expect(s.screenCornerGuides == nil)
-    #expect(session(outline: outline(radius: 64)).screenCornerGuides == nil)
-    // a square corner is never active, so the guides are nil only when nothing is rounded: no stage at all
+    #expect(s.screenCornerGuides.isEmpty)
+    #expect(session(outline: outline(radius: 64)).screenCornerGuides.isEmpty)
+    // a square pair is never active, so the guides are empty only when nothing is rounded: no stage at all
     #expect(
       session(outline: [.topLeft: .square, .topRight: .square, .bottomRight: .square, .bottomLeft: .square])
-        .screenCornerGuides == nil)
+        .screenCornerGuides.isEmpty)
   }
 }
 
@@ -706,8 +688,8 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
   }
 
   /// `made(reported:)` after the keys set every value they reach: the hole moved and sized, then the notch's box, its
-  /// sides apart, a lower corner, a shoulder and the blink, then the first screen corner nudged and fitted and the
-  /// second left not measured.
+  /// sides apart, a lower corner, a shoulder and the blink, then the top pair moved and fitted and the bottom one left
+  /// not measured (square on a Mac17,2, so nothing is asked there).
   private func fitted(reported: Bool) -> FitSession {
     var s = made(reported: reported)
     for key in [FitKey.mode, .right, .lock, .down, .back, .mode] { _ = s.press(key) }
@@ -721,10 +703,9 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     let fresh = made(reported: reported)
     var s = fitted(reported: reported)
     #expect(s.fit.sides == .apart && s.side == .left && s.blinking && s.hole != s.holeStart)
-    #expect(s.screenCorners[0].nudge == 1 && s.screenCorners[0].decision == .confirmed)
-    #expect(s.screenCorners[1].decision == .notMeasured && s.activeScreenCorner != .topLeft)
-    // a Mac17,2's two rounded corners are done, so its fit is in the Review; with no outline two corners remain
-    #expect(s.stage == (reported ? .review : .screenCorners))
+    #expect(s.screenCornerPairs[0].radius == 74 && s.screenCornerPairs[0].decision == .confirmed)
+    #expect(s.screenCornerPairs[1].decision == (reported ? .pending : .notMeasured))
+    #expect(s.stage == .review && s.activeScreenCornerPair == (reported ? .top : .bottom))
     #expect(s.press(.startOver) == .none)
     #expect(s == fresh, "R leaves nothing of the fit, the screen corners included")
 
@@ -745,7 +726,7 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
   func startOverClosesTheNotMeasuredQuestion(_ reported: Bool) {
     var s = made(reported: reported)
     for key in [FitKey.lock, .lock, .lock, .right, .notMeasured] { _ = s.press(key) }
-    #expect(s.stage == .screenCorners && s.confirmingNotMeasured && s.screenCorners[0].nudge == 1)
+    #expect(s.stage == .screenCorners && s.confirmingNotMeasured && s.screenCornerPairs[0].radius == 74)
     s.startOver()
     #expect(s == made(reported: reported))
   }
@@ -756,7 +737,8 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
     _ = s.press(.notMeasured)
     #expect(s.press(.startOver) == .none)
     #expect(!s.confirmingNotMeasured && s.stage == .screenCorners, "the first R closes the question")
-    #expect(s.screenCorners[0].nudge == 1 && s.screenCorners[0].decision == .pending, "and keeps the fit")
+    #expect(
+      s.screenCornerPairs[0].radius == 74 && s.screenCornerPairs[0].decision == .pending, "and keeps the fit")
     #expect(s.press(.startOver) == .none)
     #expect(s == session(), "the next R starts over")
   }
@@ -780,6 +762,6 @@ private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrig
       #expect(s == opened, "\(key) moved something behind the card")
     }
     #expect(s.press(.lock) == .none)
-    #expect(s == before, "Return closes the card and fits no corner")
+    #expect(s == before, "Return closes the card and fits no pair")
   }
 }

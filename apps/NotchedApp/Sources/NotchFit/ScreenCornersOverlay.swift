@@ -1,6 +1,6 @@
-// The Screen corners stage's violet curves, drawn over the whole screen so each lies on the glass's own corner, on a flat
-// grey patch with a large arrow pointing at the corner being fitted. The window ignores the pointer and keys; the fit
-// window above it takes them.
+// The Screen corners stage's yellow curves, drawn over the whole screen so each lies on the glass's own corner, on a
+// slack grey patch with a large arrow pointing at each corner of the pair being fitted. The window ignores the pointer
+// and keys; the fit window above it takes them.
 import AppKit
 import NotchFitCore
 import NotchedCore
@@ -12,8 +12,9 @@ final class ScreenCornersWindow: NSWindow {
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// One 1 px line per corner in the mark colour: the active corner's, and each confirmed rounded corner's. Under them a
-/// flat grey patch round the active corner, and over them an arrow in the accent pointing at it.
+/// One 1 px line per corner in the fit line's yellow: both of the active pair's, and both of each confirmed rounded
+/// pair's. Under them a slack grey patch round each corner of the active pair, and over them an arrow in the same
+/// yellow pointing at each.
 @MainActor
 final class ScreenCornersView: NSView {
   /// The arrow's shaft width, the head's length and the head's width, in points.
@@ -23,8 +24,9 @@ final class ScreenCornersView: NSView {
 
   let layout: FitLayout
   private(set) var lines: [CAShapeLayer] = []
-  private(set) var patch: CALayer?
-  private(set) var arrow: CAShapeLayer?
+  /// One per corner of the active pair, left then right.
+  private(set) var patches: [CALayer] = []
+  private(set) var arrows: [CAShapeLayer] = []
 
   // y down, one unit per point
   override var isFlipped: Bool { true }
@@ -42,21 +44,21 @@ final class ScreenCornersView: NSView {
     CATransaction.setDisableActions(true)
     for l in lines { l.removeFromSuperlayer() }
     lines = []
-    patch?.removeFromSuperlayer()
-    arrow?.removeFromSuperlayer()
-    patch = nil
-    arrow = nil
+    for l in patches { l.removeFromSuperlayer() }
+    for l in arrows { l.removeFromSuperlayer() }
+    patches = []
+    arrows = []
     let guides = session.screenCornerGuides
-    if let guides {
+    for guides in guides {
       let grey = CALayer()
       let a = layout.screenPoint(fromPanel: Point(x: Double(guides.patch.x), y: Double(guides.patch.y)))
       let b = layout.screenPoint(
         fromPanel: Point(
           x: Double(guides.patch.x + guides.patch.width), y: Double(guides.patch.y + guides.patch.height)))
       grey.frame = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
-      grey.backgroundColor = Palette.screenGreyCG
+      grey.backgroundColor = Palette.slackCG
       layer?.addSublayer(grey)
-      patch = grey
+      patches.append(grey)
     }
     for id in session.screenCornersDrawn {
       let points = session.screenCornerPoints(id, step: 0.5).map { layout.screenPoint(fromPanel: $0) }
@@ -67,20 +69,20 @@ final class ScreenCornersView: NSView {
       let l = CAShapeLayer()
       l.path = path
       l.fillColor = nil
-      l.strokeColor = Palette.accentCG
+      l.strokeColor = Palette.fitLineCG
       // 1 panel px
       l.lineWidth = 1 / CGFloat(layout.scale)
       layer?.addSublayer(l)
       lines.append(l)
     }
-    if let guides {
+    for guides in guides {
       let l = CAShapeLayer()
       l.path = Self.arrowPath(
         tail: layout.screenPoint(fromPanel: guides.tail), tip: layout.screenPoint(fromPanel: guides.tip))
-      l.fillColor = Palette.accentCG
+      l.fillColor = Palette.fitLineCG
       l.strokeColor = nil
       layer?.addSublayer(l)
-      arrow = l
+      arrows.append(l)
     }
     CATransaction.commit()
   }

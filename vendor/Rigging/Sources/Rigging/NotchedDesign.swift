@@ -33,11 +33,14 @@ public enum Size {
 
 /// Colours the library lacks, each named in docs/design/rules.md.
 public enum NotchedColour {
-  /// Not in the library: flat mid-grey, #808080, under the screen corner being fitted and for the glass side of its
-  /// magnified crop, so the line and the bezel's edge read against it whatever the wallpaper.
-  public static let screenGrey = Color(.sRGB, red: 0x80 / 255.0, green: 0x80 / 255.0, blue: 0x80 / 255.0, opacity: 1)
+  /// Not in the library: the fit line, yellow #ffe500, everything a person fits by eye: the dots, the target marks,
+  /// the screen corner lines and their arrows, the magnified crop's lit px and the map's markers, the dots in Review's
+  /// previews, and the HUD's value being fitted. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
+  public static let fitLine = Color(.sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 1)
   /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
-  /// bright enough that a one-pixel gap shows between the dots and the black housing.
+  /// bright enough that a one-pixel gap shows between the dots and the black housing. Also the patch under the screen
+  /// corner being fitted and the glass side of its magnified crop, so the fit line and the bezel's edge read against it
+  /// whatever the wallpaper.
   public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
   /// Not in the library: the rim of a keycap on the accent, inside a primary button. The library gives no rim for a
   /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
