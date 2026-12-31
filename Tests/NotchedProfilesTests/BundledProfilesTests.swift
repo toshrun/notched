@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedDesign
 import NotchedProfiles
 import Testing
 
@@ -7,8 +8,9 @@ import Testing
 private let sourceFolder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent().appendingPathComponent("Sources/NotchedProfiles/Profiles")
 
+/// The profile files of `folder`: its `.json` files but `preferred.json`.
 private func jsonFiles(in folder: URL) throws -> [String] {
-  try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".json") }.sorted()
+  try FileManager.default.contentsOfDirectory(atPath: folder.path).filter(isProfileFileName).sorted()
 }
 
 @Suite struct BundledProfilesTests {
@@ -33,6 +35,19 @@ private func jsonFiles(in folder: URL) throws -> [String] {
   @Test func theBundleHoldsTheTrackedProfiles() throws {
     let directory = try #require(BundledProfiles.directory)
     #expect(try jsonFiles(in: directory) == jsonFiles(in: sourceFolder))
+  }
+
+  /// A display with two published profiles of equal status, or two whose outlines disagree, has an entry in
+  /// `preferred.json` naming the one in use, and every entry names a published profile, at most one per display.
+  @Test func thePublishedProfilesHaveTheEntriesTheyNeed() throws {
+    let problems = try preferredProblems(published: BundledProfiles.all, preferred: PreferredProfiles.published)
+    #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+  }
+
+  /// The bundle ships `preferred.json` beside the profiles.
+  @Test func theBundleHoldsPreferredJSON() throws {
+    let directory = try #require(BundledProfiles.directory)
+    #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("preferred.json").path))
   }
 
   @Test func eachProfileIsFoundByItsKey() {
@@ -106,6 +121,12 @@ private func jsonFiles(in folder: URL) throws -> [String] {
     for (embedded, file) in zip(BundledProfiles.all, fromFiles) {
       #expect(try embedded.fileBytes() == file.fileBytes(), "\(file.id): run scripts/embed-profiles.sh")
     }
+  }
+
+  @Test func theEmbeddedPreferredListIsTheFile() throws {
+    let file = try Data(contentsOf: sources.appendingPathComponent("Profiles/preferred.json"))
+    #expect(Array((PreferredProfiles.publishedText + "\n").utf8) == [UInt8](file), "run scripts/embed-profiles.sh")
+    #expect(try Set(PreferredProfiles.ids(bytes: [UInt8](file))) == PreferredProfiles.published)
   }
 
   @Test func theEmbeddedCatalogueIsTheFileByteForByte() throws {

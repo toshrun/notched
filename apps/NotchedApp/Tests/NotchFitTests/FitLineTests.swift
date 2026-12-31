@@ -71,28 +71,27 @@ import Testing
     #expect(fitLine > 200, "\(fitLine) yellow px in the picture at \(stage)")
   }
 
-  /// The screen corners overlay at each corner: the line on the panel's corner and the arrow pointing at it.
+  /// The screen corners overlay at each corner of the active pair: the line on the panel's corner and the arrow
+  /// pointing at it.
   @Test(arguments: ScreenCornerID.allCases)
   @MainActor func theScreenCornerLineAndArrowAreTheFitLine(_ id: ScreenCornerID) throws {
-    var s = screenCornerSession(outline: roundedOutline)
-    while s.activeScreenCorner != id { _ = s.press(.lock) }
+    let s = screenCornerSession(outline: roundedOutline, at: id.pair)
     let image = try overlayPicture(of: s, at: id, scale: 4)
     let (accent, fitLine) = try colours(image)
     #expect(accent == 0, "\(accent) accent px at the \(id.name) corner")
     #expect(fitLine > 3000, "\(fitLine) yellow px at the \(id.name) corner")
-    // the line alone, with no arrow over it: the same overlay with its arrow taken off
+    // the line alone, with no arrow over it: the same overlay with its arrows taken off
     let view = ScreenCornersView(layout: FitLayout(geometry: fitLineGeometry))
     view.update(session: s)
-    view.arrow?.removeFromSuperlayer()
+    for arrow in view.arrows { arrow.removeFromSuperlayer() }
     let line = try overlayPicture(of: view, at: id, scale: 4)
     let (lineAccent, lineFitLine) = try colours(line)
     #expect(lineAccent == 0 && lineFitLine > 50, "the line at the \(id.name) corner: \(lineFitLine) yellow px")
   }
 
-  @Test(arguments: ScreenCornerID.allCases)
-  @MainActor func theCropsLitPxAreTheFitLine(_ id: ScreenCornerID) throws {
-    var s = screenCornerSession(outline: roundedOutline)
-    while s.activeScreenCorner != id { _ = s.press(.lock) }
+  @Test(arguments: ScreenCornerPair.allCases)
+  @MainActor func theCropsLitPxAreTheFitLine(_ pair: ScreenCornerPair) throws {
+    let s = screenCornerSession(outline: roundedOutline, at: pair)
     let inset = try #require(s.hud.inset)
     let (accent, fitLine) = try colours(try render.render(ScreenCornerInsetView(inset: inset)))
     #expect(accent == 0, "\(accent) accent px in the crop")
@@ -100,11 +99,18 @@ import Testing
     #expect(fitLine >= inset.dots.count * 64 * 8 / 10, "\(fitLine) yellow px for \(inset.dots.count) lit px")
   }
 
-  @Test(arguments: ScreenCornerID.allCases)
-  @MainActor func theMapsMarkerIsTheFitLine(_ id: ScreenCornerID) throws {
-    let (accent, fitLine) = try colours(try render.render(ScreenMap(corner: id)))
+  /// Both markers of the pair: one in each half of the map.
+  @Test(arguments: ScreenCornerPair.allCases)
+  @MainActor func theMapsMarkersAreTheFitLine(_ pair: ScreenCornerPair) throws {
+    let image = try render.render(ScreenMap(corners: Set(pair.corners)))
+    let (accent, _) = try colours(image)
     #expect(accent == 0, "\(accent) accent px in the map")
-    #expect(fitLine > 20, "\(fitLine) yellow px in the map's marker")
+    let half = image.width / 2
+    for (side, x) in [("left", 0), ("right", half)] {
+      let part = try #require(image.cropping(to: CGRect(x: x, y: 0, width: half, height: image.height)))
+      let fitLine = try colours(part).fitLine
+      #expect(fitLine > 20, "\(fitLine) yellow px in the map's \(side) marker")
+    }
   }
 
   /// The outline preview's dots; its dashed centre line, which the outline mirrors about, keeps the accent.

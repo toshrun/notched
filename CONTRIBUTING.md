@@ -2,7 +2,7 @@
 
 For contributors who build, test, release, or check Notched on hardware. Profiles and reported records are data, not code: [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers making and submitting them, and [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) what a reviewer checks.
 
-Notched is a Swift package, with the Notched app as a package of its own in `apps/NotchedApp`: its NotchFit module is the hand fit, and its NotchedMeasure module is Notched Measure, the observer's session, report and inspector, run as the home screen's optional last step. The app needs macOS 15, for Measure. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
+Notched is a Swift package, with the Notched app as a package of its own in `apps/NotchedApp`: its NotchFit module is the hand fit, and its NotchedMeasure module is Notched Measure, the observer's session, report and inspector, run as the home screen's third step, which is optional; Results is the fourth. The app needs macOS 15, for Measure. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests
 
@@ -73,13 +73,13 @@ tar xzf notched-0.5.0-macos-arm64.tar.gz
 
 Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests. The Notched app, which holds Measure, targets macOS 15 and is built there too. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
 
-## Signing the apps
+## Signing the app
 
 `apps/NotchedApp/scripts/build-app.sh` signs the app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. The app needs no permissions, and does not capture the screen. Build and open it from its folder:
 
 [`docs/checking.md`](docs/checking.md#build-notched) owns the build command.
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes its seeds under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 
@@ -101,7 +101,7 @@ The checks below need a Mac with a notch.
 
 ### Measure step
 
-Build the app signed (see [Signing the apps](#signing-the-apps)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
+Build the app signed (see [Signing the app](#signing-the-app)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ Build the app signed (see [Signing the apps](#signing-the-apps)), open it, and p
 
 ### NotchFit in the Notched app
 
-Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
+Build Notched signed (see [Signing the app](#signing-the-app)), open it, and press 1 on its home screen, or its Fit outline button, to run Notch outline, then on the built-in display at its default size, with True Tone off:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ Build Notched signed (see [Signing the apps](#signing-the-apps)), open it, and p
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
 | Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
 | Shoulders | Without an outline start: Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
-| Screen corners | Return from Shoulders | The HUD names the top left corner as fitting ("Top left, 1 of 4"), with a small map of the screen at the right end of that row marking the corner, and shows a 100 × 34 px crop of the panel at that corner at 8 times its size, a drawing of the line being fitted (yellow the pixels it lights, grey the side it takes as glass, black the side it takes as bezel), with the caption "8× magnified · 1 px a square" alone right under it; the goal line reads "Goal: round each screen corner to the bezel. → until the yellow line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."; the four chips read fitting and not set yet, then `set · R 71` once set, or square for a corner macOS reports square; with no outline, Return on a corner never nudged asks "Leave this corner unmeasured?" (U or Return leaves it, another key keeps fitting); → and ← nudge a corner: with no outline, R changes by 1 px a press (0.5 px with Shift); with an outline, the curve moves 1 px along the diagonal (0.5 px with Shift); U then U leaves a corner unmeasured and its chip reads left unmeasured; the Review lists the four corners under Screen corners, reads "not measured" for an unmeasured one, and says Backspace goes back to set it. The active corner's curve is drawn on the panel's own corner on a slack grey patch with a large yellow arrow pointing at it, where the fit is judged (the crop looks right at every nudge), and the corners confirmed are saved with the fit, as `panel.corners`, when Review saves (run alone from the home screen, Review saves only the corners into the seed that is there and leaves the notch as it was) |
+| Screen corners | Return from Shoulders | The HUD names the top pair as fitting ("Top corners, 1 of 2", or "1 of 1" where the bottom corners are square), with a small map of the screen at the right end of that row marking both its corners, and shows a 100 × 34 px crop of the panel at its left corner at 8 times its size, a drawing of the line being fitted (yellow the pixels it lights, grey the side it takes as glass, black the side it takes as bezel), with the caption "8× magnified · 1 px a square" alone right under it; the goal line reads "Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."; the two chips read fitting and not set yet, then `set · R 71` once set, or square for a pair macOS reports square on both sides; with no outline, Return on a pair never moved asks "Leave these corners unmeasured?" (U or Return leaves them, another key keeps fitting); → and ← move both corners of the pair 4 px of radius a press, 1 px with Shift, and the two lines on the screen stay mirror images; U then U leaves a pair unmeasured and its chip reads left unmeasured; the Review lists the two pairs under Screen corners, reads "not measured" for an unmeasured one, and says Backspace goes back to set it. Both curves of the active pair are drawn on the panel's own corners, each on a slack grey patch with a large yellow arrow pointing at it, where the fit is judged (the crop looks right at every radius), and the pairs confirmed are saved with the fit, both corners alike, as `panel.corners`, when Review saves (run alone from the home screen, Review saves only the corners into the seed that is there and leaves the notch as it was) |
 | Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and while the sides are mirrored both follow; hovering changes nothing |
 | Sides apart | S in Box, Tab, then the arrows and a drag on each side; save and open it again | Only the focused side moves and the HUD names it; the reopened fit shows both sides as saved, and Backspace in Box returns each edge to where the fit started |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |

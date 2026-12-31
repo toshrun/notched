@@ -35,7 +35,9 @@ struct NotchedCommand: ParsableCommand {
         ]),
       CommandGroup(name: "Advanced: design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Advanced: measuring", subcommands: [Fit.self, Target.self, Reduce.self]),
-      CommandGroup(name: "Advanced: maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
+      CommandGroup(
+        name: "Advanced: maintenance",
+        subcommands: [Models.self, ReleaseAssetsCommand.self, CompareProfiles.self, Receive.self, Mcp.self]),
     ])
 
   /// Runs the command; parse errors exit 2, failures 1. `--json` is read from the parsed options; a command line the
@@ -532,6 +534,82 @@ struct Compare: ParsableCommand {
       printJSON(comparison.json)
     } else {
       print(Operations.compareText(comparison))
+    }
+  }
+}
+
+struct CompareProfiles: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "compare-profiles",
+    abstract: "Measure how far two profiles of one display are apart, and say whether they agree.",
+    discussion: """
+      Prints the largest distance between the two outlines in panel pixels and where it is, and the differences in \
+      width, height, lower corners, shoulders, and screen corners, the second profile's minus the first's. They agree \
+      at \(ProfileComparison.agreementTolerance) px or less: two units of one model differ by about a pixel. With one \
+      file, the first is the published profile in use for its display; none published exits 4. Profiles of two \
+      displays exit 2. The exit status is 0 whether or not they agree; read `agrees`.
+      """)
+
+  @Argument(help: "A profile file; the published profile in use for its display when SECOND is omitted.")
+  var first: String
+  @Argument(help: "A second profile file, measured against FIRST.") var second: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let a = try loadValidProfile(first)
+    let (reference, candidate): (Profile, Profile)
+    if let second {
+      (reference, candidate) = (a, try loadValidProfile(second))
+    } else {
+      guard let inUse = mostTrusted(Operations.profiles(in: []), for: a.key) else {
+        throw NotchedError(.noProfile, "no profile published for \(a.key.described)")
+      }
+      (reference, candidate) = (inUse, a)
+    }
+    let comparison = try compareProfiles(reference, candidate)
+    if json {
+      printJSON(comparison.json)
+    } else {
+      print(comparison.text)
+    }
+  }
+}
+
+struct Receive: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Take the profile out of a submitted \"Submit a profile\" form's text, check it, and compare it.",
+    discussion: """
+      Reads the form's text on standard input, up to \(Operations.receiveLimit) bytes: its "### Profile file" section, \
+      or the whole text when it has no section. The text is read, never run, and no path in it is used. A text that \
+      is too long, not UTF-8, not JSON, of another schema, or that names a path or holds a second profile is refused \
+      in one sentence, exit 1. The profile is compared with the published profile in use for its display, and \
+      preferred.json must name that one when the two are of equal status or disagree, so the new one never takes \
+      over quietly. With --into DIR the profile is written to DIR/<id>.json, the entry to DIR/preferred.json, and \
+      DIR's profiles and preferred.json are the published ones compared with.
+      """)
+
+  @Argument(help: "-, for standard input.") var input: String
+  @Option(help: "A folder of published profiles to write the profile and the preferred.json entry into.")
+  var into: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    guard input == "-" else { throw NotchedError(.usage, "receive reads standard input: give -") }
+    var text: [UInt8] = []
+    while text.count <= Operations.receiveLimit {
+      let chunk = FileHandle.standardInput.readData(ofLength: 65536)
+      if chunk.isEmpty { break }
+      text += chunk
+    }
+    let published = try into.map(strictProfiles(in:)) ?? Operations.profiles(in: [])
+    let preferred = try into.map { try PreferredProfiles.read(folder: $0) } ?? PreferredProfiles.published
+    let received = try Operations.receive(text: text, published: published, preferred: preferred)
+    let written = try into.map { try Operations.writeReceived(received, into: $0) }
+    if json {
+      printJSON(
+        Operations.receiveJSON(received, file: written?.file, wrotePreferred: written?.wrotePreferred ?? false))
+    } else {
+      print(Operations.receiveText(received, file: written?.file, wrotePreferred: written?.wrotePreferred ?? false))
     }
   }
 }
@@ -1480,6 +1558,8 @@ extension Show: JSONOutput {}
 extension Validate: JSONOutput {}
 extension Report: JSONOutput {}
 extension Compare: JSONOutput {}
+extension CompareProfiles: JSONOutput {}
+extension Receive: JSONOutput {}
 extension Contribute: JSONOutput {}
 extension Target: JSONOutput {}
 extension Reduce: JSONOutput {}

@@ -1,7 +1,8 @@
 import Foundation
-import NotchFitCore
 import NotchedCore
 import Testing
+
+@testable import NotchFitCore
 
 private let round60 = ScreenCornerOrigin.reported(.circular(radius: 60))
 private let squareBottom: [ScreenCornerID: ScreenCornerOrigin] = [
@@ -40,34 +41,37 @@ private func reread(_ p: Profile) throws -> Profile {
     #expect(p.panel?.technology == nil)
     #expect(corners.topLeft?.curve == .circular && corners.topRight?.curve == .circular)
     #expect(corners.bottomLeft == .square && corners.bottomRight == .square)
+    #expect(corners.topLeft == .circular(radius: 64) && corners.topRight == corners.topLeft, "one value, mirrored")
     let reopened = session(saved: corners)
-    for id in ScreenCornerID.allCases {
-      let was = try #require(s.screenCorners.first { $0.id == id })
-      let now = try #require(reopened.screenCorners.first { $0.id == id })
-      #expect(abs(was.nudge - now.nudge) <= 0.001)
-      #expect(was.start == now.start)
-      #expect(was.decision == .confirmed || id.isBottom)
-      #expect(now.decision == was.decision || id.isBottom)
-      #expect(
-        reopened.screenCornerShape(id)?.radius ?? 0 == (s.screenCornerShape(id)?.radius ?? 0).rounded(toPlaces: 3))
+    for pair in ScreenCornerPair.allCases {
+      let was = s.screenCornerPair(pair)
+      let now = reopened.screenCornerPair(pair)
+      #expect(was.radius == now.radius)
+      #expect(was.decision == .confirmed || pair == .bottom)
+      #expect(now.decision == was.decision || pair == .bottom)
     }
-    #expect(reopened.screenCornerState(.topLeft) == .fitted)
+    for id in ScreenCornerID.allCases {
+      #expect(reopened.screenCornerShape(id) == s.screenCornerShape(id))
+    }
+    #expect(reopened.screenCornerState(.top) == .fitted)
   }
 
-  @Test func aCornerLeftUnmeasuredIsAbsentAndReopensNotMeasured() throws {
-    var s = session()
+  @Test func aPairLeftUnmeasuredIsAbsentAndReopensNotMeasured() throws {
+    let rounded = Dictionary(uniqueKeysWithValues: ScreenCornerID.allCases.map { ($0, round60) })
+    var s = session(outline: rounded)
     s.start(at: .screenCorners)
     _ = s.press(.right)
-    _ = s.press(.lock)  // top left fitted
+    _ = s.press(.lock)  // the top pair fitted
     _ = s.press(.notMeasured)
-    _ = s.press(.notMeasured)  // top right left unmeasured
+    _ = s.press(.notMeasured)  // the bottom pair left unmeasured
     #expect(s.stage == .review)
     let p = try reread(try save(s))
     let corners = try #require(p.panel?.corners)
-    #expect(corners.topLeft != nil && corners.topRight == nil)
-    let reopened = session(saved: corners)
-    #expect(reopened.screenCornerState(.topRight) == .notMeasured)
-    #expect(reopened.screenCornerState(.topLeft) == .fitted)
+    #expect(corners.topLeft != nil && corners.topRight == corners.topLeft)
+    #expect(corners.bottomLeft == nil && corners.bottomRight == nil, "both corners of the pair are left out")
+    let reopened = session(outline: rounded, saved: corners)
+    #expect(reopened.screenCornerState(.bottom) == .notMeasured)
+    #expect(reopened.screenCornerState(.top) == .fitted)
   }
 
   @Test func aSeedWithNoCornersStartsThemAsBefore() throws {
@@ -127,8 +131,8 @@ private func reread(_ p: Profile) throws -> Profile {
 }
 
 extension SaveScreenCornersTests {
-  /// The app reads no outline when a seed exists: a saved corner starts on its saved shape, already fitted.
-  @Test func reopeningWithNoOutlineStartsEachCornerOnItsSavedShape() throws {
+  /// The app reads no outline when a seed exists: a saved pair starts on its saved shape, already fitted.
+  @Test func reopeningWithNoOutlineStartsEachPairOnItsSavedShape() throws {
     var s = session()
     fitToReview(&s)
     let corners = try #require(try save(s).panel?.corners)
@@ -136,18 +140,20 @@ extension SaveScreenCornersTests {
     for id in [ScreenCornerID.topLeft, .topRight] {
       let was = try #require(s.screenCornerShape(id))
       let now = try #require(reopened.screenCornerShape(id))
-      #expect(abs(was.radius - now.radius) <= 0.001 && was.curve == now.curve)
-      #expect(reopened.screenCornerState(id) == .fitted)
+      #expect(was == now)
     }
-    #expect(reopened.screenCornerState(.bottomLeft) == .square)
-    // Return on a saved corner confirms it; it never offers to leave it unmeasured
+    #expect(reopened.screenCornerState(.top) == .fitted)
+    #expect(reopened.screenCornerState(.bottom) == .square)
+    #expect(reopened.screenCornerSavedApartLine(.top) == nil, "no note: the seed states one whole px value")
+    // Return on a saved pair confirms it; it never offers to leave it unmeasured
     reopened.start(at: .screenCorners)
+    #expect(reopened.hud.detail == "from the saved seed, n 2")
     _ = reopened.press(.lock)
-    #expect(!reopened.confirmingNotMeasured && reopened.activeScreenCorner == .topRight)
+    #expect(!reopened.confirmingNotMeasured && reopened.stage == .review)
     // starting over brings the saved corners back, and saving again keeps them
     _ = reopened.press(.startOver)
-    // run alone, the run begins again on the first corner, which is the one being fitted
-    #expect(reopened.screenCornerState(.topLeft) == .fitting && reopened.screenCornerState(.topRight) == .fitted)
+    // run alone, the run begins again on the first pair, which is the one being fitted
+    #expect(reopened.screenCornerState(.top) == .fitting && reopened.stage == .screenCorners)
     lockToReview(&reopened)
     #expect(try save(reopened).panel?.corners == corners)
   }
@@ -160,12 +166,5 @@ extension SaveScreenCornersTests {
     #expect(savedScreenCorners(seed: older, holeFile: withCorners) == nil)
     #expect(savedScreenCorners(seed: nil, holeFile: withCorners) == withCorners.panel?.corners)
     #expect(savedScreenCorners(seed: withCorners, holeFile: older) == withCorners.panel?.corners)
-  }
-}
-
-extension Double {
-  fileprivate func rounded(toPlaces places: Int) -> Double {
-    let f = pow(10, Double(places))
-    return (self * f).rounded() / f
   }
 }

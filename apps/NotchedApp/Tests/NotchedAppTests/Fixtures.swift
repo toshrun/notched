@@ -58,15 +58,17 @@ func holeSeed(_ date: String) throws -> Profile {
     date: date, contributor: "tester")
 }
 
-/// The home screen for `verdict`, on macOS 26.2, from the given files and the screen corners macOS reports.
+/// The home screen for `verdict`, on macOS 26.2, from the given files and the screen corners macOS reports. `results`
+/// is the Results row's count of saved files; nil counts the seed and hole fit given, the files Results would list.
 func home(
   _ verdict: DisplayVerdict, published: [Profile] = [], seed: Profile? = nil, holeSeed: Profile? = nil,
   model: String = "Mac17,2", screenCorners: [ScreenCornerID: ScreenCornerOrigin]? = nil,
-  measure: MeasureHistory = .none
+  measure: MeasureHistory = .none, results: Int? = nil
 ) -> HomeState {
   HomeState(
     verdict: verdict, model: model, catalogue: BundledCatalogue.catalogue, macOS: "macOS 26.2", published: published,
-    seed: seed, holeSeed: holeSeed, screenCorners: screenCorners, measure: measure)
+    seed: seed, holeSeed: holeSeed, screenCorners: screenCorners, measure: measure,
+    results: results ?? [seed, holeSeed].compactMap { $0 }.count)
 }
 
 /// A screen whose four corners macOS reports square: Screen corners has nothing to fit on it.

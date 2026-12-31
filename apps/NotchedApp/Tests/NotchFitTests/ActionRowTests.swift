@@ -70,7 +70,7 @@ private func screenCorners(of fits: BezelPathFits) -> [ScreenCornerID: ScreenCor
 
 /// A card in a state that makes it tall on the test display: a question open, the most rows, the longest lines. Each is
 /// drawn at or near the fit the display starts with. The tallest card NotchFit reaches there is
-/// `reviewFromTheOutlineApartReplacing`: 817 pt tall, it ends 883 pt down the window. No case pushes a value far from
+/// `reviewApartReplacing`: 823 pt tall, it ends 889 pt down the window. No case pushes a value far from
 /// its start, which can make a card taller still: each px of notch depth lowers a Review's foot by 1.4 pt.
 enum TallCard: String, CaseIterable, Sendable {
   /// The Review of a hand fit with a seed to replace, after the first Return: its question is open.
@@ -152,7 +152,8 @@ enum TallCard: String, CaseIterable, Sendable {
       try #require(s.fit.sides == .apart)
       try #require(s.startedFromOutline && !s.startedFromSeed)
       let reported = s.reviewRows.filter { $0.cornerState == .fromMacOS }.map(\.value)
-      try #require(reported.count == 2 && reported.allSatisfy { $0.contains(".") }, "\(reported)")
+      // the top pair as macOS reports it, in whole px; the bottom pair is square
+      try #require(reported.count == 1, "\(reported)")
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
     case .reviewOfAnOutlineSeedReplacing:
       let seed = try outlineSeed()
@@ -171,8 +172,7 @@ enum TallCard: String, CaseIterable, Sendable {
       var s = session(replaces: true, screenOutline: squareTopLeftOutline)
       for key in [FitKey.lock, .lock, .lock, .right, .lock, .notMeasured, .notMeasured] { _ = s.press(key) }
       s = try replacing(s)
-      try #require(
-        s.reviewRows.compactMap(\.cornerState) == [.square, .fitted, .notMeasured, .fromMacOS])
+      try #require(s.reviewRows.compactMap(\.cornerState) == [.fitted, .notMeasured])
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
     case .holeReviewReplacing:
       var s = session(replacesHoleFile: true)

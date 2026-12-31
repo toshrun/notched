@@ -51,6 +51,7 @@ private func longestModelIdentifier() throws -> String {
         measure: MeasureHistory(
           lastDate: "2026-12-28", unfinished: SavedSession(date: "2026-12-28", completed: 12, total: 80)))
     ),
+    ("results-files", home(.ready(display()), seed: try seed("2026-12-20"), results: 3)),
     (
       "measure-done",
       home(.ready(display()), seed: try seed("2026-12-20"), measure: MeasureHistory(lastDate: "2026-12-28"))
@@ -109,16 +110,22 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
       let window = HomeWindow.make(card, screen: airScreen, visible: airVisible)
       let fitting = NSHostingView(rootView: card).fittingSize
       #expect(window.frame.size == fitting, "\(name): the window is the card's size")
-      #expect(abs(window.frame.width - HomeCard.width) < 0.5, "\(name): the card is \(window.frame.width) pt wide")
+      // 448 pt, or the row of buttons and its padding when the row does not fit in it (four steps' buttons do not)
+      #expect(abs(window.frame.width - card.cardWidth) < 0.5, "\(name): the card is \(window.frame.width) pt wide")
+      #expect(card.cardWidth >= HomeCard.width, "\(name): narrower than \(HomeCard.width) pt")
+      if case .blocked = state.content {
+        #expect(abs(window.frame.width - HomeCard.width) < 0.5, "\(name): a blocked card keeps its width")
+      }
       #expect(
         abs(airVisible.maxY - window.frame.maxY - CardWindow.menuBarGap) < 0.5,
         "\(name): the card hangs under the menu bar")
       #expect(
         window.frame.minY >= airVisible.minY,
         "\(name): the card reaches \(airVisible.minY - window.frame.minY) pt past the visible frame")
-      #expect(abs(window.frame.midX - airScreen.midX) < 0.5, "\(name): centred on the display")
+      // a card of odd width on a display of even width cannot be centred nearer than half a point
+      #expect(abs(window.frame.midX - airScreen.midX) <= 0.5, "\(name): centred on the display")
       // a card's width of clear space round it, so a line that pushes past the edge, however far, is drawn there
-      let margin = HomeCard.width
+      let margin = card.cardWidth
       #expect(
         try drawnOutsideTheCard(render(card, margin: margin), margin: margin) == 0,
         "\(name): something reaches past the card's edge")
@@ -176,18 +183,25 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     }
   }
 
-  /// Measure's button is the leftmost, optional one: Measure, or Continue measuring when a session stopped short, and
-  /// the fit's buttons keep the places and the primary they had.
-  @Test @MainActor func measureHasTheLeftmostButtonAndSaysWhenItGoesOn() throws {
+  /// The buttons run left to right as the steps do: Results, Measure (or Continue measuring when a session stopped
+  /// short), Fit corners, and the fit's primary, Fit outline, rightmost; each 8 pt from the next.
+  @Test @MainActor func resultsThenMeasureThenTheFitsButtonsAndSaysWhenMeasureGoesOn() throws {
     let plain = frames(of: HomeCard(state: home(.ready(display()))))
+    let results = try #require(plain[.button("Results")])
     let measure = try #require(plain[.button("Measure")])
     let corners = try #require(plain[.button("Fit corners")])
+    let outline = try #require(plain[.button("Fit outline")])
+    #expect(results.maxX < measure.minX && abs(measure.minX - results.maxX - 8) < 0.01, "Results is leftmost")
     #expect(measure.maxX < corners.minX && abs(corners.minX - measure.maxX - 8) < 0.01)
+    #expect(corners.maxX < outline.minX, "the fit's primary is rightmost")
     let saved = SavedSession(date: "2026-12-28", completed: 12, total: 80)
     let going = home(.ready(display()), measure: MeasureHistory(lastDate: "2026-12-28", unfinished: saved))
     let found = frames(of: HomeCard(state: going))
     #expect(found[.button("Continue measuring")] != nil && found[.button("Measure")] == nil)
     #expect(found[.button("Fit outline")] != nil, "the fit's primary button stays")
+    let again = try #require(found[.button("Results")])
+    let continuing = try #require(found[.button("Continue measuring")])
+    #expect(again.maxX < continuing.minX)
   }
 
   @Test @MainActor func theStepsButtonsAreNamedForWhatTheyFitAndThePrimaryIsRightmost() throws {
@@ -217,9 +231,9 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
   /// accessibility tree only for a running assistive client, so a unit test reads the labels the views are given.
   @Test @MainActor func theLabelsNameWhatEachButtonDoes() {
     #expect(HomeCard.quitLabel == "Quit Notched")
-    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners", "Measure"])
+    #expect(HomeStep.allCases.map(\.buttonLabel) == ["Fit notch outline", "Fit screen corners", "Measure", "Results"])
     #expect(ToastCard.closeLabel == "Close")
-    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners", "Measure"])
+    #expect(HomeStep.allCases.map(\.buttonTitle) == ["Fit outline", "Fit corners", "Measure", "Results"])
   }
 
   /// A step whose button is long makes the row too wide for 448 pt: the card is wider by exactly the row and its
@@ -232,7 +246,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
     #expect(width > HomeCard.width, "the card is \(width) pt")
     let found = frames(of: card)
     let buttons = found.filter { if case .button = $0.key { true } else { false } }.map(\.value)
-    #expect(buttons.count == 3)
+    #expect(buttons.count == 4)
     #expect(Set(buttons.map { $0.midY.rounded() }).count == 1, "the buttons wrapped")
     let first = try #require(buttons.min { $0.minX < $1.minX })
     let last = try #require(buttons.max { $0.maxX < $1.maxX })
@@ -286,6 +300,7 @@ struct HomeStillTests {
     let wanted = [
       "profile", "seed", "neither", "corners-four", "corners-two", "corners-none", "no-built-in-display",
       "screen-corners-unavailable", "scaled", "no-notch", "hole-stated", "measure-in-progress", "measure-done",
+      "results-files",
     ]
     for (name, state) in try everyHome() where wanted.contains(name) {
       let image = try render(HomeCard(state: state))

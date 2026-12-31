@@ -1,10 +1,12 @@
-// What the Screen corners stage draws on the glass to show a person which corner is being fitted: a slack grey patch
-// under the curve and a large arrow pointing at it.
+// What the Screen corners stage draws on the glass to show a person which pair is being fitted: a slack grey patch
+// under each corner's curve and a large arrow pointing at it.
 import Foundation
 import NotchedCore
 
-/// The grey patch and the arrow of the active screen corner, in panel px.
+/// The grey patch and the arrow of one corner of the active pair, in panel px.
 public struct ScreenCornerGuides: Equatable, Sendable {
+  /// The corner they show.
+  public var id: ScreenCornerID
   /// The slack grey square at the panel's corner that holds the curve and the arrow.
   public var patch: PixelRect
   /// Where the arrow starts, away from the corner.
@@ -21,10 +23,15 @@ public struct ScreenCornerGuides: Equatable, Sendable {
 }
 
 extension FitSession {
-  /// The guides of the active corner: set only in the Screen corners stage of a notch fit, and not for a square corner.
-  public var screenCornerGuides: ScreenCornerGuides? {
-    guard kind == .notch, stage == .screenCorners else { return nil }
-    let id = activeScreenCorner
+  /// The guides of both corners of the active pair, left then right: set only in the Screen corners stage of a notch
+  /// fit, and empty for a square pair.
+  public var screenCornerGuides: [ScreenCornerGuides] {
+    guard kind == .notch, stage == .screenCorners else { return [] }
+    return activeScreenCornerPair.corners.compactMap(screenCornerGuides)
+  }
+
+  /// The guides of the corner `id`, or nil for a square corner.
+  private func screenCornerGuides(_ id: ScreenCornerID) -> ScreenCornerGuides? {
     guard let shape = screenCornerShape(id), let diagonal = screenCornerDiagonalPoint(id) else { return nil }
     let width = fit.panelWidth
     let height = fit.panelHeight
@@ -39,16 +46,15 @@ extension FitSession {
       x: diagonal.x + dx * ScreenCornerGuides.tipGap, y: diagonal.y + dy * ScreenCornerGuides.tipGap)
     let tail = Point<PanelPixels>(
       x: tip.x + dx * ScreenCornerGuides.arrowLength, y: tip.y + dy * ScreenCornerGuides.arrowLength)
-    return ScreenCornerGuides(patch: patch, tail: tail, tip: tip)
+    return ScreenCornerGuides(id: id, patch: patch, tail: tail, tip: tip)
   }
 
-  /// "Bottom right, 2 of 3": the active corner's place among the rounded corners in tracing order. Empty outside the
-  /// Screen corners stage of a notch fit.
+  /// "Top corners, 1 of 2": the active pair's place among the rounded pairs, top then bottom. Empty outside the Screen
+  /// corners stage of a notch fit.
   public var screenCornerTitle: String {
     guard kind == .notch, stage == .screenCorners else { return "" }
-    let rounded = ScreenCornerID.allCases.filter { screenCorner($0).isRounded }
-    guard let index = rounded.firstIndex(of: activeScreenCorner) else { return "" }
-    let name = activeScreenCorner.name
-    return "\(name.prefix(1).uppercased())\(name.dropFirst()), \(index + 1) of \(rounded.count)"
+    let rounded = ScreenCornerPair.allCases.filter { screenCornerPair($0).isRounded }
+    guard let index = rounded.firstIndex(of: activeScreenCornerPair) else { return "" }
+    return "\(activeScreenCornerPair.name), \(index + 1) of \(rounded.count)"
   }
 }

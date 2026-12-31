@@ -6,7 +6,7 @@ The commands assume `notched` is installed ([Install](install.md)) and are run f
 
 ## One-time setup
 
-Notched is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
+Notched, the one app, is signed with a stable certificate. It needs no permission: it draws on the screen and reads display facts, and never captures the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
 Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
@@ -20,7 +20,7 @@ Run `security find-identity -v -p codesigning` first. The build scripts sign wit
 
    The listing has a numbered line with the certificate's hash and `"Notched Development"` in quotes, and ends with the number of valid identities found.
 
-To remove the certificate and its key later, once neither app is built any more:
+To remove the certificate and its key later, once Notched is built no more:
 
 ```sh
 security delete-identity -c "Notched Development"
@@ -40,7 +40,7 @@ Build Notched with the certificate's name:
 built build/Notched.app
 ```
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen that runs NotchFit's notch fit and screen corners. Open it at the home screen, or at the fit:
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. It builds one app, `apps/NotchedApp/build/Notched.app`, which opens from the Dock on a home screen with four steps: the notch outline and the screen corners of the fit, Measure, and Results. Open it at the home screen, or at the fit:
 
 ```sh
 open apps/NotchedApp/build/Notched.app
@@ -51,7 +51,22 @@ notched fit
 
 ### Measure
 
-Notched Measure is the home screen's last step, optional, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+Notched Measure is an optional step of the home screen, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+
+### Results
+
+Results (key 4) lists what the other steps saved for this Mac's built-in display, each file with one line on what it is good for:
+
+| File | Good for |
+|---|---|
+| Seed | Answers for this Mac before a published hand fit, and the start of a Measure session |
+| Hole fit | Starts a Measure session on a display with a hole, and never stands as the outline |
+| Measured profile | What Measure exported, which goes to review with `notched contribute` |
+| Visual check | Records how the outline sat on this screen, and never changes the profile it checks |
+
+The seed and the hole fit are the files in the seeds folder named for this display. A measured profile is a valid profile of this display above `seed` in `~/Library/Application Support/Notched/measured`, beside the seeds folder: save Measure's export there, and not in the seeds folder, where every `notched` command skips it and names it in a warning. A profile there that is no more than a seed, or is another display's, is not listed. A visual check is a record in `~/Library/Application Support/Notched/checks`. A file that cannot be read is a row of its own, with the reason, and the row says whether Start over removes it: it does for a seed, hole fit or visual check, and keeps a measured profile. With no file saved, the screen says so.
+
+Reveal in Finder (key R) selects the files. Start over (key S) asks once, on the same card, and lists the files it removes: this display's seed and hole file, the `.previous` copies kept beside them, the probe's answers, and its visual checks. It keeps profiles published with Notched, a measured profile, and Measure's session logs, which are the evidence a profile stands on. Esc keeps everything; Return removes the listed files and returns to the home screen, read again. Where no file could be removed, the card stays and names the file and why.
 
 ## Display conditions
 
@@ -143,13 +158,13 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 notched fit
 ```
 
-Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (the Measure step shares it; the handle, glass and other settings of the old Notched Measure app, kept under `com.iamramtin.notched.measure`, are copied over the first time Measure opens, never over a value already there); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
+Notched asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched` (the Measure step shares it; a handle, glass and other settings that Notched Measure saved under `com.iamramtin.notched.measure` before it became a step are copied over the first time Measure opens, never over a value already there); a handle remembered by the earlier NotchFit build, under `com.iamramtin.notched.fit`, is not read, so it is asked for once more. With Notched quit (⌘Q), `open apps/NotchedApp/build/Notched.app --args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched handle`, then `defaults delete com.iamramtin.notched handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail opened from Review):
 
 1. **Box.** Goal: every yellow mark visible and touching the black notch. A mark disappears: widen (→). A gap between mark and black: narrow (←). A mark under the notch disappears: deeper (↓). A gap under the black: shallower (↑). Then Return.
 2. **Corners.** Goal: every yellow mark visible and touching the black round each lower corner. A mark disappears in the corner: smaller radius (← or ↑). A gap between mark and black in the corner: larger radius (→ or ↓). Then Return.
 3. **Shoulders.** Goal: every yellow mark visible and touching the black where the notch meets the top edge. A mark disappears near the top: larger radius (→). A gap between mark and black near the top: smaller radius (←). Then Return.
-4. **Screen corners.** For each of the panel's four outer corners, starting at the top left: Goal: round each screen corner to the bezel. → until the yellow line follows the bezel all the way round; the line vanishes: ← back. Return: next corner. Each corner's chip says where it stands: fitting, not set yet, `set · R 71` (the radius), or left unmeasured; a corner shown as square is skipped. A corner never adjusted from the typical shape (no outline from macOS) asks "Leave this corner unmeasured?" on Return: U or Return leaves it, any other key keeps fitting. U, then U again, leaves a corner unmeasured on any corner. The corners are saved with the seed at Review. The yellow line is also drawn on the panel's own corner, on a slack grey patch with a large yellow arrow pointing at the corner; the HUD names it (such as "Bottom right, 3 of 4") above a crop of the panel at 8 times its size. The crop is a drawing of the line being fitted, not a view of the panel: yellow is the pixels the line lights, grey the side the line takes as glass, and black the side it takes as bezel. For a radius under about 107 px it is the 100 × 34 px at the panel's corner itself, which holds the line's whole run along the top or bottom edge (for a radius under 100 px) and its first 34 rows along the side; a larger radius moves it along the diagonal. It looks right at every nudge, so it cannot show a misfit: software cannot see the bezel. Judge the fit on the panel's own corner, inside the grey patch the arrow points at: the yellow line should follow the bezel all the way round, on the last lit pixels, with no grey beyond it and no part of it cut off.
-5. **Review.** Goal: the values match the fit you saw; then save. Read the values, the file, and `seed`, then Return to save. Corners left unmeasured read "not measured" under Screen corners; Backspace goes back to set them. The optional "Squarer corners (optional)" control, D, opens Detail; Return never does.
+4. **Screen corners.** For each pair of the panel's outer corners, top then bottom, the left and right corner fitted as one mirrored pair: Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair. A press moves both corners 4 px of radius, 1 px with Shift. Each pair's chip says where it stands: fitting, not set yet, `set · R 71` (the radius), or left unmeasured; a pair shown as square is skipped. A pair never moved from the typical shape (no outline from macOS) asks "Leave these corners unmeasured?" on Return: U or Return leaves them, any other key keeps fitting. U, then U again, leaves a pair unmeasured on any pair. The corners are saved with the seed at Review, both corners of a pair with the same curve and radius. Both yellow lines are also drawn on the panel's own corners, each on a slack grey patch with a large yellow arrow pointing at its corner; the HUD names the pair (such as "Top corners, 1 of 2") above a crop of the panel at its left corner at 8 times its size. The crop is a drawing of the line being fitted, not a view of the panel: yellow is the pixels the line lights, grey the side the line takes as glass, and black the side it takes as bezel. For a radius under about 107 px it is the 100 × 34 px at the panel's corner itself, which holds the line's whole run along the top or bottom edge (for a radius under 100 px) and its first 34 rows along the side; a larger radius moves it along the diagonal. It looks right at every radius, so it cannot show a misfit: software cannot see the bezel. Judge the fit on the panel's own corners, inside the grey patches the arrows point at: both yellow lines should follow the bezel all the way round, on the last lit pixels, with no grey beyond them and no part of them cut off.
+5. **Review.** Goal: the values match the fit you saw; then save. Read the values, the file, and `seed`, then Return to save. Corners left unmeasured read "not measured" under Screen corners; Backspace goes back to set them. A seed saved with a pair's two sides apart says it opened both at their mean. The optional "Squarer corners (optional)" control, D, opens Detail; Return never does.
 
    ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to in the default seeds folder, and the status seed. With `--seeds`, the card names that folder instead](images/notchfit-review.png)
 

@@ -61,11 +61,11 @@ public struct HUDContent: Equatable, Sendable {
   public var notice: String?
   /// What to do when it goes wrong, or nil.
   public var help: String?
-  /// The four screen corners and how each stands; empty outside the Screen corners stage.
+  /// The two pairs of screen corners and how each stands; empty outside the Screen corners stage.
   public var cornerChips: [CornerChip] = []
-  /// The magnified active corner; nil outside the Screen corners stage.
+  /// The magnified left corner of the active pair; nil outside the Screen corners stage.
   public var inset: ScreenCornerInset?
-  /// Which corner is fitted and its place among the rounded ones, such as "Bottom right, 2 of 3"; empty outside the
+  /// Which pair is fitted and its place among the rounded ones, such as "Top corners, 1 of 2"; empty outside the
   /// Screen corners stage.
   public var cornerTitle = ""
   /// The buttons on their own row, bottom right, the rightmost last.
@@ -259,7 +259,7 @@ extension FitSession {
       }
     }
     if confirmingNotMeasured {
-      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves it · any other key keeps fitting"
+      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves them · any other key keeps fitting"
     } else if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
@@ -269,50 +269,62 @@ extension FitSession {
 }
 
 extension FitSession {
-  /// The question asked on a screen corner: after U, and after Return on a corner never adjusted from a typical shape.
-  public static let notMeasuredQuestion = "Leave this corner unmeasured?"
+  /// The question asked on a pair of screen corners: after U, and after Return on a pair never moved from a typical
+  /// shape.
+  public static let notMeasuredQuestion = "Leave these corners unmeasured?"
 
   /// The label of Review's optional control that opens Detail, keyed D.
   public static let squarerCornersControl = "Squarer corners (optional)"
 
   /// What to do in the Screen corners stage.
   public static let screenCornersGoal =
-    "Goal: round each screen corner to the bezel. → until the yellow line follows the bezel all the way round; the line vanishes: ← back. Return: next corner."
+    "Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."
 
-  /// What to do when the line looks wrong.
+  /// What to do when a line looks wrong.
   public static let screenCornersHelp =
-    "A cut-off line: → once more. The line looks off the glass at either end: ← one step."
+    "A cut-off line: → once more. A line looks off the glass at either end: ← one step."
+
+  /// The stage's detail for a pair the saved seed stated apart, not yet moved.
+  public static let savedApartDetail = "saved apart, opened at their mean"
 
   /// The HUD of the Screen corners stage.
   fileprivate func screenCornersHUD(_ content: inout HUDContent) {
-    let id = activeScreenCorner
-    let c = screenCorner(id)
+    let pair = activeScreenCornerPair
+    let p = screenCornerPair(pair)
     content.target = "Screen corners"
-    content.step = "1 px"
+    content.step = "\(Self.screenCornerStep(shift: false)) px"
     content.goal = Self.screenCornersGoal
     content.help = Self.screenCornersHelp
-    // run alone, Backspace does nothing on the first rounded corner, so its keycap shows only after it
-    let backWorks = !screenCornersAlone || roundedScreenCorner(before: id) != nil
+    // run alone, Backspace does nothing on the first rounded pair, so its keycap shows only after it
+    let backWorks = !screenCornersAlone || roundedScreenCornerPair(before: pair) != nil
     var keys: [KeyHint] = [
-      KeyHint(keys: "← →", action: "outward / inward"), KeyHint(keys: "⇧", action: "half step"),
-      KeyHint(keys: "⏎", action: "next corner"),
+      KeyHint(keys: "← →", action: "outward / inward"),
+      KeyHint(keys: "⇧", action: "\(Self.screenCornerStep(shift: true)) px"),
+      KeyHint(keys: "⏎", action: "next pair"),
     ]
     if backWorks { keys.append(KeyHint(keys: "⌫", action: "back")) }
     keys.append(KeyHint(keys: "U", action: "unmeasured"))
     content.keys = keys
-    content.pointerHint = "Keys only · the line follows the corner's own shape"
-    if hasScreenOutline {
-      content.value = screenCornerValue(id)
-      content.detail =
-        c.nudge == 0
-        ? "on the outline macOS reports" : "nudge \(String(format: "%+g", c.nudge)) px along the diagonal"
-    } else {
-      content.value = "R \(Int((screenCornerShape(id)?.radius ?? 0).rounded())) px"
-      content.detail = "from a typical shape, n \(String(format: "%g", screenCornerShape(id)?.exponent ?? 4))"
-    }
+    content.pointerHint = "Keys only · the lines follow the corners' own shape"
+    content.value = hasScreenOutline ? screenCornerValue(pair) : "R \(p.radius) px"
+    content.detail = screenCornerDetail(p)
     content.cornerChips = cornerChips
     content.inset = screenCornerInset
     content.cornerTitle = screenCornerTitle
+  }
+
+  /// The detail under the active pair's value: where it started, and how far it moved from what macOS reports.
+  private func screenCornerDetail(_ p: ScreenCornerPairFit) -> String {
+    guard case .reported(let start) = p.start else { return "" }
+    let moved = p.radius != Int(start.radius)
+    if !moved, screenCornerSavedApartLine(p.pair) != nil { return Self.savedApartDetail }
+    let n = String(format: "%g", start.exponent)
+    if case .reported(let from)? = outlineStart(p.pair), from.curve == start.curve {
+      let offset = p.radius - Int(from.radius)
+      return offset == 0
+        ? "on the outline macOS reports" : "\(String(format: "%+d", offset)) px from the outline macOS reports"
+    }
+    return p.saved.isEmpty ? "from a typical shape, n \(n)" : "from the saved seed, n \(n)"
   }
 
   /// The HUD while a hole is fitted: Place, Size, and Review.
@@ -432,19 +444,19 @@ public struct ReviewRow: Equatable, Sendable {
   public var detail: String
   /// The heading the row sits under, such as "Screen corners", or nil for the main list.
   public var group: String?
-  /// The screen corner the row is about, and how it stands; nil for every other row.
-  public var corner: ScreenCornerID?
+  /// The pair of screen corners the row is about, and how it stands; nil for every other row.
+  public var pair: ScreenCornerPair?
   public var cornerState: ScreenCornerState?
 
   public init(
-    label: String, value: String, detail: String, group: String? = nil, corner: ScreenCornerID? = nil,
+    label: String, value: String, detail: String, group: String? = nil, pair: ScreenCornerPair? = nil,
     cornerState: ScreenCornerState? = nil
   ) {
     self.label = label
     self.value = value
     self.detail = detail
     self.group = group
-    self.corner = corner
+    self.pair = pair
     self.cornerState = cornerState
   }
 }
@@ -500,22 +512,24 @@ extension FitSession {
     return rows
   }
 
-  /// The Review rows of the screen corners, under their own heading.
+  /// The Review rows of the screen corners, under their own heading: one per pair, then a line for each pair that
+  /// opened at a value the saved seed does not state, then the back line.
   fileprivate var screenCornerReviewRows: [ReviewRow] {
     let group = "Screen corners"
-    var rows = ScreenCornerID.allCases.map { id -> ReviewRow in
-      let label = id.name.prefix(1).uppercased() + id.name.dropFirst() + " corner"
-      let state = screenCornerState(id)
+    var rows = ScreenCornerPair.allCases.map { pair -> ReviewRow in
+      let state = screenCornerState(pair)
       let (value, detail) =
         switch state {
         case .square: ("square", "square, as macOS reports")
         case .notMeasured: ("—", "not measured")
-        default: (screenCornerValue(id), state.text)
+        default: (screenCornerValue(pair), state.text)
         }
-      return ReviewRow(
-        label: label, value: value, detail: detail, group: group, corner: id, cornerState: state)
+      return ReviewRow(label: pair.name, value: value, detail: detail, group: group, pair: pair, cornerState: state)
     }
-    if roundedScreenCorner(after: nil) != nil {
+    rows += ScreenCornerPair.allCases.compactMap { pair in
+      screenCornerSavedApartLine(pair).map { ReviewRow(label: "Saved apart", value: "", detail: $0, group: group) }
+    }
+    if roundedScreenCornerPair(after: nil) != nil {
       let hint =
         rows.contains { $0.cornerState == .notMeasured }
         ? "Not measured: ⌫ goes back to set these corners." : "⌫ goes back to any rounded corner"
