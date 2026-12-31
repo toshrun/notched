@@ -246,8 +246,10 @@ struct ReportDigestTests {
 
   /// The Report tab opens Details as the model holds it, so the state remembered from the last launch is the one
   /// drawn.
-  @Test @MainActor func theReportOpensDetailsAsTheModelHoldsIt() throws {
-    let report = try ReportFixture.quick.get()
+  @Test @MainActor func theReportOpensDetailsAsTheModelHoldsIt() async throws {
+    // reduced off the main actor: the first read of `quick` takes a minute in a debug build, and the model tests wait
+    // for the main actor
+    let report = try await Task.detached { try ReportFixture.quick.get() }.value
     let suite = "NotchedMeasureTests.reportDetails.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }

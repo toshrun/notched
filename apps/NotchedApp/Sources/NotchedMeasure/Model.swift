@@ -20,7 +20,12 @@ final class AppModel {
   var space: LinearDisplaySpace?
   var problem: String?
   var activity = Activity.idle
-  var seed: Profile?
+  var seed: Profile? {
+    didSet { updateCarryOn() }
+  }
+  /// What the Session section offers besides Start a session: the newest unfinished log of the chosen seed kind, or
+  /// why it cannot carry on.
+  var carryOn = CarryOn.none
   /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
   /// launches: every launch starts on the notch seed, so a notched Mac never measures a hole by default.
   var seedKind = CutoutKind.notch {
@@ -67,12 +72,43 @@ final class AppModel {
   @ObservationIgnored private var watched: NotificationCenter?
   /// Why the saved seed was refused when last read; nil when it was used, or there was none to read.
   @ObservationIgnored private var seedRefusal: String?
+  /// The newest unfinished log of the chosen seed kind, as last read; `carryOn` is worked out from it.
+  @ObservationIgnored private var unfinished: UnfinishedLog?
+  /// The last read that landed: the seed kind and the logs, each with its size and modification time, it was read
+  /// from, and what it found. A refresh that finds them unchanged, as a screen change does, or back again after a seed
+  /// kind change, replays no log and puts the found log back as `unfinished`.
+  @ObservationIgnored private var lastRead: (stamps: [String], found: UnfinishedLog?)?
+  /// The stamps of the read in flight, if any; a refresh that finds the same starts no second one.
+  @ObservationIgnored private var unfinishedReading: [String]?
+  /// Counts the reads started: a read whose number is no longer the latest is dropped when it lands, so a slow read of
+  /// logs that have since changed never overwrites a newer answer.
+  @ObservationIgnored private var unfinishedGeneration = 0
+  /// The read of the sessions folder in flight, which replays the newest unfinished log off the main thread; a test
+  /// awaits it.
+  @ObservationIgnored private(set) var offerTask: Task<Void, Never>?
+  /// Finds the newest unfinished log of a seed kind among the logs, off the main thread; a test holds a read here to
+  /// land it late.
+  @ObservationIgnored var readUnfinished: @Sendable ([URL], CutoutKind) async -> UnfinishedLog? = { logs, kind in
+    await Task.detached { Storage.newestUnfinishedLog(logs, kind: kind) }.value
+  }
+  /// The Carry on in flight, which locks, reads, replays and cuts the log off the main thread; a test awaits it. While
+  /// it runs a second Carry on is ignored.
+  @ObservationIgnored private(set) var carryOnTask: Task<Void, Never>?
+  /// The Continue the home screen asked for, which waits for the offer, then continues or says why not; a test awaits
+  /// it.
+  @ObservationIgnored private(set) var resumeTask: Task<Void, Never>?
+  /// Counts the times the step was left: a Continue or a home screen's Continue measuring still in flight when the
+  /// step is left finds a newer count when it lands, and starts nothing.
+  @ObservationIgnored private var visit = 0
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
   }
   var handle: String {
-    didSet { defaults.set(handle, forKey: "handle") }
+    didSet {
+      defaults.set(handle, forKey: "handle")
+      updateCarryOn()
+    }
   }
   /// A row-mask file's path as typed, `~` allowed.
   var maskFilePath: String {
@@ -163,6 +199,7 @@ final class AppModel {
     guard let reading = readDisplay() else {
       facts = nil
       problem = "No built-in display is active. Open the lid."
+      updateCarryOn()
       return
     }
     let built = reading.facts
@@ -194,6 +231,62 @@ final class AppModel {
     if let refusal = read.refusal, repeatingRefusal || refusal != known {
       message = "The saved seed is not used: \(refusal)."
     }
+    findUnfinished()
+  }
+
+  /// Reads the sessions folder for the newest unfinished log of the chosen seed kind, and works out `carryOn` from it.
+  /// The read replays a log, which takes seconds for a long one, so it runs off the main thread, and Carry on is not
+  /// offered until it lands. While a probe, session or camera target runs the answer is left as it was: the log a
+  /// session writes is read once it ends.
+  private func findUnfinished() {
+    if activity == .idle {
+      let stamps = [seedKind.rawValue] + logs.map(Self.stamp)
+      if let lastRead, stamps == lastRead.stamps {
+        unfinished = lastRead.found
+        // a read in flight for other logs would land after this answer: it is dropped
+        if unfinishedReading != nil {
+          unfinishedGeneration += 1
+          unfinishedReading = nil
+        }
+      } else if stamps != unfinishedReading {
+        unfinishedGeneration += 1
+        let generation = unfinishedGeneration
+        unfinishedReading = stamps
+        unfinished = nil
+        let logs = logs
+        let kind = seedKind
+        let read = readUnfinished
+        offerTask = Task { [weak self] in
+          let found = await read(logs, kind)
+          guard let self, generation == self.unfinishedGeneration else { return }
+          self.unfinished = found
+          self.lastRead = (stamps, found)
+          self.unfinishedReading = nil
+          self.updateCarryOn()
+        }
+      }
+    }
+    updateCarryOn()
+  }
+
+  /// A log's path, size and modification time, which change whenever a line is written to it. It reads no state of
+  /// the model, so it is nonisolated: Swift 6.0 treats `logs.map(Self.stamp)` as a call from outside the main actor.
+  nonisolated private static func stamp(_ url: URL) -> String {
+    let a = try? FileManager.default.attributesOfItem(atPath: url.path)
+    let modified = (a?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+    return "\(url.path) \((a?[.size] as? Int) ?? -1) \(modified)"
+  }
+
+  /// What a session started now would record of the display, the seed and the observer; nil without a display, a
+  /// colour space or a seed.
+  private var sessionFit: SessionFit? {
+    guard let f = facts, let space, let seed else { return nil }
+    return SessionFit.startedNow(key: f.key, colourProfile: space.name, seed: seed, observer: handle)
+  }
+
+  /// Works out `carryOn` from the log last read and the display, seed and handle as they are now.
+  private func updateCarryOn() {
+    carryOn = sessionFit.map { Storage.carryOn(unfinished, fit: $0) } ?? .none
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
@@ -373,18 +466,25 @@ final class AppModel {
 
   // MARK: session
 
+  /// The header of a session started now on display `f`, in colour space `space`, from `seed`, behind `glass`.
+  func sessionHeader(
+    _ f: DisplayFacts, space: LinearDisplaySpace, seed: Profile, glass: CoverGlass
+  ) throws -> SessionHeader {
+    var rng = SystemRandomNumberGenerator()
+    return SessionHeader(
+      date: today(), observer: handle, simulated: false, glass: glass, alignment: alignment,
+      // the stripe layout is assumed, not read from the panel: recorded so a corrected one can re-reduce the log
+      colourProfile: space.name, subpixels: .assumed,
+      key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
+      plan: try samplePlan(
+        contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight, seedKind: seedKind),
+      seed: rng.next())
+  }
+
   func startSession() {
     guard ready, let f = facts, let screen, let space, let seed, handleValid, let glass else { return }
     do {
-      var rng = SystemRandomNumberGenerator()
-      let header = SessionHeader(
-        date: today(), observer: handle, simulated: false, glass: glass, alignment: alignment,
-        // the stripe layout is assumed, not read from the panel: recorded so a corrected one can re-reduce the log
-        colourProfile: space.name, subpixels: .assumed,
-        key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
-        plan: try samplePlan(
-          contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight, seedKind: seedKind),
-        seed: rng.next())
+      let header = try sessionHeader(f, space: space, seed: seed, glass: glass)
       let run = try ObserverRun(header: header)
       let url = Storage.newSessionURL(date: header.date)
       let log: SessionLog
@@ -393,7 +493,7 @@ final class AppModel {
         message = Storage.logCreateMessage(error)
         return
       }
-      launchSession(log: log, url: url, facts: f, screen: screen, space: space)
+      begin(log, url: url, facts: f, screen: screen, space: space)
     } catch {
       activity = .idle
       let reason = (error as? NotchedError)?.message ?? "\(error)"
@@ -402,10 +502,36 @@ final class AppModel {
     }
   }
 
-  /// Starts `log`'s session on the panel, at its first block or, for a log that holds answers, where they end.
-  private func launchSession(
-    log: SessionLog, url: URL, facts f: DisplayFacts, screen: NSScreen, space: LinearDisplaySpace
-  ) {
+  /// Carries on the offered unfinished session in its own file, from the next trial, after "close one eye" and the
+  /// block's alignment. The log is locked, read and checked again first; when it cannot carry on, a message says why
+  /// and that its answers are untouched.
+  func carryOnSession() {
+    guard carryOnTask == nil, ready, seed != nil, handleValid, glass != nil,
+      case .offered(let url, _, _, _, _) = carryOn, let fit = sessionFit
+    else { return }
+    let visit = visit
+    carryOnTask = Task { [weak self] in
+      let carried = await Task.detached {
+        CarriedOn(Result { () throws(WriteFailure) in try SessionLog.carryOn(at: url, fit: fit).log })
+      }.value
+      // the step was left, or closed, while the log was read: the lock goes with the log, and nothing runs
+      guard let self, self.visit == visit else { return }
+      self.carryOnTask = nil
+      switch carried.result {
+      case .success(let log):
+        // the display may have gone while the log was read: the lock goes with the log, and nothing runs
+        guard self.ready, self.activity == .idle, let f = self.facts, let screen = self.screen, let space = self.space
+        else { return }
+        self.begin(log, url: url, facts: f, screen: screen, space: space)
+      case .failure(let error):
+        self.message = Storage.carryOnFailedMessage(error)
+        self.findUnfinished()
+      }
+    }
+  }
+
+  /// Runs the session written to `log` at `url` on display `f`, drawn on `screen` in `space`.
+  private func begin(_ log: SessionLog, url: URL, facts f: DisplayFacts, screen: NSScreen, space: LinearDisplaySpace) {
     sessionLog = url
     activity = .measuring
     estimate = nil
@@ -416,33 +542,61 @@ final class AppModel {
     taskRunner?.beginBlock()
   }
 
-  /// Carries on the newest session from its log, which holds the answers already given; says why when it cannot.
-  /// Needs the display check to pass and the display the session was measured on; the handle and glass are the log's own.
+  /// The read of the logs in flight, if any: the one that sets `carryOn` when it lands.
+  private var pendingOffer: Task<Void, Never>? { unfinishedReading == nil ? nil : offerTask }
+
+  /// Continues the session the home screen offered, by the rules the Session section's Continue follows: once the
+  /// offer is worked out, the offered session continues; otherwise a message says why not. The home screen reads the
+  /// offer by the same rules, so it offers no session the Session section would refuse.
   func resumeSavedSession() {
-    guard activity == .idle else { return }
-    guard ready, let f = facts, let screen, let space else {
-      message = "The saved session carries on once the display check above passes."
-      return
-    }
-    guard let url = Storage.sessionLogs().first, Storage.unfinishedSession(at: url) != nil else {
-      message = "No unfinished session is saved."
-      return
-    }
-    do {
-      let log = try SessionLog.resume(at: url)
-      guard log.run.header.key == f.key else {
-        message = "The saved session was measured on another display (\(log.run.header.key.modelIdentifier))."
-        return
-      }
-      launchSession(log: log, url: url, facts: f, screen: screen, space: space)
-    } catch {
-      message = "The saved session cannot be carried on: \((error as? NotchedError)?.message ?? "\(error)")."
+    guard resumeTask == nil else { return }
+    let visit = visit
+    resumeTask = Task { [weak self] in
+      // a read dropped for a newer one lands first; the newer is waited for in turn
+      while let read = self?.pendingOffer { await read.value }
+      // the model is not held while the log is read, so closing the step lets it go
+      let carrying = self?.resumeOnceOffered(visit: visit)
+      await carrying?.value
     }
   }
 
+  /// What `resumeSavedSession` does once the offer is worked out: presses Continue, returning its task, or says why
+  /// not. Does nothing when the step was left since the press, as `visit` tells.
+  private func resumeOnceOffered(visit: Int) -> Task<Void, Never>? {
+    guard self.visit == visit else { return nil }
+    resumeTask = nil
+    guard activity == .idle else { return nil }
+    guard ready else {
+      message = "The saved session continues once the display check above passes."
+      return nil
+    }
+    switch carryOn {
+    case .offered:
+      guard sessionNeeds.isEmpty else {
+        message = "To continue the saved session: \(sessionNeeds.joined(separator: "; "))."
+        return nil
+      }
+      carryOnSession()
+      return carryOnTask
+    case .notOffered:
+      message = Storage.carryOnLine(carryOn)
+    case .none:
+      message = "No unfinished session is saved."
+    }
+    return nil
+  }
+
   /// Leaves the step: a probe, session or camera target on the panel is put away, nothing more is written, and
-  /// nothing is reduced. A session's log holds every answer given, so the session carries on from it.
+  /// nothing is reduced. A session's log holds every answer given, and its lock goes at once, so the home screen and the
+  /// next visit offer to continue it.
   func leave() {
+    // a Continue in flight starts nothing once it lands
+    visit += 1
+    for task in [resumeTask, carryOnTask] { task?.cancel() }
+    resumeTask = nil
+    carryOnTask = nil
+    // a pause after the last answer may keep the runner, and so its writer, a moment longer
+    (taskRunner?.log.sink as? LogWriter)?.release()
     for runner in [probeRunner, taskRunner, targetViewer] as [DisplayHolding?] { runner?.leave() }
     probeRunner = nil
     taskRunner = nil
@@ -467,10 +621,13 @@ final class AppModel {
   /// message saying where it stopped and what is on disk, left for the person to reduce, so no later message hides it.
   private func sessionFinished(_ failure: WriteFailure?) {
     let failed = (taskRunner?.log.run.completed ?? 0) + 1
+    // the lock goes now, not when the runner ends after this call, so the log can be offered to carry on
+    (taskRunner?.log.sink as? LogWriter)?.release()
     activity = .idle
     taskRunner = nil
     runnerEnded()
     logs = Storage.sessionLogs()
+    findUnfinished()
     if let failure {
       let exists = FileManager.default.fileExists(atPath: failure.file.path)
       if exists { selected = [failure.file] }
@@ -608,6 +765,13 @@ final class AppModel {
       message = "Not a profile: \(error)"
     }
   }
+}
+
+/// A log carried on off the main thread, handed to the main actor once: the background task that made it keeps no
+/// reference, so nothing else touches its writer.
+private final class CarriedOn: @unchecked Sendable {
+  let result: Result<SessionLog, WriteFailure>
+  init(_ result: Result<SessionLog, WriteFailure>) { self.result = result }
 }
 
 /// A probe over `start` for a cut-out of `kind`: a hole on the top edge probes every row.
