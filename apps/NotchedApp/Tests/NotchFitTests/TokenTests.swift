@@ -248,7 +248,7 @@ struct TokenTests {
     }
     let rules = try Self.read("docs/design/rules.md")
     for name in [
-      "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.screenGrey`",
+      "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.fitLine`",
       "`NotchedColour.lineKeycapOnAccent`", "`NotchCard.referenceNotchRadius` (8.5)", "`NotchedSpace.keycapGap` (3)",
     ] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
@@ -266,8 +266,8 @@ struct TokenTests {
     #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4))
   }
 
-  /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours, and its slack the
-  /// grey the library lacks, named in docs/design/rules.md.
+  /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours, and its slack and its
+  /// fit line the grey and the yellow the library lacks, named in docs/design/rules.md.
   @Test func thePicturesColoursAreTheLibrarys() throws {
     func bytes(_ c: Color) -> [UInt8] {
       let ns = NSColor(c).usingColorSpace(.sRGB)!
@@ -276,11 +276,12 @@ struct TokenTests {
     #expect(FitColour.slack == bytes(NotchedColour.slack), "the slack is the fit's grey the library lacks")
     #expect(bytes(Palette.slack) == bytes(NotchedColour.slack), "a preview's housing is the same slack grey")
     #expect(FitColour.apron == bytes(RiggingNotched.Dark.stageNotch), "the apron is the stage's black")
-    #expect(FitColour.dot == bytes(RiggingNotched.Dark.hudBtnAccent))
-    #expect(FitColour.mark == bytes(RiggingNotched.Dark.stageOutline))
+    #expect(FitColour.dot == bytes(NotchedColour.fitLine), "the dots are the fit line's yellow")
+    #expect(FitColour.mark == bytes(NotchedColour.fitLine), "the screen corner lines are the same yellow")
+    #expect(bytes(Palette.fitLine) == bytes(NotchedColour.fitLine), "the marks, the crop and the previews too")
     // the colours the library lacks, held to the values docs/design/rules.md names
-    #expect(bytes(NotchedColour.screenGrey) == [0x80, 0x80, 0x80, 255])
-    #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.screenGrey` (`#808080`)"))
+    #expect(bytes(NotchedColour.fitLine) == [0xff, 0xe5, 0x00, 255])
+    #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.fitLine` (`#ffe500`)"))
     #expect(bytes(NotchedColour.slack) == [0x55, 0x55, 0x5c, 255])
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.slack` (`#55555c`)"))
   }

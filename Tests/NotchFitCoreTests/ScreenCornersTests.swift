@@ -56,7 +56,7 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
   @Test func theGoalAndHelpAreExact() {
     let typical = atScreenCorners().hud
     let goal =
-      "Goal: round each pair of screen corners to the bezel. → until both violet lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."
+      "Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."
     #expect(typical.goal == goal)
     let reported = atScreenCorners(outline: proOutline).hud
     #expect(reported.goal == goal)

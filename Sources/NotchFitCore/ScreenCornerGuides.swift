@@ -1,5 +1,5 @@
-// What the Screen corners stage draws on the glass to show a person which pair is being fitted: a flat grey patch under
-// each corner's curve and a large arrow pointing at it.
+// What the Screen corners stage draws on the glass to show a person which pair is being fitted: a slack grey patch
+// under each corner's curve and a large arrow pointing at it.
 import Foundation
 import NotchedCore
 
@@ -7,7 +7,7 @@ import NotchedCore
 public struct ScreenCornerGuides: Equatable, Sendable {
   /// The corner they show.
   public var id: ScreenCornerID
-  /// The flat grey square at the panel's corner that holds the curve and the arrow.
+  /// The slack grey square at the panel's corner that holds the curve and the arrow.
   public var patch: PixelRect
   /// Where the arrow starts, away from the corner.
   public var tail: Point<PanelPixels>
