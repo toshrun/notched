@@ -230,65 +230,6 @@ extension PanelConstruction {
     return .object(o)
   }
 
-  /// The violations of the profile schema's `panel` definition by `block`.
-  private static func panelSchemaViolations(_ block: JSONValue) throws -> [SchemaViolation] {
-    guard let defs = try JSONValue.parse(profileSchemaText)["$defs"] else { return [] }
-    let schema = try JSONSchema(.object(["$ref": .string("#/$defs/panel"), "$defs": defs]))
-    return try schema.validate(block)
-  }
-
-  /// The first violation of the schema's own subschema for the `subpixelLayout` field `name` or `photoDigest` in
-  /// `block`, worded `subpixelLayout.<field> ...`, or nil when both satisfy it. The `subpixelLayout` definition is a
-  /// `oneOf`, whose violation names neither field.
-  private static func panelLayoutFieldViolation(_ block: JSONValue) throws -> String? {
-    guard let layout = block["subpixelLayout"]?.objectValue,
-      let defs = try JSONValue.parse(profileSchemaText)["$defs"],
-      let fields = defs["subpixelLayout"]?["oneOf"]?[0]?["properties"]?.objectValue
-    else { return nil }
-    for field in ["name", "photoDigest"] {
-      guard let value = layout[field], var sub = fields[field]?.objectValue else { continue }
-      sub["$defs"] = defs
-      if let v = try JSONSchema(.object(sub)).validate(value).first {
-        return "subpixelLayout.\(field) \(v.message)"
-      }
-    }
-    return nil
-  }
-
-  /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
-  /// `subpixelLayout` with `name`, `verification`, and `photoDigest`, and `corners`). A file that is not JSON, names a key the block
-  /// does not have, or does not satisfy the schema's `panel` definition (a layout name outside lowercase letters, digits
-  /// and hyphens, a photo digest that is not `sha256:` and 64 lowercase hex digits) is a `.file` error. So is a file
-  /// without `technology`, or with corners that are not all four, each circular or a superellipse: what schema 0.7 lets
-  /// a profile's `panel` leave out or state square, a description still states.
-  public static func decodeFile(_ bytes: [UInt8]) throws -> PanelConstruction {
-    func fail(_ what: String) -> NotchedError { NotchedError(.file, "panel description: \(what)") }
-    let v: JSONValue
-    do { v = try JSONValue.parse(bytes) } catch { throw fail("not JSON") }
-    guard let top = v.objectValue else { throw fail("not a JSON object") }
-    if let key = top.keys.sorted().first(where: { !["technology", "subpixelLayout", "corners"].contains($0) }) {
-      throw fail("unknown key \(key)")
-    }
-    if let layout = top["subpixelLayout"] {
-      guard let o = layout.objectValue else { throw fail("subpixelLayout is not an object") }
-      if let key = o.keys.sorted().first(where: { !["name", "verification", "photoDigest"].contains($0) }) {
-        throw fail("unknown key subpixelLayout.\(key)")
-      }
-    }
-    // the layout name and the digest are checked against the schema's `panel` definition, the one place their
-    // patterns are stated; the key checks above stay for their clearer message. A block the schema accepts always
-    // decodes, so `decode` below cannot throw here.
-    if let first = try panelSchemaViolations(v).first {
-      throw fail(try panelLayoutFieldViolation(v) ?? first.description)
-    }
-    let panel = try decode(v)
-    guard panel.technology != nil else { throw fail("has no technology") }
-    if let corners = panel.corners, corners.leavesACornerOut || corners.hasASquareCorner {
-      throw fail("corners need all four, each circular or a superellipse")
-    }
-    return panel
-  }
-
   static func decode(_ v: JSONValue) throws -> PanelConstruction {
     func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: panel \(what)") }
     var technology: PanelTechnology?

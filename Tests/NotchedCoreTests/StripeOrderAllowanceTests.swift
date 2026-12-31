@@ -21,6 +21,21 @@ func worstStripeError(_ normal: Vector<PanelPixels>, shown: SubpixelLayout, assu
 }
 
 @Suite struct StripeOrderAllowanceTests {
+  /// A wrong stripe order moves a side edge's estimate by a systematic amount, under the allowance; the bottom edge
+  /// crosses every stripe alike, so the order changes nothing there.
+  @Test func wrongStripeOrderBiasMatchesTheAnalysis() throws {
+    let side = Vector<PanelPixels>(dx: 1, dy: 0)
+    let wrong = worstStripeError(side, shown: bgrStripes, assumed: .assumed)
+    #expect(wrong > 0.23 && wrong < SubpixelLayout.stripeOrderAllowance, "worst side-edge error \(wrong) px")
+    // the same layout leaves only the black matrix's flat range: half the 0.2 gap between stripes' apertures
+    #expect(worstStripeError(side, shown: .assumed, assumed: .assumed) < 0.04)
+    let bottom = Vector<PanelPixels>(dx: 0, dy: 1)
+    let alike =
+      worstStripeError(bottom, shown: bgrStripes, assumed: .assumed)
+      - worstStripeError(bottom, shown: .assumed, assumed: .assumed)
+    #expect(abs(alike) < 1e-6)
+  }
+
   /// At every edge angle, 0° (a side) to 90° (the bottom) every 7.5°, with the normal's horizontal part of either
   /// sign, the error a wrong layout adds over the panel's own is within the allowance times the normal's horizontal
   /// part, for either stripe order read as the other. An evenly lit pixel assumed on either order is within it too,
@@ -78,7 +93,8 @@ func worstStripeError(_ normal: Vector<PanelPixels>, shown: SubpixelLayout, assu
   /// twice it on each end and the centre's by once, the bottom's bounds not at all, and both error figures grow.
   @Test func allowanceWidensSidesAndWidthNotBottom() throws {
     let log = try ObserverRig.log(seed: 41)
-    let allowance = SubpixelLayout.stripeOrderAllowance
+    let allowance = 0.26
+    #expect(SubpixelLayout.stripeOrderAllowance == allowance)
     var none = ObserverReductionOptions()
     none.stripeOrderAllowance = 0
     #expect(ObserverReductionOptions().stripeOrderAllowance == allowance)

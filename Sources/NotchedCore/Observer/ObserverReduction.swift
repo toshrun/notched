@@ -982,12 +982,10 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 /// Reduces one or more trial logs of the same display to a profile and its report. One log gives `measured`; two or
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
 /// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
-/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout, `rgb-stripe` or `bgr-stripe`, that a
-/// photo verified and that every log assumed (`observerStatusCaps`). A panel description is carried
-/// into the profile (schema 0.4) and its block joins the evidence digest, so reductions of the same logs with different
-/// panel descriptions, or with and without one, never share an id.
+/// `statusCaps`, for a simulated log (`observerStatusCaps`). The stripe order the logs assumed is not checked; the
+/// stated error allows for the other one (`ObserverReductionOptions.stripeOrderAllowance`).
 public func reduceObserverLogs(
-  _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
+  _ logs: [TrialLog], options o: ObserverReductionOptions = ObserverReductionOptions()
 ) throws
   -> ObserverReport
 {
@@ -1099,7 +1097,7 @@ public func reduceObserverLogs(
   let canCorroborate = sessions.allSatisfy(\.summary.canCorroborate)
   var eligible: ProfileStatus = .measured
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
-  let statusCaps = observerStatusCaps(logs, panel: panel)
+  let statusCaps = observerStatusCaps(logs)
   let status = statusCaps.reduce(eligible) { min($0, $1.status) }
   let blocked = checks.contains { $0.blocking && !$0.passed }
   let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
@@ -1125,12 +1123,11 @@ public func reduceObserverLogs(
   summary.centre = summary.centre.map { widened($0, by: o.stripeOrderAllowance) }
   var profile: Profile?
   if !blocked {
-    // the panel block (layout name, verification, photo digest) is a parameter of the digest, so one set of logs
-    // under two layout names, or with and without a verification, gives two ids
+    // one log is its own evidence; several are digested together, with no parameters
     let evidence =
-      logs.count == 1 && panel == nil
+      logs.count == 1
       ? first.digest
-      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: panel?.json ?? .null)
+      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: .null)
     // each log's tool version, and where this library's differs, its own: the same log reduced by another library
     // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in
@@ -1148,8 +1145,7 @@ public func reduceObserverLogs(
       error: ProfileError(
         contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(curved) ?? 0),
       measurements: measurements, evidenceDigest: evidence, observer: summary, alignment: first.header.alignment,
-      instrumentVerification: .none, cutout: closedHole ? .hole(.interior) : (isHole ? .hole(.topEdge) : nil),
-      panel: panel
+      instrumentVerification: .none, cutout: closedHole ? .hole(.interior) : (isHole ? .hole(.topEdge) : nil)
     ).sealed()
     profile = probe
   }
