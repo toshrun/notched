@@ -1,5 +1,7 @@
 # Approved frames
 
+`docs/design/screens/` replaces the layouts below. These stay for the rules that still cite them.
+
 The nine approved frames of the redesign, as SVG and PNG. They show the finished look and layout, and `docs/design/rigging/` holds the values they are drawn with. Copies only: do not edit or redraw one here.
 
 Frame 08 carries one correction made here: Export logs and Reduce selected end at the report's right edge, in line with Export profile, as the app draws them, and "Capped" has its space before "at". Its PNG is rendered from the SVG with `rsvg-convert -z 2`. A newer copy keeps this correction unless the source already has it.

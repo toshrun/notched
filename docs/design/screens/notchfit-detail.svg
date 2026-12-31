@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="302" viewBox="0 0 600 302">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 273.5A28.5 28.5 0 0 1 571.5 302L28.5 302A28.5 28.5 0 0 1 0 273.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <rect width="240" height="120" rx="12" ry="12"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="600" height="302" rx="28.5" ry="28.5" fill="#000000"/>
+    <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 273.5A28.5 28.5 0 0 1 571.5 302L28.5 302A28.5 28.5 0 0 1 0 273.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <g>
+        <g>
+          <path d="M3.5 8.5L6.5 11.5L12.5 4.5" fill="none" stroke="#A9DC76" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(22, 0)">
+            <text font-family="Inter" font-size="13" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="12.73">Notch</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(75, 0)">
+          <g transform="translate(0, 0.5)">
+            <text font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="11.87">2</tspan></text>
+          </g>
+          <g transform="translate(14, 0)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Screen corners</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(202, 0)">
+          <g transform="translate(0, 0.5)">
+            <text font-family="Inter" font-size="12" font-weight="600" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">3</tspan></text>
+          </g>
+          <g transform="translate(14, 0)">
+            <text font-family="Inter" font-size="13" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="12.73">Save</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 32)">
+        <g>
+          <g>
+            <g transform="translate(0, 3.5)">
+              <ellipse cx="4" cy="4" rx="4" ry="4" fill="#B5A6F2"/>
+            </g>
+            <g transform="translate(16, 0)">
+              <text font-family="Inter" font-size="12" fill="#B5A6F2" xml:space="preserve"><tspan x="0" y="11.87">Corner shape</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(0, 27)">
+            <text font-family="Inter" font-size="32" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="31.14">2.0</tspan></text>
+          </g>
+          <g transform="translate(0, 78)">
+            <g>
+              <rect width="83" height="20" rx="10" ry="10" fill="#000000"/>
+              <g>
+                <rect width="28" height="20" rx="5" ry="5" fill="#26262B"/>
+                <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip1)"/>
+                <g transform="translate(8, 4)">
+                  <path d="M2 6L10 6L6.5 2.5M10 6L6.5 9.5" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+              </g>
+              <g transform="translate(36, 2)">
+                <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">squarer</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(0, 28)">
+              <rect width="85" height="20" rx="10" ry="10" fill="#000000"/>
+              <g>
+                <rect width="28" height="20" rx="5" ry="5" fill="#26262B"/>
+                <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip2)"/>
+                <g transform="translate(8, 4)">
+                  <path d="M10 6L2 6L5.5 2.5M2 6L5.5 9.5" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+              </g>
+              <g transform="translate(36, 2)">
+                <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">rounder</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(0, 56)">
+              <rect width="118" height="20" rx="10" ry="10" fill="#000000"/>
+              <g>
+                <rect width="28" height="20" rx="5" ry="5" fill="#26262B"/>
+                <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip3)"/>
+                <g transform="translate(8, 3.5)">
+                  <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">⇧</tspan></text>
+                </g>
+              </g>
+              <g transform="translate(36, 2)">
+                <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">smaller steps</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(0, 84)">
+              <rect width="62" height="20" rx="10" ry="10" fill="#000000"/>
+              <g>
+                <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+                <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip4)"/>
+                <g transform="translate(8, 3.5)">
+                  <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">B</tspan></text>
+                </g>
+              </g>
+              <g transform="translate(32, 2)">
+                <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">blink</tspan></text>
+              </g>
+            </g>
+          </g>
+        </g>
+        <g transform="translate(320, 31)">
+          <rect width="240" height="120" rx="12" ry="12" fill="#4A4A52"/>
+          <g clip-path="url(#clip5)">
+            <path d="M6 120L6 70C6 30 30 6 70 6L240 6" fill="none" stroke="#FFE500" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 230)">
+        <g>
+          <g transform="translate(0, 10)">
+            <path d="M2.5 4.5L6 8L9.5 4.5" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="translate(18, 8.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">More</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(374, 0)">
+          <g>
+            <rect width="90" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Back</tspan></text>
+            </g>
+            <g transform="translate(54, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#26262B"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip6)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2.5L4.5 2.5L1 6L4.5 9.5L10 9.5C10.55 9.5 11 9.05 11 8.5L11 3.5C11 2.95 10.55 2.5 10 2.5Z" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M9 4.5L6 7.5M6 4.5L9 7.5" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(98, 0)">
+            <rect width="88" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Next</tspan></text>
+            </g>
+            <g transform="translate(52, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip7)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(564, 14)">
+      <rect width="24" height="24" rx="12" ry="12" fill="#26262B"/>
+      <g transform="translate(7, 7)">
+        <path d="M2 2L8 8M8 2L2 8" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

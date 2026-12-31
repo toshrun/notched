@@ -377,7 +377,7 @@ struct Pixels {
       let rim = ring(over: inside)
       #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "the rim at the \(side) is \(pixels), over \(inside)")
     }
-    #expect(under == [black, [0x80, 0x80, 0x80, 255]], "the sides show bezel and glass: \(under)")
+    #expect(under == [black, [0x55, 0x55, 0x5c, 255]], "the sides show bezel and glass: \(under)")
   }
 
   /// A keycap is the library's key fill with an even one-point rim of the library's keycap line on all four sides.

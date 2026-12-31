@@ -159,17 +159,19 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     return box
   }
 
-  /// The crop's glass under its one-point rim: the card's ring colour, white at 16%, over the flat grey.
-  private let rimmedGlass = 0x80 + Int((Double(0xff - 0x80) * 0.16).rounded())
+  /// The crop's glass: the slack grey.
+  private let glass = [0x55, 0x55, 0x5c]
+  /// The crop's glass under its one-point rim: the card's ring colour, white at 16%, over the slack grey.
+  private var rimmedGlass: [Int] { glass.map { $0 + Int((Double(0xff - $0) * 0.16).rounded()) } }
 
-  /// The image rows the crop's glass fills: every row with more than 100 px of flat grey, or of flat grey under the
+  /// The image rows the crop's glass fills: every row with more than 100 px of slack grey, or of slack grey under the
   /// crop's rim, which lies on its outermost point. Nil when no row has.
   private func cropRows(_ image: CGImage) throws -> Range<Int>? {
     let data = try bytes(image)
     let rows = (0..<image.height).filter { y in
       (0..<image.width).filter { x in
-        [0x80, rimmedGlass].contains { grey in
-          (0..<3).allSatisfy { abs(Int(data[(y * image.width + x) * 4 + $0]) - grey) <= 2 }
+        [glass, rimmedGlass].contains { grey in
+          (0..<3).allSatisfy { abs(Int(data[(y * image.width + x) * 4 + $0]) - grey[$0]) <= 2 }
         }
       }.count > 100
     }
@@ -188,7 +190,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       x: (20 + 16) * 2, y: rows.lowerBound, width: ScreenCornerInset.cropWidth * cell, height: rows.count)
   }
 
-  /// A crop px is one panel px, 1 image px of a 2× screen, drawn 8 image px wide and high: each accent dot is a square
+  /// A crop px is one panel px, 1 image px of a 2× screen, drawn 8 image px wide and high: each yellow dot is a square
   /// of 64. An edge line takes up to an eighth of a dot on the screen's edge.
   @Test(arguments: [20.0, 64, 120, 400], ScreenCornerPair.allCases)
   @MainActor func theInsetIsEightTimesAtEveryRadius(_ radius: Double, _ pair: ScreenCornerPair) throws {
@@ -197,10 +199,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let image = try render.render(ScreenCornerInsetView(inset: inset))
     // the render pads the view by 20 pt, which is 40 px
     #expect(image.width == 100 * 8 + 80 && image.height == 34 * 8 + 80, "\(image.width) × \(image.height) px")
-    let accent = try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance)
+    let lit = try render.count(image, near: RenderTests.fitLine, tolerance: RenderTests.accentTolerance)
     let dots = inset.dots.count
     #expect(dots > 0)
-    #expect(accent <= dots * 64 && accent * 10 >= dots * 64 * 8, "\(accent) accent px for \(dots) dots")
+    #expect(lit <= dots * 64 && lit * 10 >= dots * 64 * 8, "\(lit) yellow px for \(dots) dots")
   }
 
   /// The panel on the first corner of a display rounded all round, with the caption it draws and with none, and the
@@ -227,7 +229,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let (image, found) = try captionInk()
     let ink = try #require(found, "the panel draws no caption")
     #expect((2.0...4.0).contains(ScreenCornerPanel.captionGap))
-    // the crop's last row is the lowest flat grey in the picture; the render pads the panel by 20 pt, 40 px
+    // the crop's last row is the lowest slack grey in the picture; the render pads the panel by 20 pt, 40 px
     let cropBottom = try #require(try cropRows(image), "the crop's glass is drawn").upperBound
     // from the crop to the first ink, in points: the gap, and the room a line of 11 pt text keeps above its digits
     let gap = (Double(ink.minY) - Double(cropBottom)) / 2
@@ -235,7 +237,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(abs(Double(ink.minX) - 40) <= 4, "the ink starts \((Double(ink.minX) - 40) / 2) pt from the crop's edge")
   }
 
-  /// The boxes of the accent px above the crop, the map's markers, split at the map's middle: left, then right.
+  /// The boxes of the yellow px above the crop, the map's markers, split at the map's middle: left, then right.
   private func markers(_ image: CGImage, above top: Int, mapMiddle: Double) throws -> (CGRect?, CGRect?) {
     let data = try bytes(image)
     var left: CGRect?
@@ -243,7 +245,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     for y in 0..<top {
       for x in 0..<image.width {
         let i = (y * image.width + x) * 4
-        guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - RenderTests.accent[$0]) <= RenderTests.accentTolerance })
+        guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - RenderTests.fitLine[$0]) <= RenderTests.accentTolerance })
         else { continue }
         let px = CGRect(x: x, y: y, width: 1, height: 1)
         if Double(x) < mapMiddle { left = left?.union(px) ?? px } else { right = right?.union(px) ?? px }
@@ -263,7 +265,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(rows.lowerBound == 40 + Int((ScreenMap.size.height + 6) * 2), "the crop starts at row \(rows.lowerBound)")
     let under = Double(image.height - 40 - rows.upperBound) / 2
     #expect(under <= ScreenCornerPanel.captionGap + 16, "\(under) pt under the crop")
-    // the markers are the only accent above the crop: a whole dot on each of the map's bottom corners
+    // the markers are the only yellow above the crop: a whole dot on each of the map's bottom corners
     let cropRight = 40.0 + Double(ScreenCornerInset.cropWidth * cell)
     let mapWidth = ScreenMap.size.width * 2
     let (left, right) = try markers(image, above: rows.lowerBound, mapMiddle: cropRight - mapWidth / 2)
@@ -341,8 +343,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let h = height(image)
     let layout = FitLayout(geometry: geometry)
     #expect(layout.hudTop(for: s.fit) + h <= FitLayout.height, "\(name) card is \(h) pt tall")
-    // the curve's accent squares are drawn
-    #expect(try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance) > 500)
+    // the curve's yellow squares are drawn
+    #expect(try render.count(image, near: RenderTests.fitLine, tolerance: RenderTests.accentTolerance) > 500)
     try snapshot(image, "screen-corners-\(name).png")
   }
 
@@ -402,10 +404,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   }
 
   @Test(arguments: ScreenCornerPair.allCases)
-  @MainActor func theHUDCardDrawsTheCropWithItsAccentGreyAndBlack(_ pair: ScreenCornerPair) throws {
+  @MainActor func theHUDCardDrawsTheCropWithItsFitLineSlackAndBlack(_ pair: ScreenCornerPair) throws {
     let s = card(at: pair)
     let image = try render.render(HUDCard(hud: s.hud))
-    // counted inside the crop, so the map's black and the Quit button's accent cannot stand in for it
+    // counted inside the crop, so the map's black and marker cannot stand in for it
     let crop = try cropRect(inCard: image)
     // 8 px a crop px; a screen edge's line can take the first or the last row
     #expect(abs(Int(crop.height) - ScreenCornerInset.cropHeight * cell) <= 1, "the crop is \(crop.height) px high")
@@ -415,25 +417,24 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       !inset.glass[$0] && !dots.contains([$0 % inset.crop.width, $0 / inset.crop.width])
     }.count
     #expect(!dots.isEmpty && bezel > 0)
-    let accent = try count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance, in: crop)
-    let grey = try render.count(image, near: [0x80, 0x80, 0x80], tolerance: 2)
+    let lit = try count(image, near: RenderTests.fitLine, tolerance: RenderTests.accentTolerance, in: crop)
+    let grey = try render.count(image, near: glass, tolerance: 2)
     let black = try count(image, near: [0, 0, 0], tolerance: 2, in: crop)
-    #expect(grey > 50_000, "the glass is flat grey: \(grey) px")
+    #expect(grey > 50_000, "the glass is slack grey: \(grey) px")
     // a square of 64 px each, less what the crop's rounded corners and the screen's edge lines take
     #expect(black <= bezel * 64 && black * 10 >= bezel * 64 * 7, "the bezel is black: \(black) px of \(bezel * 64)")
-    #expect(accent <= dots.count * 64 && accent * 10 >= dots.count * 64 * 8, "the dots are the accent: \(accent) px")
+    #expect(lit <= dots.count * 64 && lit * 10 >= dots.count * 64 * 8, "the dots are the fit line's yellow: \(lit) px")
     var flat = s.hud
     let cells = flat.inset!.glass.count
     flat.inset?.glass = Array(repeating: false, count: cells)
-    #expect(
-      try render.count(try render.render(HUDCard(hud: flat)), near: [0x80, 0x80, 0x80], tolerance: 2) < grey / 10)
+    #expect(try render.count(try render.render(HUDCard(hud: flat)), near: glass, tolerance: 2) < grey / 10)
     #expect(s.hud.cornerTitle == "\(pair.name), \(ScreenCornerPair.allCases.firstIndex(of: pair)! + 1) of 2")
   }
 
-  /// The inset alone, so the card's other parts cannot supply a colour: a bezel px is black, a glass px flat grey and
-  /// a curve px the accent, each sampled at the centre of its square.
+  /// The inset alone, so the card's other parts cannot supply a colour: a bezel px is black, a glass px slack grey and
+  /// a curve px the fit line's yellow, each sampled at the centre of its square.
   @Test(arguments: ScreenCornerPair.allCases)
-  @MainActor func theInsetDrawsABezelPxBlackAGlassPxGreyAndACurvePxTheAccent(_ pair: ScreenCornerPair) throws {
+  @MainActor func theInsetDrawsABezelPxBlackAGlassPxGreyAndACurvePxTheFitLine(_ pair: ScreenCornerPair) throws {
     let inset = try #require(card(at: pair).hud.inset)
     let image = try render.render(ScreenCornerInsetView(inset: inset))
     let k = Int(ScreenCornerInsetView.scale * 2)
@@ -454,9 +455,9 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       (0..<3).allSatisfy { abs(got[$0] - want[$0]) <= tolerance }
     }
     #expect(near(try colour(column: bezel.0, row: bezel.1), [0, 0, 0], 2), "bezel \(bezel)")
-    #expect(near(try colour(column: glass.0, row: glass.1), [0x80, 0x80, 0x80], 2), "glass \(glass)")
+    #expect(near(try colour(column: glass.0, row: glass.1), self.glass, 2), "glass \(glass)")
     #expect(
-      near(try colour(column: dot[0], row: dot[1]), RenderTests.accent, RenderTests.accentTolerance), "dot \(dot)")
+      near(try colour(column: dot[0], row: dot[1]), RenderTests.fitLine, RenderTests.accentTolerance), "dot \(dot)")
   }
 
   @Test @MainActor func theCardNamesThePairAboveTheInset() throws {
@@ -494,12 +495,12 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       let line = view.lines[try #require(s.screenCornersDrawn.firstIndex(of: id))]
       #expect(line.path?.isEmpty == false, "the curve of the \(id.name) corner is on the screen")
     }
-    // drawn in the crop itself: the card's accent button and chip cannot stand in for the dots
+    // drawn in the crop itself: the card's value and map markers cannot stand in for the dots
     let image = try render.render(HUDCard(hud: hud))
     let dots = hud.inset?.dots.count ?? 0
-    let accent = try count(
-      image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance, in: try cropRect(inCard: image))
-    #expect(accent * 10 >= dots * 64 * 8, "\(accent) accent px in the crop for \(dots) dots")
+    let lit = try count(
+      image, near: RenderTests.fitLine, tolerance: RenderTests.accentTolerance, in: try cropRect(inCard: image))
+    #expect(lit * 10 >= dots * 64 * 8, "\(lit) yellow px in the crop for \(dots) dots")
   }
 
   /// One still of the HUD card per pair, on a display whose four corners are rounded.
@@ -585,7 +586,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let layers = try #require(view.layer?.sublayers)
     for (i, id) in pair.corners.enumerated() {
       let patch = view.patches[i]
-      #expect(patch.backgroundColor == Palette.screenGreyCG)
+      #expect(patch.backgroundColor == Palette.slackCG)
       // 300 px is 150 pt, flush with the panel's corner
       #expect(patch.frame.size == CGSize(width: 150, height: 150))
       #expect(patch.frame.minX == (id.isRight ? 1512 - 150 : 0) && patch.frame.minY == (id.isBottom ? 982 - 150 : 0))
@@ -631,7 +632,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     func gap(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
     let path = try #require(arrow.path)
     #expect(gap(tip, corner) < gap(tail, corner), "the tip is the end nearer the corner")
-    #expect(arrow.fillColor == Palette.accentCG)
+    #expect(arrow.fillColor == Palette.fitLineCG)
     let nearTip = CGPoint(x: tip.x + (tail.x - tip.x) * 0.02, y: tip.y + (tail.y - tip.y) * 0.02)
     let along = CGVector(dx: (tail.x - tip.x) / gap(tip, tail), dy: (tail.y - tip.y) / gap(tip, tail))
     // 1 pt inside the tail end: the end itself lies on the path's edge
@@ -687,10 +688,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   @MainActor func theOverlayStillShowsTheGreyTheLineAndTheArrow(_ id: ScreenCornerID) throws {
     let (view, _) = overlay(at: id.pair)
     let image = try picture(of: view, at: id)
-    let grey = try render.count(image, near: [0x80, 0x80, 0x80], tolerance: 2)
-    let accent = try render.count(image, near: RenderTests.accent, tolerance: RenderTests.accentTolerance)
+    let grey = try render.count(image, near: [0x55, 0x55, 0x5c], tolerance: 2)
+    let lit = try render.count(image, near: RenderTests.fitLine, tolerance: RenderTests.accentTolerance)
     #expect(grey > image.width * image.height / 2, "the patch fills most of the picture")
-    #expect(accent > 3000, "the arrow and the line are drawn")
+    #expect(lit > 3000, "the arrow and the line are drawn")
     try snapshot(image, "screen-corners-overlay-\(id.name.replacingOccurrences(of: " ", with: "-")).png")
   }
 }
