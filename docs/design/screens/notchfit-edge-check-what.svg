@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="259" viewBox="0 0 600 259">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 230.5A28.5 28.5 0 0 1 571.5 259L28.5 259A28.5 28.5 0 0 1 0 230.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="600" height="259" rx="28.5" ry="28.5" fill="#000000"/>
+    <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 230.5A28.5 28.5 0 0 1 571.5 259L28.5 259A28.5 28.5 0 0 1 0 230.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <g>
+        <text font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="15.32">What do you see?</tspan></text>
+      </g>
+      <g transform="translate(0, 35)">
+        <g>
+          <g transform="translate(0, 4)">
+            <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+            <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip1)"/>
+            <g transform="translate(7.5, 3.5)">
+              <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">G</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(36, 6)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Gap</tspan></text>
+          </g>
+          <g transform="translate(128, 6.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">a dark strip</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 36)">
+          <g transform="translate(0, 4)">
+            <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+            <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip2)"/>
+            <g transform="translate(7.5, 3.5)">
+              <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">H</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(36, 6)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Hidden</tspan></text>
+          </g>
+          <g transform="translate(128, 6.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">the line is missing</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 72)">
+          <g transform="translate(0, 4)">
+            <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+            <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip3)"/>
+            <g transform="translate(8, 3.5)">
+              <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">D</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(36, 6)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Doubled</tspan></text>
+          </g>
+          <g transform="translate(128, 6.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">two lines</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 108)">
+          <g transform="translate(0, 4)">
+            <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+            <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip4)"/>
+            <g transform="translate(8, 3.5)">
+              <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">S</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(36, 6)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Step</tspan></text>
+          </g>
+          <g transform="translate(128, 6.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">the line jumps</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 187)">
+        <g>
+          <rect width="90" height="32" rx="16" ry="16" fill="#37373C"/>
+          <g transform="translate(14, 8)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Back</tspan></text>
+          </g>
+          <g transform="translate(54, 6)">
+            <rect width="28" height="20" rx="5" ry="5" fill="#26262B"/>
+            <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip5)"/>
+            <g transform="translate(8, 4)">
+              <path d="M10 2.5L4.5 2.5L1 6L4.5 9.5L10 9.5C10.55 9.5 11 9.05 11 8.5L11 3.5C11 2.95 10.55 2.5 10 2.5Z" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 4.5L6 7.5M6 4.5L9 7.5" fill="none" stroke="#F2F2F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </g>
+        </g>
+        <g transform="translate(472, 0)">
+          <rect width="88" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+          <g transform="translate(14, 8)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Next</tspan></text>
+          </g>
+          <g transform="translate(52, 6)">
+            <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+            <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip6)"/>
+            <g transform="translate(8, 4)">
+              <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(564, 14)">
+      <rect width="24" height="24" rx="12" ry="12" fill="#26262B"/>
+      <g transform="translate(7, 7)">
+        <path d="M2 2L8 8M8 2L2 8" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

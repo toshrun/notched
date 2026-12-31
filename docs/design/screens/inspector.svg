@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="760" height="342" viewBox="0 0 760 342">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M26 0L734 0A26 26 0 0 1 760 26L760 316A26 26 0 0 1 734 342L26 342A26 26 0 0 1 0 316L0 26A26 26 0 0 1 26 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <rect width="440" height="140" rx="12" ry="12"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M12 0L428 0A12 12 0 0 1 440 12L440 128A12 12 0 0 1 428 140L12 140A12 12 0 0 1 0 128L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="760" height="342" rx="26" ry="26" fill="#1C1C1F"/>
+    <path d="M26 0L734 0A26 26 0 0 1 760 26L760 316A26 26 0 0 1 734 342L26 342A26 26 0 0 1 0 316L0 26A26 26 0 0 1 26 0Z" fill="none" stroke="#3A3A3E" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      <g transform="translate(20, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+      <g transform="translate(40, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+    </g>
+    <g transform="translate(20, 48)">
+      <g>
+        <rect width="243" height="32" rx="16" ry="16" fill="#2A2A2E"/>
+        <g transform="translate(4, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Measure</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(86, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Report</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(155, 4)">
+          <rect width="84" height="24" rx="12" ry="12" fill="#46464B"/>
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="12.73">Inspector</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 48)">
+        <g transform="translate(0, 1.5)">
+          <text font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="15.32">MacBook Pro 14-inch</tspan></text>
+        </g>
+        <g transform="translate(638, 0)">
+          <rect width="82" height="22" rx="11" ry="11" fill="#FFE500" fill-opacity="0.15"/>
+          <g transform="translate(8, 5)">
+            <path d="M2 6.2L4.6 8.8L10 3.2" fill="none" stroke="#FFE500" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="translate(26, 3.5)">
+            <text font-family="Inter" font-size="12" font-weight="600" fill="#FFE500" xml:space="preserve"><tspan x="0" y="11.87">Hand fit</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 86)">
+        <g>
+          <rect width="440" height="140" rx="12" ry="12" fill="#000000"/>
+          <path d="M12 0L428 0A12 12 0 0 1 440 12L440 128A12 12 0 0 1 428 140L12 140A12 12 0 0 1 0 128L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip2)"/>
+          <g clip-path="url(#clip1)">
+            <path d="M62 6L378 6L378 108C378 120 372 126 360 126L80 126C68 126 62 120 62 108L62 6Z" fill="#4A4A52"/>
+            <path d="M52 6C58.67 6 62 9.33 62 16M378 16C378 9.33 381.33 6 388 6" fill="none" stroke="#E98BDA" stroke-width="3" stroke-linecap="round"/>
+            <path d="M62 16L62 108M80 126L360 126M378 108L378 16" fill="none" stroke="#FFE500" stroke-width="3" stroke-linecap="round"/>
+            <path d="M62 108C62 120 68 126 80 126M360 126C372 126 378 120 378 108" fill="none" stroke="#78DCE8" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </g>
+        <g transform="translate(464, 4)">
+          <g>
+            <g>
+              <g transform="translate(0, 6)">
+                <ellipse cx="4" cy="4" rx="4" ry="4" fill="#FFE500"/>
+              </g>
+              <g transform="translate(16, 2.5)">
+                <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Notch</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(184, 2)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">370 × 64px</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(0, 28)">
+            <g>
+              <g transform="translate(0, 6)">
+                <ellipse cx="4" cy="4" rx="4" ry="4" fill="#78DCE8"/>
+              </g>
+              <g transform="translate(16, 2.5)">
+                <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Lower corners</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(224, 2)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">24px</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(0, 56)">
+            <g>
+              <g transform="translate(0, 6)">
+                <ellipse cx="4" cy="4" rx="4" ry="4" fill="#E98BDA"/>
+              </g>
+              <g transform="translate(16, 2.5)">
+                <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Shoulders</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(228, 2)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">17px</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(0, 84)">
+            <g>
+              <g transform="translate(0, 6)">
+                <ellipse cx="4" cy="4" rx="4" ry="4" fill="#B5A6F2"/>
+              </g>
+              <g transform="translate(16, 2.5)">
+                <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Top corners</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(213, 2)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">R 76px</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(0, 112)">
+            <g>
+              <g transform="translate(0, 6)">
+                <ellipse cx="4" cy="4" rx="4" ry="4" fill="#B5A6F2"/>
+              </g>
+              <g transform="translate(16, 2.5)">
+                <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Bottom corners</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(211, 2)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Square</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 242)">
+        <g>
+          <g transform="translate(0, 10)">
+            <path d="M4.5 2.5L8 6L4.5 9.5" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="translate(18, 8.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Details</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(628, 0)">
+          <rect width="92" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+          <g transform="translate(14, 8)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Open</tspan></text>
+          </g>
+          <g transform="translate(56, 6)">
+            <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+            <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip3)"/>
+            <g transform="translate(8, 4)">
+              <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="242" viewBox="0 0 600 242">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 213.5A28.5 28.5 0 0 1 571.5 242L28.5 242A28.5 28.5 0 0 1 0 213.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="600" height="242" rx="28.5" ry="28.5" fill="#000000"/>
+    <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 213.5A28.5 28.5 0 0 1 571.5 242L28.5 242A28.5 28.5 0 0 1 0 213.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <g>
+        <rect width="77" height="22" rx="11" ry="11" fill="#26262B"/>
+        <g transform="translate(10, 3.5)">
+          <text font-family="Inter" font-size="12" font-weight="600" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Start over</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 38)">
+        <text font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="15.32">Remove 3 files?</tspan></text>
+      </g>
+      <g transform="translate(0, 73)">
+        <g>
+          <text font-family="Menlo" font-size="12" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="11.15">Mac17,2-3024x1964.json</tspan></text>
+        </g>
+        <g transform="translate(0, 18)">
+          <text font-family="Menlo" font-size="12" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="11.15">Mac17,2-3024x1964.hole.json</tspan></text>
+        </g>
+        <g transform="translate(0, 36)">
+          <text font-family="Menlo" font-size="12" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="11.15">Mac17,2-3024x1964-hand-fit-202…0.2026-12-22.tester.check.json</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 139)">
+        <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Published and measured profiles are kept.</tspan></text>
+      </g>
+      <g transform="translate(0, 170)">
+        <g transform="translate(0, 15.5)"/>
+        <g transform="translate(356, 0)">
+          <g>
+            <rect width="105" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Remove</tspan></text>
+            </g>
+            <g transform="translate(73, 6)">
+              <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+              <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip1)"/>
+              <g transform="translate(8, 3.5)">
+                <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">S</tspan></text>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(113, 0)">
+            <rect width="91" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Keep</tspan></text>
+            </g>
+            <g transform="translate(55, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip2)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(564, 14)">
+      <rect width="24" height="24" rx="12" ry="12" fill="#26262B"/>
+      <g transform="translate(7, 7)">
+        <path d="M2 2L8 8M8 2L2 8" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

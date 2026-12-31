@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="366" viewBox="0 0 600 366">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 337.5A28.5 28.5 0 0 1 571.5 366L28.5 366A28.5 28.5 0 0 1 0 337.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M0 6A6 6 0 1 1 12 6A6 6 0 1 1 0 6Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="600" height="366" rx="28.5" ry="28.5" fill="#000000"/>
+    <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 337.5A28.5 28.5 0 0 1 571.5 366L28.5 366A28.5 28.5 0 0 1 0 337.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <g>
+        <text font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="15.32">Results · MacBook Pro 14-inch</tspan></text>
+      </g>
+      <g transform="translate(0, 35)">
+        <g>
+          <g transform="translate(0, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#FFE500" xml:space="preserve"><tspan x="0" y="12.73">Hand fit</tspan></text>
+          </g>
+          <g transform="translate(487, 5)">
+            <text font-family="Menlo" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.15">2026-12-20</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 36)">
+          <g transform="translate(0, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#FFE500" xml:space="preserve"><tspan x="0" y="12.73">Hole fit</tspan></text>
+          </g>
+          <g transform="translate(487, 5)">
+            <text font-family="Menlo" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.15">2026-12-21</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 72)">
+          <g transform="translate(0, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#78DCE8" xml:space="preserve"><tspan x="0" y="12.73">Measured profile</tspan></text>
+          </g>
+          <g transform="translate(487, 5)">
+            <text font-family="Menlo" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.15">2026-12-24</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 108)">
+          <g transform="translate(0, 1)">
+            <g transform="translate(0, 3)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#B5A6F2" xml:space="preserve"><tspan x="0" y="12.73">Edge check</tspan></text>
+            </g>
+            <g transform="translate(86, 0)">
+              <rect width="82" height="22" rx="11" ry="11" fill="#26262B"/>
+              <g transform="translate(8, 5)">
+                <path d="M0 6A6 6 0 1 1 12 6A6 6 0 1 1 0 6Z" fill="none" stroke="#B9B4CC" stroke-width="3" clip-path="url(#clip1)"/>
+              </g>
+              <g transform="translate(26, 3.5)">
+                <text font-family="Inter" font-size="12" font-weight="600" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">1 of 2 fit</tspan></text>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(487, 5)">
+            <text font-family="Menlo" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.15">2026-12-22</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 144)">
+          <g transform="translate(0, 1)">
+            <g transform="translate(0, 3)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#B5A6F2" xml:space="preserve"><tspan x="0" y="12.73">Edge check</tspan></text>
+            </g>
+            <g transform="translate(86, 0)">
+              <rect width="85" height="22" rx="11" ry="11" fill="#A9DC76" fill-opacity="0.15"/>
+              <g transform="translate(8, 5)">
+                <path d="M2 6.2L4.6 8.8L10 3.2" fill="none" stroke="#A9DC76" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+              <g transform="translate(26, 3.5)">
+                <text font-family="Inter" font-size="12" font-weight="600" fill="#A9DC76" xml:space="preserve"><tspan x="0" y="11.87">2 of 2 fit</tspan></text>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(487, 5)">
+            <text font-family="Menlo" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.15">2026-12-23</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(0, 180)">
+          <g>
+            <g transform="translate(0, 10)">
+              <path d="M4.5 2.5L8 6L4.5 9.5" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g transform="translate(18, 8.5)">
+              <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Details</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 263)">
+        <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">and 2 more. Finder selects them all.</tspan></text>
+      </g>
+      <g transform="translate(0, 294)">
+        <g transform="translate(0, 15.5)"/>
+        <g transform="translate(338, 0)">
+          <g>
+            <rect width="116" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Start over</tspan></text>
+            </g>
+            <g transform="translate(84, 6)">
+              <rect width="24" height="20" rx="5" ry="5" fill="#26262B"/>
+              <path d="M5 0L19 0A5 5 0 0 1 24 5L24 15A5 5 0 0 1 19 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#67676F" stroke-width="2" clip-path="url(#clip2)"/>
+              <g transform="translate(8, 3.5)">
+                <text font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="10.5">R</tspan></text>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(124, 0)">
+            <rect width="98" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Finder</tspan></text>
+            </g>
+            <g transform="translate(62, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip3)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(564, 14)">
+      <rect width="24" height="24" rx="12" ry="12" fill="#26262B"/>
+      <g transform="translate(7, 7)">
+        <path d="M2 2L8 8M8 2L2 8" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

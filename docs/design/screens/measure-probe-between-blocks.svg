@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="319" viewBox="0 0 640 319">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M26 0L614 0A26 26 0 0 1 640 26L640 293A26 26 0 0 1 614 319L26 319A26 26 0 0 1 0 293L0 26A26 26 0 0 1 26 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="640" height="319" rx="26" ry="26" fill="#1C1C1F"/>
+    <path d="M26 0L614 0A26 26 0 0 1 640 26L640 293A26 26 0 0 1 614 319L26 319A26 26 0 0 1 0 293L0 26A26 26 0 0 1 26 0Z" fill="none" stroke="#3A3A3E" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      <g transform="translate(20, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+      <g transform="translate(40, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+    </g>
+    <g transform="translate(20, 48)">
+      <g>
+        <rect width="242" height="32" rx="16" ry="16" fill="#2A2A2E"/>
+        <g transform="translate(4, 4)">
+          <rect width="79" height="24" rx="12" ry="12" fill="#46464B"/>
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="12.73">Measure</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(87, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Report</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(156, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Inspector</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 48)">
+        <g>
+          <text font-family="Inter" font-size="20" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="19.28">Measure</tspan></text>
+        </g>
+        <g transform="translate(487, 1)">
+          <rect width="113" height="22" rx="11" ry="11" fill="#26262B"/>
+          <g transform="translate(10, 3.5)">
+            <text font-family="Inter" font-size="12" font-weight="600" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Between blocks</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 88)">
+        <rect width="600" height="84" rx="12" ry="12" fill="#26262A"/>
+        <g transform="translate(12, 12)">
+          <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Continue with block 2.</tspan></text>
+        </g>
+        <g transform="translate(12, 40)">
+          <g transform="translate(460, 0)">
+            <rect width="116" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Continue</tspan></text>
+            </g>
+            <g transform="translate(80, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip1)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 188)">
+        <text font-family="Inter" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.87">Run probe is off until the session is finished.</tspan></text>
+      </g>
+      <g transform="translate(0, 219)">
+        <g>
+          <g transform="translate(0, 10)">
+            <path d="M4.5 2.5L8 6L4.5 9.5" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="translate(18, 8.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Details</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(507, 0)">
+          <g>
+            <rect width="93" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Run probe</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
