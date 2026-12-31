@@ -920,9 +920,8 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
     let corroborated = try #require(both.profile)
     #expect(both.eligibleStatus == .corroborated && corroborated.status == .corroborated && both.statusCaps.isEmpty)
     #expect(try validateProfile(bytes: try corroborated.fileBytes()).problems == [])
-    #expect(
-      corroborated.evidenceDigest
-        == (try evidenceDigest(items: [a, b].map { Array($0.digest.utf8) }, parameters: .null)))
+    let expectedEvidence = try evidenceDigest(items: [a, b].map { Array($0.digest.utf8) }, parameters: .null)
+    #expect(corroborated.evidenceDigest == expectedEvidence)
   }
 
   /// A log that assumed BGR stripes, or an evenly lit pixel (as format 1 logs do), is measured too: the stated error
