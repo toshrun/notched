@@ -275,7 +275,8 @@ struct ReportView: View {
 }
 
 /// The report's Export profile button, on its own row when there is a profile, and once the profile is saved, the
-/// command that sends it for review on its own line with the folder it went to faint under it. `commandHovered` draws the command as under the pointer, for a snapshot.
+/// command that sends it for review on its own line with the folder it went to faint under it. `commandHovered` draws
+/// the command as under the pointer, for a snapshot.
 struct ReportActions: View {
   let model: AppModel
   let profile: Profile?

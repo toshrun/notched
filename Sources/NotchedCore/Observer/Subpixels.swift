@@ -38,10 +38,13 @@ public struct SubpixelLayout: Equatable, Sendable {
     order: .rgb, weights: [0.228_974_6, 0.691_738_5, 0.079_286_9], apertureWidth: 0.8, apertureHeight: 0.9,
     verified: false)
 
-  /// The most a side edge's estimate moves when the panel's stripes run in the other order than the logs assume, or
-  /// when an evenly lit pixel is assumed, over the error of the correct order, px; times the horizontal part of an
-  /// edge's normal it bounds that error at any angle, and the bottom edge takes none. Added in full to the stated
-  /// error (`ObserverReductionOptions.stripeOrderAllowance`), as the order is never checked.
+  /// The most a side edge's estimate moves when the panel's stripes run in the other order than the logs assume, over
+  /// the error of the correct order, px; times the horizontal part of an edge's normal it bounds that error at any
+  /// angle, and the bottom edge takes none. A format 1 log assumes an evenly lit pixel, whose error it bounds the same
+  /// way except near the bottom: where it falls below 0.05 px, half the black band between rows that an evenly lit
+  /// pixel also misses, that error may exceed it by up to 0.05 px (0.051 px against 0.034 px at 82.5°, decision
+  /// 258.15). Added in full to the stated error (`ObserverReductionOptions.stripeOrderAllowance`), as the order is
+  /// never checked.
   public static let stripeOrderAllowance = 0.26
 
   /// The pixel as one evenly lit square: shares of light equal shares of area.
