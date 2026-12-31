@@ -1,5 +1,5 @@
-// The Screen corners stage: the panel's four outer corners, each started from the outline macOS reports (or a typical
-// shape) and nudged along its diagonal until the drawn line follows the glass.
+// The Screen corners stage: the panel's four outer corners as two mirrored pairs, top and bottom, each started from the
+// outline macOS reports (or a typical shape) and moved in whole px of radius until both drawn lines follow the glass.
 import Foundation
 import NotchedCore
 import NotchedDesign
@@ -31,15 +31,6 @@ public enum ScreenCornerOrigin: Equatable, Sendable {
 
   /// The shape every corner starts from when macOS reports no outline: a superellipse of exponent 4, radius 70 px.
   public static let typical = ScreenCornerOrigin.reported(.superellipse(radius: 70, exponent: 4))
-
-  /// The start a session uses on a panel: a reported radius of 0 or less is a square corner, and any other radius is
-  /// held between 1 px and half the panel's shorter side, so the first → never moves a corner outward.
-  func normalised(panelWidth: Int, panelHeight: Int) -> ScreenCornerOrigin {
-    guard case .reported(let corner) = self else { return self }
-    guard corner.radius > 0 else { return .square }
-    let radius = min(max(corner.radius, 1), Double(min(panelWidth, panelHeight)) / 2)
-    return .reported(PanelCorner(curve: corner.curve, radius: radius))
-  }
 }
 
 extension ScreenCornerOrigin {
@@ -76,28 +67,88 @@ public enum ScreenCornerState: Equatable, Sendable {
   }
 }
 
-/// What was decided about a screen corner.
+/// What was decided about a pair of screen corners.
 public enum ScreenCornerDecision: Equatable, Sendable {
   case pending, confirmed, notMeasured
 }
 
-/// One screen corner in a session: where it started, how far it was nudged, and what was decided.
-public struct ScreenCornerFit: Equatable, Sendable {
-  public let id: ScreenCornerID
-  public let start: ScreenCornerOrigin
-  /// Px along the corner's diagonal, 0 at the start. Without a macOS outline it is the change of the radius itself.
-  public internal(set) var nudge = 0.0
-  public internal(set) var decision = ScreenCornerDecision.pending
+/// The two screen corners of one edge, fitted as one mirrored pair: a key moves both, and both are saved with the same
+/// curve and radius.
+public enum ScreenCornerPair: CaseIterable, Hashable, Sendable {
+  case top, bottom
 
-  init(id: ScreenCornerID, start: ScreenCornerOrigin) {
-    self.id = id
+  /// The pair's two corners, left then right.
+  public var corners: [ScreenCornerID] {
+    switch self {
+    case .top: [.topLeft, .topRight]
+    case .bottom: [.bottomLeft, .bottomRight]
+    }
+  }
+
+  /// "Top corners" or "Bottom corners".
+  public var name: String {
+    switch self {
+    case .top: "Top corners"
+    case .bottom: "Bottom corners"
+    }
+  }
+}
+
+extension ScreenCornerID {
+  /// The pair the corner is fitted in.
+  public var pair: ScreenCornerPair { isBottom ? .bottom : .top }
+}
+
+/// One pair of screen corners in a session: where it started, its radius now, and what was decided. Both corners of
+/// the pair read this one value, mirrored, so they cannot differ.
+public struct ScreenCornerPairFit: Equatable, Sendable {
+  public let pair: ScreenCornerPair
+  /// The start rule's shape (`start(left:right:panelWidth:panelHeight:)`): a whole px radius and an exponent in tenths,
+  /// or `square` for a pair square on both sides, which is never fitted.
+  public let start: ScreenCornerOrigin
+  /// The radius in whole px, moved by the keys; 0 for a square pair.
+  public internal(set) var radius: Int
+  public internal(set) var decision = ScreenCornerDecision.pending
+  /// What the saved seed stated for the pair's two sides, left then right, nil for a side it leaves out; empty when the
+  /// pair was not put back from a seed. The Review says when the pair opened at another value.
+  public let saved: [PanelCorner?]
+
+  init(pair: ScreenCornerPair, start: ScreenCornerOrigin, saved: [PanelCorner?] = []) {
+    self.pair = pair
     self.start = start
+    self.saved = saved
+    if case .reported(let corner) = start { radius = Int(corner.radius) } else { radius = 0 }
   }
 
   var isRounded: Bool { start != .square }
+
+  /// The largest radius a screen corner takes on a panel: half its shorter side, rounded down.
+  public static func radiusLimit(panelWidth: Int, panelHeight: Int) -> Int { min(panelWidth, panelHeight) / 2 }
+
+  /// The shape a pair whose sides report `left` and `right` starts as. A side whose radius is 0 or less is square;
+  /// both square is `square`, and one square beside a round one starts from the round one alone. The radius is the
+  /// mean of the round sides' radii, rounded half away from zero, then held between 1 px and `radiusLimit`. The
+  /// exponent is their mean (a circle counts as 2), rounded to a tenth; both circular, or a mean that rounds to 2.0 or
+  /// less, is circular. `radiusY` is ignored.
+  public static func start(
+    left: ScreenCornerOrigin, right: ScreenCornerOrigin, panelWidth: Int, panelHeight: Int
+  ) -> ScreenCornerOrigin {
+    func roundSide(_ origin: ScreenCornerOrigin) -> PanelCorner? {
+      guard case .reported(let corner) = origin, corner.curve != .square, corner.radius > 0 else { return nil }
+      return corner
+    }
+    let sides = [left, right].compactMap(roundSide)
+    guard !sides.isEmpty else { return .square }
+    let count = Double(sides.count)
+    let mean = (sides.map(\.radius).reduce(0, +) / count).rounded()
+    let radius = Double(min(max(Int(mean), 1), radiusLimit(panelWidth: panelWidth, panelHeight: panelHeight)))
+    let exponent = (sides.map(\.exponent).reduce(0, +) / count * 10).rounded() / 10
+    let circular = sides.allSatisfy { $0.curve == .circular } || exponent <= 2
+    return .reported(circular ? .circular(radius: radius) : .superellipse(radius: radius, exponent: exponent))
+  }
 }
 
-/// The magnified view of the active corner: a fixed crop of the panel round the curve, for the app to draw 8 times.
+/// The magnified view of the active pair's left corner (the right is its mirror): a fixed crop of the panel round the curve, for the app to draw 8 times.
 public struct ScreenCornerInset: Equatable, Sendable {
   /// The crop's width in panel px: 400 pt at 8 times, with 1 panel px being 0.5 pt.
   public static let cropWidth = 100
@@ -119,10 +170,10 @@ public struct ScreenCornerInset: Equatable, Sendable {
   public var panelHeight: Int
 }
 
-/// One chip of the Screen corners strip.
+/// One chip of the Screen corners strip: one pair.
 public struct CornerChip: Equatable, Sendable {
-  public var id: ScreenCornerID
-  /// Such as "top left".
+  public var id: ScreenCornerPair
+  /// Such as "Top corners".
   public var name: String
   /// The words on the chip, such as "fitting" or "set · R 71".
   public var state: String
@@ -142,37 +193,29 @@ extension PanelCorner {
   }
 }
 
-/// Px along a corner's diagonal that one px of radius moves the curve's diagonal point.
-private func diagonalPerRadius(exponent n: Double) -> Double { 2.0.squareRoot() * (1 - pow(2, -1 / n)) }
-
 extension FitSession {
   /// Whether macOS reported an outline to start from.
   public var hasScreenOutline: Bool { screenOutline != nil }
 
-  /// The half step of a screen corner's nudge with Shift; a whole px without.
-  public static func screenCornerStep(shift: Bool) -> Double { shift ? 0.5 : 1 }
+  /// How many px of radius a key moves a pair: 4, or 1 with Shift.
+  public static func screenCornerStep(shift: Bool) -> Int { shift ? 1 : 4 }
 
-  func screenCorner(_ id: ScreenCornerID) -> ScreenCornerFit {
-    screenCorners.first { $0.id == id } ?? ScreenCornerFit(id: id, start: .square)
+  /// The largest radius a pair takes on this panel: half its shorter side, rounded down. The smallest is 1 px.
+  public var screenCornerRadiusLimit: Int {
+    ScreenCornerPairFit.radiusLimit(panelWidth: fit.panelWidth, panelHeight: fit.panelHeight)
   }
 
-  /// The corner's radius with its nudge applied, before the clamp.
-  private func unclampedRadius(_ c: ScreenCornerFit) -> Double? {
-    guard case .reported(let corner) = c.start else { return nil }
-    return screenOutline == nil
-      ? corner.radius + c.nudge : corner.radius + c.nudge / diagonalPerRadius(exponent: corner.exponent)
+  /// The pair in the session, or a square one for a pair it does not hold.
+  public func screenCornerPair(_ pair: ScreenCornerPair) -> ScreenCornerPairFit {
+    screenCornerPairs.first { $0.pair == pair } ?? ScreenCornerPairFit(pair: pair, start: .square)
   }
 
-  /// The corner's radius with its nudge applied, clamped to 1 px up to half the panel's shorter side.
-  private func effectiveRadius(_ c: ScreenCornerFit) -> Double? {
-    unclampedRadius(c).map { min(max($0, 1), Double(min(fit.panelWidth, fit.panelHeight)) / 2) }
-  }
-
-  /// The corner's shape with its nudge applied, or nil for a square corner.
+  /// The corner's shape: its pair's curve and radius, or nil for a square pair. The two corners of a pair always have
+  /// the same shape; each is drawn mirrored at its own panel corner.
   public func screenCornerShape(_ id: ScreenCornerID) -> PanelCorner? {
-    let c = screenCorner(id)
-    guard case .reported(let corner) = c.start, let radius = effectiveRadius(c) else { return nil }
-    return PanelCorner(curve: corner.curve, radius: radius)
+    let p = screenCornerPair(id.pair)
+    guard case .reported(let corner) = p.start else { return nil }
+    return PanelCorner(curve: corner.curve, radius: Double(p.radius))
   }
 
   /// The corner's own curve as a polyline in panel px, `step` px apart along it: the quarter superellipse
@@ -209,59 +252,67 @@ extension FitSession {
     return out
   }
 
-  /// The words on a corner's chip: the state, with the radius once it is set.
-  func screenCornerChipText(_ id: ScreenCornerID) -> String {
-    switch screenCornerState(id) {
+  /// The words on a pair's chip: the state, with the radius once it is set.
+  func screenCornerChipText(_ pair: ScreenCornerPair) -> String {
+    switch screenCornerState(pair) {
     case .fitting: "fitting"
     case .next, .waiting: "not set yet"
-    case .fitted, .fromMacOS: "set · R \(Int((screenCornerShape(id)?.radius ?? 0).rounded()))"
+    case .fitted, .fromMacOS: "set · R \(screenCornerPair(pair).radius)"
     case .square: "square"
     case .notMeasured: "left unmeasured"
     }
   }
 
-  /// Whether Return on the active corner asks first: a corner with no macOS outline to start from that was never
-  /// adjusted is still the typical shape, nobody's measurement.
+  /// Whether Return on the active pair asks first: a pair with no macOS outline to start from that was never moved or
+  /// confirmed is still the typical shape, nobody's measurement.
   var returnAsksBeforeFitting: Bool {
-    let c = screenCorner(activeScreenCorner)
-    return screenOutline == nil && c.nudge == 0 && c.decision != .confirmed
+    let p = screenCornerPair(activeScreenCornerPair)
+    guard case .reported(let corner) = p.start else { return false }
+    return screenOutline == nil && p.radius == Int(corner.radius) && p.decision != .confirmed
   }
 
-  /// Whether `c` still stands where macOS reports it: no nudge, on the start the outline gives (a corner restored from
-  /// a saved seed starts on its saved shape, which is its own).
-  private func isFromMacOS(_ c: ScreenCornerFit) -> Bool {
-    guard let outline = screenOutline, c.nudge == 0 else { return false }
-    return outline[c.id].map { $0.normalised(panelWidth: fit.panelWidth, panelHeight: fit.panelHeight) } == c.start
+  /// The shape the outline macOS reports gives `pair` by the start rule, or nil with no outline.
+  func outlineStart(_ pair: ScreenCornerPair) -> ScreenCornerOrigin? {
+    guard let outline = screenOutline else { return nil }
+    return ScreenCornerPairFit.start(
+      left: outline[pair.corners[0]] ?? .square, right: outline[pair.corners[1]] ?? .square,
+      panelWidth: fit.panelWidth, panelHeight: fit.panelHeight)
   }
 
-  /// The state of a corner as its chip and the Review row say it.
-  public func screenCornerState(_ id: ScreenCornerID) -> ScreenCornerState {
-    let c = screenCorner(id)
-    guard c.isRounded else { return .square }
-    if stage == .screenCorners, id == activeScreenCorner { return .fitting }
-    switch c.decision {
+  /// Whether `p` stands where macOS reports it: on the curve and radius the outline gives the pair.
+  private func isFromMacOS(_ p: ScreenCornerPairFit) -> Bool {
+    guard case .reported(let from)? = outlineStart(p.pair), case .reported(let corner) = p.start else { return false }
+    return from.curve == corner.curve && Int(from.radius) == p.radius
+  }
+
+  /// The state of a pair as its chip and the Review row say it.
+  public func screenCornerState(_ pair: ScreenCornerPair) -> ScreenCornerState {
+    let p = screenCornerPair(pair)
+    guard p.isRounded else { return .square }
+    if stage == .screenCorners, pair == activeScreenCornerPair { return .fitting }
+    switch p.decision {
     case .notMeasured: return .notMeasured
-    case .confirmed: return isFromMacOS(c) ? .fromMacOS : .fitted
+    case .confirmed: return isFromMacOS(p) ? .fromMacOS : .fitted
     case .pending:
-      let nextPending = ScreenCornerID.allCases.drop { $0 != activeScreenCorner }.dropFirst().first {
-        screenCorner($0).isRounded && screenCorner($0).decision == .pending
+      let nextPending = ScreenCornerPair.allCases.drop { $0 != activeScreenCornerPair }.dropFirst().first {
+        screenCornerPair($0).isRounded && screenCornerPair($0).decision == .pending
       }
-      return id == nextPending ? .next : .waiting
+      return pair == nextPending ? .next : .waiting
     }
   }
 
-  /// The chips of the Screen corners strip, in tracing order.
+  /// The chips of the Screen corners strip: one per pair, top then bottom.
   var cornerChips: [CornerChip] {
-    ScreenCornerID.allCases.map {
+    ScreenCornerPair.allCases.map {
       CornerChip(
         id: $0, name: $0.name, state: screenCornerChipText($0), status: screenCornerState($0),
-        selected: stage == .screenCorners && $0 == activeScreenCorner)
+        selected: stage == .screenCorners && $0 == activeScreenCornerPair)
     }
   }
 
-  /// The magnified view of the active corner.
+  /// The magnified view of the active pair's left corner; the right one is its mirror.
   var screenCornerInset: ScreenCornerInset {
-    let id = activeScreenCorner
+    let id = activeScreenCornerPair.corners[0]
     let crop = screenCornerCrop(id)
     let glass = (0..<crop.height).flatMap { row in
       (0..<crop.width).map { column in screenCornerGlassContains(id, x: crop.x + column, y: crop.y + row) }
@@ -327,23 +378,52 @@ extension FitSession {
     return pow((r - u) / r, n) + pow((r - v) / r, n) <= 1
   }
 
-  /// "R 71 · n 4" for a rounded corner's effective shape, "square" for a square one.
-  func screenCornerValue(_ id: ScreenCornerID) -> String {
-    guard let shape = screenCornerShape(id) else { return "square" }
-    return "R \(Int(shape.radius.rounded())) · n \(String(format: "%g", shape.exponent))"
+  /// "R 71 · n 4" for a rounded pair's shape, "square" for a square one.
+  func screenCornerValue(_ pair: ScreenCornerPair) -> String {
+    guard let shape = screenCornerShape(pair.corners[0]) else { return "square" }
+    return "R \(Int(shape.radius)) · n \(String(format: "%g", shape.exponent))"
   }
 
-  // MARK: moving between corners
+  /// The Review's line for a pair that opened at a value the saved seed does not state for one of its sides, or nil.
+  /// Such as "Top corners saved as R 72.413 · n 4.035 and R 70.188 · n 4: both open at R 71 · n 4. The seed changes
+  /// only when saved."
+  func screenCornerSavedApartLine(_ pair: ScreenCornerPair) -> String? {
+    let p = screenCornerPair(pair)
+    guard p.saved.count == 2, case .reported(let opened) = p.start else { return nil }
+    func same(_ side: PanelCorner?) -> Bool {
+      guard let side, side.curve != .square else { return false }
+      return thousandths(side.radius) == opened.radius
+        && thousandths(side.exponent) == thousandths(opened.exponent)
+        && (side.curve == .circular) == (opened.curve == .circular)
+    }
+    guard !p.saved.allSatisfy(same) else { return nil }
+    func words(_ side: PanelCorner?) -> String {
+      guard let side else { return "left out" }
+      guard side.curve != .square else { return "square" }
+      return
+        "R \(String(format: "%g", thousandths(side.radius))) · n \(String(format: "%g", thousandths(side.exponent)))"
+    }
+    let left = words(p.saved[0])
+    let right = words(p.saved[1])
+    let stated = left == right ? "\(left) on both" : "\(left) and \(right)"
+    let opening = "R \(Int(opened.radius)) · n \(String(format: "%g", opened.exponent))"
+    return "\(pair.name) saved as \(stated): both open at \(opening). The seed changes only when saved."
+  }
 
-  /// The four screen corners a session made with `screenOutline` on a panel of `panelWidth` × `panelHeight` px starts
-  /// from, in tracing order: each as the outline reports it (a corner it leaves out is square), or every one from a
-  /// typical shape when it is nil.
+  // MARK: moving between pairs
+
+  /// The two pairs a session made with `screenOutline` on a panel of `panelWidth` × `panelHeight` px starts from, top
+  /// then bottom: each by the start rule from the sides the outline reports (a side it leaves out is square), or from a
+  /// typical shape on both sides when it is nil.
   static func screenCornerStarts(
     screenOutline: [ScreenCornerID: ScreenCornerOrigin]?, panelWidth: Int, panelHeight: Int
-  ) -> [ScreenCornerFit] {
-    ScreenCornerID.allCases.map { id in
-      let reported = screenOutline.map { $0[id] ?? .square } ?? .typical
-      return ScreenCornerFit(id: id, start: reported.normalised(panelWidth: panelWidth, panelHeight: panelHeight))
+  ) -> [ScreenCornerPairFit] {
+    ScreenCornerPair.allCases.map { pair in
+      let sides = pair.corners.map { id in screenOutline.map { $0[id] ?? .square } ?? .typical }
+      return ScreenCornerPairFit(
+        pair: pair,
+        start: ScreenCornerPairFit.start(
+          left: sides[0], right: sides[1], panelWidth: panelWidth, panelHeight: panelHeight))
     }
   }
 
@@ -356,20 +436,18 @@ extension FitSession {
       .contains(where: \.isRounded)
   }
 
-  /// The panel corners a saved fit states, or nil when no corner was confirmed, so a session that touched none writes
-  /// what it always wrote. A confirmed corner is written with its curve and radius to the thousandth of a pixel; a
-  /// corner macOS reports as square is `square`; one left unmeasured, or never reached, is left out. No technology:
-  /// a hand fit does not know it.
+  /// The panel corners a saved fit states, or nil when no pair was confirmed, so a session that touched none writes
+  /// what it always wrote. Both corners of a confirmed pair are written with the pair's one curve and radius; a pair
+  /// square on both sides is `square`; one left unmeasured, or never reached, is left out. No technology: a hand fit
+  /// does not know it.
   var savedPanel: PanelConstruction? {
-    guard screenCorners.contains(where: { $0.decision == .confirmed }) else { return nil }
+    guard screenCornerPairs.contains(where: { $0.decision == .confirmed }) else { return nil }
     func stated(_ id: ScreenCornerID) -> PanelCorner? {
-      let c = screenCorner(id)
-      switch c.decision {
+      let p = screenCornerPair(id.pair)
+      switch p.decision {
       case .notMeasured: return nil
-      case .pending: return c.start == .square ? .square : nil
-      case .confirmed:
-        guard let shape = screenCornerShape(id) else { return .square }
-        return PanelCorner(curve: shape.curve, radius: thousandths(shape.radius))
+      case .pending: return p.start == .square ? .square : nil
+      case .confirmed: return screenCornerShape(id) ?? .square
       }
     }
     return PanelConstruction(
@@ -378,112 +456,94 @@ extension FitSession {
         bottomRight: stated(.bottomRight)))
   }
 
-  /// `starts` with the corners a saved seed states put back as they were: a stated corner is confirmed on its saved
-  /// curve and radius (a nudge from the start macOS reports when that has the same curve, else a start of its own), a
-  /// square one is square, and one the seed leaves out is not measured. A seed with no `corners` changes nothing.
+  /// `starts` with the pairs a saved seed states put back: a pair with a round side is confirmed at the start rule
+  /// applied to what the seed states (a side left out or square beside a round one opens from the round side), a pair
+  /// square on both sides is square, and one the seed leaves out on both sides is not measured. Each keeps what the seed
+  /// stated, for the Review's note. A seed with no `corners` changes nothing.
   static func restoring(
-    _ saved: PanelCorners?, to starts: [ScreenCornerFit], screenOutline: [ScreenCornerID: ScreenCornerOrigin]?,
-    panelWidth: Int, panelHeight: Int
-  ) -> [ScreenCornerFit] {
+    _ saved: PanelCorners?, to starts: [ScreenCornerPairFit], panelWidth: Int, panelHeight: Int
+  ) -> [ScreenCornerPairFit] {
     guard let saved else { return starts }
-    let stated: [ScreenCornerID: PanelCorner?] = [
-      .topLeft: saved.topLeft, .topRight: saved.topRight, .bottomLeft: saved.bottomLeft,
-      .bottomRight: saved.bottomRight,
-    ]
-    return starts.map { c in
-      guard let corner = stated[c.id] ?? nil else {
-        var out = c
+    return starts.map { p in
+      let sides = p.pair.corners.map { saved.corner($0) }
+      guard sides.contains(where: { $0 != nil }) else {
+        var out = p
         out.decision = .notMeasured
         return out
       }
-      if corner.curve == .square {
-        return ScreenCornerFit(id: c.id, start: .square)
-      }
-      var out = ScreenCornerFit(
-        id: c.id,
-        start: ScreenCornerOrigin.reported(corner).normalised(panelWidth: panelWidth, panelHeight: panelHeight))
-      out.decision = .confirmed
-      // against the outline's own start when it has this curve, so the nudge reads as it was set
-      if screenOutline != nil, case .reported(let from) = c.start, from.curve == corner.curve,
-        case .reported(let saved) = out.start
-      {
-        out = ScreenCornerFit(id: c.id, start: c.start)
-        out.decision = .confirmed
-        out.nudge = (saved.radius - from.radius) * diagonalPerRadius(exponent: from.exponent)
-      }
+      let origins = sides.map { side -> ScreenCornerOrigin in side.map { .reported($0) } ?? .square }
+      let start = ScreenCornerPairFit.start(
+        left: origins[0], right: origins[1], panelWidth: panelWidth, panelHeight: panelHeight)
+      var out = ScreenCornerPairFit(pair: p.pair, start: start, saved: sides)
+      if start != .square { out.decision = .confirmed }
       return out
     }
   }
 
-  /// The first rounded corner after `id` in tracing order, or the first of all for nil.
-  func roundedScreenCorner(after id: ScreenCornerID?) -> ScreenCornerID? {
-    let all = ScreenCornerID.allCases
-    let from = id.flatMap { all.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
-    return all[from...].first { screenCorner($0).isRounded }
+  /// The first rounded pair after `pair`, or the first of all for nil.
+  func roundedScreenCornerPair(after pair: ScreenCornerPair?) -> ScreenCornerPair? {
+    let all = ScreenCornerPair.allCases
+    let from = pair.flatMap { all.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+    return all[from...].first { screenCornerPair($0).isRounded }
   }
 
-  /// The last rounded corner before `id` in tracing order, or the last of all for nil.
-  func roundedScreenCorner(before id: ScreenCornerID?) -> ScreenCornerID? {
-    let all = ScreenCornerID.allCases
-    let to = id.flatMap { all.firstIndex(of: $0) } ?? all.count
-    return all[..<to].last { screenCorner($0).isRounded }
+  /// The last rounded pair before `pair`, or the last of all for nil.
+  func roundedScreenCornerPair(before pair: ScreenCornerPair?) -> ScreenCornerPair? {
+    let all = ScreenCornerPair.allCases
+    let to = pair.flatMap { all.firstIndex(of: $0) } ?? all.count
+    return all[..<to].last { screenCornerPair($0).isRounded }
   }
 
-  private mutating func setScreenCorner(_ id: ScreenCornerID, _ change: (inout ScreenCornerFit) -> Void) {
-    guard let i = screenCorners.firstIndex(where: { $0.id == id }) else { return }
-    change(&screenCorners[i])
+  private mutating func setScreenCornerPair(_ pair: ScreenCornerPair, _ change: (inout ScreenCornerPairFit) -> Void) {
+    guard let i = screenCornerPairs.firstIndex(where: { $0.pair == pair }) else { return }
+    change(&screenCornerPairs[i])
   }
 
-  /// ↩: the active corner is fitted; on to the next rounded corner, or the Review after the last.
-  mutating func confirmScreenCorner() {
-    setScreenCorner(activeScreenCorner) { $0.decision = .confirmed }
-    advanceScreenCorner()
+  /// ↩: the active pair is fitted; on to the next rounded pair, or the Review after the last.
+  mutating func confirmScreenCornerPair() {
+    setScreenCornerPair(activeScreenCornerPair) { $0.decision = .confirmed }
+    advanceScreenCornerPair()
   }
 
-  /// The question was answered yes: the active corner stays not measured; on as after ↩.
-  mutating func leaveScreenCornerNotMeasured() {
-    setScreenCorner(activeScreenCorner) { $0.decision = .notMeasured }
-    advanceScreenCorner()
+  /// The question was answered yes: the active pair stays not measured; on as after ↩.
+  mutating func leaveScreenCornerPairNotMeasured() {
+    setScreenCornerPair(activeScreenCornerPair) { $0.decision = .notMeasured }
+    advanceScreenCornerPair()
   }
 
-  private mutating func advanceScreenCorner() {
-    if let next = roundedScreenCorner(after: activeScreenCorner) {
-      activeScreenCorner = next
+  private mutating func advanceScreenCornerPair() {
+    if let next = roundedScreenCornerPair(after: activeScreenCornerPair) {
+      activeScreenCornerPair = next
     } else {
       stage = .review
     }
   }
 
-  /// An arrow key on the active corner: → inward (+), ← outward (−), ↑ and ↓ nothing. Shift halves the step.
-  mutating func moveScreenCorner(_ key: FitKey, shift: Bool) {
+  /// An arrow key on the active pair: → inward (a larger radius), ← outward, ↑ and ↓ nothing. 4 px of radius a press,
+  /// 1 px with Shift, held between 1 px and `screenCornerRadiusLimit`.
+  mutating func moveScreenCornerPair(_ key: FitKey, shift: Bool) {
     guard key == .left || key == .right else { return }
-    let sign: Double = key == .right ? 1 : -1
-    let id = activeScreenCorner
-    let c = screenCorner(id)
-    guard case .reported(let corner) = c.start else { return }
-    let perRadius = screenOutline == nil ? 1 : diagonalPerRadius(exponent: corner.exponent)
-    var moved = c
-    moved.nudge += sign * Self.screenCornerStep(shift: shift)
-    // a nudge past the clamp stops at it
-    if let radius = effectiveRadius(moved), radius != unclampedRadius(moved) {
-      moved.nudge = (radius - corner.radius) * perRadius
+    let step = Self.screenCornerStep(shift: shift) * (key == .right ? 1 : -1)
+    let limit = screenCornerRadiusLimit
+    setScreenCornerPair(activeScreenCornerPair) { p in
+      guard p.isRounded else { return }
+      p.radius = min(max(p.radius + step, 1), limit)
     }
-    setScreenCorner(id) { $0 = moved }
   }
 
   // MARK: raster
 
-  /// The corners whose curve is drawn: the active one and every confirmed rounded one, in the Screen corners stage
-  /// of a notch fit; none elsewhere.
+  /// The corners whose curve is drawn: both corners of the active pair and of every confirmed rounded pair, in the
+  /// Screen corners stage of a notch fit; none elsewhere.
   public var screenCornersDrawn: [ScreenCornerID] {
     guard kind == .notch, stage == .screenCorners else { return [] }
     return ScreenCornerID.allCases.filter { id in
-      let c = screenCorner(id)
-      return c.isRounded && (id == activeScreenCorner || c.decision == .confirmed)
+      let p = screenCornerPair(id.pair)
+      return p.isRounded && (id.pair == activeScreenCornerPair || p.decision == .confirmed)
     }
   }
 
-  /// Draws the curve of the active corner and of every confirmed rounded corner as 1 px lines in the mark colour.
+  /// Draws the curve of each corner in `screenCornersDrawn` as 1 px lines in the mark colour.
   func drawScreenCorners(into out: inout [UInt8], window: PixelRect) {
     for id in screenCornersDrawn {
       for p in screenCornerPoints(id, step: 0.5) {

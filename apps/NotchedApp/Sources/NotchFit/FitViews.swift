@@ -349,8 +349,8 @@ private func cornerStateColour(_ state: ScreenCornerState, ink: Ink) -> Color {
   }
 }
 
-/// The four screen corners in tracing order, each a name and its state word on a chip fill; the selected one has the
-/// library's selected fill (R6).
+/// The two pairs of screen corners, top then bottom, each a name and its state word on a chip fill; the selected one has
+/// the library's selected fill (R6).
 struct CornerChips: View {
   let chips: [CornerChip]
   @Environment(\.ink) private var ink
@@ -375,8 +375,9 @@ struct CornerChips: View {
   }
 }
 
-/// The corner's name and place with a small map of the screen, that corner marked, at the row's other end; then the
-/// magnified crop of the panel at that corner with its caption right under it. All of it is as wide as the crop.
+/// The pair's name and place with a small map of the screen, both its corners marked, at the row's other end; then the
+/// magnified crop of the panel at the pair's left corner (the right is its mirror) with its caption right under it. All
+/// of it is as wide as the crop.
 struct ScreenCornerPanel: View {
   let title: String
   let inset: ScreenCornerInset
@@ -393,7 +394,9 @@ struct ScreenCornerPanel: View {
       HStack(alignment: .bottom, spacing: 12) {
         Text(title).font(.system(size: Size.secondary, weight: .semibold))
         Spacer(minLength: 0)
-        ScreenMap(corner: inset.id, squareCorners: Set(chips.filter { $0.status == .square }.map(\.id)))
+        ScreenMap(
+          corners: Set(inset.id.pair.corners),
+          squareCorners: Set(chips.filter { $0.status == .square }.flatMap(\.id.corners)))
       }
       VStack(alignment: .leading, spacing: Self.captionGap) {
         ScreenCornerInsetView(inset: inset)
@@ -404,10 +407,10 @@ struct ScreenCornerPanel: View {
   }
 }
 
-/// A fixed crop of the panel at the active corner, 8 times its size on the screen: one square per panel px. A drawing
-/// of the line being fitted, not a view of the panel: the violet squares are the px the curve lights, grey is the side
-/// the curve takes as glass, black the side it takes as bezel, and the two screen edges run as lines where the crop
-/// reaches them. It looks right at every nudge, so the fit is read on the panel's own corner.
+/// A fixed crop of the panel at the active pair's left corner, 8 times its size on the screen: one square per panel px.
+/// A drawing of the line being fitted, not a view of the panel: the violet squares are the px the curve lights, grey is
+/// the side the curve takes as glass, black the side it takes as bezel, and the two screen edges run as lines where the
+/// crop reaches them. It looks right at every radius, so the fit is read on the panel's own corner.
 struct ScreenCornerInsetView: View {
   let inset: ScreenCornerInset
   @Environment(\.ink) private var ink
@@ -466,10 +469,11 @@ struct ScreenCornerInsetView: View {
   }
 }
 
-/// The screen as a small rectangle with one corner marked; a corner macOS reports square is drawn square. Small enough
-/// to share the corner title's row, with the marker whole inside it.
+/// The screen as a small rectangle with the corners of one pair marked; a corner macOS reports square is drawn square.
+/// Small enough to share the pair title's row, with each marker whole inside it.
 struct ScreenMap: View {
-  let corner: ScreenCornerID
+  /// The corners marked.
+  let corners: Set<ScreenCornerID>
   @Environment(\.ink) private var ink
   /// The corners that are square.
   var squareCorners: Set<ScreenCornerID> = []
@@ -486,11 +490,13 @@ struct ScreenMap: View {
         Self.outline(
           screen, topLeft: radius(.topLeft), topRight: radius(.topRight), bottomRight: radius(.bottomRight),
           bottomLeft: radius(.bottomLeft)), with: .color(ink.secondary), lineWidth: 1)
-      let x = corner == .topLeft || corner == .bottomLeft ? screen.minX : screen.maxX
-      let y = corner == .topLeft || corner == .topRight ? screen.minY : screen.maxY
-      context.fill(
-        Path(ellipseIn: CGRect(x: x - marker, y: y - marker, width: 2 * marker, height: 2 * marker)),
-        with: .color(Palette.accent))
+      for corner in corners {
+        let x = corner.isRight ? screen.maxX : screen.minX
+        let y = corner.isBottom ? screen.maxY : screen.minY
+        context.fill(
+          Path(ellipseIn: CGRect(x: x - marker, y: y - marker, width: 2 * marker, height: 2 * marker)),
+          with: .color(Palette.accent))
+      }
     }
     .frame(width: Self.size.width, height: Self.size.height)
     // the rim is under the drawing: the marker sits on the map's corner, whole
@@ -739,26 +745,28 @@ struct HolePreview: View {
   }
 }
 
-/// The Review's screen corners under their heading: one row each of corner, shape, and state chip, then the back line.
+/// The Review's screen corners under their heading: one row each of pair, shape, and state chip, then the lines under
+/// them: a pair saved apart, and the back line.
 struct ScreenCornerRows: View {
   let rows: [ReviewRow]
   var body: some View {
     if let group = rows.first?.group {
-      let corners = rows.filter { $0.corner != nil }
+      let pairs = rows.filter { $0.pair != nil }
       VStack(alignment: .leading, spacing: 5) {
         GroupHeading(group)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-          ForEach(corners, id: \.label) { row in
+          ForEach(pairs, id: \.label) { row in
             GridRow {
-              Text(row.corner?.name ?? row.label).font(.system(size: Size.secondary))
+              Text(row.label).font(.system(size: Size.secondary))
                 .secondaryInk()
               Text(row.value).font(.system(size: Size.secondary, weight: .semibold)).monospacedDigit()
               StateChip(row.cornerState == .square ? "square" : row.detail)
             }
           }
         }
-        if let back = rows.first(where: { $0.corner == nil }) {
-          Text(back.detail).font(.system(size: Size.secondary)).secondaryInk()
+        ForEach(Array(rows.filter { $0.pair == nil }.enumerated()), id: \.offset) { _, line in
+          Text(line.detail).font(.system(size: Size.secondary)).secondaryInk()
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

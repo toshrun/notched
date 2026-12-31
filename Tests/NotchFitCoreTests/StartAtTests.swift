@@ -15,42 +15,45 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
 
 /// A step run alone from the home screen: the fit starts at Screen corners, or at Box, and goes on as it would.
 @Suite struct StartAtTests {
-  @Test func screenCornersStartsOnTheFirstRoundedCorner() {
+  @Test func screenCornersStartsOnTheFirstRoundedPair() {
     var s = session()
     let started = s.start(at: .screenCorners)
     #expect(started)
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
-    // the top left reported square: the keys start on the top right, as Return from Shoulders would put them
-    var squareFirst = session(outline: [.topLeft: .square, .topRight: round, .bottomRight: round, .bottomLeft: round])
-    let startedOnTheRight = squareFirst.start(at: .screenCorners)
-    #expect(startedOnTheRight)
-    #expect(squareFirst.activeScreenCorner == .topRight)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
+    // the top left reported square beside a round top right: the top pair is fitted round, from its round side
+    var oneSided = session(outline: [.topLeft: .square, .topRight: round, .bottomRight: round, .bottomLeft: round])
+    #expect(oneSided.start(at: .screenCorners) && oneSided.activeScreenCornerPair == .top)
+    // both top corners square: the keys start on the bottom pair, as Return from Shoulders would put them
+    var squareTop = session(outline: [.topLeft: .square, .topRight: .square, .bottomRight: round, .bottomLeft: round])
+    let startedAtTheBottom = squareTop.start(at: .screenCorners)
+    #expect(startedAtTheBottom)
+    #expect(squareTop.activeScreenCornerPair == .bottom)
   }
 
-  /// Run alone, the first rounded corner is where the run starts: Backspace goes back between corners and stops there,
-  /// never into the notch's stages, and its keycap shows only where it works. R begins the run again there, still alone.
-  @Test func backspaceInTheCornersRunAloneStopsAtTheFirstCorner() {
+  /// Run alone, the first rounded pair is where the run starts: Backspace goes back between pairs and stops there, never
+  /// into the notch's stages, and its keycap shows only where it works. R begins the run again there, still alone.
+  @Test func backspaceInTheCornersRunAloneStopsAtTheFirstPair() {
     var s = session()
     s.start(at: .screenCorners)
-    #expect(!s.hud.keys.contains { $0.keys == "⌫" }, "Backspace does nothing on the first corner")
+    #expect(!s.hud.keys.contains { $0.keys == "⌫" }, "Backspace does nothing on the first pair")
     for _ in 0..<3 { _ = s.press(.back) }
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     #expect(s.screenCornersAlone)
     _ = s.press(.right)
     _ = s.press(.lock)
-    #expect(s.activeScreenCorner == .topRight)
+    #expect(s.activeScreenCornerPair == .bottom)
     #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
     _ = s.press(.back)
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     _ = s.press(.startOver)
     #expect(s.stage == .screenCorners && s.screenCornersAlone)
   }
 
-  /// A whole fit still goes back from its first screen corner to Shoulders.
-  @Test func backspaceOnTheFirstCornerOfAWholeFitGoesToShoulders() {
+  /// A whole fit still goes back from its first pair of screen corners to Shoulders.
+  @Test func backspaceOnTheFirstPairOfAWholeFitGoesToShoulders() {
     var s = session()
     for _ in 0..<3 { _ = s.press(.lock) }
-    #expect(s.stage == .screenCorners && s.activeScreenCorner == .topLeft)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
     _ = s.press(.back)
     #expect(s.stage == .shoulders)
@@ -162,26 +165,26 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(s.press(.lock) == .save)
   }
 
-  /// Starting over, by R or from the quit card, begins the corners run alone again at its first rounded corner, every
-  /// corner back at its start; the run stays alone, so its Review still saves the corners alone.
+  /// Starting over, by R or from the quit card, begins the corners run alone again at its first rounded pair, every pair
+  /// back at its start; the run stays alone, so its Review still saves the corners alone.
   @Test func startingOverFromTheCornersRunAloneBeginsItAgain() {
     for viaQuitCard in [false, true] {
-      var s = session(outline: [.topLeft: .square, .topRight: round, .bottomRight: round, .bottomLeft: round])
+      var s = session(outline: [.topLeft: .square, .topRight: .square, .bottomRight: round, .bottomLeft: round])
       s.start(at: .screenCorners)
-      let fresh = s.screenCorners
+      let fresh = s.screenCornerPairs
       for _ in 0..<8 where s.stage == .screenCorners {
         _ = s.press(.right)
         _ = s.press(.lock)
       }
-      #expect(s.stage == .review && s.screenCorners != fresh)
+      #expect(s.stage == .review && s.screenCornerPairs != fresh)
       if viaQuitCard {
         _ = s.press(.back)
         _ = s.press(.escape)
         #expect(s.confirmingCancel)
       }
       _ = s.press(.startOver)
-      #expect(s.stage == .screenCorners && s.activeScreenCorner == .topRight, "via the quit card: \(viaQuitCard)")
-      #expect(s.screenCornersAlone && s.screenCorners == fresh && !s.confirmingCancel)
+      #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .bottom, "via the quit card: \(viaQuitCard)")
+      #expect(s.screenCornersAlone && s.screenCornerPairs == fresh && !s.confirmingCancel)
       for _ in 0..<8 where s.stage == .screenCorners {
         _ = s.press(.right)
         _ = s.press(.lock)

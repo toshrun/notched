@@ -136,7 +136,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     lockToReview(&s)
     _ = s.press(.back)
     #expect(s.stage == .screenCorners)
-    for _ in 0..<4 { _ = s.press(.back) }
+    for _ in 0..<2 { _ = s.press(.back) }
     #expect(s.stage == .shoulders && s.fit.shoulder == 1)
     _ = s.press(.back)
     _ = s.press(.back)

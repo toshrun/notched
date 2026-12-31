@@ -316,7 +316,7 @@ struct Pixels {
     let wells: [(String, Double, AnyView)] = [
       ("the outline preview", 0.4, AnyView(OutlinePreview(fit: review.fit))),
       ("the hole preview", 0.4, AnyView(HolePreview(hole: review.hole))),
-      ("the screen map", 0.5, AnyView(ScreenMap(corner: .topRight))),
+      ("the screen map", 0.5, AnyView(ScreenMap(corners: [.topLeft, .topRight]))),
     ]
     for (name, along, view) in wells {
       let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: along)
