@@ -254,7 +254,13 @@ extension FitSession {
       }
     var lines = [start]
     if startedApart { lines.append("Left and right differed: both opened at their mean.") }
-    if seedUnread { lines.append("The saved fit has its sides apart and could not be read: this start is mirrored.") }
+    // an unread seed that still gave a mirrored fit is this start; one that gave none left the start to what follows it
+    if seedUnread {
+      lines.append(
+        startedFromSeed
+          ? "The saved fit has its sides apart and could not be read: this start is mirrored."
+          : "The saved fit could not be read.")
+    }
     lines += [
       "Corner shape \(String(format: "%.1f", fit.exponent)).",
       "macOS reports \(px(reported.width)) wide, \(Int(reported.minX)) to \(Int(reported.maxX)).",

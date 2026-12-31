@@ -462,7 +462,7 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
   private func apartSession(unread: Bool = false, replaces: Bool = false) -> FitSession {
     FitSession(
       reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: lopsided(), replacesSeed: replaces,
-      seedUnread: unread)
+      seedUnread: unread, startedFromSeed: unread)
   }
 
   @Test func theSaveCardSaysAnUnreadSeedStartedMirroredAndSaveStillReplaces() {
@@ -477,11 +477,27 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
   }
 
   /// The mirrored start of an unread seed is the seed's own fit, and the Save card says it could not be read.
-  @Test func theSaveCardSaysAnUnreadSeedsStartIsMirrored() {
+  @Test func theSaveCardSaysAnUnreadSeedsStartIsMirrored() throws {
     let reported = Rect<PanelPixels>(x: 1330, y: 0, width: 370, height: 64)
     let mirrored = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 185, depth: 64)
-    var unread = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: true)
+    var unread = FitSession(
+      reported: reported, start: mirrored, replacesSeed: true, seedUnread: true, startedFromSeed: true)
     lockToReview(&unread)
-    #expect(unread.saveCard?.details.contains { $0.contains("could not be read") } == true)
+    let details = try #require(unread.saveCard?.details)
+    #expect(details.first == "Started from the saved fit.")
+    #expect(details.contains("The saved fit has its sides apart and could not be read: this start is mirrored."))
+  }
+
+  /// An unread seed that gave no fit leaves the start to the reported box: Save's Details say so, and claim no mirrored
+  /// start from the seed.
+  @Test func theSaveCardSaysAnUnreadSeedWithNoFitLeftTheStartToTheBox() throws {
+    let reported = Rect<PanelPixels>(x: 1330, y: 0, width: 370, height: 64)
+    let box = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 185, depth: 64)
+    var unread = FitSession(reported: reported, start: box, replacesSeed: true, seedUnread: true)
+    lockToReview(&unread)
+    let details = try #require(unread.saveCard?.details)
+    #expect(details.first == "Started from the box macOS reports.")
+    #expect(details.contains("The saved fit could not be read."))
+    #expect(!details.contains { $0.contains("mirrored") }, "\(details)")
   }
 }

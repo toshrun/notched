@@ -26,8 +26,6 @@ public enum Size {
   /// Not in the library: the value a fit step sets, 32 pt bold, read at a glance. The library's largest size is 20.
   /// Proposed for the library.
   public static let value = 32.0
-  /// Not in the library: a checkmark inside a stage dot is an icon, not text.
-  public static let glyph = 7.0
   /// Not in the library: an instruction on the measurement stage, read from about 50 cm in a dark room.
   public static let stageText = 22.0
   /// Not in the library: the question line near the stage's bottom edge.

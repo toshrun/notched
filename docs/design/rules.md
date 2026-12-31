@@ -8,7 +8,7 @@ Change a value: take the library's new `RiggingNotched.swift` and `VERSION` into
 
 What the library lacks, all in `vendor/Rigging/Sources/Rigging/NotchedDesign.swift`:
 
-- `Size.glyph` (7): a checkmark inside a stage dot is an icon, not text. The other `Size` values mirror library `Typography` sizes (caption 11, secondary 12, body 13, heading 15, title 20); a test checks each against the vendored file.
+- The `Size` values not named below mirror library `Typography` sizes (caption 11, secondary 12, body 13, heading 15, title 20); a test checks each against the vendored file.
 - `Size.value` (32): the value a fit step sets, bold, read at a glance. The library's largest size is 20. Proposed for the library.
 - `Size.stageText` (22) and `Size.stageHint` (17): the instruction and the question line on Notched Measure's measurement stage, read from about 50 cm in a dark room. The library's largest sizes are 20 and 15.
 - `NotchedColour.fitLine` (`#ffe500`): the fit line (R7): the dots, the target marks, the screen corner lines and their arrows, the lines of a step card's preview, the dots in the hole's preview, and the notch as a part of the fit, beside its word. On the slack grey it is 5.8:1, where the library's violet is 3.4:1; a test computes it. The library's only yellow is `stateYou`, a warm yellow that reads as amber (R7). A test compares its bytes with `#ffe500`. Proposed for the library.
