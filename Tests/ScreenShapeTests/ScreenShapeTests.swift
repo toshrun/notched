@@ -189,6 +189,19 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(!scaled.cutoutOutline().isEmpty)
   }
 
+  /// A published hand fit answers with seeds off as with them on: `allowSeed` says whether seeds saved on a Mac count,
+  /// and `model` reads none.
+  @Test func aPublishedHandFitAnswersWithSeedsOff() throws {
+    let fit = try #require(BundledProfiles.all.first { $0.key.modelIdentifier == "Mac17,2" && $0.status == .seed })
+    let off = try #require(ScreenShape.model(identifier: "Mac17,2", allowSeed: false).shape)
+    #expect(off.cutout == .notch && off.profileID == fit.id && off.profileDigest == fit.digest && off.trust == .seed)
+    #expect(off == ScreenShape.model(identifier: "Mac17,2", allowSeed: true).shape)
+    // any seed among the published profiles given counts as published, not only one shipped with Notched
+    let seed = try syntheticSeed()
+    let given = try #require(answer("Test1,1", [seed], nil, seeds: false).shape)
+    #expect(given.profileID == seed.id && given.trust == .seed)
+  }
+
   private func catalogue(_ expected: CutoutKind?) -> ModelCatalogue {
     let source = ModelCatalogue.Source(
       id: "s1", publisher: "P", title: "T", dated: nil, read: "2026-12-01", supports: "x", url: "https://example.com")
@@ -269,6 +282,8 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
   @Test func theDeprecatedCallStillReturnsTheShapeOrNil() throws {
     #expect(ScreenShape.model("Nope1,1") == nil)
     #expect(ScreenShape.model("Mac17,2") == ScreenShape.model(identifier: "Mac17,2").shape)
+    // with seeds off too: the published hand fit
+    #expect(ScreenShape.model("Mac17,2", allowSeed: false) == ScreenShape.model(identifier: "Mac17,2").shape)
   }
 
   // MARK: answers without a shape
@@ -299,9 +314,16 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     // nothing in the catalogue states it, and the profile still answers: `none`, never unknown
     let measured = try promoted(none, to: .measured, error: 0.4)
     #expect(answer(id, [measured], nil).shape?.cutout == ScreenShape.Cutout.none)
-    // a profile that cannot be used (a seed with seeds off) leaves the cut-out recorded: no profile, not unknown
+    // a profile that cannot be used (one at `reported`, below `seed`) leaves the cut-out recorded: no profile, not
+    // unknown
+    #expect(none.status == .reported)
     #expect(answer(id, [none], catalogued(nil), seeds: false) != .cutoutUnknown)
     #expect(answer(id, [none], catalogued(nil), seeds: false) == .noProfile)
+    // a published seed states the absence with seeds off too, at seed trust
+    var seed = none
+    seed.status = .seed
+    let stated = try #require(answer(id, [seed], catalogued(nil), seeds: false).shape)
+    #expect(stated.cutout == ScreenShape.Cutout.none && stated.trust == .seed && stated.profileID == none.id)
   }
 
   /// A seed that states the absence answers, but never as a measurement: seed trust stays seed.
@@ -338,8 +360,9 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
   }
 
   @Test func aProfiledModelNobodyCataloguedIsNotUnknown() throws {
-    let seed = try syntheticSeed()
-    #expect(answer("Test1,1", [seed], nil, seeds: false) == .noProfile)
+    var reported = try syntheticSeed()
+    reported.status = .reported
+    #expect(answer("Test1,1", [reported], nil, seeds: false) == .noProfile)
     #expect(answer("Test1,1", [], nil) == .unknownModel)
     #expect(answer("Test1,1", [], catalogued(nil)) == .cutoutUnknown)
     #expect(answer("Test1,1", [], catalogued(.notch)) == .noProfile)

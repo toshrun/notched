@@ -11,8 +11,9 @@
 
   extension ScreenShape {
     /// The shape of `screen`, from the profiles published with Notched and, with `allowSeed`, the seeds of Notched
-    /// Measure and NotchFit (`trust` is then `seed`). A screen with no cut-out, such as an external display, has
-    /// `cutout == .none`.
+    /// Measure and NotchFit saved on this Mac (`trust` is then `seed`). A published seed is used either way, with
+    /// `trust` `seed`; a caller that wants measured profiles only checks `trust`. A screen with no cut-out, such as an
+    /// external display, has `cutout == .none`.
     @MainActor
     public init(for screen: NSScreen, allowSeed: Bool = SeedsFolder.answersByDefault) {
       self.init(for: screen, allowSeed: allowSeed) { _ in nil }
@@ -48,15 +49,16 @@
         facts: facts, allowSeed: allowSeed, seeds: allowSeed ? currentNotchSeeds() : [], published: BundledProfiles.all)
     }
 
-    /// The shape from `seeds` and `published` as given: a seed wins over a published `seed`, and a published
-    /// profile at `measured` or better wins over a seed. With neither, `systemOutline` comes before the reported
-    /// rectangle.
+    /// The shape from `seeds` and `published` as given: with `allowSeed`, a seed wins over a published `seed`, and a
+    /// published profile at `measured` or better wins over a seed. Without it the seeds are left out and a published
+    /// seed still answers. With neither, `systemOutline` comes before the reported rectangle.
     package init(
       facts: DisplayFacts, allowSeed: Bool, seeds: [Profile], published: [Profile], systemOutline: ScreenOutline? = nil
     ) {
       self.init(
         key: facts.key, geometry: facts.geometry, reportedNotch: facts.fingerprint.reportedNotch,
-        profiles: addingSeeds(seeds, to: published), allowSeed: allowSeed, systemOutline: systemOutline)
+        profiles: addingSeeds(allowSeed ? seeds : [], to: published), allowSeed: allowSeed,
+        systemOutline: systemOutline, publishedDigests: Set(published.map(\.digest)))
     }
 
     /// The shape of the built-in display, seeds allowed; nil only when no built-in display is active.

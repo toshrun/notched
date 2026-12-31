@@ -87,8 +87,10 @@ public struct ScreenShape: Sendable, Equatable {
   }
 
   /// The shape of a display with `key` in the mode `geometry`: the most trusted notch or hole profile among `profiles`
-  /// for that key at `measured` or better, a seed when `allowSeed` and no measured profile exists, else the rectangle
-  /// `reportedNotch` gives; no cut-out when the display reports none. A notch profile is used only when the display
+  /// for that key at `measured` or better, a seed when no measured profile exists, else the rectangle `reportedNotch`
+  /// gives; no cut-out when the display reports none. A published seed, its digest among `publishedDigests` (the
+  /// profiles published with Notched unless given), counts either way; any other seed, such as one saved on this Mac,
+  /// counts only with `allowSeed`. A notch profile is used only when the display
   /// reports a notch; a hole, on the top edge or inside the panel, is used whether or not macOS reports a rectangle
   /// for it.
   ///
@@ -101,7 +103,8 @@ public struct ScreenShape: Sendable, Equatable {
   package init(
     key: ProfileKey, geometry: DisplayGeometry, reportedNotch: Rect<DisplayPoints>?, profiles: [Profile],
     allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue, systemOutline: ScreenOutline? = nil,
-    preferred: Set<String> = PreferredProfiles.published
+    preferred: Set<String> = PreferredProfiles.published,
+    publishedDigests: Set<String> = BundledProfiles.publishedDigests
   ) {
     self.geometry = geometry
     size = CGSize(width: geometry.pointWidth, height: geometry.pointHeight)
@@ -113,7 +116,7 @@ public struct ScreenShape: Sendable, Equatable {
       }
     }
     let chosen = mostTrusted(
-      outlined.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key,
+      outlined.filter { SeedsFolder.mayGiveOutline($0, allowSeed: allowSeed, published: publishedDigests) }, for: key,
       preferred: preferred)
     if let chosen, (try? NotchContour(profile: chosen)) != nil {
       corners = chosen.panel?.corners
@@ -194,6 +197,9 @@ public struct ScreenShape: Sendable, Equatable {
   /// profiled nor catalogued. Without a screen there is no reported rectangle to fall back to. The catalogue lists
   /// models, panels, and documentary expected kinds, never geometry; it supplies only a model's stated absence of a
   /// cut-out.
+  ///
+  /// Only published profiles are read, and a published seed answers whatever `allowSeed` says. `allowSeed` says whether
+  /// seeds saved on a Mac count, and none is read here, so it does not change the answer.
   public static func model(
     identifier id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault
   ) -> ModelAnswer {
@@ -208,14 +214,15 @@ public struct ScreenShape: Sendable, Equatable {
     preferred: Set<String> = PreferredProfiles.published
   ) -> ModelAnswer {
     let ofModel = published.filter { $0.key.modelIdentifier == id }
-    let usable = ofModel.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
+    let digests = Set(published.map(\.digest))
+    let usable = ofModel.filter { SeedsFolder.mayGiveOutline($0, allowSeed: allowSeed, published: digests) }
     let outlined = usable.filter { [.notch, .hole].contains($0.resolvedCutout.kind) }
     if let best = mostTrusted(outlined, preferred: preferred) {
       let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
       return .shape(
         ScreenShape(
           key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: outlined,
-          allowSeed: allowSeed, preferred: preferred))
+          allowSeed: allowSeed, preferred: preferred, publishedDigests: digests))
     }
     // a model stated to have no cut-out has the answer without an outline: `none`, `measured`. The stating profile is
     // a usable `none` profile, else the catalogue.
@@ -224,7 +231,8 @@ public struct ScreenShape: Sendable, Equatable {
         ScreenShape(
           key: stated.key,
           geometry: modelGeometry(panelWidth: stated.key.panelWidth, panelHeight: stated.key.panelHeight, mode: mode),
-          reportedNotch: nil, profiles: [stated], allowSeed: allowSeed, catalogue: catalogue))
+          reportedNotch: nil, profiles: [stated], allowSeed: allowSeed, catalogue: catalogue,
+          publishedDigests: digests))
     }
     if let catalogue, catalogue.noCutoutSources(for: id) != nil, let panel = catalogue.model(id)?.panel {
       let key = ProfileKey(
@@ -234,12 +242,13 @@ public struct ScreenShape: Sendable, Equatable {
           key: key, geometry: modelGeometry(panelWidth: panel.width, panelHeight: panel.height, mode: mode),
           reportedNotch: nil, profiles: [], allowSeed: allowSeed, catalogue: catalogue))
     }
-    // a profile of any kind that is not usable (a seed with seeds off) still records the cut-out
+    // a profile of any kind that is not usable (one below `seed`) still records the cut-out
     if !ofModel.isEmpty || catalogue?.statesCutout(for: id) == true { return .noProfile }
     return catalogue?.model(id) == nil ? .unknownModel : .cutoutUnknown
   }
 
-  /// The shape of a model's built-in display, nil when there is none.
+  /// The shape of a model's built-in display, nil when there is none. As in `model(identifier:mode:allowSeed:)`,
+  /// `allowSeed` does not change the answer: only published profiles are read.
   @available(*, deprecated, message: "Use model(identifier:mode:allowSeed:), which says why there is no shape.")
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = SeedsFolder.answersByDefault)
     -> ScreenShape?

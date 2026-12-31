@@ -1,6 +1,7 @@
 // Notch: a display's notch in one value. The outline comes from the most trusted profile measured or better, or is
 // the rectangle macOS reports when there is none, as reported geometry that no profile stands behind, and the value
-// knows where it lies on screen. A caller may opt in to a seed, such as a hand fit; its status then stays `seed`.
+// knows where it lies on screen. A published seed, such as a hand fit, answers when nothing is measured, and a caller
+// may opt in to its own seeds; a seed's status stays `seed`.
 import CoreGraphics
 import Foundation
 import NotchedCore
@@ -17,16 +18,18 @@ public enum NotchSource: String, Sendable {
 
 /// A display's notch: its outline in panel pixels, how far to trust it, and where it lies on screen.
 ///
-/// The outline comes from the most trusted profile for the display at `measured` or better. Without one it is the
-/// rectangle macOS reports: `source` is `reportedGeometry`, `status` is `reported`, and no profile is made from it. A `seed` is never presented as the real outline: a seed for the
-/// display is kept apart, in `seed`, unless `allowSeed` is true, which is the default. Then a seed gives the outline when no
-/// measured profile exists, and `status` stays `seed`, so every result still says it is not authoritative.
+/// The outline comes from the most trusted profile for the display at `measured` or better, else a published seed.
+/// Without one it is the rectangle macOS reports: `source` is `reportedGeometry`, `status` is `reported`, and no
+/// profile is made from it. A `seed` is never presented as the real outline: its `status` stays `seed`, so every
+/// result still says it is not authoritative. A seed saved on this Mac, or one among `extraProfiles`, is kept apart,
+/// in `seed`, unless `allowSeed` is true, which is the default for `builtIn`. Then it gives the outline when no
+/// measured profile exists. A caller that wants measured profiles only checks `status`.
 @available(*, deprecated, message: "use ScreenShape from the Notched product; Notch is removed at 1.0")
 public struct Notch: Sendable {
   /// The display the notch is on.
   public let display: DisplayFacts
-  /// The profile the outline comes from: measured or better, or a seed when `allowSeed` was passed and no measured
-  /// profile exists; nil when the outline is the reported rectangle.
+  /// The profile the outline comes from: measured or better, or, when no measured profile exists, a published seed or,
+  /// with `allowSeed`, any seed; nil when the outline is the reported rectangle.
   public let profile: Profile?
   /// The most trusted seed for the display, if any. Gives the outline only when `profile` is that seed.
   public let seed: Profile?
@@ -48,12 +51,21 @@ public struct Notch: Sendable {
 
   /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch, or
   /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, as
-  /// is a profile whose cut-out is not a notch, and seeds give the outline only with `allowSeed`, and only when no measured profile exists.
+  /// is a profile whose cut-out is not a notch. Seeds give the outline only when no measured profile exists: one
+  /// published with Notched either way, any other only with `allowSeed`.
   public init?(display: DisplayFacts, profiles: [Profile], allowSeed: Bool = false) {
+    self.init(
+      display: display, profiles: profiles, allowSeed: allowSeed, publishedDigests: BundledProfiles.publishedDigests)
+  }
+
+  /// `init(display:profiles:allowSeed:)`, with a seed counted as published when its digest is among
+  /// `publishedDigests`.
+  init?(display: DisplayFacts, profiles: [Profile], allowSeed: Bool, publishedDigests: Set<String>) {
     guard let reported = display.fingerprint.reportedNotch else { return nil }
     let notchProfiles = profiles.filter { $0.resolvedCutout.kind == .notch }
     let measured = mostTrusted(
-      notchProfiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
+      notchProfiles.filter { SeedsFolder.mayGiveOutline($0, allowSeed: allowSeed, published: publishedDigests) },
+      for: display.key)
     let shape: Shape
     let outline: DesignPath<PanelPixels>
     if let measured {
@@ -95,7 +107,8 @@ public struct Notch: Sendable {
   /// The notch on the built-in display, from the profiles published with Notched and any valid profiles in
   /// `extraProfiles`; nil when no built-in display is active or it reports no notch.
   ///
-  /// With `allowSeed`, the seeds in `seedsFolder` join the profiles, and the most trusted seed gives the outline when
+  /// A published seed gives the outline when no measured profile exists, whatever `allowSeed` says. With `allowSeed`,
+  /// the seeds in `seedsFolder` and any in `extraProfiles` count too, and the most trusted seed gives the outline when
   /// no measured profile exists. The newest seed wins among seeds, a seed wins over a published `seed`, and a published
   /// profile at `measured` or better wins over them. `allowSeed` defaults to `SeedsFolder.answersByDefault`, as in
   /// `ScreenShape` and the tools.
@@ -110,10 +123,13 @@ public struct Notch: Sendable {
       display: display, extra: extra, seeds: seeds, published: BundledProfiles.all, allowSeed: allowSeed)
   }
 
-  /// The notch from `extra` and `published` profiles and `seeds`: a seed wins over a profile at `seed` among the first
-  /// two, and a profile at `measured` or better wins over a seed.
+  /// The notch from `extra` and `published` profiles and `seeds`: with `allowSeed`, a seed wins over a profile at
+  /// `seed` among the first two, and a profile at `measured` or better wins over a seed. Without it the seeds, and any
+  /// seed among `extra`, are left out, and a seed among `published` still answers.
   init?(display: DisplayFacts, extra: [Profile], seeds: [Profile], published: [Profile], allowSeed: Bool) {
-    self.init(display: display, profiles: addingSeeds(seeds, to: extra + published), allowSeed: allowSeed)
+    self.init(
+      display: display, profiles: addingSeeds(allowSeed ? seeds : [], to: extra + published), allowSeed: allowSeed,
+      publishedDigests: Set(published.map(\.digest)))
   }
 
   /// The outline prepared for `NotchedDesign`: clearance, smooth unions, and fits. Its results carry `status`.
