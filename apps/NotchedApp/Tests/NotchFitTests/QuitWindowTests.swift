@@ -41,15 +41,16 @@ private func edited() -> FitSession {
     model: FitModel(session: session, review: ReviewContext(display: "", seedPath: "", previousName: "")))
 }
 
-/// Lays the window's content out and turns the main run loop 10 ms at a time until `done` holds, for 5 s at most. The
-/// hosted view reports its buttons to the model on a turn of its own: sooner on a fast machine, later on a slow one.
+/// Lays the window's content out and turns the main run loop 10 ms at a time until `done` holds, for 500 turns at most.
+/// The hosted view reports its buttons to the model on a turn of its own: sooner on a fast machine, later on a slow one.
+/// Turns are counted, not seconds: other tests' main-actor work runs inside a turn, which a deadline would count.
 @MainActor private func settle(_ controller: FitWindowController, until done: () -> Bool) {
-  let deadline = Date().addingTimeInterval(5)
-  while true {
+  for _ in 0..<500 {
     controller.window.contentView?.layoutSubtreeIfNeeded()
-    if done() || Date() >= deadline { return }
+    if done() { return }
     RunLoop.main.run(until: Date().addingTimeInterval(0.01))
   }
+  controller.window.contentView?.layoutSubtreeIfNeeded()
 }
 
 /// A mouse event at `location`, in AppKit's points from the bottom left of `window`. It is handed to the controller;
