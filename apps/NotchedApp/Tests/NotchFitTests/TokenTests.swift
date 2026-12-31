@@ -334,7 +334,8 @@ struct TokenTests {
       .shoulders: RiggingNotched.Dark.hudStateDecision, .screenCorners: RiggingNotched.Dark.hudBtnAccent,
     ]
     for part in PartColour.allCases {
-      #expect(bytes(part.colour) == bytes(try #require(colours[part])), "\(part)")
+      let expected = try #require(colours[part])
+      #expect(bytes(part.colour) == bytes(expected), "\(part)")
       #expect(PartText.partLabel(part).colour(Ink()) == part.colour, "\(part)'s label is in its colour")
     }
     #expect(PartText.value.colour(Ink()) == Palette.paper, "the value is the text colour, not the fit line")
