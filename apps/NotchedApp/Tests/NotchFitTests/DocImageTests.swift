@@ -30,13 +30,13 @@ func writePNG(_ image: CGImage, _ name: String, in folder: URL) throws {
   #expect(CGImageDestinationFinalize(out))
 }
 
-/// `view` drawn by AppKit into a bitmap with the CPU, in a window that is never shown, with 20 pt round it.
+/// `view` drawn by AppKit into a bitmap with the CPU, in a window that is never shown, with `padding` pt round it.
 /// ImageRenderer's pixels for the cards differ by one here and there from one process to the next; this path gives the
 /// same bytes every time.
-@MainActor func renderOnTheCPU<V: View>(_ view: V) throws -> CGImage {
+@MainActor func renderOnTheCPU<V: View>(_ view: V, padding: Double = 20) throws -> CGImage {
   _ = NSApplication.shared
   let host = NSHostingView(
-    rootView: view.padding(20).transaction {
+    rootView: view.padding(padding).transaction {
       $0.animation = nil
       $0.disablesAnimations = true
     })
