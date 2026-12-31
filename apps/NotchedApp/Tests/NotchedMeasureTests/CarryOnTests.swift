@@ -142,7 +142,7 @@ enum CarryOnFixture {
 
 /// Holds each read of the logs a model starts until the test lets it go, numbered from 0 in the order they start. A
 /// wait that lasts `turns` turns of the main actor records an issue and goes on, so a read the test never lets go fails
-/// the test instead of hanging it.
+/// the test instead of hanging it. A wait resumed in time stops its timer, so it wakes the main actor no more.
 actor HeldReads {
   /// Turns of the main actor a wait lasts. Other tests holding the main actor spend none, so a held read can always be
   /// let go; half the budget of the test's own waits, so a read never let go fails by its own name before the wait on
@@ -152,6 +152,8 @@ actor HeldReads {
   private var released: Set<Int> = []
   private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
   private var watching: [Int: CheckedContinuation<Void, Never>] = [:]
+  private var waitTimers: [Int: Task<Void, Never>] = [:]
+  private var watchTimers: [Int: Task<Void, Never>] = [:]
 
   init(turns: Int = MainActorTurns.budget / 2) { self.turns = turns }
 
@@ -161,8 +163,9 @@ actor HeldReads {
     let n = started
     started += 1
     watching.removeValue(forKey: n)?.resume()
+    watchTimers.removeValue(forKey: n)?.cancel()
     if !released.contains(n) {
-      expire { $0.waiting.removeValue(forKey: n).map { ($0, "read \(n) was never let go") } }
+      waitTimers[n] = expire { $0.waiting.removeValue(forKey: n).map { ($0, "read \(n) was never let go") } }
       await withCheckedContinuation { waiting[n] = $0 }
     }
     return found
@@ -171,7 +174,7 @@ actor HeldReads {
   /// Returns once read `n` has read the logs.
   func untilRead(_ n: Int) async {
     if started <= n {
-      expire { $0.watching.removeValue(forKey: n).map { ($0, "read \(n) never started") } }
+      watchTimers[n] = expire { $0.watching.removeValue(forKey: n).map { ($0, "read \(n) never started") } }
       await withCheckedContinuation { watching[n] = $0 }
     }
   }
@@ -180,14 +183,17 @@ actor HeldReads {
   func release(_ n: Int) {
     released.insert(n)
     waiting.removeValue(forKey: n)?.resume()
+    waitTimers.removeValue(forKey: n)?.cancel()
   }
 
   /// After `turns` turns of the main actor, resumes the wait `take` removes, if it is still there, and records why it
-  /// lasted.
-  private func expire(_ take: @escaping @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?) {
+  /// lasted; cancelled, it stops counting and does neither.
+  private func expire(
+    _ take: @escaping @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?
+  ) -> Task<Void, Never> {
     let turns = turns
-    Task {
-      _ = await MainActorTurns.spend(turns)
+    return Task {
+      guard await MainActorTurns.spend(turns) else { return }
       await self.timeOut(take)
     }
   }
