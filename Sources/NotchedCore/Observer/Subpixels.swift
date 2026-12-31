@@ -39,6 +39,12 @@ public struct SubpixelLayout: Equatable, Sendable {
     order: .rgb, weights: [0.228_974_6, 0.691_738_5, 0.079_286_9], apertureWidth: 0.8, apertureHeight: 0.9,
     verified: false)
 
+  /// The most a side edge's estimate moves when the panel's stripes run in the other order than the logs assume, or
+  /// when an evenly lit pixel is assumed, over the error of the correct order, px; times the horizontal part of an
+  /// edge's normal it bounds that error at any angle, and the bottom edge takes none. Added in full to the stated
+  /// error (`ObserverReductionOptions.stripeOrderAllowance`), as the order is never checked.
+  public static let stripeOrderAllowance = 0.26
+
   /// The pixel as one evenly lit square: shares of light equal shares of area.
   public static let uniform = SubpixelLayout(
     order: .rgb, weights: [1.0 / 3, 1.0 / 3, 1.0 / 3], apertureWidth: 1, apertureHeight: 1, verified: false)

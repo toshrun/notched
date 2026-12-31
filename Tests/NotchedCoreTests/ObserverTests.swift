@@ -480,9 +480,12 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   /// differ this is wider than the inverse-variance combination of the bounds alone (sigma 1, 1 and bound 2, 1:
   /// 1.118 against 0.894).
   @Test func pooledBoundKeepsTheLargerHalf() throws {
-    let a = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
-    let b = try reduceObserverLogs([try ObserverRig.log(seed: 4)])
-    let both = try reduceObserverLogs([try ObserverRig.log(seed: 3), try ObserverRig.log(seed: 4)])
+    // pooling alone: the stripe order allowance is added after it
+    var o = ObserverReductionOptions()
+    o.stripeOrderAllowance = 0
+    let a = try reduceObserverLogs([try ObserverRig.log(seed: 3)], options: o)
+    let b = try reduceObserverLogs([try ObserverRig.log(seed: 4)], options: o)
+    let both = try reduceObserverLogs([try ObserverRig.log(seed: 3), try ObserverRig.log(seed: 4)], options: o)
     var checked = 0
     var asymmetric = 0
     var wider = 0
@@ -683,8 +686,11 @@ struct WidenedReduction: Sendable {
 
 func widenedReduction(of log: TrialLog) throws -> WidenedReduction {
   let report = try reduceObserverLogs([log])
+  // the contour runs where the points' own intervals put it, so the stated intervals give back the stripe order
+  // allowance first
+  let own = report.estimates.map { withStripeOrderAllowance($0, allowance: -SubpixelLayout.stripeOrderAllowance) }
   let contour = try measuredContour(
-    start: log.header.start, estimates: contourEstimates(report.estimates), panelWidth: log.header.key.panelWidth,
+    start: log.header.start, estimates: contourEstimates(own), panelWidth: log.header.key.panelWidth,
     panelHeight: log.header.key.panelHeight)
   return WidenedReduction(report: report, widened: contour.curved)
 }
@@ -767,6 +773,67 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
       }
     }
     #expect(within * 100 >= 95 * count, "within the error figures: \(within) of \(count)")
+  }
+
+  /// Sessions on a panel whose stripes run BGR, read as the RGB the logs assume, keep the true edge inside the stated
+  /// interval as often as sessions on an RGB panel: per task and segment for points, per segment kind for vertices,
+  /// each share at the threshold above and within 0.02 of the RGB share. The same seeds give both, so only the panel
+  /// differs.
+  @Test func otherStripeOrderCoversAsOften() async throws {
+    let seeds = Array(1001...1025) as [UInt64]
+    func shares(bgr: Bool) async throws -> (points: [String: Double], vertices: [String: Double], blocked: Int) {
+      let reports = try await withThrowingTaskGroup(of: ObserverReport.self) { g in
+        for s in seeds {
+          g.addTask {
+            try reduceObserverLogs([try ObserverRig.log(seed: s) { if bgr { $0.panel = bgrStripes } }])
+          }
+        }
+        var out: [ObserverReport] = []
+        for try await r in g { out.append(r) }
+        return out
+      }
+      var tally: [String: (inside: Int, total: Int)] = [:]
+      var vertices: [String: (inside: Int, total: Int)] = [:]
+      // a session a blocking check stops gives no profile, so its intervals are never stated
+      let finished = reports.compactMap { r in r.profile.map { (r, $0) } }
+      for (r, profile) in finished {
+        for e in r.estimates where !e.point.task.isCalibration && e.inRange {
+          let truth = ObserverRig.orthographicOffset(e.point)
+          let key = "\(e.point.task.rawValue) \(e.point.segment.rawValue)"
+          tally[key, default: (0, 0)].total += 1
+          if truth >= e.lower && truth <= e.upper { tally[key, default: (0, 0)].inside += 1 }
+        }
+        for (kind, c) in vertexTally(profile) {
+          vertices[kind, default: (0, 0)].total += c.total
+          vertices[kind, default: (0, 0)].inside += c.inside
+        }
+      }
+      return (
+        tally.mapValues { Double($0.inside) / Double($0.total) },
+        vertices.mapValues { Double($0.inside) / Double($0.total) }, reports.count - finished.count
+      )
+    }
+    let rgb = try await shares(bgr: false)
+    let bgr = try await shares(bgr: true)
+    #expect(bgr.points.count == 10 && Set(bgr.points.keys) == Set(rgb.points.keys), "\(bgr.points.keys.sorted())")
+    #expect(bgr.vertices.keys.sorted() == ["bottom", "corner", "shoulder", "side"], "\(bgr.vertices.keys.sorted())")
+    var lines: [String] = []
+    for key in bgr.points.keys.sorted() {
+      let (b, r) = (bgr.points[key]!, rgb.points[key] ?? .nan)
+      lines.append(String(format: "%@ %.3f (RGB %.3f)", key, b, r))
+      #expect(b >= 0.93, "\(key): \(b)")
+      #expect(abs(b - r) <= 0.02, "\(key): BGR \(b), RGB \(r)")
+    }
+    for kind in bgr.vertices.keys.sorted() {
+      let (b, r) = (bgr.vertices[kind]!, rgb.vertices[kind] ?? .nan)
+      lines.append(String(format: "vertices on %@ %.3f (RGB %.3f)", kind, b, r))
+      #expect(b >= 0.95, "vertices on \(kind): \(b)")
+      #expect(abs(b - r) <= 0.02, "vertices on \(kind): BGR \(b), RGB \(r)")
+    }
+    print(
+      "interval coverage, BGR panel read as RGB: " + lines.joined(separator: "; ")
+        + "; blocked sessions BGR \(bgr.blocked), RGB \(rgb.blocked) of \(seeds.count)")
+    #expect(rgb.blocked == 0)
   }
 
   /// A rough hand-fit start, whose right corner is up to 2.2 px off the truth, gives vertex bounds that hold per
