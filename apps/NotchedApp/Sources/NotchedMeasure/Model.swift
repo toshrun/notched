@@ -269,8 +269,9 @@ final class AppModel {
     updateCarryOn()
   }
 
-  /// A log's path, size and modification time, which change whenever a line is written to it.
-  private static func stamp(_ url: URL) -> String {
+  /// A log's path, size and modification time, which change whenever a line is written to it. It reads no state of
+  /// the model, so it is nonisolated: Swift 6.0 treats `logs.map(Self.stamp)` as a call from outside the main actor.
+  nonisolated private static func stamp(_ url: URL) -> String {
     let a = try? FileManager.default.attributesOfItem(atPath: url.path)
     let modified = (a?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
     return "\(url.path) \((a?[.size] as? Int) ?? -1) \(modified)"
