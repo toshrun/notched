@@ -23,11 +23,13 @@ public struct SavedSession: Equatable, Sendable {
   public var words: String { "\(completed) of \(total) answers saved" }
 }
 
-/// What the home screen shows of Measure: the day of the newest session, and the newest one when it is unfinished.
+/// What the home screen shows of Measure: the day of the newest session, and the session the Session section offers to
+/// continue, if any.
 public struct MeasureHistory: Equatable, Sendable {
   /// The day the newest session log started, YYYY-MM-DD; nil when no session was ever run.
   public var lastDate: String?
-  /// The newest session, when it stopped before its last answer.
+  /// The session the Session section offers to continue when the step opens: the newest unfinished one of the notch
+  /// seed, when it fits the display, seed and handle and no other copy writes to it.
   public var unfinished: SavedSession?
 
   public init(lastDate: String? = nil, unfinished: SavedSession? = nil) {
@@ -38,10 +40,35 @@ public struct MeasureHistory: Equatable, Sendable {
   /// No session ever run.
   public static let none = MeasureHistory()
 
-  /// Reads the session logs in the folder the old Notched Measure app used, so a session it saved shows here.
-  public static func read() -> MeasureHistory {
-    guard let newest = Storage.sessionLogs().first else { return .none }
-    return MeasureHistory(lastDate: Storage.logDate(newest), unfinished: Storage.unfinishedSession(at: newest))
+  /// Reads the session logs in the folder the old Notched Measure app used, so a session it saved shows here, and
+  /// works out the session to continue as the step's window would on opening: from the built-in display macOS
+  /// reports and the handle kept in `defaults`.
+  @MainActor
+  public static func read(defaults: UserDefaults = .standard) -> MeasureHistory {
+    let reading = readBuiltIn()
+    return read(
+      key: reading?.facts.key, colourProfile: reading?.space?.name,
+      handle: MeasureSettings.value("handle", in: defaults) as? String ?? "")
+  }
+
+  /// The history for the built-in display `key` in the colour profile `colourProfile`, nil when there is none or it
+  /// cannot be made linear, and the observer's handle `handle`. The window opens on the notch seed
+  /// (`AppModel.seedKind`), so that seed's newest unfinished log is the one weighed, by `Storage.carryOn`'s rules.
+  static func read(key: ProfileKey?, colourProfile: String?, handle: String) -> MeasureHistory {
+    let logs = Storage.sessionLogs()
+    guard let newest = logs.first else { return .none }
+    let history = MeasureHistory(lastDate: Storage.logDate(newest))
+    guard let key, let colourProfile else { return history }
+    let kind = Storage.settledSeedKind(chosen: .notch, available: Storage.availableSeedKinds(key))
+    guard let seed = Storage.readSeed(key, kind: kind).seed else { return history }
+    let fit = SessionFit.startedNow(key: key, colourProfile: colourProfile, seed: seed, observer: handle)
+    guard
+      case .offered(let url, _, _, let answers, let total) = Storage.carryOn(
+        Storage.newestUnfinishedLog(logs, kind: kind), fit: fit)
+    else { return history }
+    let date = Storage.logDate(url) ?? history.lastDate ?? ""
+    return MeasureHistory(
+      lastDate: history.lastDate, unfinished: SavedSession(date: date, completed: answers, total: total))
   }
 }
 

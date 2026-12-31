@@ -29,10 +29,24 @@ struct SessionLog {
     return SessionLog(run: run, sink: try LogWriter(url: url, first: header))
   }
 
-  /// The log at `url` carried on from its last whole line: the run replayed from it, new lines appended after it.
-  static func resume(at url: URL) throws -> SessionLog {
-    let read = try Storage.readSession(at: url)
-    return SessionLog(run: read.run, sink: LogWriter(resuming: url, committed: read.prefix.byteCount))
+  /// Carries on the log at `url`: takes its lock first, so no other copy of the app writes to it, then reads it under
+  /// the lock, replays its whole lines, and refuses it when its trials do not replay, it is finished, or it does not
+  /// fit `fit`. Only then is a last line cut short removed, so the file parses before the first new answer is written.
+  /// Returns the log and whether a cut-short line was removed; on any refusal the file is left as it was.
+  static func carryOn(at url: URL, fit: SessionFit) throws(WriteFailure) -> (log: SessionLog, droppedLine: Bool) {
+    let writer = try LogWriter(continuing: url)
+    let read: TrialLogPrefix
+    let run: ObserverRun
+    do {
+      read = try TrialLog.parseWholeLines([UInt8](try Data(contentsOf: url)))
+      run = try ObserverRun(continuing: read.log)
+    } catch {
+      throw WriteFailure(file: url, reason: Storage.replayReason(error))
+    }
+    guard run.completed < run.totalTrials else { throw WriteFailure(file: url, reason: "the session is finished") }
+    if let problem = fit.problem(with: run.header) { throw WriteFailure(file: url, reason: problem) }
+    try writer.cut(to: read.byteCount)
+    return (SessionLog(run: run, sink: writer), read.droppedLine)
   }
 
   /// Whether the last write reached the file.

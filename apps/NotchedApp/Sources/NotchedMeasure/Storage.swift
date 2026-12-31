@@ -227,11 +227,111 @@ enum Storage {
     return "The session could not start: \(reason).\n\nThe seed decides where the session measures. \(advice)"
   }
 
-  /// Session logs, newest first.
+  /// Session logs, newest first by name.
   static func sessionLogs() -> [URL] {
     let urls =
       (try? FileManager.default.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? []
     return urls.filter { $0.pathExtension == "jsonl" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+  }
+
+  /// The date and number in a log's name, `<YYYY-MM-DD>-<n>.jsonl`; nil for another name.
+  static func sessionOrder(_ url: URL) -> (date: String, n: Int)? {
+    let name = url.deletingPathExtension().lastPathComponent
+    guard url.pathExtension == "jsonl", let dash = name.lastIndex(of: "-"),
+      let n = Int(name[name.index(after: dash)...])
+    else { return nil }
+    let date = String(name[..<dash])
+    guard date.count == 10, date.allSatisfy({ $0.isNumber || $0 == "-" }) else { return nil }
+    return (date, n)
+  }
+
+  /// The newest unfinished log of a session from a seed of `kind` among `logs`, newest first by the date and number
+  /// in its name; a log with another name comes last. A log that does not read, a simulated one, one from the other
+  /// kind of seed, and one with no answer are passed over, and so is a finished one: a log with as many whole trial
+  /// lines as its schedule has trials, which is passed over without a replay. The first that remains is replayed, and
+  /// when its trials do not replay it is returned as damaged. Only one unfinished log is ever returned.
+  static func newestUnfinishedLog(_ logs: [URL], kind: CutoutKind) -> UnfinishedLog? {
+    let ordered = logs.sorted { a, b in
+      switch (sessionOrder(a), sessionOrder(b)) {
+      case (let x?, let y?): (x.date, x.n) > (y.date, y.n)
+      case (.some, nil): true
+      case (nil, .some): false
+      case (nil, nil): a.lastPathComponent > b.lastPathComponent
+      }
+    }
+    for url in ordered {
+      guard let data = FileManager.default.contents(atPath: url.path),
+        let read = try? TrialLog.parseWholeLines([UInt8](data))
+      else { continue }
+      let header = read.log.header
+      let logKind: CutoutKind = header.plan.contains { $0.segment.isHole } ? .hole : .notch
+      guard !header.simulated, logKind == kind, !read.log.trials.isEmpty else { continue }
+      // every trial written: finished, damaged or not, and never carried on, so it is not replayed
+      if let total = try? ObserverRun(header: header).totalTrials, read.log.trials.count >= total { continue }
+      let run: ObserverRun
+      do { run = try ObserverRun(continuing: read.log) } catch {
+        return .damaged(url: url, reason: replayReason(error))
+      }
+      guard run.completed < run.totalTrials else { continue }
+      return .unfinished(url: url, run: run)
+    }
+    return nil
+  }
+
+  /// Why a log's trials do not replay, from its line: "line 5: n is 3, the run asks 4".
+  static func replayReason(_ error: Error) -> String {
+    let text = (error as? NotchedError)?.message ?? "\(error)"
+    return text.hasPrefix("trial log ") ? String(text.dropFirst("trial log ".count)) : text
+  }
+
+  /// What the Session section offers from `log`, the newest unfinished one, for a session that would start as `fit`
+  /// describes: Carry on when the log fits and no other copy of the app writes to it, else the reason it does not.
+  static func carryOn(_ log: UnfinishedLog?, fit: SessionFit) -> CarryOn {
+    switch log {
+    case nil: return .none
+    case .damaged(let url, let reason): return .notOffered(url: url, reason: reason)
+    case .unfinished(let url, let run):
+      if let problem = fit.problem(with: run.header) { return .notOffered(url: url, reason: problem) }
+      if LogWriter.isInUse(url) { return .notOffered(url: url, reason: LogWriter.inUseReason) }
+      return .offered(
+        url: url, block: run.currentBlock, blocks: run.header.blocks, answers: run.completed, total: run.totalTrials)
+    }
+  }
+
+  /// The line under the Session section's text: where the offered session stopped, or why the newest unfinished one
+  /// cannot carry on; nil when there is none.
+  static func carryOnLine(_ carryOn: CarryOn) -> String? {
+    switch carryOn {
+    case .none: nil
+    case .offered(let url, let block, let blocks, let answers, let total):
+      "Session \(sessionName(url)) stopped in block \(block) of \(blocks), after \(counted(answers)) of "
+        + "\(counted(total)) answers."
+    case .notOffered(let url, let reason): "Session \(sessionName(url)) cannot continue: \(reason)."
+    }
+  }
+
+  /// The message when the session at `url` could not carry on: why, that its answers are untouched, and one next
+  /// step: close the other copy when one writes to it, else start a new session.
+  static func carryOnFailedMessage(_ f: WriteFailure) -> String {
+    let next =
+      f.reason == LogWriter.inUseReason
+      ? "Close the other copy of Notched, then continue again." : "Start a new session."
+    return
+      "Session \(sessionName(f.file)) could not continue: \(f.reason).\n\n"
+      + "Its answers are untouched in \(f.file.lastPathComponent). \(next)"
+  }
+
+  /// A log's name without its extension: `2026-12-27-1`.
+  static func sessionName(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+
+  /// A count with thousands separated by commas: 1,104.
+  private static func counted(_ n: Int) -> String {
+    let f = NumberFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.numberStyle = .decimal
+    f.usesGroupingSeparator = true
+    f.groupingSeparator = ","
+    return f.string(from: NSNumber(value: n)) ?? "\(n)"
   }
 
   /// The day a session log's name starts with, YYYY-MM-DD; nil for a name that does not start with one.
@@ -242,23 +342,6 @@ enum Storage {
     return day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil ? nil : day
   }
 
-  /// A session log read up to its last whole line, and the run that carries on from it. Throws when the log does not
-  /// parse or its trials are not the ones its header's run would ask.
-  static func readSession(at url: URL) throws -> (prefix: TrialLogPrefix, run: ObserverRun) {
-    guard let data = FileManager.default.contents(atPath: url.path) else {
-      throw NotchedError(.file, "no file at \(url.path)")
-    }
-    let prefix = try TrialLog.parseWholeLines([UInt8](data))
-    return (prefix, try ObserverRun(continuing: prefix.log))
-  }
-
-  /// The session `url` holds when it stopped before its last answer; nil when it is complete or cannot be read.
-  static func unfinishedSession(at url: URL) -> SavedSession? {
-    guard let read = try? readSession(at: url), read.run.completed < read.run.totalTrials else { return nil }
-    return SavedSession(
-      date: logDate(url) ?? read.prefix.log.header.date, completed: read.run.completed, total: read.run.totalTrials)
-  }
-
   static func newSessionURL(date: String) -> URL {
     var n = 1
     var url = sessions.appendingPathComponent("\(date)-\(n).jsonl")
@@ -267,6 +350,74 @@ enum Storage {
       url = sessions.appendingPathComponent("\(date)-\(n).jsonl")
     }
     return url
+  }
+}
+
+/// The newest unfinished log of a seed kind, as `Storage.newestUnfinishedLog` finds it.
+enum UnfinishedLog: Sendable {
+  /// Its trials do not replay: the reason, by line.
+  case damaged(url: URL, reason: String)
+  /// The run replayed from its whole lines, with trials left.
+  case unfinished(url: URL, run: ObserverRun)
+}
+
+/// What the Session section offers besides Start a session.
+enum CarryOn: Equatable {
+  /// No unfinished log of the chosen seed kind.
+  case none
+  /// Carry on the log at `url`, stopped in `block` of `blocks` after `answers` of `total`.
+  case offered(url: URL, block: Int, blocks: Int, answers: Int, total: Int)
+  /// The newest unfinished log cannot carry on, for `reason`.
+  case notOffered(url: URL, reason: String)
+}
+
+/// What a session started now would record of the display, the seed and the observer: a log carries on only when its
+/// header records the same.
+struct SessionFit: Sendable {
+  var key: ProfileKey
+  var subpixels: SubpixelLayout
+  var colourProfile: String
+  var start: [Point<PanelPixels>]
+  var observer: String
+
+  /// The fit of a session started now by `observer` from `seed` on the display `key`, in the colour profile
+  /// `colourProfile`: the stripe layout is assumed, as `AppModel.sessionHeader` records it.
+  static func startedNow(key: ProfileKey, colourProfile: String, seed: Profile, observer: String) -> SessionFit {
+    SessionFit(key: key, subpixels: .assumed, colourProfile: colourProfile, start: seed.polygon, observer: observer)
+  }
+
+  /// Why a log with `header` does not fit, checked in order: the display, the panel, the colour profile, the seed
+  /// outline, the observer; nil when it fits. The outline is compared in the log's 48ths of a pixel.
+  func problem(with header: SessionHeader) -> String? {
+    let k = header.key
+    if k.modelIdentifier != key.modelIdentifier || k.displayVendor != key.displayVendor
+      || k.displayProduct != key.displayProduct
+    {
+      return "it was measured on another display, a \(k.modelIdentifier)"
+    }
+    if k.panelWidth != key.panelWidth || k.panelHeight != key.panelHeight {
+      return
+        "it was measured on a \(k.panelWidth)×\(k.panelHeight) panel, not this \(key.panelWidth)×\(key.panelHeight) one"
+    }
+    if !Self.sameLayout(header.subpixels, subpixels) { return "it assumed another subpixel layout" }
+    if header.colourProfile != colourProfile {
+      return "it was measured under the colour profile \(header.colourProfile), not \(colourProfile)"
+    }
+    func units(_ points: [Point<PanelPixels>]) -> [[Int]] {
+      points.map { [Int(($0.x * 48).rounded()), Int(($0.y * 48).rounded())] }
+    }
+    if units(header.start) != units(start) { return "the seed has changed since it started" }
+    if header.observer != observer {
+      return "it is \(header.observer)'s session: type \(header.observer) as the handle to continue it"
+    }
+    return nil
+  }
+
+  /// Whether two layouts are the same as a log records them: its numbers are written to three decimals.
+  private static func sameLayout(_ a: SubpixelLayout, _ b: SubpixelLayout) -> Bool {
+    let numbers = { (l: SubpixelLayout) in l.weights + [l.apertureWidth, l.apertureHeight] }
+    return a.order == b.order && a.verified == b.verified
+      && zip(numbers(a), numbers(b)).allSatisfy { abs($0 - $1) < 0.0005 }
   }
 }
 
@@ -302,51 +453,108 @@ protocol LineSink: AnyObject {
 
 /// A log file written a whole line at a time. Each line is written and synced to disk before `append` returns; a line
 /// that fails is cut off, here or by the next `append`, so the file ends on a whole line and a retried line is written
-/// once.
+/// once. The writer holds an exclusive lock on the file (`flock`) until `release` or its end, so a second writer, in
+/// this copy of the app or another, is refused; the system drops the lock when the app quits or crashes, so no stale
+/// lock is left.
 final class LogWriter: LineSink {
   /// Writes a line's bytes to the open file; a test passes one that writes part of them and throws, as a full disk does.
   typealias Write = (FileHandle, Data) throws -> Void
+
+  /// Why a log another writer holds is refused.
+  static let inUseReason = "another copy of Notched is writing to it"
+  /// How long, in milliseconds, carrying on waits for a lock another copy holds before it is refused: an `isInUse`
+  /// check holds its shared lock for an instant, a writer for the whole session.
+  static let lockWait = 250
 
   let url: URL
   /// The length of the file's whole lines.
   private var committed: UInt64
   private let write: Write
+  /// The descriptor that holds the lock; -1 once released.
+  private var lock: Int32
 
-  /// Creates the file at `url` holding `first`; never replaces a file already there. When `first` cannot be written
-  /// in full the new file is removed, so no part-written log is left to be listed.
+  /// Creates the file at `url` holding `first`, locked from the moment it exists; never replaces a file already there.
+  /// When `first` cannot be written in full the new file is removed, so no part-written log is left to be listed.
   init(url: URL, first: [UInt8], write: @escaping Write = { try $0.write(contentsOf: $1) }) throws(WriteFailure) {
     self.url = url
     self.write = write
     do {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try Data().write(to: url, options: .withoutOverwriting)
     } catch {
-      // a file already there is not this writer's, so it is left as it was
       throw WriteFailure(file: url, error: error)
     }
+    // created and locked in one call, so no other writer can take the file between the two
+    let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o644)
+    // a file already there is not this writer's, so it is left as it was
+    guard fd >= 0 else { throw Self.failure(url, errno: errno) }
+    lock = fd
     do {
-      let handle = try FileHandle(forWritingTo: url)
-      do {
-        try write(handle, Data(first))
-        try handle.synchronize()
-      } catch {
-        try? handle.close()
-        throw error
-      }
-      try handle.close()
+      let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+      try write(handle, Data(first))
+      try handle.synchronize()
     } catch {
+      close(fd)
+      lock = -1
       try? FileManager.default.removeItem(at: url)
       throw WriteFailure(file: url, error: error)
     }
     committed = UInt64(first.count)
   }
 
-  /// Opens the log at `url` to carry on after its first `committed` bytes, the whole lines a read of it found; what
-  /// follows them, a line a crash cut short, is cut off by the first `append`.
-  init(resuming url: URL, committed: Int, write: @escaping Write = { try $0.write(contentsOf: $1) }) {
+  /// Takes the lock on the existing log at `url`, to carry it on; refused with `inUseReason` while another writer
+  /// holds it. A lock that is let go within a quarter of a second, as another copy's `isInUse` check lets go of its
+  /// own, is waited for. Nothing is written until `cut(to:)` or `append`.
+  init(continuing url: URL, write: @escaping Write = { try $0.write(contentsOf: $1) }) throws(WriteFailure) {
     self.url = url
     self.write = write
-    self.committed = UInt64(committed)
+    var fd = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+    var waited = 0
+    while fd < 0, errno == EWOULDBLOCK, waited < Self.lockWait {
+      usleep(10_000)
+      waited += 10
+      fd = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+    }
+    guard fd >= 0 else { throw Self.failure(url, errno: errno) }
+    var info = stat()
+    guard fstat(fd, &info) == 0 else {
+      let failure = Self.failure(url, errno: errno)
+      close(fd)
+      throw failure
+    }
+    lock = fd
+    committed = UInt64(info.st_size)
+  }
+
+  deinit { release() }
+
+  /// Lets go of the lock, so another writer can take the file; lines can still be appended. Once is enough.
+  func release() {
+    guard lock >= 0 else { return }
+    close(lock)
+    lock = -1
+  }
+
+  /// Whether another writer holds the lock on the log at `url`.
+  static func isInUse(_ url: URL) -> Bool {
+    // a shared lock conflicts only with a writer's exclusive one, so two checks never refuse each other
+    let fd = open(url.path, O_RDONLY | O_SHLOCK | O_NONBLOCK | O_CLOEXEC)
+    if fd >= 0 {
+      close(fd)
+      return false
+    }
+    return errno == EWOULDBLOCK
+  }
+
+  /// Cuts the file to its first `length` bytes, its whole lines, and syncs it, so the next line follows them.
+  func cut(to length: Int) throws(WriteFailure) {
+    guard ftruncate(lock, off_t(length)) == 0, fsync(lock) == 0 else { throw Self.failure(url, errno: errno) }
+    committed = UInt64(length)
+  }
+
+  /// The failure an `open` or another call on `url` gave as `errno`: another writer's lock as `inUseReason`.
+  private static func failure(_ url: URL, errno code: Int32) -> WriteFailure {
+    if code == EWOULDBLOCK { return WriteFailure(file: url, reason: inUseReason) }
+    return WriteFailure(file: url, reason: String(cString: strerror(code)), fileExisted: code == EEXIST)
   }
 
   func append(_ bytes: [UInt8]) throws(WriteFailure) {
