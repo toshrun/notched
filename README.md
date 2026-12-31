@@ -22,7 +22,7 @@ To save this Mac's own outline as a seed, the Notched app alone is enough, with 
 
 1. Build it, signed with a certificate made once ([Build Notched](docs/checking.md#build-notched)): `(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)`.
 2. Open it: `open apps/NotchedApp/build/Notched.app`. The home screen names this Mac and the outline it has.
-3. Press Fit outline (key 1), fit the five stages against the notch, and press Return in Review. The seed is saved to `~/Library/Application Support/Notched/seeds`, and a card says so.
+3. Press Fit outline (key 1) and fit the three steps against the notch, Notch, Screen corners and Save, each opened filled in: Return moves on, and Return on Save writes the file. The seed is saved to `~/Library/Application Support/Notched/seeds`, and a card says so.
 4. Press Results (key 4) on the home screen: the saved seed is listed with what it is good for, with Reveal in Finder and Start over.
 
 Measure (key 3) is optional: a seed is enough for a first outline. `notched doctor` then names this Mac's profile, the seed included.

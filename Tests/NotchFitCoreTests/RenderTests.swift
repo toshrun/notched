@@ -264,6 +264,77 @@ import Testing
     return try String(contentsOf: root.appendingPathComponent("docs/\(name)"), encoding: .utf8)
   }
 
+  /// Every card of a whole notch fit, as its keys reach them: the width, the depth, both kinds of lower corners, the
+  /// shoulders, the corner shape, both pairs of screen corners, and Save with and without a seed to replace.
+  private func everyCard() throws -> (steps: [StepCard], saves: [SaveCard]) {
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    var steps: [StepCard] = []
+    var saves: [SaveCard] = []
+    for replaces in [true, false] {
+      var s = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: replaces)
+      steps.append(try #require(s.stepCard))
+      _ = s.press(.down)
+      steps.append(try #require(s.stepCard))
+      _ = s.press(.right)
+      for _ in 0..<3 {
+        _ = s.press(.adjust)
+        steps.append(try #require(s.stepCard))
+      }
+      _ = s.press(.adjust)
+      _ = s.press(.adjust)
+      _ = s.press(.toggleCorners)
+      steps.append(try #require(s.stepCard))
+      for _ in 0..<8 where s.saveCard == nil {
+        _ = s.press(.lock)
+        if let card = s.stepCard, s.stage == .screenCorners { steps.append(card) }
+      }
+      saves.append(try #require(s.saveCard))
+    }
+    let labels = Set(steps.map(\.label))
+    #expect(
+      labels == [
+        "Notch width", "Notch depth", "Lower corners", "Shoulders", "Corner shape", "Top corners", "Bottom corners",
+      ],
+      "\(labels)")
+    return (steps, saves)
+  }
+
+  /// measuring.md holds every card's words, as the cards say them: each label and hint in quotes, each button with its
+  /// key, Save's title, chip, rows and note; checking.md names each step and every card's label.
+  @Test func theDocsUseTheCardsWords() throws {
+    let measuring = try doc("measuring.md")
+    let checking = try doc("checking.md")
+    let (steps, saves) = try everyCard()
+    for card in steps {
+      #expect(measuring.contains("\"\(card.label)\""), "measuring.md lacks the label \"\(card.label)\"")
+      #expect(checking.contains("\"\(card.label)\""), "checking.md lacks the label \"\(card.label)\"")
+      for hint in card.hints + card.more {
+        #expect(measuring.contains("\"\(hint.action)\""), "measuring.md lacks \(card.label)'s \"\(hint.action)\"")
+      }
+      for button in card.actions {
+        #expect(
+          measuring.contains("\(button.action) (\(button.keys))"),
+          "measuring.md lacks \(button.action) (\(button.keys))")
+      }
+    }
+    for card in saves {
+      for word in [card.title, card.chip] + card.rows.map(\.label) {
+        #expect(measuring.contains("\"\(word)\""), "measuring.md lacks Save's \"\(word)\"")
+      }
+      if let note = card.note { #expect(measuring.contains("\"\(note)\""), "measuring.md lacks Save's note") }
+      for button in card.actions {
+        #expect(
+          measuring.contains("\(button.action) (\(button.keys))"),
+          "measuring.md lacks \(button.action) (\(button.keys))")
+      }
+    }
+    #expect(saves.contains { $0.note != nil } && saves.contains { $0.note == nil })
+    for step in FitStep.allCases {
+      #expect(checking.contains("**\(step.title).**"), "checking.md lacks the step \(step.title)")
+    }
+  }
+
   /// The hole's HUD goals and fixes are in measuring.md; a notch step's card has no goal (its words are the card's).
   @Test func theDocsUseTheHUDsGoalSentencesAndFixes() throws {
     let measuring = try doc("measuring.md")
