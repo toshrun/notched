@@ -19,7 +19,7 @@ swift run -c release NotchHalo
 reported rectangle · no profile
 ```
 
-`--profiles DIR` adds the valid profiles in a folder to the published ones, for a profile not yet published. `--allow-seed` lets a seed give the ring when no measured profile exists, from the published seeds and the ones Notched Measure and NotchFit keep; the caption then reads `seed · hand fit` or `seed · probe`. `--verbose` also prints the display mode, the notch macOS reports in points, and the panel-pixel and screen rectangles it lands on, for checking the ring's fit in a scaled display mode. On a Mac without a notch it prints `NotchHalo: no built-in display with a notch is active` and exits with status 1.
+`--profiles DIR` adds the valid profiles in a folder to the published ones, for a profile not yet published. A published seed gives the ring when no measured profile exists. `--allow-seed` lets the seeds Notched Measure and NotchFit keep, and any in `--profiles DIR`, give it too; the caption reads `seed · hand fit` or `seed · probe` for any seed. `--verbose` also prints the display mode, the notch macOS reports in points, and the panel-pixel and screen rectangles it lands on, for checking the ring's fit in a scaled display mode. On a Mac without a notch it prints `NotchHalo: no built-in display with a notch is active` and exits with status 1.
 
 The whole program is `Notch.builtIn()` for the outline, `notch.ring(6, 14)` for the band, a borderless window at `notch.screenRect(padding: 64)`, and `DesignShape(ring, frame: notch.frame(padding: 64))` in SwiftUI. See [`NotchHalo/`](NotchHalo).
 

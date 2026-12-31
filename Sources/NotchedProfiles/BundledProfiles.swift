@@ -61,6 +61,10 @@ public enum BundledProfiles {
     return report.profile
   }
 
+  /// The digests of every published profile in `all`: what tells a published seed from one saved on a Mac, since both
+  /// have status `seed`.
+  package static let publishedDigests: Set<String> = Set(all.map(\.digest))
+
   /// The published profile in use for the display with `key`: the one `preferred.json` names, else the most trusted,
   /// then the most recently measured; nil when none is published for it.
   public static func profile(for key: ProfileKey) -> Profile? { mostTrusted(all, for: key) }
