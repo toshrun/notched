@@ -116,13 +116,21 @@ private func nudged(_ s: inout FitSession) { _ = s.press(.right) }
     #expect(ScreenCornerPair.allCases.map(s.screenCornerState) == [.notMeasured, .fitting])
   }
 
-  /// A typical shape nobody moved is a guess: Return leaves it out, never saved as fitted, and asks nothing.
+  /// A typical shape nobody moved is a guess: Return leaves it out, never saved as fitted, and asks nothing. With the
+  /// bottom pair one too, both are left out and Save is next (decision 253.46); with the bottom pair moved, Return on
+  /// the top goes to it.
   @Test func returnOnAPairNeverMovedFromTheTypicalShapeLeavesItOut() {
     var s = atScreenCorners()
     #expect(s.press(.lock) == .none)
     #expect(s.hud.notice == nil)
+    #expect(s.stage == .review)
+    #expect(ScreenCornerPair.allCases.map(s.screenCornerState) == [.notMeasured, .notMeasured])
+    _ = s.press(.back)
+    _ = s.press(.right)
+    _ = s.press(.back)
+    #expect(s.activeScreenCornerPair == .top)
+    _ = s.press(.lock)
     #expect(s.screenCornerState(.top) == .notMeasured && s.activeScreenCornerPair == .bottom)
-    #expect(ScreenCornerPair.allCases.map(s.screenCornerState) == [.notMeasured, .fitting])
   }
 
   @Test func aMovedTypicalPairIsConfirmedByReturn() {
@@ -371,8 +379,8 @@ private let panelHeight = 1964
 private func at(_ id: ScreenCornerID, outline: [ScreenCornerID: ScreenCornerOrigin]?) -> FitSession {
   var s = atScreenCorners(outline: outline)
   for _ in 0..<4 where s.activeScreenCornerPair != id.pair {
-    // Return fits a pair the outline starts, and leaves a typical one nobody moved out
-    _ = s.press(.lock)
+    // Return fits a pair the outline starts; U leaves a typical one out, where Return would leave both (253.46)
+    _ = s.press(outline == nil ? .notMeasured : .lock)
   }
   return s
 }

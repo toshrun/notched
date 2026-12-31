@@ -9,7 +9,8 @@ import Testing
 @testable import NotchFit
 
 // The fit run by `AppController` on a temporary seeds folder: where it starts (decision 253.11), the three Returns that
-// write the seed on a panel whose bottom screen corners are square (253.2), and F on Save (253.22). Every read is the
+// write the seed on a panel whose bottom screen corners are square (253.2) or with no outline (253.46), and F on Save
+// (253.22). Every read is the
 // test's own: the seed and published fits through `reading`, the outline through `readOutline`, Finder through
 // `reveal`.
 
@@ -125,7 +126,8 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
   }
 }
 
-/// Where a fit can start, each on a panel whose bottom screen corners are square.
+/// Where a fit can start, each on a panel whose bottom screen corners are square, or, for the reported box, with no
+/// outline from macOS.
 enum ThreeStepsStart: String, CaseIterable, Sendable {
   /// The seed saved before, which states its screen corners; a published profile and an outline are there too.
   case savedFit
@@ -133,6 +135,9 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
   case publishedProfile
   /// The outline macOS reports; only another panel's profile is published.
   case outline
+  /// The box macOS reports, with the nearest panel's lower corners, shoulders and corner shape: no outline is read and
+  /// only another panel's profile is published, so both screen corner pairs open typical.
+  case reportedBox
 }
 
 @Suite(.serialized) struct ThreeStepsAppTests {
@@ -159,9 +164,10 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
       fits[saved.id] = Self.savedFit
       seed = saved
     }
+    let alone = start == .outline || start == .reportedBox
     let run = try Run(
-      seed: seed, published: start == .outline ? [other] : [published, other], fits: fits,
-      outline: try squareBottomOutline.get())
+      seed: seed, published: alone ? [other] : [published, other], fits: fits,
+      outline: start == .reportedBox ? nil : try squareBottomOutline.get())
     return (run, published)
   }
 
@@ -181,6 +187,9 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
     case .outline:
       #expect(session.publishedStart == nil && session.startedFromOutline)
       #expect(session.fit.halfWidth == 185 && session.fit.depth == 64)
+    case .reportedBox:
+      #expect(session.publishedStart == nil && !session.startedFromOutline && !session.hasScreenOutline)
+      #expect(session.fit.halfWidth == 185 && session.fit.cornerX == Self.otherFit.cornerX)
     }
     let written = start == .savedFit ? previousURL(of: seedURL(key, in: run.folder)) : seedURL(key, in: run.folder)
     let before = run.files
@@ -196,8 +205,8 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
 
   /// With nothing saved, nothing published for the display and no outline, the box macOS reports starts the fit with
   /// the lower corners, shoulders and corner shape of the published profile of the panel nearest in width plus height,
-  /// not the one nearest in width alone. With no outline both screen corner pairs open typical, so the fourth Return
-  /// writes the seed (253.2, 253.36).
+  /// not the one nearest in width alone. With no outline both screen corner pairs open typical and nobody moves them, so
+  /// the third Return leaves both out and writes the seed (253.46).
   @Test @MainActor func theBoxTakesCornersAndShouldersFromTheNearestPublishedPanel() throws {
     // nearer in width (24 px) but farther in width plus height (24 + 464 px)
     let wideKey = ProfileKey(
@@ -212,11 +221,12 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
     #expect(f.halfWidth == 185 && f.depth == 64, "the box macOS reports")
     #expect(f.cornerX == 30 && f.shoulder == 14 && f.exponent == 3, "the nearest panel's corners, shoulders and shape")
     #expect(try run.session.publishedStart == nil && !run.session.startedFromOutline)
-    for _ in 0..<3 { try run.press(code: 36, "\r") }
+    for _ in 0..<2 { try run.press(code: 36, "\r") }
     #expect(try run.session.saveCard?.details.first == "Started from the box macOS reports.")
     #expect(run.files.isEmpty)
     try run.press(code: 36, "\r")
     #expect(run.files == [seedFileName(key)])
+    #expect(existingSeed(key, in: run.folder)?.panel == nil, "both typical pairs are left out")
   }
 
   /// With nothing published at all, the box starts with today's corners and shoulders.

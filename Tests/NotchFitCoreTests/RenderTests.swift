@@ -286,7 +286,8 @@ import Testing
       _ = s.press(.toggleCorners)
       steps.append(try #require(s.stepCard))
       for _ in 0..<8 where s.saveCard == nil {
-        _ = s.press(.lock)
+        // U on each pair, as Return on the untouched top pair would leave both out at once (decision 253.46)
+        _ = s.press(s.stage == .screenCorners ? .notMeasured : .lock)
         if let card = s.stepCard, s.stage == .screenCorners { steps.append(card) }
       }
       saves.append(try #require(s.saveCard))

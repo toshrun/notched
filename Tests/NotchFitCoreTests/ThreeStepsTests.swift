@@ -64,6 +64,25 @@ private let seedFit = fit(halfWidth: 184, depth: 64, corner: 20)
     #expect(p.panel?.corners?.topLeft == round70 && p.status == .seed)
   }
 
+  /// With no outline from macOS both pairs open typical: Return on the top pair, nobody having moved either, leaves both
+  /// out and goes to Save, so the box takes three Returns too (decision 253.46); Backspace from Save reaches the bottom
+  /// pair, and a top pair moved goes on to the bottom one as before.
+  @Test func threeReturnsSaveWithNoOutline() throws {
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    var s = FitSession(reported: reported, start: start, replacesSeed: false)
+    #expect(threeReturns(&s) == [.none, .none, .save])
+    #expect(s.screenCornerPairs.map(\.decision) == [.notMeasured, .notMeasured])
+    #expect(try saved(s).panel == nil, "no guess is saved")
+    _ = s.press(.back)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .bottom)
+    var moved = FitSession(reported: reported, start: start, replacesSeed: false)
+    _ = moved.press(.lock)
+    _ = moved.press(.right, shift: true)
+    _ = moved.press(.lock)
+    #expect(moved.stage == .screenCorners && moved.activeScreenCornerPair == .bottom)
+  }
+
   /// The box nothing is published for takes the lower corners, shoulders and corner shape of another panel's fit, at
   /// the mean of its sides, and keeps its own width and depth.
   @Test func theBoxTakesTheCornersShouldersAndShapeOfAnotherFit() {

@@ -22,10 +22,11 @@ func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, locks: 
   return s
 }
 
-/// `screenCornerSession(outline:)` with `pair` active: Return on each pair before it.
+/// `screenCornerSession(outline:)` with `pair` active: Return on each pair before it, or with no outline U, as Return
+/// on the untouched top pair would leave both out (decision 253.46).
 func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, at pair: ScreenCornerPair) -> FitSession {
   var s = screenCornerSession(outline: outline)
-  for _ in 0..<4 where s.activeScreenCornerPair != pair { _ = s.press(.lock) }
+  for _ in 0..<4 where s.activeScreenCornerPair != pair { _ = s.press(outline == nil ? .notMeasured : .lock) }
   return s
 }
 

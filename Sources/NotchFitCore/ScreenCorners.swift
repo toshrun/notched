@@ -220,10 +220,23 @@ extension FitSession {
 
   /// Whether Return leaves the active pair out: a pair with no macOS outline to start from that was never moved or
   /// confirmed is still the typical shape, nobody's measurement.
-  var returnLeavesPairOut: Bool {
-    let p = screenCornerPair(activeScreenCornerPair)
+  var returnLeavesPairOut: Bool { isUntouchedGuess(activeScreenCornerPair) }
+
+  /// Whether `pair` is a typical shape nobody moved or confirmed, with no macOS outline to start from.
+  func isUntouchedGuess(_ pair: ScreenCornerPair) -> Bool {
+    let p = screenCornerPair(pair)
     guard case .reported(let corner) = p.start else { return false }
     return screenOutline == nil && p.radius == Int(corner.radius) && p.decision != .confirmed
+  }
+
+  /// Whether Return on the active pair leaves every pair after it out too: in a whole notch fit, it is the top pair and
+  /// every rounded pair after it is an untouched guess as well (decision 253.46), so a panel with no outline from macOS
+  /// reaches Save in three presses. Backspace from Save still goes to the bottom pair. The screen corners run alone,
+  /// opened to fit the corners, goes pair by pair.
+  var returnLeavesTheRestOut: Bool {
+    guard !screenCornersAlone, returnLeavesPairOut, activeScreenCornerPair == .top else { return false }
+    let after = ScreenCornerPair.allCases.filter { $0 != .top && screenCornerPair($0).isRounded }
+    return !after.isEmpty && after.allSatisfy(isUntouchedGuess)
   }
 
   /// The shape the outline macOS reports gives `pair` by the start rule, or nil with no outline.
@@ -400,6 +413,15 @@ extension FitSession {
   mutating func leaveScreenCornerPairNotMeasured() {
     setScreenCornerPair(activeScreenCornerPair) { $0.decision = .notMeasured }
     advanceScreenCornerPair()
+  }
+
+  /// ↩ on the top pair when it and every rounded pair after it are untouched guesses (`returnLeavesTheRestOut`): all
+  /// of them stay not measured, and on to Save.
+  mutating func leaveTheRestNotMeasured() {
+    for pair in ScreenCornerPair.allCases where screenCornerPair(pair).isRounded {
+      setScreenCornerPair(pair) { $0.decision = .notMeasured }
+    }
+    stage = .review
   }
 
   private mutating func advanceScreenCornerPair() {

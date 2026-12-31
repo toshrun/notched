@@ -45,7 +45,7 @@ private func everyStepCard() -> [(name: String, session: FitSession)] {
     ("width", session()), ("depth", after([.down])), ("lower corners", after([.adjust])),
     ("elliptical lower corners", after([.adjust, .toggleCorners])), ("shoulders", after([.adjust, .adjust])),
     ("corner shape", after([.adjust, .adjust, .adjust])), ("top corners", after([.lock])),
-    ("bottom corners", after([.lock, .lock])), ("alone, top corners", alone),
+    ("bottom corners", after([.lock, .notMeasured])), ("alone, top corners", alone),
     ("alone, bottom corners", after([.lock], from: alone)),
   ]
 }
@@ -78,7 +78,7 @@ private func everySaveCard() -> [(name: String, card: SaveCard)] {
     #expect(top.steps.map(\.state) == [.done, .current, .upcoming])
     #expect(top.label == "Top corners" && top.value == "R 70px" && top.colour == .screenCorners)
     #expect(top.preview == .screenCorner(.top) && top.more.contains(KeyHint(keys: "⇧", action: "smaller steps")))
-    let bottom = try #require(after([.lock, .lock]).stepCard)
+    let bottom = try #require(after([.lock, .notMeasured]).stepCard)
     #expect(bottom.label == "Bottom corners" && bottom.hints == top.hints && bottom.preview == .screenCorner(.bottom))
     let save = try #require(after([.lock, .lock, .lock]).saveCard)
     #expect(save.steps.map(\.state) == [.done, .done, .current])
@@ -113,7 +113,7 @@ private func everySaveCard() -> [(name: String, card: SaveCard)] {
   /// → moves the line off the corner, out into the glass (a larger radius, a larger diagonal offset), until the whole
   /// line shows; ← moves it back, for a gap. On both pairs.
   @Test func theScreenCornerWordsMatchTheKeysBothWays() throws {
-    for made in [after([.lock]), after([.lock, .lock])] {
+    for made in [after([.lock]), after([.lock, .notMeasured])] {
       let card = try #require(made.stepCard)
       let pair = made.activeScreenCornerPair
       let id = pair.corners[0]
@@ -170,10 +170,13 @@ private func everySaveCard() -> [(name: String, card: SaveCard)] {
     #expect(outline.stepCard?.label == "Notch width")
   }
 
-  /// With no screen outline, a pair passed by Return untouched is a guess and is left out of the file; a pair moved by
-  /// 1 px is the person's and is written.
+  /// With no screen outline, a pair passed by Return untouched is a guess and is left out of the file, with the
+  /// untouched bottom one (decision 253.46); a pair moved by 1 px is the person's and is written.
   @Test func aTypicalPairPassedByReturnIsLeftOutAndAMovedOneIsWritten() throws {
     var s = after([.lock, .lock])
+    #expect(s.stage == .review && s.saveCard?.rows.suffix(2).map(\.value) == ["Not measured", "Not measured"])
+    _ = s.press(.back)
+    #expect(s.activeScreenCornerPair == .bottom)
     _ = s.press(.right, shift: true)
     #expect(s.press(.lock) == .none && s.stage == .review)
     #expect(s.saveCard?.rows.suffix(2).map(\.value) == ["Not measured", "R 71px"])

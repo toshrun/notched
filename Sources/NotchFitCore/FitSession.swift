@@ -8,7 +8,8 @@ import NotchedDesign
 public enum FitKey: Equatable, Sendable {
   case left, right, up, down
   /// Return: the filled button. From any part of the Notch step, on to the first rounded pair of screen corners, else
-  /// Save; on a pair, the next pair, else Save; on Save, save.
+  /// Save; on a pair, the next pair, else Save, and in a whole fit Save at once from a top pair that, like every pair
+  /// after it, is a typical shape nobody moved; on Save, save.
   case lock
   /// Backspace: Back. On the width, opens the card that asks before leaving; on another part, the part before; from
   /// Screen corners, the width; from Save, the last rounded pair, else the width.
@@ -326,8 +327,15 @@ public struct FitSession: Equatable, Sendable {
         stage = .review
       }
     case .screenCorners:
-      // a typical shape nobody moved is a guess: left out, never saved as fitted
-      if returnLeavesPairOut { leaveScreenCornerPairNotMeasured() } else { confirmScreenCornerPair() }
+      // a typical shape nobody moved is a guess: left out, never saved as fitted; with every pair after it one too,
+      // all of them are, and Save is next
+      if returnLeavesTheRestOut {
+        leaveTheRestNotMeasured()
+      } else if returnLeavesPairOut {
+        leaveScreenCornerPairNotMeasured()
+      } else {
+        confirmScreenCornerPair()
+      }
     case .review:
       // a whole notch fit's Save says Replace before the press; the run alone asks again, as the hole fit does
       if screenCornersAlone && replacesSeed && !confirmingReplace {
