@@ -97,6 +97,9 @@ final class AppModel {
   /// The Continue the home screen asked for, which waits for the offer, then continues or says why not; a test awaits
   /// it.
   @ObservationIgnored private(set) var resumeTask: Task<Void, Never>?
+  /// Counts the times the step was left: a Continue or a home screen's Continue measuring still in flight when the
+  /// step is left finds a newer count when it lands, and starts nothing.
+  @ObservationIgnored private var visit = 0
 
   var glass: CoverGlass? {
     didSet { defaults.set(glass?.rawValue, forKey: "glass") }
@@ -505,11 +508,13 @@ final class AppModel {
     guard carryOnTask == nil, ready, seed != nil, handleValid, glass != nil,
       case .offered(let url, _, _, _, _) = carryOn, let fit = sessionFit
     else { return }
+    let visit = visit
     carryOnTask = Task { [weak self] in
       let carried = await Task.detached {
         CarriedOn(Result { () throws(WriteFailure) in try SessionLog.carryOn(at: url, fit: fit).log })
       }.value
-      guard let self else { return }
+      // the step was left, or closed, while the log was read: the lock goes with the log, and nothing runs
+      guard let self, self.visit == visit else { return }
       self.carryOnTask = nil
       switch carried.result {
       case .success(let log):
@@ -544,36 +549,51 @@ final class AppModel {
   /// offer by the same rules, so it offers no session the Session section would refuse.
   func resumeSavedSession() {
     guard resumeTask == nil else { return }
+    let visit = visit
     resumeTask = Task { [weak self] in
       // a read dropped for a newer one lands first; the newer is waited for in turn
       while let read = self?.pendingOffer { await read.value }
-      guard let self else { return }
-      defer { self.resumeTask = nil }
-      guard self.activity == .idle else { return }
-      guard self.ready else {
-        self.message = "The saved session continues once the display check above passes."
-        return
-      }
-      switch self.carryOn {
-      case .offered:
-        guard self.sessionNeeds.isEmpty else {
-          self.message = "To continue the saved session: \(self.sessionNeeds.joined(separator: "; "))."
-          return
-        }
-        self.carryOnSession()
-        await self.carryOnTask?.value
-      case .notOffered:
-        self.message = Storage.carryOnLine(self.carryOn)
-      case .none:
-        self.message = "No unfinished session is saved."
-      }
+      // the model is not held while the log is read, so closing the step lets it go
+      let carrying = self?.resumeOnceOffered(visit: visit)
+      await carrying?.value
     }
+  }
+
+  /// What `resumeSavedSession` does once the offer is worked out: presses Continue, returning its task, or says why
+  /// not. Does nothing when the step was left since the press, as `visit` tells.
+  private func resumeOnceOffered(visit: Int) -> Task<Void, Never>? {
+    guard self.visit == visit else { return nil }
+    resumeTask = nil
+    guard activity == .idle else { return nil }
+    guard ready else {
+      message = "The saved session continues once the display check above passes."
+      return nil
+    }
+    switch carryOn {
+    case .offered:
+      guard sessionNeeds.isEmpty else {
+        message = "To continue the saved session: \(sessionNeeds.joined(separator: "; "))."
+        return nil
+      }
+      carryOnSession()
+      return carryOnTask
+    case .notOffered:
+      message = Storage.carryOnLine(carryOn)
+    case .none:
+      message = "No unfinished session is saved."
+    }
+    return nil
   }
 
   /// Leaves the step: a probe, session or camera target on the panel is put away, nothing more is written, and
   /// nothing is reduced. A session's log holds every answer given, and its lock goes at once, so the home screen and the
   /// next visit offer to continue it.
   func leave() {
+    // a Continue in flight starts nothing once it lands
+    visit += 1
+    for task in [resumeTask, carryOnTask] { task?.cancel() }
+    resumeTask = nil
+    carryOnTask = nil
     // a pause after the last answer may keep the runner, and so its writer, a moment longer
     (taskRunner?.log.sink as? LogWriter)?.release()
     for runner in [probeRunner, taskRunner, targetViewer] as [DisplayHolding?] { runner?.leave() }

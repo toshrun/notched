@@ -144,7 +144,9 @@ enum CarryOnFixture {
 /// wait that lasts `cap` records an issue and goes on, so a read the test never lets go fails the test instead of
 /// hanging it.
 actor HeldReads {
-  private let cap: Duration = .seconds(20)
+  /// Long enough for a held read to be let go while other tests hold the main actor, which the test's own steps wait
+  /// for; short enough that a read never let go fails by name inside the tests' 5 minute limit.
+  private let cap: Duration = .seconds(240)
   private var started = 0
   private var released: Set<Int> = []
   private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
@@ -824,6 +826,37 @@ struct CarryOnModelTests {
       let model = AppModel(defaults: defaults, readDisplay: { nil }, notifications: NotificationCenter())
       await resumed(model)
       #expect(model.message == "The saved session continues once the display check above passes.")
+    }
+  }
+
+  /// Leaving the step while Continue is in flight, from the Session section or from the home screen's button, starts
+  /// no session: nothing is drawn, the log is let go of and unchanged, and the model is idle.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func leavingWhileContinuingStartsNothing() async throws {
+    try await withDefaults { defaults in
+      let stage = RecordingStage()
+      let model = try model(stage, defaults: defaults)
+      let (url, _) = try await stoppedLog(model, as: "2026-01-05-1.jsonl", early: true)
+      let before = try CarryOnFixture.contents(url)
+      await refreshed(model)
+      guard case .offered = model.carryOn else {
+        Issue.record("not offered: \(model.carryOn)")
+        return
+      }
+      model.carryOnSession()
+      let carrying = try #require(model.carryOnTask)
+      model.leave()
+      await carrying.value
+      #expect(stage.input == nil && model.activity == .idle, "the session's panel is not shown")
+      #expect(model.carryOnTask == nil, "a later Continue is not refused")
+      model.resumeSavedSession()
+      let resuming = try #require(model.resumeTask)
+      model.leave()
+      await resuming.value
+      await model.carryOnTask?.value
+      #expect(stage.input == nil && model.activity == .idle, "the home screen's press starts nothing either")
+      #expect(!LogWriter.isInUse(url))
+      #expect(try CarryOnFixture.contents(url) == before)
     }
   }
 }
