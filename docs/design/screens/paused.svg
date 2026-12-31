@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="177" viewBox="0 0 600 177">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 148.5A28.5 28.5 0 0 1 571.5 177L28.5 177A28.5 28.5 0 0 1 0 148.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="600" height="177" rx="28.5" ry="28.5" fill="#000000"/>
+    <path d="M28.5 0L571.5 0A28.5 28.5 0 0 1 600 28.5L600 148.5A28.5 28.5 0 0 1 571.5 177L28.5 177A28.5 28.5 0 0 1 0 148.5L0 28.5A28.5 28.5 0 0 1 28.5 0Z" fill="none" stroke="#333333" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <g>
+        <rect width="121" height="22" rx="11" ry="11" fill="#FF6188" fill-opacity="0.15"/>
+        <g transform="translate(8, 5)">
+          <path d="M2.8 2.8L9.2 9.2M9.2 2.8L2.8 9.2" fill="none" stroke="#FF6188" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(26, 3.5)">
+          <text font-family="Inter" font-size="12" font-weight="600" fill="#FF6188" xml:space="preserve"><tspan x="0" y="11.87">Scaled display</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 38)">
+        <text font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="15.32">Switch to the default size</tspan></text>
+      </g>
+      <g transform="translate(0, 73)">
+        <text font-family="Inter" font-size="13" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Your fit is kept.</tspan></text>
+      </g>
+      <g transform="translate(0, 105)">
+        <g transform="translate(0, 15.5)"/>
+        <g transform="translate(450, 0)">
+          <g>
+            <rect width="110" height="32" rx="16" ry="16" fill="#B5A6F2"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#1A1238" xml:space="preserve"><tspan x="0" y="12.73">Settings</tspan></text>
+            </g>
+            <g transform="translate(74, 6)">
+              <rect width="28" height="20" rx="5" ry="5" fill="#9E8FDC"/>
+              <path d="M5 0L23 0A5 5 0 0 1 28 5L28 15A5 5 0 0 1 23 20L5 20A5 5 0 0 1 0 15L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#6F62AD" stroke-width="2" clip-path="url(#clip1)"/>
+              <g transform="translate(8, 4)">
+                <path d="M10 2L10 5.5C10 6.6 9.1 7.5 8 7.5L2 7.5L4.5 5M2 7.5L4.5 10" fill="none" stroke="#1A1238" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(564, 14)">
+      <rect width="24" height="24" rx="12" ry="12" fill="#26262B"/>
+      <g transform="translate(7, 7)">
+        <path d="M2 2L8 8M8 2L2 8" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

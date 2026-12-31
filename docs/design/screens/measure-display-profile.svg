@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="304" viewBox="0 0 640 304">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M26 0L614 0A26 26 0 0 1 640 26L640 278A26 26 0 0 1 614 304L26 304A26 26 0 0 1 0 278L0 26A26 26 0 0 1 26 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="640" height="304" rx="26" ry="26" fill="#1C1C1F"/>
+    <path d="M26 0L614 0A26 26 0 0 1 640 26L640 278A26 26 0 0 1 614 304L26 304A26 26 0 0 1 0 278L0 26A26 26 0 0 1 26 0Z" fill="none" stroke="#3A3A3E" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      <g transform="translate(20, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+      <g transform="translate(40, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+    </g>
+    <g transform="translate(20, 48)">
+      <g>
+        <rect width="242" height="32" rx="16" ry="16" fill="#2A2A2E"/>
+        <g transform="translate(4, 4)">
+          <rect width="79" height="24" rx="12" ry="12" fill="#46464B"/>
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="12.73">Measure</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(87, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Report</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(156, 4)">
+          <g transform="translate(12, 4)">
+            <text font-family="Inter" font-size="13" fill="#C9C9CF" xml:space="preserve"><tspan x="0" y="12.73">Inspector</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 48)">
+        <g>
+          <text font-family="Inter" font-size="20" font-weight="700" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="19.28">Measure</tspan></text>
+        </g>
+        <g transform="translate(531, 1)">
+          <rect width="69" height="22" rx="11" ry="11" fill="#26262B"/>
+          <g transform="translate(10, 3.5)">
+            <text font-family="Inter" font-size="12" font-weight="600" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Optional</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 88)">
+        <rect width="600" height="100" rx="12" ry="12" fill="#26262A"/>
+        <g transform="translate(12, 12)">
+          <g transform="translate(0, 2)">
+            <g>
+              <g>
+                <rect width="28" height="28" rx="8" ry="8" fill="#78DCE8" fill-opacity="0.17"/>
+                <g transform="translate(6, 6)">
+                  <path d="M5.5 13.5L10.5 13.5M4 2.5L12 2.5C12.8 2.5 13.5 3.2 13.5 4L13.5 8.5C13.5 9.3 12.8 10 12 10L4 10C3.2 10 2.5 9.3 2.5 8.5L2.5 4C2.5 3.2 3.2 2.5 4 2.5Z" fill="none" stroke="#78DCE8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+              </g>
+              <g transform="translate(40, 6)">
+                <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Display</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(367, 0)">
+              <g transform="translate(0, 3)">
+                <rect width="73" height="22" rx="11" ry="11" fill="#A9DC76" fill-opacity="0.15"/>
+                <g transform="translate(8, 5)">
+                  <path d="M2 6.2L4.6 8.8L10 3.2" fill="none" stroke="#A9DC76" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <g transform="translate(26, 3.5)">
+                  <text font-family="Inter" font-size="12" font-weight="600" fill="#A9DC76" xml:space="preserve"><tspan x="0" y="11.87">Ready</tspan></text>
+                </g>
+              </g>
+            </g>
+          </g>
+          <g transform="translate(575, 15.5)"/>
+        </g>
+        <g transform="translate(12, 56)">
+          <g>
+            <text font-family="Menlo" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.15">Mac15,13 · panel 2880×1864px · mode 2880×1864px</tspan></text>
+          </g>
+          <g transform="translate(0, 18)">
+            <text font-family="Menlo" font-size="12" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="11.15">Reported notch 156.000×28.000pt at x 642.000 · Color LCD</tspan></text>
+          </g>
+        </g>
+      </g>
+      <g transform="translate(0, 204)">
+        <g>
+          <g transform="translate(0, 10)">
+            <path d="M2.5 4.5L6 8L9.5 4.5" fill="none" stroke="#B9B4CC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g transform="translate(18, 8.5)">
+            <text font-family="Inter" font-size="12" fill="#B9B4CC" xml:space="preserve"><tspan x="0" y="11.87">Details</tspan></text>
+          </g>
+        </g>
+        <g transform="translate(494, 0)">
+          <g>
+            <rect width="106" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Check again</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

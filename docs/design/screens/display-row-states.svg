@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="168" viewBox="0 0 640 168">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M26 0L614 0A26 26 0 0 1 640 26L640 142A26 26 0 0 1 614 168L26 168A26 26 0 0 1 0 142L0 26A26 26 0 0 1 26 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M0 6A6 6 0 1 1 12 6A6 6 0 1 1 0 6Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="640" height="168" rx="26" ry="26" fill="#1C1C1F"/>
+    <path d="M26 0L614 0A26 26 0 0 1 640 26L640 142A26 26 0 0 1 614 168L26 168A26 26 0 0 1 0 142L0 26A26 26 0 0 1 26 0Z" fill="none" stroke="#3A3A3E" stroke-width="2" clip-path="url(#clip0)"/>
+    <g transform="translate(20, 20)">
+      <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      <g transform="translate(20, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+      <g transform="translate(40, 0)">
+        <ellipse cx="6" cy="6" rx="6" ry="6" fill="#4A4A4E"/>
+      </g>
+    </g>
+    <g transform="translate(20, 48)">
+      <g>
+        <rect width="600" height="100" rx="12" ry="12" fill="#26262A"/>
+        <g transform="translate(12, 12)">
+          <g transform="translate(0, 2)">
+            <rect width="28" height="28" rx="8" ry="8" fill="#78DCE8" fill-opacity="0.17"/>
+            <g transform="translate(6, 6)">
+              <path d="M5.5 13.5L10.5 13.5M4 2.5L12 2.5C12.8 2.5 13.5 3.2 13.5 4L13.5 8.5C13.5 9.3 12.8 10 12 10L4 10C3.2 10 2.5 9.3 2.5 8.5L2.5 4C2.5 3.2 3.2 2.5 4 2.5Z" fill="none" stroke="#78DCE8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </g>
+          <g transform="translate(40, 8)">
+            <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Display</tspan></text>
+          </g>
+          <g transform="translate(99, 5)">
+            <rect width="92" height="22" rx="11" ry="11" fill="#78DCE8" fill-opacity="0.15"/>
+            <g transform="translate(8, 5)">
+              <path d="M0 6A6 6 0 1 1 12 6A6 6 0 1 1 0 6Z" fill="none" stroke="#78DCE8" stroke-width="3" clip-path="url(#clip1)"/>
+            </g>
+            <g transform="translate(26, 3.5)">
+              <text font-family="Inter" font-size="12" font-weight="600" fill="#78DCE8" xml:space="preserve"><tspan x="0" y="11.87">Checking</tspan></text>
+            </g>
+          </g>
+        </g>
+        <g transform="translate(12, 56)">
+          <g>
+            <g transform="translate(0, 2)">
+              <rect width="28" height="28" rx="8" ry="8" fill="#78DCE8" fill-opacity="0.17"/>
+              <g transform="translate(6, 6)">
+                <path d="M5.5 13.5L10.5 13.5M4 2.5L12 2.5C12.8 2.5 13.5 3.2 13.5 4L13.5 8.5C13.5 9.3 12.8 10 12 10L4 10C3.2 10 2.5 9.3 2.5 8.5L2.5 4C2.5 3.2 3.2 2.5 4 2.5Z" fill="none" stroke="#78DCE8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+            <g transform="translate(40, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Display</tspan></text>
+            </g>
+            <g transform="translate(99, 5)">
+              <rect width="101" height="22" rx="11" ry="11" fill="#FF6188" fill-opacity="0.15"/>
+              <g transform="translate(8, 5)">
+                <path d="M2.8 2.8L9.2 9.2M9.2 2.8L2.8 9.2" fill="none" stroke="#FF6188" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+              <g transform="translate(26, 3.5)">
+                <text font-family="Inter" font-size="12" font-weight="600" fill="#FF6188" xml:space="preserve"><tspan x="0" y="11.87">Wrong size</tspan></text>
+              </g>
+            </g>
+            <g transform="translate(212, 8)">
+              <text font-family="Inter" font-size="13" fill="#A9A9B0" xml:space="preserve"><tspan x="0" y="12.73">Use the default size.</tspan></text>
+            </g>
+          </g>
+          <g transform="translate(496, 0)">
+            <rect width="80" height="32" rx="16" ry="16" fill="#37373C"/>
+            <g transform="translate(14, 8)">
+              <text font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F0" xml:space="preserve"><tspan x="0" y="12.73">Settings</tspan></text>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
