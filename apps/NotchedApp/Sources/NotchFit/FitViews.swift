@@ -10,8 +10,8 @@ public enum Palette {
   private typealias D = RiggingNotched.Dark
   /// The primary button, selection, and the current step.
   public static let accent = D.hudBtnAccent
-  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrow, the crop's
-  /// lit px and the map's marker, the dots in Review's previews, and the value being fitted. Not in the library.
+  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrows, the crop's
+  /// lit px and the map's markers, the dots in Review's previews, and the value being fitted. Not in the library.
   public static let fitLine = NotchedColour.fitLine
   public static let fitLineCG = RiggingCG.cg(NotchedColour.fitLine)
   /// Ink on the accent.

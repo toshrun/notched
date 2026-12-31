@@ -34,7 +34,7 @@ public enum Size {
 /// Colours the library lacks, each named in docs/design/rules.md.
 public enum NotchedColour {
   /// Not in the library: the fit line, yellow #ffe500, everything a person fits by eye: the dots, the target marks,
-  /// the screen corner lines and their arrow, the magnified crop's lit px and the map's marker, the dots in Review's
+  /// the screen corner lines and their arrows, the magnified crop's lit px and the map's markers, the dots in Review's
   /// previews, and the HUD's value being fitted. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
   public static let fitLine = Color(.sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 1)
   /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
