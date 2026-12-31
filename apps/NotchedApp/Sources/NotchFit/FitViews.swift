@@ -5,59 +5,6 @@ import NotchedCore
 import Rigging
 import SwiftUI
 
-/// The HUD's names for the Rigging library's colours (RiggingNotched.Dark).
-public enum Palette {
-  private typealias D = RiggingNotched.Dark
-  /// The primary button, selection, and the current step.
-  public static let accent = D.hudBtnAccent
-  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrows, the crop's
-  /// lit px and the map's markers, the dots in Review's previews, and the value being fitted. Not in the library.
-  public static let fitLine = NotchedColour.fitLine
-  public static let fitLineCG = RiggingCG.cg(NotchedColour.fitLine)
-  /// Ink on the accent.
-  public static let ink = D.hudBtnAccentInk
-  /// A card at the notch: pure black.
-  public static let surface = D.hudFill
-  /// Text on the HUD.
-  public static let paper = D.hudText
-  /// The card's ring, the rule between its rows, and the rim of a preview's well and of an unselected chip.
-  public static let hairline = D.hudEdge
-  public static let secondary = D.hudTextSecondary
-  /// The text of a control that cannot work now, dimmed beside the reason it gives.
-  public static let faint = D.hudFaint
-  /// The fill of a button that cannot work now.
-  public static let disabledFill = D.disabledFill
-  /// A tag's text on its fill.
-  public static let tagText = D.hudTagAccentText
-  public static let noticeFill = D.hudTagAccent
-  /// A secondary control's fill: button, close dot.
-  public static let control = D.hudFillButton
-  /// A keycap's fill.
-  public static let key = D.hudKey
-  /// A keycap's rim.
-  public static let keyRim = D.lineKeycap
-  /// A keycap's fill on the accent, inside a primary button; its glyph is `ink`.
-  public static let keyOnAccent = D.hudKeyOnAccent
-  /// A keycap's rim on the accent: not in the library.
-  public static let keyRimOnAccent = NotchedColour.lineKeycapOnAccent
-  /// An unselected chip and an upcoming stage dot.
-  public static let chip = D.hudTag
-  /// The selected one of a row of chips that each carry a state word.
-  public static let selected = D.hudFillSelected
-  /// A finished stage dot, beside its tick.
-  public static let passed = D.hudStatePassed
-  public static let centreLine = D.hudAccentText
-  /// A screen preview: a screen is black.
-  public static let stage = D.stageNotch
-  /// The housing's silhouette in a preview, the glass side of a screen corner's crop, and the patch under the corner on
-  /// the panel: the fit's slack grey, which the library lacks.
-  public static let slack = NotchedColour.slack
-  public static let slackCG = RiggingCG.cg(NotchedColour.slack)
-  /// A toast's glass.
-  public static let glass = D.glassPanel
-  public static let glassEdge = D.glassEdge
-}
-
 extension FitSession {
   /// The notch's lower-corner radius the fit started from, panel px: the display outline macOS reports when the
   /// session has it, else the saved seed's fit; nil when it started from neither. A card rounds its four corners alike,
@@ -92,56 +39,18 @@ extension EnvironmentValues {
   }
 }
 
-/// A card attached to the notch, `width` points wide: `#000000` with an even one-point ring and no shadow. It pads its
-/// content by `NotchCard.padding` and rounds from the notch's radius (`notchRadius`) plus that padding, so the two
-/// cannot differ.
-struct CardBackground: ViewModifier {
-  let width: Double
-  @Environment(\.notchRadius) private var notchRadius
-  @Environment(\.ink) private var ink
-
-  func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: NotchCard.radius(notch: notchRadius), style: .continuous)
-    content
-      .padding(NotchCard.padding)
-      .frame(width: width, alignment: .leading)
-      .background(shape.fill(Palette.surface))
-      .overlay(shape.strokeBorder(ink.rule, lineWidth: 1))
-      .environment(\.colorScheme, .dark)
-  }
-}
-
-/// A card away from the notch, `width` points wide: glass, never black. Its backdrop blur is macOS's material, standing
-/// for the library glass's blur, which SwiftUI cannot draw from values; the library's glass and its edge lie over it.
-/// It is the one material the apps draw, named in docs/design/rules.md.
-struct GlassBackground: ViewModifier {
-  let width: Double
-  @Environment(\.ink) private var ink
-  func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.window, style: .continuous)
-    content
-      .padding(RiggingNotched.Space.s4)
-      .frame(width: width, alignment: .leading)
-      .background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))
-      .overlay(shape.strokeBorder(ink.increased ? Palette.paper : Palette.glassEdge, lineWidth: 1))
-      .environment(\.colorScheme, .dark)
-  }
-}
-
 extension View {
-  /// A card attached to the notch, `width` points wide (`CardBackground`).
-  public func fitCard(width: Double) -> some View { modifier(CardBackground(width: width)).modifier(SystemInk()) }
-  func glassCard(width: Double) -> some View { modifier(GlassBackground(width: width)).modifier(SystemInk()) }
-
   /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. Over a
-  /// picture that fills its well, the crop of a screen corner, it lies on the picture's outermost point.
-  func wellRim() -> some View { modifier(WellRim()) }
+  /// picture that fills its well, the crop of a screen corner, it lies on the picture's outermost point. A preview
+  /// rounds by `Radius.card`; the screen corner's crop and map, by `radius`, `Radius.row`.
+  func wellRim(radius: Double = RiggingNotched.Radius.card) -> some View { modifier(WellRim(radius: radius)) }
 }
 
 private struct WellRim: ViewModifier {
+  let radius: Double
   @Environment(\.ink) private var ink
   func body(content: Content) -> some View {
-    content.overlay(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).strokeBorder(ink.rule, lineWidth: 1))
+    content.overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(ink.rule, lineWidth: 1))
   }
 }
 
@@ -200,94 +109,6 @@ struct StageStrip: View {
   }
 }
 
-/// Whether what is drawn sits on the accent: a primary button's label says so (`CardButtonStyle`).
-private struct OnAccentKey: EnvironmentKey {
-  static let defaultValue = false
-}
-
-extension EnvironmentValues {
-  var onAccent: Bool {
-    get { self[OnAccentKey.self] }
-    set { self[OnAccentKey.self] = newValue }
-  }
-}
-
-/// A key: the library's key fill with an even one-point rim, drawn inside its edge. On the accent, inside a primary
-/// button, the fill, rim and glyph are the accent's (R4), so the glyph reads against the violet. A label of several
-/// keys, glyphs between spaces such as "← →", is one keycap per key, as frames 02 and 03 draw them: each a square of
-/// the keycap's height, two to a row, `NotchedSpace.keycapGap` apart across and down, and read as the one label. The
-/// four arrows are a block of two by two, so their action keeps the width of its column. A key of one glyph ("⇧", "B")
-/// is that same square, so every key of one glyph in a grid of hints is one size; only a word ("esc") is wider.
-public struct KeyCap: View {
-  let keys: String
-  /// A keycap's height, and the side of a key of one glyph and of each keycap of a label of several keys.
-  static let side = 18.0
-  @Environment(\.onAccent) private var onAccent
-  @Environment(\.ink) private var ink
-
-  /// The keys of `label`, one per keycap: its glyphs between spaces. "esc" is one key.
-  nonisolated static func caps(_ label: String) -> [String] { label.split(separator: " ").map(String.init) }
-
-  /// The keys of `label` in rows of at most two, in order: "← → ↑ ↓" is "← →" over "↑ ↓".
-  nonisolated static func rows(_ label: String) -> [[String]] {
-    let keys = caps(label)
-    return stride(from: 0, to: keys.count, by: 2).map { Array(keys[$0..<min($0 + 2, keys.count)]) }
-  }
-
-  public init(keys: String) { self.keys = keys }
-
-  public var body: some View {
-    if Self.caps(keys).count > 1 {
-      VStack(alignment: .leading, spacing: NotchedSpace.keycapGap) {
-        ForEach(Array(Self.rows(keys).enumerated()), id: \.offset) { _, row in
-          HStack(spacing: NotchedSpace.keycapGap) {
-            ForEach(Array(row.enumerated()), id: \.offset) { _, key in
-              // a key named in letters, as esc beside ⏎, keeps its own width rather than be cut to a square
-              if key.count == 1 { square(key) } else { wide(key) }
-            }
-          }
-        }
-      }
-      .accessibilityElement(children: .ignore).accessibilityLabel(SpokenKey.label(keys))
-    } else if keys.count == 1 {
-      square(keys).accessibilityLabel(SpokenKey.name(keys))
-    } else {
-      wide(keys).accessibilityLabel(SpokenKey.name(keys))
-    }
-  }
-
-  /// `key` on a square keycap of `side`.
-  private func square(_ key: String) -> some View { drawn(glyph(key).frame(width: Self.side, height: Self.side)) }
-
-  /// `key`, a name in letters such as esc, on a keycap of `side` high and as wide as the name and its padding.
-  private func wide(_ key: String) -> some View {
-    drawn(glyph(key).padding(.horizontal, 6).frame(minWidth: Self.side, minHeight: Self.side, maxHeight: Self.side))
-  }
-
-  private func glyph(_ key: String) -> some View {
-    Text(key).font(.system(size: Size.caption, weight: .semibold, design: .rounded))
-      .foregroundStyle(onAccent ? Palette.ink : Palette.paper)
-  }
-
-  private static let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.code, style: .continuous)
-
-  /// `content` on the key's fill, with its rim.
-  private func drawn(_ content: some View) -> some View {
-    content.background(Self.shape.fill(onAccent ? Palette.keyOnAccent : Palette.key))
-      .overlay(Self.shape.strokeBorder(onAccent ? ink.keyRimOnAccent : ink.keyRim, lineWidth: 1))
-  }
-}
-
-/// The one-point band just inside a capsule's edge, to fill with the even-odd rule. A capsule's rim is filled, not
-/// stroked: AppKit's drawing of a stroked capsule adds a short bar at each end.
-struct CapsuleRim: Shape {
-  func path(in rect: CGRect) -> Path {
-    var path = Capsule().path(in: rect)
-    path.addPath(Capsule().path(in: rect.insetBy(dx: 1, dy: 1)))
-    return path
-  }
-}
-
 /// A caption above a group of rows, such as the HUD's "TARGET" and the Review's "SCREEN CORNERS".
 public struct GroupHeading: View {
   let text: String
@@ -295,50 +116,6 @@ public struct GroupHeading: View {
   public var body: some View {
     Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
       .secondaryInk()
-  }
-}
-
-/// A state word on a chip fill (R2, R5), as the Review's screen corners show theirs. Among chips of which one is
-/// current, such as a ladder, the current one has the selected fill (R6) and the others read fainter.
-public struct StateChip: View {
-  /// How the chip stands among the chips beside it.
-  public enum Standing: Sendable {
-    /// A state word of its own.
-    case alone
-    /// The current one of a set.
-    case selected
-    /// One of a set, not the current one.
-    case unselected
-  }
-
-  let text: String
-  let standing: Standing
-  @Environment(\.ink) private var ink
-  public init(_ text: String, standing: Standing = .alone) {
-    self.text = text
-    self.standing = standing
-  }
-
-  public var body: some View {
-    Text(text).font(.system(size: Size.caption, weight: standing == .unselected ? .regular : .semibold))
-      .foregroundStyle(standing == .unselected ? ink.secondary : Palette.paper)
-      .fixedSize().padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(standing == .selected ? Palette.selected : Palette.chip))
-  }
-}
-
-/// A chip that names a choice: filled with the accent when selected, else the chip fill with an even one-point rim.
-struct ChoiceChip: View {
-  let chip: HUDChip
-  @Environment(\.ink) private var ink
-  var body: some View {
-    Text(chip.title).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
-      .foregroundStyle(chip.selected ? Palette.ink : ink.secondary)
-      .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(chip.selected ? Palette.accent : Palette.chip))
-      .overlay { if !chip.selected { CapsuleRim().fill(ink.rule, style: FillStyle(eoFill: true)) } }
-      .accessibilityElement(children: .ignore).accessibilityLabel(chip.title)
-      .accessibilityAddTraits(chip.selected ? .isSelected : [])
   }
 }
 
@@ -467,7 +244,7 @@ struct ScreenCornerInsetView: View {
     .frame(width: Self.size.width, height: Self.size.height)
     .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
     .clipShape(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row))
-    .wellRim()
+    .wellRim(radius: RiggingNotched.Radius.row)
   }
 }
 
@@ -502,7 +279,9 @@ struct ScreenMap: View {
     }
     .frame(width: Self.size.width, height: Self.size.height)
     // the rim is under the drawing: the marker sits on the map's corner, whole
-    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage).wellRim())
+    .background(
+      RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage).wellRim(
+        radius: RiggingNotched.Radius.row))
   }
 
   /// A rectangle with each corner's own radius, 0 for a square one.
@@ -566,18 +345,13 @@ struct ActionRow: View {
     HStack(spacing: 8) {
       Spacer(minLength: 0)
       ForEach(Array(actions.enumerated()), id: \.offset) { index, hint in
-        Button(action: { perform(fitKey(for: hint)) }) {
-          HStack(spacing: 5) {
-            Text(hint.action)
-            KeyCap(keys: hint.keys)
-          }
-        }
-        .buttonStyle(CardButtonStyle(primary: index == actions.count - 1))
-        .accessibilityLabel(hint.action).accessibilityHint("Key \(SpokenKey.label(hint.keys))")
-        .background(
-          GeometryReader { proxy in
-            Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
-          })
+        Button(action: { perform(fitKey(for: hint)) }) { Text(hint.action) }
+          .buttonStyle(CardButtonStyle(primary: index == actions.count - 1, keys: hint.keys))
+          .accessibilityLabel(hint.action).accessibilityHint("Key \(SpokenKey.label(hint.keys))")
+          .background(
+            GeometryReader { proxy in
+              Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
+            })
       }
     }
   }
@@ -712,7 +486,7 @@ struct OutlinePreview: View {
         centre, with: .color(Palette.centreLine), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
+    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card).fill(Palette.stage))
     .wellRim()
   }
 }
@@ -742,7 +516,7 @@ struct HolePreview: View {
       }
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
+    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card).fill(Palette.stage))
     .wellRim()
   }
 }

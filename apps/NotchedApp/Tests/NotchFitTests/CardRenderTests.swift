@@ -141,7 +141,7 @@ struct Pixels {
   /// notch's radius plus that padding.
   @Test @MainActor func aCardPadsItsContentByThePaddingItsCornersRoundFrom() throws {
     let side = 40.0
-    let width = side + 2 * Double(RiggingNotched.Space.s4)
+    let width = side + 2 * NotchCard.padding
     let card = try Pixels(
       render.render(Rectangle().fill(Palette.accent).frame(width: side, height: side).fitCard(width: width)))
     let accent = try Pixels(render.render(Rectangle().fill(Palette.accent).frame(width: 1, height: 1)))[margin, margin]
@@ -153,11 +153,11 @@ struct Pixels {
         ys.append(y)
       }
     }
-    let inset = margin + scale * Int(RiggingNotched.Space.s4)
+    let inset = margin + scale * Int(NotchCard.padding)
     #expect(xs.min() == inset && ys.min() == inset, "the content starts \(xs.min() ?? -1), \(ys.min() ?? -1) px in")
     #expect(xs.max() == card.width - inset - 1 && ys.max() == card.height - inset - 1)
 
-    let radius = NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4)
+    let radius = NotchCard.referenceNotchRadius + NotchCard.padding
     let outline = try Pixels(
       render.render(
         RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Palette.surface)
@@ -396,16 +396,17 @@ struct Pixels {
 
   /// A label of several keys is one keycap per key, as frames 02 and 03 draw them, never one wide keycap round the
   /// label, and two keys to a row, so "← → ↑ ↓" is a block of two by two: rows of key one keycap tall, with
-  /// `NotchedSpace.keycapGap` of the card's black between them; along each row's middle, one run of key per key, each a
-  /// square of the keycap's height, the same gap between neighbours; and every row starts at the same left edge. The
-  /// HUD's labels stay as they are.
+  /// `NotchedSpace.keycapGap` of the card's black between them; along each row's middle, one run of key per key, each
+  /// the keycap's 24 pt width, the same gap between neighbours; and every row starts at the same left edge. The HUD's
+  /// labels stay as they are.
   @Test @MainActor func aLabelOfSeveralKeysIsOneKeycapPerKey() throws {
     var hole = session()
     _ = hole.press(.mode)
     try #require(hole.kind == .hole)
     let labels = Set((session().hud.keys + hole.hud.keys).map(\.keys).filter { $0.contains(" ") })
     #expect(labels == ["← →", "↑ ↓", "← → ↑ ↓"], "the HUD's labels of several keys: \(labels.sorted())")
-    let side = scale * Int(KeyCap.side)
+    let side = scale * Int(KeyCap.height)
+    let width = scale * Int(KeyCap.width)
     let gap = scale * Int(NotchedSpace.keycapGap)
     /// The runs of `on` along `0..<count`.
     func runs(_ count: Int, _ on: (Int) -> Bool) -> [Range<Int>] {
@@ -437,7 +438,7 @@ struct Pixels {
         let caps = runs(p.width) { key($0, row.lowerBound + row.count / 2) }
         #expect(caps.count == count, "\(label): \(caps.count) keycaps along a row, not \(count)")
         for cap in caps {
-          #expect(cap.count == side, "\(label): a keycap \(cap.count) px wide, not \(side)")
+          #expect(cap.count == width, "\(label): a keycap \(cap.count) px wide, not \(width)")
         }
         for (a, b) in zip(caps, caps.dropFirst()) {
           #expect(b.lowerBound - a.upperBound == gap, "\(label): \(b.lowerBound - a.upperBound) px between keycaps")
@@ -448,15 +449,16 @@ struct Pixels {
     }
   }
 
-  /// Every key of one glyph is the same square keycap, the keycap's height across, as frames 02 and 03 draw a grid of
-  /// hints: a ⇧ or a ⌫ no wider than an arrow. Only a word, such as "esc", is wider.
-  @Test @MainActor func aKeyOfOneGlyphIsASquareKeycap() throws {
+  /// Every key of one glyph is the same keycap, 24 × 20 pt, as the screens page says: a ⇧ or a ⌫ no wider than an
+  /// arrow or a letter. Only a word, such as "esc", is wider.
+  @Test @MainActor func aKeyOfOneGlyphIsOneKeycapSize() throws {
     var hole = session()
     _ = hole.press(.mode)
     try #require(hole.kind == .hole)
     let shown = (session().hud.keys + hole.hud.keys + FitSession.actions).map(\.keys).filter { $0.count == 1 }
     let glyphs = Set(shown + ["R", "⏎", "⇧", "⌫", "B", "E", "D", "H", "S", "⇥", "U"])
-    let side = scale * Int(KeyCap.side)
+    let width = scale * Int(KeyCap.width)
+    let height = scale * Int(KeyCap.height)
     /// The width and height, in pixels, of the key `KeyCap(keys:)` draws on the card's black.
     func size(_ keys: String) throws -> (width: Int, height: Int) {
       let p = try Pixels(render.render(KeyCap(keys: keys).background(Palette.surface)))
@@ -467,11 +469,11 @@ struct Pixels {
     }
     for glyph in glyphs.sorted() {
       let drawn = try size(glyph)
-      #expect(drawn.width == side, "\(glyph): a keycap \(drawn.width) px wide, not the square's \(side)")
-      #expect(drawn.height == side, "\(glyph): a keycap \(drawn.height) px tall, not the square's \(side)")
+      #expect(drawn.width == width, "\(glyph): a keycap \(drawn.width) px wide, not \(width)")
+      #expect(drawn.height == height, "\(glyph): a keycap \(drawn.height) px tall, not \(height)")
     }
     let word = try size("esc")
-    #expect(word.width > side, "esc, a word, keeps its padding: \(word.width) px wide")
+    #expect(word.width > width, "esc, a word, keeps its padding: \(word.width) px wide")
   }
 
   /// The relative luminance of an opaque sRGB pixel, for a contrast ratio.

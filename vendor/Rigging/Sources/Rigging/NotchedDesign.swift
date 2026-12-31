@@ -23,6 +23,9 @@ public enum Size {
   public static let heading = 15.0
   /// RiggingNotched.Typography.title: the value in the HUD.
   public static let title = 20.0
+  /// Not in the library: the value a fit step sets, 32 pt bold, read at a glance. The library's largest size is 20.
+  /// Proposed for the library.
+  public static let value = 32.0
   /// Not in the library: a checkmark inside a stage dot is an icon, not text.
   public static let glyph = 7.0
   /// Not in the library: an instruction on the measurement stage, read from about 50 cm in a dark room.
@@ -59,8 +62,9 @@ public enum NotchedSpace {
 public enum NotchCard {
   /// The reference Mac's notch radius, for a card when the notch's own radius is unknown (docs/design/rules.md R8).
   public static let referenceNotchRadius = 8.5
-  /// The padding inside the HUD, the Review card and the edge cards: the library's `Space.s4`.
-  public static let padding = Double(RiggingNotched.Space.s4)
+  /// The padding inside every card, at the notch or away from it: the library's `Space.gapPane` (20), as the drawings in
+  /// docs/design/screens/ pad a card.
+  public static let padding = Double(RiggingNotched.Space.gapPane)
 
   public static func radius(notch: Double = referenceNotchRadius, padding: Double = padding) -> Double {
     notch + padding

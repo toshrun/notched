@@ -107,7 +107,7 @@ struct TokenTests {
   /// The one material docs/design/rules.md names, file and line: the toast's backdrop blur, standing for the library
   /// glass's blur, with the library's glass over it.
   static let namedMaterial = (
-    file: "apps/NotchedApp/Sources/NotchFit/FitViews.swift:",
+    file: "apps/NotchedApp/Sources/NotchFit/Parts.swift:",
     line: ".background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))"
   )
 
@@ -250,11 +250,12 @@ struct TokenTests {
     for name in [
       "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.fitLine`",
       "`NotchedColour.lineKeycapOnAccent`", "`NotchCard.referenceNotchRadius` (8.5)", "`NotchedSpace.keycapGap` (3)",
+      "`Size.value` (32)", "`NotchCard.padding` is the library's `Space.gapPane` (20)",
     ] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
     #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")
-    #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17)
+    #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17 && Size.value == 32)
     #expect(NotchCard.referenceNotchRadius == 8.5, "the reference notch radius is the value docs/design/rules.md names")
     #expect(NotchedSpace.keycapGap == 3, "the gap between one label's keycaps is the value docs/design/rules.md names")
   }
@@ -262,8 +263,9 @@ struct TokenTests {
   @Test func aCardAtTheNotchRoundsFromTheNotchAndItsPadding() {
     #expect(NotchCard.radius(notch: 8.5, padding: 16) == 24.5)
     #expect(NotchCard.radius(notch: 10, padding: 12) == 22)
-    #expect(NotchCard.padding == Double(RiggingNotched.Space.s4), "the cards' padding is the library's")
-    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4))
+    #expect(NotchCard.padding == Double(RiggingNotched.Space.gapPane), "the cards' padding is the library's")
+    #expect(NotchCard.padding == 20, "the cards' padding is the drawings' 20 pt")
+    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.gapPane))
   }
 
   /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours, and its slack and its
@@ -283,6 +285,14 @@ struct TokenTests {
     #expect(bytes(NotchedColour.fitLine) == [0xff, 0xe5, 0x00, 255])
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.fitLine` (`#ffe500`)"))
     #expect(bytes(NotchedColour.slack) == [0x55, 0x55, 0x5c, 255])
+    // the parts' colours the screens page names, each the library's: the lower corners cyan, the shoulders pink
+    #expect(bytes(Palette.lowerCorners) == bytes(RiggingNotched.Dark.hudStateRunning))
+    #expect(bytes(Palette.lowerCorners) == [0x78, 0xdc, 0xe8, 255], "the lower corners are the page's #78dce8")
+    #expect(bytes(Palette.shoulders) == bytes(RiggingNotched.Dark.hudStateDecision))
+    #expect(bytes(Palette.shoulders) == [0xe9, 0x8b, 0xda, 255], "the shoulders are the page's #e98bda")
+    let rules = try Self.read("docs/design/rules.md")
+    #expect(rules.contains("`hudStateRunning` (`Palette.lowerCorners`, `#78dce8`)"), "R7 names the lower corners'")
+    #expect(rules.contains("`hudStateDecision` (`Palette.shoulders`, `#e98bda`)"), "R7 names the shoulders'")
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.slack` (`#55555c`)"))
   }
 }

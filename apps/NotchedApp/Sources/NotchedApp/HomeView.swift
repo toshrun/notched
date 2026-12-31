@@ -27,17 +27,12 @@ struct KeyedButton: View {
   var label: String? = nil
   let action: () -> Void
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        Text(title)
-        if works { KeyCap(keys: key) }
-      }
-    }
-    .buttonStyle(CardButtonStyle(primary: primary, dimmed: !works))
-    .disabled(!works)
-    .fixedSize()
-    .accessibilityLabel(label ?? title)
-    .cardPart(.button(title))
+    Button(action: action) { Text(title) }
+      .buttonStyle(CardButtonStyle(primary: primary, dimmed: !works, keys: works ? key : nil))
+      .disabled(!works)
+      .fixedSize()
+      .accessibilityLabel(label ?? title)
+      .cardPart(.button(title))
   }
 }
 

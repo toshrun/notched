@@ -187,7 +187,8 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
   private func cropRect(inCard image: CGImage) throws -> CGRect {
     let rows = try #require(try cropRows(image), "the crop's glass is drawn")
     return CGRect(
-      x: (20 + 16) * 2, y: rows.lowerBound, width: ScreenCornerInset.cropWidth * cell, height: rows.count)
+      x: (20 + Int(NotchCard.padding)) * 2, y: rows.lowerBound, width: ScreenCornerInset.cropWidth * cell,
+      height: rows.count)
   }
 
   /// A crop px is one panel px, 1 image px of a 2× screen, drawn 8 image px wide and high: each yellow dot is a square

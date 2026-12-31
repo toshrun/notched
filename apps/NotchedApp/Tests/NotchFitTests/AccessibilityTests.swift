@@ -194,7 +194,7 @@ import Testing
   /// The text of `type`'s declaration in the NotchFit sources: from its `struct` line to the next at the margin.
   private func declaration(of type: String) throws -> String {
     let folder = Self.root.appendingPathComponent("apps/NotchedApp/Sources/NotchFit")
-    for file in ["FitViews.swift", "Cards.swift"] {
+    for file in ["Parts.swift", "FitViews.swift", "Cards.swift"] {
       let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
       guard let start = text.range(of: "struct \(type): ") else { continue }
       let rest = text[start.lowerBound...]

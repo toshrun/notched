@@ -227,17 +227,17 @@ enum TallCard: String, CaseIterable, Sendable {
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
   /// The rows of a drawn card where its buttons lie, cut to `columns`. The card ends 20 pt above the picture's lower
-  /// edge and pads its content by 16 pt, and a button is 28 pt high; the picture is at 2×.
+  /// edge and pads its content by 20 pt, and a button is 32 pt high; the picture is at 2×.
   private func buttonRows(of image: CGImage, columns: Range<Int>) throws -> CGImage {
-    let top = image.height - 2 * (20 + 16 + 28)
+    let top = image.height - 2 * (20 + 20 + 32)
     return try #require(
-      image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 28)))
+      image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 32)))
   }
 
   /// The accent button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
   /// edge: the primary button is the rightmost.
   private func expectTheButtonsRow(in image: CGImage, _ card: String) throws {
-    let inner = (2 * (20 + 16))..<(image.width - 2 * (20 + 16))
+    let inner = (2 * (20 + 20))..<(image.width - 2 * (20 + 20))
     #expect(try accent(in: buttonRows(of: image, columns: inner)) > 2000, "\(card): no accent button")
     let left = inner.lowerBound..<(image.width / 2)
     #expect(try accent(in: buttonRows(of: image, columns: left)) == 0, "\(card): accent at the left")
@@ -258,7 +258,7 @@ enum TallCard: String, CaseIterable, Sendable {
       bare.actions = []
       let without = try render.render(HUDCard(hud: bare))
       #expect(height(full) - height(without) > 20, "\(name): the row has its own height in the card")
-      let inner = (2 * (20 + 16))..<(without.width - 2 * (20 + 16))
+      let inner = (2 * (20 + 20))..<(without.width - 2 * (20 + 20))
       #expect(try accent(in: buttonRows(of: without, columns: inner)) == 0, "\(name): with no action, no button")
     }
   }
@@ -277,9 +277,9 @@ enum TallCard: String, CaseIterable, Sendable {
   @Test @MainActor func theEdgeCardsLeaveTheFramesSpaceAboveTheirButtons() throws {
     for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
       let p = try Pixels(render.render(EdgeCaseCard(edge: edge)))
-      // the buttons are 28 pt high, 16 pt above the card's foot, which is 20 pt above the picture's; at 2x
-      let buttonsTop = p.height - 2 * (20 + 16 + 28)
-      let inner = (2 * (20 + 16))..<(p.width - 2 * (20 + 16))
+      // the buttons are 32 pt high, 20 pt above the card's foot, which is 20 pt above the picture's; at 2x
+      let buttonsTop = p.height - 2 * (20 + 20 + 32)
+      let inner = (2 * (20 + 20))..<(p.width - 2 * (20 + 20))
       let note = try #require(
         (0..<buttonsTop).last { y in inner.contains { !p.holds([0, 0, 0, 255], $0, y) } }, "\(edge.tag): no note")
       let gap = Double(buttonsTop - 1 - note) / 2
@@ -302,7 +302,7 @@ enum TallCard: String, CaseIterable, Sendable {
     }
   }
 
-  /// The saved card's close button is the one the home screen draws: 20 pt, the card's padding in from the top and the
+  /// The saved card's close button is the one the home screen draws: 24 pt, the card's padding in from the top and the
   /// right, for a seed and for a hole.
   @Test @MainActor func theToastsCloseButtonIsThePaddingInFromTheTopAndTheRight() throws {
     for toast in [
@@ -317,7 +317,7 @@ enum TallCard: String, CaseIterable, Sendable {
       host.layoutSubtreeIfNeeded()
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
       let close = try #require(found[.close], "\(toast.title): no close button")
-      #expect(abs(close.width - 20) < 0.01 && abs(close.height - 20) < 0.01, "\(toast.title): \(close.size)")
+      #expect(abs(close.width - 24) < 0.01 && abs(close.height - 24) < 0.01, "\(toast.title): \(close.size)")
       #expect(abs(close.minY - NotchCard.padding) < 0.01, "\(toast.title): \(close.minY) pt from the top")
       #expect(
         abs(host.frame.width - close.maxX - NotchCard.padding) < 0.01,
