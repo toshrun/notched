@@ -12,8 +12,8 @@ private let stepShots: URL? = ProcessInfo.processInfo.environment["NOTCHED_PR_SH
 }
 
 /// The cards of the steps `docs/images` has no still of, for the pull request to show beside their drawings
-/// (docs/design/screens/notchfit-shoulders and screen-corners-bottom): each card alone, drawn on the CPU at 2 px a point
-/// as `DocImageTests` draws the documentation's stills.
+/// (docs/design/screens/notchfit-shoulders and screen-corners-bottom), and the edge cards whose keycaps changed: each
+/// card alone, drawn on the CPU at 2 px a point as `DocImageTests` draws the documentation's stills.
 @Suite(.enabled(if: stepShots != nil, "set NOTCHED_PR_SHOTS to write the step cards' stills"), .serialized)
 struct StepStillTests {
   @Test @MainActor func theShouldersCard() throws {
@@ -28,5 +28,19 @@ struct StepStillTests {
     #expect(card.label == "Bottom corners")
     try writePNG(
       try renderOnTheCPU(StepCardView(card: card)), "screen-corners-bottom-after.png", in: try #require(stepShots))
+  }
+
+  /// The scaled display's edge card, whose filled Open Displays Settings shows the Return keycap.
+  @Test @MainActor func theScaledEdgeCard() throws {
+    #expect(EdgeCase.scaled.returnAction == .openSettings)
+    try writePNG(
+      try renderOnTheCPU(EdgeCaseCard(edge: .scaled)), "edge-scaled-after.png", in: try #require(stepShots))
+  }
+
+  /// An edge card whose filled button is Close, which shows the Return keycap.
+  @Test @MainActor func anEdgeCardClosedByReturn() throws {
+    #expect(EdgeCase.noNotch.returnAction == .close)
+    try writePNG(
+      try renderOnTheCPU(EdgeCaseCard(edge: .noNotch)), "edge-close-after.png", in: try #require(stepShots))
   }
 }
