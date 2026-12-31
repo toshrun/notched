@@ -32,13 +32,14 @@ struct MainActorTurnsTests {
     #expect(value == nil)
   }
 
-  /// While other work holds the main actor for 1 s, the 50 turns of 10 ms, half a second while it is free, are not
-  /// spent: a wait that ends 0.2 s after the main actor is let go still gives its value. A deadline counted from the
-  /// call would run out while the main actor is held.
+  /// While other work holds the main actor for 2 s, the 100 turns of 10 ms, at least 1 s while it is free, are not
+  /// spent: a wait that ends 0.1 s after the hold ends, whenever the hold starts, still gives its value. A deadline
+  /// counted from the call would run out while the main actor is held.
   @Test func aBusyMainActorSpendsNoTurns() async {
-    Task { @MainActor in usleep(1_000_000) }
-    let value = await withinTurns("a wait behind a busy main actor", turns: 50, tick: .milliseconds(10)) {
-      try? await Task.sleep(for: .milliseconds(1200))
+    let hold = Task { @MainActor in usleep(2_000_000) }
+    let value = await withinTurns("a wait behind a busy main actor", turns: 100, tick: .milliseconds(10)) {
+      await hold.value
+      try? await Task.sleep(for: .milliseconds(100))
       return 1
     }
     #expect(value == 1)
