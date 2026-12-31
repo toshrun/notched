@@ -22,6 +22,11 @@ public let outlineReadVersion = "0.1.0"
 /// corners and leaves the notch's own date as it was.
 public let screenCornersFitVersion = "0.4.0"
 
+/// The version recorded for a notch fit with a part filled in from another profile (a published profile, or the
+/// nearest panel's) that nobody confirmed: told apart from a fitted one, and reopened mirrored with those parts still
+/// filled in.
+public let filledFitVersion = "0.5.0"
+
 /// Whether a fit's sides are tied together or set separately.
 public enum Sides: Equatable, Sendable {
   /// Both sides take every value; the notch is symmetric about the centre line.
@@ -434,6 +439,10 @@ public struct HandFit: Equatable, Sendable {
   /// when its contour does not suit the model), and whether the seed was saved apart but could not be rebuilt. A seed
   /// saved mirrored skips the search for sides apart, which cannot succeed on it.
   public static func start(reading seed: Profile) -> (fit: HandFit?, unreadableApart: Bool) {
+    // a filled-in fit is always saved mirrored, with the shoulders it took, round or not
+    if wasSavedFilledIn(seed) {
+      return (mirroredFit(from: seed) ?? outlineFit(from: seed) ?? mirroredStart(from: seed), false)
+    }
     if wasSavedMirrored(seed) { return (mirroredFit(from: seed) ?? mirroredStart(from: seed), false) }
     // a fit saved from the display outline comes back with its exponents: the outline's search ends with round
     // shoulders and either sides, so it reads every seed the search for sides apart reads, and that search is skipped
@@ -474,6 +483,12 @@ public struct HandFit: Equatable, Sendable {
   /// version that records sides apart or the display outline.
   private static func wasSavedMirrored(_ seed: Profile) -> Bool {
     seed.measurements.contains { $0.method == .handFit && $0.version == notchFitVersion } && !wasSavedApart(seed)
+  }
+
+  /// Whether the seed was saved with a part of the notch filled in from another profile and never confirmed: a hand-fit
+  /// measurement at `filledFitVersion`.
+  public static func wasSavedFilledIn(_ seed: Profile) -> Bool {
+    seed.measurements.contains { $0.method == .handFit && $0.version == filledFitVersion }
   }
 
   private static func wasSavedFromOutline(_ seed: Profile) -> Bool {

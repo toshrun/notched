@@ -246,7 +246,17 @@ public final class AppController {
       ? outline.map {
         HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
       } : nil
-    let start = read?.fit ?? fromPublished?.fit ?? outlineFit ?? boxStart(started, for: display.key)
+    let box = read?.fit == nil && fromPublished == nil && outlineFit == nil ? boxStart(started, for: display.key) : nil
+    let start = read?.fit ?? fromPublished?.fit ?? outlineFit ?? box?.fit ?? started
+    // values another profile gave, never confirmed, are saved apart from fitted ones (`filledFitVersion`)
+    let filledFrom: FilledSource? =
+      if let nearest = box?.nearest {
+        .nearestPanel(nearest)
+      } else if read?.fit != nil, let existing, HandFit.wasSavedFilledIn(existing) {
+        .savedFit
+      } else {
+        nil
+      }
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
@@ -262,7 +272,7 @@ public final class AppController {
     var session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
       seedUnread: read?.unreadableApart ?? false, startedFromSeed: read?.fit != nil, publishedStart: fromPublished?.id,
-      outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
+      filledFrom: filledFrom, outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
       hole: holeStart
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
@@ -304,11 +314,11 @@ public final class AppController {
   }
 
   /// `box`, the box macOS reports, with the lower corners, shoulders and corner shape of the published profile of the
-  /// panel nearest the display with `key` (`nearestPublished`); `box` as it is when nothing is published or that
-  /// profile's fit does not read.
-  private func boxStart(_ box: HandFit, for key: ProfileKey) -> HandFit {
-    guard let nearest = nearestPublished(published, to: key), let fit = reading(nearest).fit else { return box }
-    return box.takingCornersAndShoulders(of: fit)
+  /// panel nearest the display with `key` (`nearestPublished`), and that profile's id; `box` as it is, and no id, when
+  /// nothing is published or that profile's fit does not read.
+  private func boxStart(_ box: HandFit, for key: ProfileKey) -> (fit: HandFit, nearest: String?) {
+    guard let nearest = nearestPublished(published, to: key), let fit = reading(nearest).fit else { return (box, nil) }
+    return (box.takingCornersAndShoulders(of: fit), nearest.id)
   }
 
   /// Shows the display's seed in Finder when one is saved, else the seeds folder; writes nothing.

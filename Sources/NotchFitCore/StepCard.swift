@@ -215,12 +215,18 @@ extension FitSession {
   public var saveCard: SaveCard? {
     guard kind == .notch, stage == .review, !screenCornersAlone else { return nil }
     let f = fit
+    // a value filled in from another profile and never confirmed says so; the corner shape has no row and is the lower
+    // corners' squareness, so it marks theirs (decision 253.49)
+    func marked(_ value: String, _ parts: Set<Stage>) -> String {
+      filledParts.isDisjoint(with: parts) ? value : "\(value) · filled in"
+    }
     var rows = [
-      SaveRow(label: "Notch", value: "\(Int(f.width)) × \(Int(f.depth))px", colour: .notch),
+      SaveRow(label: "Notch", value: marked("\(Int(f.width)) × \(Int(f.depth))px", [.box]), colour: .notch),
       SaveRow(
         label: "Lower corners",
-        value: f.circular ? px(f.cornerX) : "\(Int(f.cornerX)) × \(Int(f.cornerY))px", colour: .lowerCorners),
-      SaveRow(label: "Shoulders", value: px(f.shoulder), colour: .shoulders),
+        value: marked(f.circular ? px(f.cornerX) : "\(Int(f.cornerX)) × \(Int(f.cornerY))px", [.corners, .detail]),
+        colour: .lowerCorners),
+      SaveRow(label: "Shoulders", value: marked(px(f.shoulder), [.shoulders]), colour: .shoulders),
     ]
     rows += ScreenCornerPair.allCases.map { pair in
       let value =
@@ -253,6 +259,7 @@ extension FitSession {
         "Started from the box macOS reports."
       }
     var lines = [start]
+    if let filled = filledLine { lines.append(filled) }
     if startedApart { lines.append("Left and right differed: both opened at their mean.") }
     // an unread seed that still gave a mirrored fit is this start; one that gave none left the start to what follows it
     if seedUnread {
@@ -269,5 +276,25 @@ extension FitSession {
     if replacesSeed { lines.append("The saved fit is kept as the previous file.") }
     lines.append(reviewStatusLine)
     return lines
+  }
+
+  /// Save's Details line for the parts filled in from another profile that nobody confirmed (`filledParts`), naming
+  /// where they came from; nil when there are none.
+  private var filledLine: String? {
+    let names: [Stage: String] = [
+      .box: "notch width and depth", .corners: "lower corners", .shoulders: "shoulders", .detail: "corner shape",
+    ]
+    let parts = notchParts.filter(filledParts.contains).compactMap { names[$0] }
+    guard let last = parts.last else { return nil }
+    let list = parts.count == 1 ? last : "\(parts.dropLast().joined(separator: ", ")) and \(last)"
+    let source =
+      if let publishedStart {
+        "from the published profile \(publishedStart)"
+      } else if case .nearestPanel(let id) = filledFrom {
+        "from \(id), the published profile of the nearest panel"
+      } else {
+        "when the saved fit was made"
+      }
+    return "Filled in \(source), and never adjusted: \(list)."
   }
 }

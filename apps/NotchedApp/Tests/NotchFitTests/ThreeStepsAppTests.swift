@@ -9,8 +9,8 @@ import Testing
 @testable import NotchFit
 
 // The fit run by `AppController` on a temporary seeds folder: where it starts (decision 253.11), the three Returns that
-// write the seed on a panel whose bottom screen corners are square (253.2) or with no outline (253.46), and F on Save
-// (253.22). Every read is the
+// write the seed on a panel whose bottom screen corners are square (253.2) or with no outline (253.46), what is saved of
+// values filled in (253.47), and F on Save (253.22). Every read is the
 // test's own: the seed and published fits through `reading`, the outline through `readOutline`, Finder through
 // `reveal`.
 
@@ -172,7 +172,8 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
   }
 
   /// The second Return leaves the folder as it was, and the third writes the seed: a new file, or, over a saved fit,
-  /// the replacement, which keeps the saved one as the previous file.
+  /// the replacement, which keeps the saved one as the previous file. Values another profile filled in and nobody
+  /// reached are saved as filled in (`filledFitVersion`).
   @Test(arguments: ThreeStepsStart.allCases)
   @MainActor func threeReturnsWriteTheSeed(from start: ThreeStepsStart) throws {
     let (run, published) = try run(from: start)
@@ -201,12 +202,39 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
     try run.press(code: 36, "\r")
     #expect(FileManager.default.fileExists(atPath: written.path), "the third Return writes the seed")
     #expect(run.controller.fit == nil, "the fit closes once saved")
+    let version = existingSeed(key, in: run.folder)?.measurements.first { $0.method == .handFit }?.version
+    let expected =
+      switch start {
+      case .savedFit: notchFitVersion
+      case .publishedProfile, .reportedBox: filledFitVersion
+      case .outline: outlineFitVersion
+      }
+    #expect(version == expected)
+  }
+
+  /// A seed saved filled in reopens with its lower corners, shoulders and corner shape still filled in, and saved
+  /// again untouched keeps its mark; reached with A, they save as fitted (decision 253.47).
+  @Test @MainActor func aSavedFilledInFitReopensFilledIn() throws {
+    var first = FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: Self.savedFit, replacesSeed: false,
+      filledFrom: .nearestPanel("other"), screenOutline: proLikeOutline)
+    #expect((0..<3).map { _ in first.press(.lock) } == [.none, .none, .save])
+    let seed = try first.profile(key: key, fingerprint: fingerprint, date: "2026-12-01", contributor: "someone")
+    for reach in [false, true] {
+      let run = try Run(seed: seed, fits: [seed.id: Self.savedFit])
+      run.controller.start(display: display(), at: .box)
+      #expect(try run.session.filledFrom == .savedFit && run.session.filledParts == [.corners, .shoulders, .detail])
+      if reach { for _ in 0..<3 { try run.press(code: 0, "a") } }
+      for _ in 0..<3 { try run.press(code: 36, "\r") }
+      let version = existingSeed(key, in: run.folder)?.measurements.first { $0.method == .handFit }?.version
+      #expect(version == (reach ? notchFitVersion : filledFitVersion))
+    }
   }
 
   /// With nothing saved, nothing published for the display and no outline, the box macOS reports starts the fit with
   /// the lower corners, shoulders and corner shape of the published profile of the panel nearest in width plus height,
   /// not the one nearest in width alone. With no outline both screen corner pairs open typical and nobody moves them, so
-  /// the third Return leaves both out and writes the seed (253.46).
+  /// the third Return leaves both out and writes the seed (253.46), its parts saved as filled in (253.47).
   @Test @MainActor func theBoxTakesCornersAndShouldersFromTheNearestPublishedPanel() throws {
     // nearer in width (24 px) but farther in width plus height (24 + 464 px)
     let wideKey = ProfileKey(
@@ -222,11 +250,15 @@ enum ThreeStepsStart: String, CaseIterable, Sendable {
     #expect(f.cornerX == 30 && f.shoulder == 14 && f.exponent == 3, "the nearest panel's corners, shoulders and shape")
     #expect(try run.session.publishedStart == nil && !run.session.startedFromOutline)
     for _ in 0..<2 { try run.press(code: 36, "\r") }
-    #expect(try run.session.saveCard?.details.first == "Started from the box macOS reports.")
+    let details = try #require(try run.session.saveCard?.details)
+    #expect(details.first == "Started from the box macOS reports.")
+    #expect(details.contains { $0.hasPrefix("Filled in from \(near.id), the published profile of the nearest panel") })
     #expect(run.files.isEmpty)
     try run.press(code: 36, "\r")
     #expect(run.files == [seedFileName(key)])
-    #expect(existingSeed(key, in: run.folder)?.panel == nil, "both typical pairs are left out")
+    let saved = try #require(existingSeed(key, in: run.folder))
+    #expect(saved.measurements.first { $0.method == .handFit }?.version == filledFitVersion)
+    #expect(saved.panel == nil, "both typical pairs are left out")
   }
 
   /// With nothing published at all, the box starts with today's corners and shoulders.
