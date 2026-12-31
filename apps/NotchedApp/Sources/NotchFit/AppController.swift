@@ -54,12 +54,19 @@ func fitPause(verdict: DisplayVerdict, fitted: DisplayFacts, holeOnly: Bool = fa
   }
 }
 
-/// A borderless card window that closes on Return or Esc.
+/// A borderless card window: Esc closes it, and Return presses its filled button, which closes it unless `onReturn`
+/// says otherwise.
 final class CardWindow: NSWindow {
   var onClose: () -> Void = {}
+  /// What Return does where the filled button is not Close; nil where it is.
+  var onReturn: (() -> Void)?
   override var canBecomeKey: Bool { true }
   override func keyDown(with event: NSEvent) {
-    if [36, 76, 53].contains(event.keyCode) { onClose() } else { super.keyDown(with: event) }
+    switch event.keyCode {
+    case 53: onClose()
+    case 36, 76: (onReturn ?? onClose)()
+    default: super.keyDown(with: event)
+    }
   }
 
   /// The space between the menu bar and an edge card's top, as frames 05 and 06 hang the card.
@@ -419,6 +426,7 @@ public final class AppController {
       close: { [weak self] in self?.closeCard() })
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
+    if edge.returnAction == .openSettings { window.onReturn = { [weak self] in self?.openDisplaySettings() } }
     card = window
     cardCommands = CardCommands.shared.set(
       openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettings() } : nil,
@@ -489,6 +497,7 @@ public final class AppController {
     // under the notch, below the menu bar, where the outline would have been
     let window = CardWindow.edge(view, screen: screen.frame, visible: screen.visibleFrame)
     window.onClose = { [weak self] in self?.closeCard() }
+    if edge.returnAction == .openSettings { window.onReturn = { [weak self] in self?.openDisplaySettingsAndClose() } }
     card = window
     cardCommands = CardCommands.shared.set(
       openDisplaySettings: edge.opensDisplaySettings ? { [weak self] in self?.openDisplaySettingsAndClose() } : nil,

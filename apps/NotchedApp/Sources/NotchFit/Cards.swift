@@ -53,6 +53,28 @@ public struct EdgeCase: Equatable, Sendable {
     opensDisplaySettings: true)
 }
 
+/// What a button of an edge card does.
+public enum EdgeCardAction: Equatable, Sendable {
+  case close, openSettings
+}
+
+extension EdgeCase {
+  /// The card's buttons, the filled one, Return's, rightmost: Close, and Open Displays Settings where the display is
+  /// scaled. Esc closes the card whichever is filled.
+  public var buttons: [CardButton<EdgeCardAction>] {
+    var out = [CardButton("Close", key: "esc", primary: !opensDisplaySettings, action: EdgeCardAction.close)]
+    if opensDisplaySettings {
+      out.append(CardButton("Open Displays Settings", key: nil, primary: true, action: .openSettings))
+    }
+    return out
+  }
+
+  /// What Return does on the card: what its filled button does.
+  public var returnAction: EdgeCardAction {
+    CardButton.action(of: buttons, isReturn: true, characters: nil) ?? .close
+  }
+}
+
 struct EdgeCaseCard: View {
   let edge: EdgeCase
   var openSettings: () -> Void = {}
@@ -61,6 +83,14 @@ struct EdgeCaseCard: View {
 
   /// The space between the note and the buttons, as frames 05 and 06 leave it.
   static let buttonsGap = RiggingNotched.Space.s5
+
+  /// What VoiceOver says presses `button`: its keys, and the Card menu's item for Open Displays Settings.
+  static func spokenHint(_ button: CardButton<EdgeCardAction>) -> String {
+    switch button.action {
+    case .close: button.primary ? "Key \(SpokenKey.name("esc")) or Return" : "Key \(SpokenKey.name("esc"))"
+    case .openSettings: "Key Return, or Card menu, Open Displays Settings"
+    }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.buttonsGap) {
@@ -75,12 +105,10 @@ struct EdgeCaseCard: View {
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
-        Button(action: close) { Text("Close") }
-          .buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings, keys: "esc"))
-          .accessibilityLabel("Close").accessibilityHint("Key \(SpokenKey.name("esc")) or Return")
-        if edge.opensDisplaySettings {
-          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
-            .accessibilityHint("Card menu, Open Displays Settings")
+        ForEach(edge.buttons, id: \.title) { button in
+          Button(button.title) { button.action == .close ? close() : openSettings() }
+            .buttonStyle(CardButtonStyle(primary: button.primary, keys: button.keycap))
+            .accessibilityLabel(button.title).accessibilityHint(Self.spokenHint(button))
         }
       }
     }

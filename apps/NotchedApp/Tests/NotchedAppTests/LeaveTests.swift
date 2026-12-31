@@ -118,6 +118,13 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     try step.expectNothingWritten()
   }
 
+  /// Return presses an edge card's filled button: Close, on the card of a display with no notch.
+  @Test @MainActor func returnOnAnEdgeCardWithCloseFilledClosesIt() throws {
+    let step = try Step()
+    step.controller.start(display: display(notch: false))
+    #expect(try #require(step.controller.card).onReturn == nil, "Return closes the card, as Esc does")
+  }
+
   @Test @MainActor func returnThroughReviewSavesTheSeedThenLeavesOnce() throws {
     let step = try Step()
     step.controller.start(display: display(), at: .box)

@@ -51,11 +51,11 @@ notched fit
 
 ### Measure
 
-Notched Measure is an optional step of the home screen, in the same app: press Measure (key 3). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+Notched Measure is an optional step of the home screen, in the same app: press Measure (key 4). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
 
 ### Results
 
-Results (key 4) lists what the other steps saved for this Mac's built-in display, each file with one line on what it is good for:
+Results (key 5) lists what the other steps saved for this Mac's built-in display, each file with one line on what it is good for:
 
 | File | Good for |
 |---|---|
@@ -66,7 +66,7 @@ Results (key 4) lists what the other steps saved for this Mac's built-in display
 
 The seed and the hole fit are the files in the seeds folder named for this display. A measured profile is a valid profile of this display above `seed` in `~/Library/Application Support/Notched/measured`, beside the seeds folder: save Measure's export there, and not in the seeds folder, where every `notched` command skips it and names it in a warning. A profile there that is no more than a seed, or is another display's, is not listed. A visual check is a record in `~/Library/Application Support/Notched/checks`. A file that cannot be read is a row of its own, with the reason, and the row says whether Start over removes it: it does for a seed, hole fit or visual check, and keeps a measured profile. With no file saved, the screen says so.
 
-Reveal in Finder (key R) selects the files. Start over (key S) asks once, on the same card, and lists the files it removes: this display's seed and hole file, the `.previous` copies kept beside them, the probe's answers, and its visual checks. It keeps profiles published with Notched, a measured profile, and Measure's session logs, which are the evidence a profile stands on. Esc keeps everything; Return removes the listed files and returns to the home screen, read again. Where no file could be removed, the card stays and names the file and why.
+Reveal in Finder (Return, or F) selects the files; with no file, Return goes home. Start over (R) asks once, on the same card, and lists the files it removes: this display's seed and hole file, the `.previous` copies kept beside them, the probe's answers, and its visual checks. It keeps profiles published with Notched, a measured profile, and Measure's session logs, which are the evidence a profile stands on. Keep (Return) or Esc keeps everything; Remove (S) removes the listed files and returns to the home screen, read again. Where no file could be removed, the card stays and names the file and why.
 
 ## Display conditions
 

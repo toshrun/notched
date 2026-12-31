@@ -266,13 +266,13 @@ final class HomePresenter {
   /// window takes the old one's place in the window order and is the app's key window, and the app stays where it is.
   func show(_ state: HomeState, _ placement: HomePlacement) {
     let old = window
+    let openSettings = {
+      if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+        NSWorkspace.shared.open(url)
+      }
+    }
     let card = HomeCard(
-      state: state, run: { [weak self] in self?.run($0) }, quit: { NSApp.terminate(nil) },
-      openSettings: {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
-          NSWorkspace.shared.open(url)
-        }
-      },
+      state: state, run: { [weak self] in self?.run($0) }, quit: { NSApp.terminate(nil) }, openSettings: openSettings,
       fitHole: { [weak self] in self?.fitHole() })
     // with no display at all nothing is drawn; the next display change draws it
     guard let screen = NSScreen.screens.first(where: { isBuiltIn($0) }) ?? NSScreen.main ?? NSScreen.screens.first
@@ -288,6 +288,9 @@ final class HomePresenter {
         return true
       case .fitHole:
         self?.fitHole()
+        return true
+      case .openSettings:
+        openSettings()
         return true
       case .quit:
         NSApp.terminate(nil)

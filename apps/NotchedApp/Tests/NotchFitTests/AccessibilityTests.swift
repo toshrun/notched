@@ -228,7 +228,7 @@ import Testing
     let toast = try declaration(of: "ToastCard")
     #expect(toast.contains("cardClose(") && toast.contains("Self.closeLabel"), "the toast's close button has no label")
     #expect(try declaration(of: "CardCloseButton").contains(".accessibilityLabel(label)"), "the shared x has no label")
-    #expect(try declaration(of: "EdgeCaseCard").contains(#"accessibilityLabel("Close")"#))
+    #expect(try declaration(of: "EdgeCaseCard").contains("accessibilityLabel(button.title)"), "an edge card's button")
   }
 
   // MARK: the system's settings, end to end

@@ -101,7 +101,7 @@ The checks below need a Mac with a notch.
 
 ### Measure step
 
-Build the app signed (see [Signing the app](#signing-the-app)), open it, and press Measure on the home screen (key 3), then on the built-in display at its default size:
+Build the app signed (see [Signing the app](#signing-the-app)), open it, and press Measure on the home screen (key 4), then on the built-in display at its default size:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ Build Notched signed (see [Signing the app](#signing-the-app)), open it, and pre
 | A second save keeps the first | Run it again and reach Save | The button reads Replace, above "Replaces the saved fit."; its one Return replaces the seed, and `<model>-<width>x<height>.previous.json` holds the earlier one |
 | The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
 | A session starts from it | Open the Measure step from the home screen | Its Seed section names the hand fit, and a session can start |
-| A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, and nothing is fitted |
+| A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, its filled button, which Return presses, and nothing is fitted |
 | Mode change during a fit | On each card, choose another size in System Settings > Displays, then the default size again | The fit hides and the scaled card says the fit is kept; at the default size the fit returns on the same card with the same values; nothing is saved |
 | Lid closed during a fit | On each card, close the lid with an external display attached, then open it | The fit waits with nothing saved and crashes nowhere; opening the lid returns on the same card |
 | External display during a fit | Plug in or unplug an external display mid-fit | The fit is not disturbed |
