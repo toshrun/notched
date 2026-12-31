@@ -21,9 +21,11 @@ public enum NotchSource: String, Sendable {
 /// The outline comes from the most trusted profile for the display at `measured` or better, else a published seed.
 /// Without one it is the rectangle macOS reports: `source` is `reportedGeometry`, `status` is `reported`, and no
 /// profile is made from it. A `seed` is never presented as the real outline: its `status` stays `seed`, so every
-/// result still says it is not authoritative. A seed saved on this Mac, or one among `extraProfiles`, is kept apart,
-/// in `seed`, unless `allowSeed` is true, which is the default for `builtIn`. Then it gives the outline when no
-/// measured profile exists. A caller that wants measured profiles only checks `status`.
+/// result still says it is not authoritative. Without `allowSeed`, `builtIn` never reads the seeds saved on this Mac,
+/// and a seed among `extraProfiles`, or an unpublished seed passed to `init(display:profiles:allowSeed:)`, is kept
+/// apart in `seed` and does not give the outline. With `allowSeed`, the default for `builtIn`, those seeds count, and
+/// the most trusted one gives the outline when no measured profile exists. A caller that wants measured profiles only
+/// checks `status`.
 @available(*, deprecated, message: "use ScreenShape from the Notched product; Notch is removed at 1.0")
 public struct Notch: Sendable {
   /// The display the notch is on.
