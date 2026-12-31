@@ -129,23 +129,19 @@ struct DocImageTests {
     var unmeasured = screenCornerSession(outline: roundedOutline)
     _ = unmeasured.press(.lock)
     _ = unmeasured.press(.notMeasured)
-    _ = unmeasured.press(.notMeasured)
     try writeDocImage(
       try renderOnTheCPU(ReviewCard(session: unmeasured, context: context)), "notchfit-review-unmeasured.png")
   }
 
   /// The HUD in the Screen corners stage on an outline that reports every corner rounded: the top pair moved 4 px and
-  /// set, and the bottom pair active, moved 4 px from the outline; then with no outline, asking on Return whether to
-  /// leave a pair never moved unmeasured.
+  /// set, and the bottom pair active, moved 4 px from the outline. Return asks nothing any more (decision 253.9), so
+  /// no still of a question is written.
   @MainActor private func writeScreenCorners() throws {
     var s = screenCornerSession(outline: roundedOutline)
     _ = s.press(.right)
     _ = s.press(.lock)
     _ = s.press(.right)
     try writeDocImage(try renderOnTheCPU(HUDCard(hud: s.hud)), "notchfit-screen-corners.png")
-    var asking = screenCornerSession(outline: nil)
-    _ = asking.press(.lock)
-    try writeDocImage(try renderOnTheCPU(HUDCard(hud: asking.hud)), "notchfit-screen-corners-ask.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

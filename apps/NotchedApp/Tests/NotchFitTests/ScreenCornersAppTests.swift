@@ -11,8 +11,8 @@ import Testing
 @testable import NotchFit
 
 /// A session on the Mac17,2 display's reported rectangle, with the screen outline macOS reports (or none), at the
-/// Screen corners stage unless `locks` says otherwise.
-func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, locks: Int = 3) -> FitSession {
+/// Screen corners stage, one Return from the width, unless `locks` says otherwise.
+func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, locks: Int = 1) -> FitSession {
   let start = HandFit.start(
     panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
   var s = FitSession(
@@ -22,13 +22,10 @@ func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, locks: 
   return s
 }
 
-/// `screenCornerSession(outline:)` with `pair` active: Return on each pair before it, twice where Return asks first.
+/// `screenCornerSession(outline:)` with `pair` active: Return on each pair before it.
 func screenCornerSession(outline: [ScreenCornerID: ScreenCornerOrigin]?, at pair: ScreenCornerPair) -> FitSession {
   var s = screenCornerSession(outline: outline)
-  for _ in 0..<4 where s.activeScreenCornerPair != pair {
-    _ = s.press(.lock)
-    if s.confirmingNotMeasured { _ = s.press(.lock) }
-  }
+  for _ in 0..<4 where s.activeScreenCornerPair != pair { _ = s.press(.lock) }
   return s
 }
 
@@ -60,10 +57,10 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
 
   private func states(_ s: FitSession) -> [String] { s.hud.cornerChips.map(\.state) }
 
-  @Test func theStageStripNamesTheFiveStages() {
+  @Test func theStageStripNamesTheThreeSteps() {
     let s = screenCornerSession(outline: proLikeOutline)
-    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
-    #expect(s.hud.stages.map(\.state) == [.done, .done, .done, .current, .upcoming])
+    #expect(s.hud.stages.map(\.title) == ["Notch", "Screen corners", "Save"])
+    #expect(s.hud.stages.map(\.state) == [.done, .current, .upcoming])
   }
 
   @Test func theChipsSayFittingAndNext() {
@@ -92,9 +89,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     #expect(s.hud.cornerChips.map(\.status) == [.fitted, .fitting])
     var u = screenCornerSession(outline: roundedOutline)
     _ = u.press(.notMeasured)
-    #expect(u.hud.notice?.hasPrefix("Leave these corners unmeasured?") == true)
-    _ = u.press(.notMeasured)
-    #expect(states(u) == ["left unmeasured", "fitting"])
+    #expect(u.hud.notice == nil && states(u) == ["left unmeasured", "fitting"])
   }
 
   @Test func theHUDShowsTheGoalHelpAndInset() throws {
@@ -106,7 +101,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let inset = try #require(hud.inset)
     #expect(inset.id == .topLeft && !inset.points.isEmpty)
     #expect(screenCornerSession(outline: nil).hud.goal == FitSession.screenCornersGoal)
-    #expect(screenCornerSession(outline: nil, locks: 2).hud.inset == nil)
+    #expect(screenCornerSession(outline: nil, locks: 0).hud.inset == nil)
   }
 
   /// The inset of `pair` on a display whose four corners are all rounded with radius `radius`.
@@ -336,7 +331,6 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
       _ = s.press(.right)
       _ = s.press(.lock)
       _ = s.press(.notMeasured)
-      _ = s.press(.notMeasured)
       _ = s.press(.back)
     }
     let image = try render.render(HUDCard(hud: s.hud))
@@ -516,7 +510,6 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     _ = s.press(.right)
     _ = s.press(.lock)
     _ = s.press(.notMeasured)
-    _ = s.press(.notMeasured)
     #expect(s.stage == .review)
     let rows = s.reviewRows.filter { $0.group == "Screen corners" }
     #expect(rows.map(\.label) == ["Top corners", "Bottom corners", "Screen corners"])
@@ -559,7 +552,7 @@ let squareTopLeftOutline: [ScreenCornerID: ScreenCornerOrigin] = [
     let line = try #require(view.lines.first?.lineWidth)
     #expect(line == 0.5, "1 panel px is half a point at 2×")
     _ = s.press(.back)
-    #expect(s.stage == .shoulders)
+    #expect(s.stage == .box)
     view.update(session: s)
     #expect(boxes().isEmpty, "nothing is drawn outside the stage")
   }

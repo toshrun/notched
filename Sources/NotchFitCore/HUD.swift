@@ -93,48 +93,39 @@ extension FitSession {
   ]
 
   public var hud: HUDContent {
-    // the screen corners run alone are two steps: their own and the Review
-    let sequence = screenCornersAlone ? [Stage.screenCorners, .review] : Stage.sequence(for: kind)
-    // Detail is not a step: its strip shows the Review as current
-    let position = sequence.firstIndex(of: stage) ?? sequence.firstIndex(of: .review) ?? 0
-    let stages = sequence.enumerated().map { index, s in
-      StageStep(
-        number: index + 1, title: s.title,
-        state: index < position ? .done : (index == position ? .current : .upcoming))
+    // the screen corners run alone are two steps: their own and the Review; a whole notch fit is the three steps
+    let stages: [StageStep]
+    if kind == .notch, !screenCornersAlone {
+      stages = steps
+    } else {
+      let sequence = screenCornersAlone ? [Stage.screenCorners, .review] : Stage.sequence(for: kind)
+      let position = sequence.firstIndex(of: stage) ?? 0
+      stages = sequence.enumerated().map { index, s in
+        StageStep(
+          number: index + 1, title: s.title,
+          state: index < position ? .done : (index == position ? .current : .upcoming))
+      }
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
       goal: "", misfits: [], caption: stage == .review && !screenCornersAlone ? trustCaption : "", notice: nil)
     if kind == .hole { return holeHUD(content) }
     let f = fit
-    let apart = f.sides == .apart
-    let own = f.values(of: side)
-    let sideName = side == .left ? "left side" : "right side"
     switch stage {
     case .box:
       content.keys = [
-        KeyHint(keys: "← →", action: apart ? "edge left / right" : "narrow / widen"),
+        KeyHint(keys: "← →", action: "narrow / widen"),
         KeyHint(keys: "↑ ↓", action: "shallower / deeper"),
-        KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
+        KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"),
         KeyHint(keys: "B", action: "blink"),
       ]
       content.goal = "Goal: every yellow mark visible and touching the black notch."
-      let out = side == .left ? "←" : "→"
-      let `in` = side == .left ? "→" : "←"
-      content.misfits =
-        (apart
-          ? [
-            "A mark disappears at the \(sideName)'s edge: move it out (\(out)).",
-            "A gap between mark and black at the \(sideName)'s edge: move it in (\(`in`)).",
-          ]
-          : [
-            "A mark disappears: widen (→).",
-            "A gap between mark and black: narrow (←).",
-          ])
-        + [
-          "A mark under the notch disappears: deeper (↓).",
-          "A gap under the black: shallower (↑).",
-        ]
+      content.misfits = [
+        "A mark disappears: widen (→).",
+        "A gap between mark and black: narrow (←).",
+        "A mark under the notch disappears: deeper (↓).",
+        "A gap under the black: shallower (↑).",
+      ]
       if target == .depth {
         content.target = "Depth"
         content.value = px(f.depth)
@@ -142,15 +133,6 @@ extension FitSession {
         content.pointerHint = "Pointer near the bottom · drag sets the depth, keys refine"
         content.chips = [
           HUDChip(title: "Width \(px(f.width))", selected: false), HUDChip(title: "Depth", selected: true),
-        ]
-      } else if apart {
-        content.target = "Width, \(sideName)"
-        content.value = px(f.width)
-        content.detail =
-          "edges \(Int(f.left)) and \(Int(f.right)) · the \(sideName)'s edge moves · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
-        content.pointerHint = "Pointer near a side · drag sets that side's edge, keys refine"
-        content.chips = [
-          HUDChip(title: "Width", selected: true), HUDChip(title: "Depth \(px(f.depth))", selected: false),
         ]
       } else {
         content.target = "Width, both sides"
@@ -183,8 +165,8 @@ extension FitSession {
           "A mark disappears in the corner: narrower (←) or shorter (↑).",
           "A gap between mark and black in the corner: wider (→) or taller (↓).",
         ]
-      content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
-      content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
+      content.target = "Lower corners, both"
+      content.value = "\(Int(f.cornerX)) × \(Int(f.cornerY)) px"
       content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
       content.pointerHint = "Pointer inside a lower corner · drag sets the radius, keys refine"
       content.chips = [
@@ -200,12 +182,12 @@ extension FitSession {
         "A mark disappears near the top: larger radius (→).",
         "A gap between mark and black near the top: smaller radius (←).",
       ]
-      content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
-      content.value = px(own.shoulder)
+      content.target = "Shoulders, both"
+      content.value = px(f.shoulder)
       content.detail =
-        own.shoulder == 0
+        f.shoulder == 0
         ? "minimum, 0 px · the side runs straight to the top edge"
-        : "\(shoulderKind) · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
+        : "\(shoulderKind) · minimum 0 px, maximum \(px(f.maximumShoulder))"
       content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
       content.chips = [HUDChip(title: shoulderKind.prefix(1).uppercased() + shoulderKind.dropFirst(), selected: true)]
     case .screenCorners:
@@ -217,10 +199,7 @@ extension FitSession {
     case .review:
       content.target = "Review"
       content.goal = "Goal: the values match the fit you saw; then save."
-      content.keys =
-        [KeyHint(keys: "⏎", action: "save")]
-        + (startedFromOutline ? [] : [KeyHint(keys: "D", action: Self.squarerCornersControl.lowercased())])
-        + [KeyHint(keys: "⌫", action: "back")]
+      content.keys = [KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back")]
     case .place, .size:
       break
     case .detail:
@@ -238,8 +217,8 @@ extension FitSession {
       content.chips = [HUDChip(title: "Squareness", selected: true)]
       content.keys = [
         KeyHint(keys: "← →", action: "rounder / squarer"), KeyHint(keys: "⇧", action: "0.5"),
-        KeyHint(keys: "⏎", action: "review"),
-        KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "⏎", action: "lock"),
+        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
     }
     if stage == .box {
@@ -248,19 +227,10 @@ extension FitSession {
         content.detail += " · the saved seed has its sides apart and could not be rebuilt: this start is mirrored"
       }
     }
-    if [.box, .corners, .shoulders].contains(stage) {
-      if apart {
-        content.keys += [KeyHint(keys: "S", action: "mirror"), KeyHint(keys: "⇥", action: "other side")]
-        content.chips += [
-          HUDChip(title: "Left side", selected: side == .left), HUDChip(title: "Right side", selected: side == .right),
-        ]
-      } else {
-        content.keys.append(KeyHint(keys: "S", action: "sides apart"))
-      }
+    if notchParts.contains(stage) {
+      content.keys.append(KeyHint(keys: "A", action: "adjust"))
     }
-    if confirmingNotMeasured {
-      content.notice = Self.notMeasuredQuestion + " U or ⏎ leaves them · any other key keeps fitting"
-    } else if confirmingReplace {
+    if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
     }
@@ -269,13 +239,6 @@ extension FitSession {
 }
 
 extension FitSession {
-  /// The question asked on a pair of screen corners: after U, and after Return on a pair never moved from a typical
-  /// shape.
-  public static let notMeasuredQuestion = "Leave these corners unmeasured?"
-
-  /// The label of Review's optional control that opens Detail, keyed D.
-  public static let squarerCornersControl = "Squarer corners (optional)"
-
   /// What to do in the Screen corners stage.
   public static let screenCornersGoal =
     "Goal: round each pair of screen corners to the bezel. → until both yellow lines follow the bezel all the way round; a line vanishes: ← back. Return: next pair."

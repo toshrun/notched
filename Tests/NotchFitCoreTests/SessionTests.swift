@@ -121,39 +121,54 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.target == .width)
   }
 
-  @Test func returnLocksAndBackspaceGoesBackKeepingValues() {
+  /// A walks width, lower corners, shoulders and corner shape, then the width again, each with the value it had; Next
+  /// from any part leaves the Notch step for the first rounded pair of screen corners, keeping every part's value.
+  @Test func adjustWalksTheNotchsPartsAndNextLeavesThem() {
     var s = session()
     _ = s.press(.left)
-    #expect(s.press(.lock) == .none && s.stage == .corners)
+    #expect(s.press(.adjust) == .none && s.stage == .corners && s.target == .cornerRadius)
     _ = s.press(.right, shift: true)  // circular: the linked radius
     #expect(s.fit.cornerX == 4 && s.fit.cornerY == 4)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     #expect(s.stage == .shoulders && s.target == .shoulder)
     _ = s.press(.right)
-    #expect(s.fit.shoulder == 1)
-    _ = s.press(.lock)
-    #expect(s.stage == .screenCorners)
-    lockToReview(&s)
-    _ = s.press(.back)
-    #expect(s.stage == .screenCorners)
-    for _ in 0..<2 { _ = s.press(.back) }
-    #expect(s.stage == .shoulders && s.fit.shoulder == 1)
-    _ = s.press(.back)
-    _ = s.press(.back)
-    #expect(s.stage == .box && s.fit.width == 368 && s.fit.cornerX == 4)
+    _ = s.press(.adjust)
+    #expect(s.stage == .detail && s.target == .squareness)
+    _ = s.press(.adjust)
+    #expect(s.stage == .box && s.target == .width)
+    #expect(s.fit.width == 368 && s.fit.cornerX == 4 && s.fit.shoulder == 1, "each part keeps its value")
+    for parts in 0..<4 {
+      var t = session()
+      for _ in 0..<parts { _ = t.press(.adjust) }
+      #expect(t.press(.lock) == .none && t.stage == .screenCorners && t.activeScreenCornerPair == .top, "\(parts)")
+    }
   }
 
-  @Test func backspaceInBoxResetsToTheStart() {
+  /// Back goes to the part before, and on the width, where no part lies before, opens the card that asks before
+  /// leaving, with the fit as it was.
+  @Test func backStepsThroughThePartsAndAsksOnTheWidth() {
     var s = session()
     _ = s.press(.left, shift: true)
-    _ = s.press(.down)
+    for _ in 0..<3 { _ = s.press(.adjust) }
+    #expect(s.stage == .detail)
+    for expected in [Stage.shoulders, .corners, .box] {
+      #expect(s.press(.back) == .none && s.stage == expected && !s.confirmingCancel)
+    }
+    let onTheWidth = s
+    #expect(s.press(.back) == .none && s.confirmingCancel && s.stage == .box)
+    #expect(s.fit == onTheWidth.fit && s.fit.width == 362, "Back on the width changes no value")
+    _ = s.press(.lock)
+    lockToReview(&s)
+    #expect(s.press(.back) == .none && s.stage == .screenCorners && s.activeScreenCornerPair == .bottom)
     _ = s.press(.back)
-    #expect(s.stage == .box && s.fit.width == 370 && s.fit.depth == 64)
+    #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
+    _ = s.press(.back)
+    #expect(s.stage == .box && s.target == .width, "from Screen corners Back goes to the width")
   }
 
   @Test func cornersCircularOrElliptical() {
     var s = session()
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.down, shift: true)  // circular: any arrow moves the linked radius
     #expect(s.fit.cornerX == 4 && s.fit.cornerY == 4 && s.target == .cornerRadius)
     _ = s.press(.toggleCorners)
@@ -167,8 +182,8 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
 
   @Test func shouldersStopAtZero() {
     var s = session()
-    _ = s.press(.lock)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
+    _ = s.press(.adjust)
     _ = s.press(.left)
     #expect(s.fit.shoulder == 0)
     #expect(s.press(.up) == .none && s.fit.shoulder == 0)  // no vertical key in this stage
@@ -180,12 +195,11 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.press(.escape) == .close)
   }
 
-  /// Behind the open card no key but its three does anything, in every stage of both fits and with the sides apart:
-  /// the session stays equal to what it was when the card opened. With no card open each of those keys but `other`
+  /// Behind the open card no key but its three does anything, in every stage of both fits: the session stays equal to
+  /// what it was when the card opened, and F asks for no Finder. With no card open each of those keys but `other` and F
   /// changes one of the sessions, so behind the card it is the card that holds it.
   @Test func theCardHoldsEveryKeyButItsThreeInEveryStage() {
-    let sessions =
-      stagedSessions().map { (name: $0.name, made: $0.make()) } + [(name: "box, sides apart", made: sidesApart())]
+    let sessions = stagedSessions().map { (name: $0.name, made: $0.make()) }
     func sessionsChanged(by key: FitKey) -> [String] {
       sessions.filter {
         var s = $0.made
@@ -194,12 +208,13 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
       }.map(\.name)
     }
     for (key, name) in [
-      (FitKey.refine, "review"), (.toggleCorners, "corners"), (.toggleCorners, "size"), (.nextSide, "box, sides apart"),
+      (FitKey.adjust, "box"), (.toggleCorners, "corners"), (.toggleCorners, "size"), (.notMeasured, "screen corners"),
     ] {
       #expect(sessionsChanged(by: key).contains(name), "with no card open \(key) acts in \(name)")
     }
     for key in everyKeyButTheQuitCardsThree {
-      #expect(key == .other || !sessionsChanged(by: key).isEmpty, "\(key) acts in none of these sessions")
+      #expect(
+        [.other, .finder].contains(key) || !sessionsChanged(by: key).isEmpty, "\(key) acts in none of these sessions")
       for (name, made) in sessions {
         var s = made
         #expect(s.press(.escape) == .none && s.confirmingCancel, "\(name)")
@@ -212,7 +227,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
 
   @Test func returnOnTheCardKeepsFitting() {
     var s = session()
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.left)
     _ = s.press(.escape)
     #expect(s.press(.lock) == .none && !s.confirmingCancel)
@@ -238,8 +253,7 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     for entry in staged {
       #expect(entry.session.stage == entry.stage, "\(entry.name) is in \(entry.session.stage)")
     }
-    // Detail is no step of the sequence: it is opened from the Review
-    #expect(staged.filter { $0.session.kind == .notch }.map(\.stage) == Stage.sequence(for: .notch) + [.detail])
+    #expect(staged.filter { $0.session.kind == .notch }.map(\.stage) == Stage.sequence(for: .notch))
     #expect(staged.filter { $0.session.kind == .hole }.map(\.stage) == Stage.sequence(for: .hole))
     #expect(Set(staged.map(\.stage)) == Set(Stage.allCases))
   }
@@ -281,14 +295,18 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
   }
 
   /// Through the keys the Review's question is closed before `startOver()` runs, so only a call of `startOver()` itself
-  /// finds it open. Left open, it would let the next Review's first Return replace the seed unasked.
+  /// finds it open. Left open, it would let the next Review's first Return replace the seed unasked. Only the screen
+  /// corners run alone, of a notch fit, ask.
   @Test func startOverClosesTheReviewsReplaceQuestion() {
-    var s = stagedStart()
+    var alone = stagedStart()
+    alone.start(at: .screenCorners)
+    let made = alone
+    var s = alone
     lockToReview(&s)
     #expect(s.press(.lock) == .none && s.confirmingReplace, "the Review asks before replacing the seed")
     s.startOver()
     #expect(!s.confirmingReplace, "the Review's question is still open")
-    #expect(s == stagedStart())
+    #expect(s == made)
   }
 
   @Test func returnInReviewSaves() {
@@ -299,15 +317,11 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.press(.lock) == .save)
   }
 
-  @Test func aSecondReturnConfirmsReplacingASeed() {
+  /// The Save card says Replace before the press, so a whole notch fit's first Return replaces the saved seed.
+  @Test func theFirstReturnOnSaveReplacesASeed() {
     var s = session(replaces: true)
     lockToReview(&s)
-    #expect(s.press(.lock) == .none && s.confirmingReplace)
-    #expect(s.press(.back) == .none && !s.confirmingReplace && s.stage == .screenCorners)
-    _ = s.press(.right)
-    _ = s.press(.lock)
-    _ = s.press(.lock)
-    #expect(s.press(.lock) == .save)
+    #expect(s.press(.lock) == .save && !s.confirmingReplace)
   }
 
   @Test func blinkToggles() {
@@ -372,28 +386,40 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
 }
 
 @Suite struct DetailStageTests {
-  private func review() -> FitSession {
+  private func start() -> FitSession {
     let start = HandFit.start(
       panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
-    var s = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
+    return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
+  }
+
+  private func review() -> FitSession {
+    var s = start()
     lockToReview(&s)
     return s
   }
 
-  @Test func detailIsReachedFromReviewOnly() {
-    var s = review()
-    #expect(s.press(.refine) == .none && s.stage == .detail && s.target == .squareness)
+  /// The corner shape part, reached by A from the width.
+  private func cornerShape() -> FitSession {
+    var s = start()
+    for _ in 0..<3 { _ = s.press(.adjust) }
+    return s
+  }
+
+  @Test func cornerShapeIsTheLastPartAndAdjustActsInTheNotchStepOnly() {
+    var s = cornerShape()
+    #expect(s.stage == .detail && s.target == .squareness)
     _ = s.press(.back)
-    #expect(s.stage == .review)
-    var early = FitSession(
-      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: s.start, replacesSeed: false)
-    _ = early.press(.refine)
-    #expect(early.stage == .box)
+    #expect(s.stage == .shoulders)
+    var review = review()
+    let before = review
+    #expect(review.press(.adjust) == .none && review == before, "A does nothing on Save")
+    _ = review.press(.back)
+    let pair = review
+    #expect(review.press(.adjust) == .none && review == pair, "A does nothing on Screen corners")
   }
 
   @Test func arrowsSetTheSquarenessInTenthsWithinItsRange() {
-    var s = review()
-    _ = s.press(.refine)
+    var s = cornerShape()
     _ = s.press(.right)
     #expect(s.fit.exponent == 2.1)
     _ = s.press(.right, shift: true)
@@ -403,14 +429,13 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.fit.exponent == 2.0, "round is the minimum")
     for _ in 0..<100 { _ = s.press(.right, shift: true) }
     #expect(s.fit.exponent == 8.0, "the schema's largest")
-    #expect(s.hud.value == "8.0" && s.hud.stages.last?.state == .current)
+    #expect(s.hud.value == "8.0" && s.hud.stages.first?.state == .current)
   }
 
-  @Test func returnGoesBackToReviewAndThenSaves() {
-    var s = review()
-    _ = s.press(.refine)
-    #expect(s.press(.lock) == .none && s.stage == .review)
-    #expect(s.press(.lock) == .save)
+  @Test func returnGoesOnToTheScreenCornersKeepingTheShape() {
+    var s = cornerShape()
+    _ = s.press(.right)
+    #expect(s.press(.lock) == .none && s.stage == .screenCorners && s.fit.exponent == 2.1)
   }
 
   @Test func pointerZonesAreInertInDetail() {
@@ -463,15 +488,8 @@ private func stagedStart() -> FitSession {
   return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
 }
 
-/// The staged start with its sides set apart in Box, where Tab changes the side the keys move.
-private func sidesApart() -> FitSession {
-  var s = stagedStart()
-  _ = s.press(.sides)
-  return s
-}
-
 /// A session in each stage of a notch fit and a hole fit, with the stage it must be in, made afresh by each closure.
-/// The Screen corners one has its first corner nudged and fitted and its second in turn.
+/// The Screen corners one has its top pair nudged and fitted and the bottom pair in turn.
 private func stagedSessions() -> [(name: String, stage: Stage, make: () -> FitSession)] {
   func after(_ keys: [FitKey]) -> () -> FitSession {
     {
@@ -490,9 +508,10 @@ private func stagedSessions() -> [(name: String, stage: Stage, make: () -> FitSe
     }
   }
   return [
-    ("box", .box, after([])), ("corners", .corners, after([.lock])), ("shoulders", .shoulders, after([.lock, .lock])),
-    ("screen corners", .screenCorners, after([.lock, .lock, .lock, .right, .lock])), ("review", .review, review()),
-    ("detail", .detail, review(then: [.refine])), ("place", .place, after([.mode])),
+    ("box", .box, after([])), ("corners", .corners, after([.adjust])),
+    ("shoulders", .shoulders, after([.adjust, .adjust])), ("detail", .detail, after([.adjust, .adjust, .adjust])),
+    ("screen corners", .screenCorners, after([.lock, .right, .lock])), ("review", .review, review()),
+    ("place", .place, after([.mode])),
     ("size", .size, after([.mode, .lock])), ("hole review", .review, after([.mode, .lock, .lock])),
   ]
 }

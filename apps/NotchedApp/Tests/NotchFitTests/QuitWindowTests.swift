@@ -24,7 +24,7 @@ private func session() -> FitSession {
 private func edited() -> FitSession {
   var s = session()
   _ = s.press(.left)
-  _ = s.press(.lock)
+  _ = s.press(.adjust)
   return s
 }
 

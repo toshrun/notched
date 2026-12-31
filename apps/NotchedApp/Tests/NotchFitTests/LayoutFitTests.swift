@@ -29,8 +29,13 @@ private func replacing(outline: [ScreenCornerID: ScreenCornerOrigin]?) -> FitSes
     screenOutline: outline)
 }
 
-/// Presses Return until the stage is `stage`, a nudge first on each screen corner, which Return fits without a question.
+/// Presses A until the stage is `stage`, a part of the Notch step; or Return, a nudge first on each screen corner, so
+/// Return confirms it.
 private func advance(_ s: inout FitSession, to stage: Stage) {
+  if s.notchParts.contains(stage) {
+    for _ in 0..<4 where s.stage != stage { _ = s.press(.adjust) }
+    return
+  }
   for _ in 0..<30 where s.stage != stage {
     if s.stage == .screenCorners { _ = s.press(.right) }
     _ = s.press(.lock)
@@ -57,40 +62,26 @@ func everyCard() -> [(name: String, session: FitSession)] {
     var corners = replacing(outline: outline)
     advance(&corners, to: .screenCorners)
     add("screen corners \(tag)", corners)
-    var question = corners
-    _ = question.press(.notMeasured)
-    add("screen corners asking U \(tag)", question)
-    var returnAsks = corners
-    if outline == nil { _ = returnAsks.press(.lock) }
-    add("screen corners asking Return \(tag)", returnAsks)
-    // one corner fitted, one left unmeasured, the active one and one waiting: the longest chip words together
+    // one corner fitted and the active one: the longest chip words together
     var mixed = corners
     _ = mixed.press(.right)
     _ = mixed.press(.lock)
-    _ = mixed.press(.notMeasured)
-    _ = mixed.press(.notMeasured)
     add("screen corners mixed \(tag)", mixed)
     var review = replacing(outline: outline)
     advance(&review, to: .review)
     add("review \(tag)", review)
-    var replace = review
-    _ = replace.press(.lock)
-    add("review replace \(tag)", replace)
     var unmeasured = replacing(outline: outline)
     advance(&unmeasured, to: .screenCorners)
     for _ in 0..<8 where unmeasured.stage == .screenCorners { _ = unmeasured.press(.lock) }
     add("review unmeasured \(tag)", unmeasured)
-    var detail = review
-    _ = detail.press(.refine)
+    var detail = replacing(outline: outline)
+    advance(&detail, to: .detail)
     add("detail \(tag)", detail)
     // the screen corners run alone: its HUD has no Backspace on the first corner, and its Review saves the corners and
     // asks before Home
     var alone = replacing(outline: outline)
     alone.start(at: .screenCorners)
     add("screen corners alone \(tag)", alone)
-    var aloneQuestion = alone
-    _ = aloneQuestion.press(.notMeasured)
-    add("screen corners alone asking U \(tag)", aloneQuestion)
     var aloneReview = alone
     advance(&aloneReview, to: .review)
     add("review alone \(tag)", aloneReview)

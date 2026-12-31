@@ -196,11 +196,10 @@ private let runKeys: [(FitKey, Bool)] = [
     #expect(all.bottomLeft == .superellipse(radius: 64, exponent: 4) && all.bottomRight == all.bottomLeft)
   }
 
-  @Test func uThenULeavesBothCornersOut() throws {
+  @Test func uLeavesBothCornersOut() throws {
     var s = alone(four)
     _ = s.press(.right)
     _ = s.press(.lock)
-    _ = s.press(.notMeasured)
     _ = s.press(.notMeasured)
     #expect(s.stage == .review && s.screenCornerState(.bottom) == .notMeasured)
     let corners = try #require(s.savedPanel?.corners)
@@ -210,13 +209,13 @@ private let runKeys: [(FitKey, Bool)] = [
 
   @Test func backspaceGoesToThePreviousPairAndFromTheReviewToTheLast() {
     var s = session(outline: four)
-    for _ in 0..<3 { _ = s.press(.lock) }
+    _ = s.press(.lock)
     _ = s.press(.lock)
     #expect(s.activeScreenCornerPair == .bottom)
     _ = s.press(.back)
     #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     _ = s.press(.back)
-    #expect(s.stage == .shoulders)
+    #expect(s.stage == .box)
     var r = alone(four)
     _ = r.press(.lock)
     _ = r.press(.lock)
@@ -229,13 +228,12 @@ private let runKeys: [(FitKey, Bool)] = [
     #expect(r.stage == .screenCorners && r.activeScreenCornerPair == .top, "run alone, Backspace stops here")
   }
 
-  @Test func returnOnATypicalPairNeverMovedAsksForBothCorners() {
+  @Test func returnOnATypicalPairNeverMovedLeavesBothCornersOut() {
     var s = alone(nil)
     _ = s.press(.lock)
-    #expect(s.confirmingNotMeasured && s.hud.notice?.hasPrefix(FitSession.notMeasuredQuestion) == true)
-    #expect(FitSession.notMeasuredQuestion == "Leave these corners unmeasured?")
-    _ = s.press(.lock)
+    #expect(s.hud.notice == nil)
     #expect(s.screenCornerState(.top) == .notMeasured && s.activeScreenCornerPair == .bottom)
+    #expect(s.savedPanel == nil, "nothing confirmed: no corner is written")
   }
 
   @Test func theStageNamesItsPairStepAndKeys() {
@@ -273,7 +271,6 @@ private let runKeys: [(FitKey, Bool)] = [
     #expect(s.screenCornersDrawn == [.topLeft, .topRight, .bottomRight, .bottomLeft])
     var u = alone(sides(superellipse(64), superellipse(64)))
     _ = u.press(.notMeasured)
-    _ = u.press(.notMeasured)
     #expect(u.screenCornersDrawn == [.bottomRight, .bottomLeft], "a pair left unmeasured is not drawn")
     // both lines are in the picture: the right corner's too
     let window = PixelRect(x: panelWidth - 120, y: 0, width: 120, height: 120)
@@ -289,7 +286,7 @@ private let runKeys: [(FitKey, Bool)] = [
     var s = session(outline: square)
     let started = s.start(at: .screenCorners)
     #expect(!started)
-    for _ in 0..<3 { _ = s.press(.lock) }
+    _ = s.press(.lock)
     #expect(s.stage == .review && s.screenCornerGuides.isEmpty && s.screenCornersDrawn.isEmpty)
     #expect(s.savedPanel == nil)
     #expect(s.reviewRows.filter { $0.pair != nil }.map(\.value) == ["square", "square"])

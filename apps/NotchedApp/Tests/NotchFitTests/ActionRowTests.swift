@@ -69,32 +69,24 @@ private func screenCorners(of fits: BezelPathFits) -> [ScreenCornerID: ScreenCor
 }
 
 /// A card in a state that makes it tall on the test display: a question open, the most rows, the longest lines. Each is
-/// drawn at or near the fit the display starts with. The tallest card NotchFit reaches there is
-/// `reviewApartReplacing`: 823 pt tall, it ends 889 pt down the window. No case pushes a value far from
-/// its start, which can make a card taller still: each px of notch depth lowers a Review's foot by 1.4 pt.
+/// drawn at or near the fit the display starts with. No case pushes a value far from its start, which can make a card
+/// taller still: each px of notch depth lowers a Review's foot by 1.4 pt.
 enum TallCard: String, CaseIterable, Sendable {
-  /// The Review of a hand fit with a seed to replace, after the first Return: its question is open.
+  /// The Review of a hand fit with a seed to replace, which says so before its one press.
   case reviewReplacing = "review-replacing"
-  /// The same Review with the sides set apart in Box, which gives each side its own corner and shoulder rows.
-  case reviewApartReplacing = "review-apart-replacing"
   /// The Review of a fit that started from the display outline, on the corners a Pro-like panel reports.
   case reviewFromTheOutline = "review-from-the-outline"
-  /// The Review of a fit that started from the display outline because the seed file to replace gave no fit, with the
-  /// sides set apart in Box and its question open. Its screen corners are the ones the display reports, whose
-  /// exponents have decimals and wrap in the value's column.
-  case reviewFromTheOutlineApartReplacing = "review-from-the-outline-apart-replacing"
-  /// The Review of a seed saved from the display outline and opened again, with its question open.
+  /// The Review of a fit that started from the display outline because the seed file to replace gave no fit. Its
+  /// screen corners are the ones the display reports, whose exponents have decimals and wrap in the value's column.
+  case reviewFromTheOutlineReplacing = "review-from-the-outline-replacing"
+  /// The Review of a seed saved from the display outline and opened again, with a seed to replace.
   case reviewOfAnOutlineSeedReplacing = "review-outline-seed-replacing"
-  /// The same Review with the sides set apart in Box.
-  case reviewOfAnOutlineSeedApartReplacing = "review-outline-seed-apart-replacing"
-  /// The Review listing a square, a fitted, a not measured, and a from macOS screen corner, with its question open.
+  /// The Review listing a fitted and a not measured screen corner, with a seed to replace.
   case reviewOfMixedCorners = "review-mixed-corners"
   /// The Review of a hole fit with a hole file to replace, after the first Return.
   case holeReviewReplacing = "hole-review-replacing"
-  /// The Screen corners card with the U question open.
-  case screenCornersAsking = "screen-corners-asking"
-  /// The Box card with the longest lines it shows: an unread seed, and the sides apart.
-  case boxUnreadApart = "box-unread-apart"
+  /// The Box card with the longest lines it shows: an unread seed.
+  case boxUnread = "box-unread"
   /// The same Box card carrying the longest notice any stage shows.
   case boxWithTheLongestNotice = "box-longest-notice"
 }
@@ -110,19 +102,23 @@ enum TallCard: String, CaseIterable, Sendable {
     return s
   }
 
-  /// The Review after its first Return, which asks before it replaces the seed or the hole file.
+  /// The Review with a file to replace: a whole notch fit's says Replace before its one press; a hole fit's, and the
+  /// screen corners run alone's, ask after their first Return.
   private func replacing(_ s: FitSession) throws -> FitSession {
     var s = review(s)
-    #expect(s.stage == .review && s.press(.lock) == .none)
-    try #require(s.confirmingReplace && s.hud.notice != nil)
+    if s.kind == .hole || s.screenCornersAlone {
+      #expect(s.stage == .review && s.press(.lock) == .none)
+      try #require(s.confirmingReplace && s.hud.notice != nil)
+    } else {
+      try #require(s.stage == .review && s.replacesSeed)
+    }
     return s
   }
 
-  /// The Box stage of a seed that could not be rebuilt, with the sides set apart.
-  private func boxUnreadApart() throws -> FitSession {
-    var s = session(replaces: true, unread: true)
-    _ = s.press(.sides)
-    try #require(s.stage == .box && s.fit.sides == .apart && s.hud.detail.contains("could not be rebuilt"))
+  /// The Box stage of a seed that could not be rebuilt.
+  private func boxUnread() throws -> FitSession {
+    let s = session(replaces: true, unread: true)
+    try #require(s.stage == .box && s.hud.detail.contains("could not be rebuilt"))
     return s
   }
 
@@ -132,24 +128,17 @@ enum TallCard: String, CaseIterable, Sendable {
     case .reviewReplacing:
       let s = try replacing(render.staged(.review))
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewApartReplacing:
-      var s = session(replaces: true)
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart && !s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
     case .reviewFromTheOutline:
       let seed = try outlineSeed()
       let s = review(session(start: seed.fit, outlineSource: seed.source, screenOutline: proLikeOutline))
       try #require(s.stage == .review && s.startedFromOutline)
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewFromTheOutlineApartReplacing:
+    case .reviewFromTheOutlineReplacing:
       let seed = try outlineSeed()
-      var s = session(
-        start: seed.fit, replaces: true, outlineSource: seed.source, screenOutline: screenCorners(of: seed.source.fits))
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart)
+      let s = try replacing(
+        session(
+          start: seed.fit, replaces: true, outlineSource: seed.source,
+          screenOutline: screenCorners(of: seed.source.fits)))
       try #require(s.startedFromOutline && !s.startedFromSeed)
       let reported = s.reviewRows.filter { $0.cornerState == .fromMacOS }.map(\.value)
       // the top pair as macOS reports it, in whole px; the bottom pair is square
@@ -160,17 +149,9 @@ enum TallCard: String, CaseIterable, Sendable {
       let s = try replacing(session(start: seed.fit, replaces: true, fromSeed: true, outlineSource: seed.source))
       try #require(s.startedFromOutline)
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewOfAnOutlineSeedApartReplacing:
-      let seed = try outlineSeed()
-      var s = session(start: seed.fit, replaces: true, fromSeed: true, outlineSource: seed.source)
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart)
-      try #require(s.startedFromSeed && s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
     case .reviewOfMixedCorners:
       var s = session(replaces: true, screenOutline: squareTopLeftOutline)
-      for key in [FitKey.lock, .lock, .lock, .right, .lock, .notMeasured, .notMeasured] { _ = s.press(key) }
+      for key in [FitKey.lock, .right, .lock, .notMeasured] { _ = s.press(key) }
       s = try replacing(s)
       try #require(s.reviewRows.compactMap(\.cornerState) == [.fitted, .notMeasured])
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
@@ -180,23 +161,18 @@ enum TallCard: String, CaseIterable, Sendable {
       s = try replacing(s)
       try #require(s.kind == .hole)
       return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .screenCornersAsking:
-      var s = screenCornerSession(outline: roundedOutline)
-      _ = s.press(.notMeasured)
-      try #require(s.stage == .screenCorners && s.hud.notice?.hasPrefix(FitSession.notMeasuredQuestion) == true)
-      return (s, try render.render(HUDCard(hud: s.hud)))
-    case .boxUnreadApart:
-      let s = try boxUnreadApart()
+    case .boxUnread:
+      let s = try boxUnread()
       return (s, try render.render(HUDCard(hud: s.hud)))
     case .boxWithTheLongestNotice:
-      let s = try boxUnreadApart()
+      let s = try boxUnread()
       // no key opens a notice in Box, so the longest one a stage shows is set on its content
       var hole = session(replacesHoleFile: true)
       _ = hole.press(.mode)
-      let notices = try [
-        FitSession.notMeasuredQuestion, replacing(render.staged(.review)).hud.notice, replacing(hole).hud.notice,
-      ].compactMap { $0 }
-      try #require(notices.count == 3)
+      var alone = session(replaces: true, screenOutline: roundedOutline)
+      alone.start(at: .screenCorners)
+      let notices = try [replacing(alone).hud.notice, replacing(hole).hud.notice].compactMap { $0 }
+      try #require(notices.count == 2)
       var hud = s.hud
       hud.notice = notices.max { $0.count < $1.count }
       return (s, try render.render(HUDCard(hud: hud)))

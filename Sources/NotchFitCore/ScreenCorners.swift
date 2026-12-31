@@ -263,9 +263,9 @@ extension FitSession {
     }
   }
 
-  /// Whether Return on the active pair asks first: a pair with no macOS outline to start from that was never moved or
+  /// Whether Return leaves the active pair out: a pair with no macOS outline to start from that was never moved or
   /// confirmed is still the typical shape, nobody's measurement.
-  var returnAsksBeforeFitting: Bool {
+  var returnLeavesPairOut: Bool {
     let p = screenCornerPair(activeScreenCornerPair)
     guard case .reported(let corner) = p.start else { return false }
     return screenOutline == nil && p.radius == Int(corner.radius) && p.decision != .confirmed
@@ -505,7 +505,7 @@ extension FitSession {
     advanceScreenCornerPair()
   }
 
-  /// The question was answered yes: the active pair stays not measured; on as after ↩.
+  /// U, or ↩ on a typical pair nobody moved: the active pair stays not measured; on as after ↩.
   mutating func leaveScreenCornerPairNotMeasured() {
     setScreenCornerPair(activeScreenCornerPair) { $0.decision = .notMeasured }
     advanceScreenCornerPair()

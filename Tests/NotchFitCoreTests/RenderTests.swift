@@ -73,23 +73,23 @@ import Testing
     let h = session().hud
     #expect(h.target == "Width, both sides" && h.value == "370 px" && h.step == "1 px a side")
     #expect(h.detail == "start: reported width, recentred · edges 1327 and 1697")
-    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming, .upcoming, .upcoming])
+    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming])
     #expect(h.caption.isEmpty)
     #expect(h.keys.first == KeyHint(keys: "← →", action: "narrow / widen"))
   }
 
-  /// A session at each stage of both fits: Box to Detail, then Place, Size, and Review of a hole.
+  /// A session at each stage of both fits: the four parts of the Notch step, Screen corners and Review, then Place,
+  /// Size, and Review of a hole.
   private func everyStage() -> [FitSession] {
     var out: [FitSession] = []
     var s = session()
     for _ in 0..<4 {
       out.append(s)
-      _ = s.press(.lock)
+      _ = s.press(.adjust)
     }
-    // Screen corners: a corner takes a Return, or two when it was never adjusted and the question is asked
-    for _ in 0..<8 where s.stage == .screenCorners { _ = s.press(.lock) }
+    _ = s.press(.lock)
     out.append(s)
-    _ = s.press(.refine)
+    lockToReview(&s)
     out.append(s)
     var hole = session()
     _ = hole.press(.mode)
@@ -156,11 +156,11 @@ import Testing
 
   @Test func cornersSayCircularOrElliptical() {
     var s = session()
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.right, shift: true)
     var h = s.hud
     #expect(h.target == "Lower corners, both" && h.value == "4 × 4 px" && h.chips.map(\.selected) == [true, false])
-    #expect(h.stages.map(\.state) == [.done, .current, .upcoming, .upcoming, .upcoming])
+    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming], "the lower corners are part of the Notch step")
     _ = s.press(.toggleCorners)
     h = s.hud
     #expect(h.chips.map(\.selected) == [false, true] && h.keys.contains(KeyHint(keys: "E", action: "circular")))
@@ -168,8 +168,8 @@ import Testing
 
   @Test func shouldersSayWhenAtTheMinimum() {
     var s = session()
-    _ = s.press(.lock)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
+    _ = s.press(.adjust)
     #expect(s.hud.value == "0 px" && s.hud.detail.hasPrefix("minimum, 0 px"))
     _ = s.press(.right)
     #expect(s.hud.value == "1 px" && !s.hud.detail.hasPrefix("minimum"))
@@ -180,8 +180,13 @@ import Testing
     #expect(s.hud.notice == nil)
     #expect(s.hud.actions == FitSession.actions)
     lockToReview(&s)
-    _ = s.press(.lock)
-    #expect(s.hud.notice?.contains("replaces it") == true)
+    #expect(s.hud.notice == nil, "a whole fit's Save asks nothing: its button says Replace")
+    // the screen corners run alone still ask before replacing the seed
+    var alone = session()
+    alone.start(at: .screenCorners)
+    lockToReview(&alone)
+    _ = alone.press(.lock)
+    #expect(alone.hud.notice?.contains("replaces it") == true)
   }
 
   @Test func neitherTheHUDNorTheReviewMentionASide() {
@@ -202,9 +207,9 @@ import Testing
   @Test func reviewListsTheFitAndWhatItStartedFrom() {
     var s = session()
     _ = s.press(.left)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.right, shift: true)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.right, shift: true)
     let rows = Dictionary(uniqueKeysWithValues: s.reviewRows.map { ($0.label, $0) })
     #expect(rows["Width"]?.value == "368 px")
@@ -287,14 +292,17 @@ import Testing
     var hole = notch
     _ = hole.press(.mode)
     var huds: [HUDContent] = []
-    for _ in 0..<4 {
+    // width, lower corners and shoulders, Screen corners, Review, then the corner shape
+    for _ in 0..<3 {
       huds.append(notch.hud)
-      _ = notch.press(.lock)
+      _ = notch.press(.adjust)
     }
-    for _ in 0..<8 where notch.stage == .screenCorners { _ = notch.press(.lock) }
+    let cornerShape = notch.hud
+    _ = notch.press(.lock)
     huds.append(notch.hud)
-    _ = notch.press(.refine)
+    lockToReview(&notch)
     huds.append(notch.hud)
+    huds.append(cornerShape)
     for _ in 0..<2 {
       huds.append(hole.hud)
       _ = hole.press(.lock)

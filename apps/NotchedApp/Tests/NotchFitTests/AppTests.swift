@@ -159,21 +159,21 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     return try count(part, near: Self.fitLine, tolerance: Self.accentTolerance)
   }
 
-  /// Steps a session to `stage` with a few edits, as a person would.
+  /// Steps a session to `stage` with a few edits, as a person would: A through the parts of the Notch step, a nudge
+  /// on the lower corners and the shoulders, then Return, a nudge on each screen corner pair so Return confirms it.
   func staged(_ stage: Stage, unread: Bool = false) -> FitSession {
     var s = session(replaces: true, unread: unread)
     _ = s.press(.left)
-    if stage == .detail {
-      for _ in 0..<12 where s.stage != .review { _ = s.press(.lock) }
-      _ = s.press(.refine)
-      return s
+    for _ in 0..<2 where s.stage != stage {
+      _ = s.press(.adjust)
+      _ = s.press(.right, shift: true)
     }
-    while s.stage != stage {
-      _ = s.press(.lock)
-      if s.stage == .corners { _ = s.press(.right, shift: true) }
-      if s.stage == .shoulders { _ = s.press(.right, shift: true) }
-      // a nudged corner needs no question on Return
+    if stage == .detail { _ = s.press(.adjust) }
+    if s.stage == stage { return s }
+    _ = s.press(.lock)
+    for _ in 0..<4 where s.stage != stage {
       if s.stage == .screenCorners { _ = s.press(.right) }
+      _ = s.press(.lock)
     }
     return s
   }
@@ -226,14 +226,14 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     try snapshot(image, "notchfit-quit-card.png")
   }
 
-  /// Every stage name is drawn in full: the strip's natural width, with every title at its own width, fits the HUD.
+  /// Every step name is drawn in full: the strip's natural width, with every title at its own width, fits the HUD. A
+  /// notch fit's strip is its three steps; a hole fit's its three stages.
   @Test(arguments: [FitKind.notch, .hole])
   @MainActor func everyStageTabFitsTheHUDWidth(_ kind: FitKind) {
-    for current in Stage.sequence(for: kind) {
-      let sequence = Stage.sequence(for: kind)
-      let at = sequence.firstIndex(of: current)!
-      let steps = sequence.enumerated().map {
-        StageStep(number: $0 + 1, title: $1.title, state: $0 < at ? .done : ($0 == at ? .current : .upcoming))
+    let titles = kind == .notch ? FitStep.allCases.map(\.title) : Stage.sequence(for: .hole).map(\.title)
+    for (at, current) in titles.enumerated() {
+      let steps = titles.enumerated().map {
+        StageStep(number: $0 + 1, title: $1, state: $0 < at ? .done : ($0 == at ? .current : .upcoming))
       }
       let host = NSHostingView(rootView: StageStrip(stages: steps).fixedSize())
       #expect(host.fittingSize.width <= HUDCard.width - 32, "\(kind) at \(current): \(host.fittingSize.width) pt")

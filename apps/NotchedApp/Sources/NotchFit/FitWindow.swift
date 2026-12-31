@@ -45,9 +45,11 @@ final class FitWindowController {
   private(set) var isPaused = false
   /// The observers `observeScreenChanges()` adds, each with its centre, removed by `close()`.
   private(set) var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
-  /// Called with the profile's session when Return saves, and when the fit closes without saving.
+  /// Called with the profile's session when Return saves, when the fit closes without saving, and when F on Save asks
+  /// for the saved file, or the seeds folder, in Finder.
   var onSave: (FitSession) -> Void = { _ in }
   var onClose: () -> Void = {}
+  var onReveal: () -> Void = {}
 
   init(display: DisplayFacts, model: FitModel) {
     self.model = model
@@ -211,13 +213,12 @@ final class FitWindowController {
     case 36, 76: return .lock
     case 51, 117: return .back
     case 53: return .escape
-    case 48: return .nextSide
     default:
       switch event.charactersIgnoringModifiers?.lowercased() {
+      case "a": return .adjust
       case "e": return .toggleCorners
       case "b": return .blink
-      case "d": return .refine
-      case "s": return .sides
+      case "f": return .finder
       case "h": return .mode
       case "r": return .startOver
       case "u": return .notMeasured
@@ -232,6 +233,7 @@ final class FitWindowController {
     case .none: break
     case .save: onSave(model.session)
     case .close: onClose()
+    case .reveal: onReveal()
     }
   }
 

@@ -77,26 +77,30 @@ import Testing
 
   // MARK: the stages
 
-  @Test func theDetailStageGoesWhenTheCornersComeFromTheOutline() throws {
+  /// A walks width, lower corners and shoulders, and back to the width: no corner shape part.
+  @Test func theCornerShapeGoesWhenTheCornersComeFromTheOutline() throws {
     let o = try Self.outline()
     var s = Self.session(o)
     #expect(s.startedFromOutline)
-    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
-    fitToReview(&s)
-    #expect(s.stage == .review)
-    #expect(s.press(.refine) == .none && s.stage == .review, "D does nothing in Review")
+    #expect(s.hud.stages.map(\.title) == ["Notch", "Screen corners", "Save"])
+    var parts: [Stage] = []
+    for _ in 0..<4 {
+      parts.append(s.stage)
+      _ = s.press(.adjust)
+    }
+    #expect(parts == [.box, .corners, .shoulders, .box] && s.notchParts == [.box, .corners, .shoulders])
     #expect(!s.hud.keys.contains { $0.keys == "D" })
+    fitToReview(&s)
     #expect(s.press(.lock) == .save)
   }
 
-  @Test func theDetailStageStaysReachableWhenThereIsNoOutline() throws {
+  @Test func theCornerShapeStaysReachableWhenThereIsNoOutline() throws {
     let o = try Self.outline()
     var s = Self.session(o, source: false)
     #expect(!s.startedFromOutline)
-    #expect(s.hud.stages.map(\.title) == ["Box", "Corners", "Shoulders", "Screen corners", "Review"])
-    fitToReview(&s)
-    #expect(s.press(.refine) == .none && s.stage == .detail)
-    #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .screenCorners, .review])
+    for _ in 0..<3 { _ = s.press(.adjust) }
+    #expect(s.stage == .detail)
+    #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .detail, .screenCorners, .review])
   }
 
   @Test func theBoxStageSaysWhereTheStartCameFrom() throws {

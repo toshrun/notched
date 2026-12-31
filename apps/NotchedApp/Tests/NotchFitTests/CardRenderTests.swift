@@ -209,8 +209,9 @@ struct Pixels {
     #expect(session(start: seed).cardNotchRadius(scale: 2) == NotchCard.referenceNotchRadius)
     // tuning the corner leaves the card as it was
     var tuned = fromSeed
-    for key in [FitKey.lock, .right, .right, .right] { _ = tuned.press(key) }
-    try #require(tuned.stage == .corners && tuned.fit.values(of: .right).cornerX == 33)
+    for key in [FitKey.adjust, .right, .right, .right] { _ = tuned.press(key) }
+    // the seed's sides open at their mean, 25 px
+    try #require(tuned.stage == .corners && tuned.fit.cornerX == 28)
     #expect(tuned.cardNotchRadius(scale: 2) == 12.5)
     var hole = fromOutline
     _ = hole.press(.mode)
@@ -456,7 +457,7 @@ struct Pixels {
     _ = hole.press(.mode)
     try #require(hole.kind == .hole)
     let shown = (session().hud.keys + hole.hud.keys + FitSession.actions).map(\.keys).filter { $0.count == 1 }
-    let glyphs = Set(shown + ["R", "⏎", "⇧", "⌫", "B", "E", "D", "H", "S", "⇥", "U"])
+    let glyphs = Set(shown + ["R", "⏎", "⇧", "⌫", "B", "E", "A", "F", "H", "⇥", "U"])
     let width = scale * Int(KeyCap.width)
     let height = scale * Int(KeyCap.height)
     /// The width and height, in pixels, of the key `KeyCap(keys:)` draws on the card's black.

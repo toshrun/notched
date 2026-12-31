@@ -393,93 +393,32 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
     return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
   }
 
-  @Test func sTogglesAndMirrorsTheFocusedSide() {
-    var s = session()
-    #expect(s.fit.sides == .mirrored && s.side == .right)
-    _ = s.press(.sides)
-    #expect(s.fit.sides == .apart)
-    _ = s.press(.nextSide)
-    _ = s.press(.left)  // the left edge moves out
-    #expect(s.fit.left == 1326 && s.fit.right == 1697)
-    _ = s.press(.sides)  // mirrored from the focused (left) side
-    #expect(s.fit.sides == .mirrored && s.fit.left == 1326 && s.fit.right == 1698)
+  /// A start whose sides differ opens mirrored at the mean of the two sides, each value a whole px, and says so; the
+  /// start the session keeps is that mirrored fit, so R comes back to it.
+  @Test func aStartWithSidesApartOpensMirroredAtTheirMean() {
+    let s = apartSession()
+    #expect(s.startedApart && s.fit.sides == .mirrored && s.start == s.fit)
+    // half-widths 212 and 188, corners 12 × 12 and 24 × 18, shoulders 4 and 9
+    #expect(s.fit.halfWidth == 200 && s.fit.left == 1312 && s.fit.right == 1712)
+    #expect(s.fit.cornerX == 18 && s.fit.cornerY == 15 && !s.fit.circular)
+    #expect(s.fit.shoulder == 7 && s.fit.exponent == lopsided().exponent)
+    #expect(!session().startedApart && session().fit == session().start)
+    var r = s
+    _ = r.press(.right)
+    _ = r.press(.startOver)
+    #expect(r.fit == s.fit)
   }
 
-  @Test func sOnlyActsInTheThreeFittingStages() {
+  /// No key sets the sides apart, in any part of the Notch step.
+  @Test func noKeySetsTheSidesApart() {
     var s = session()
-    lockToReview(&s)
-    #expect(s.stage == .review)
-    _ = s.press(.sides)
-    #expect(s.fit.sides == .mirrored)
-    _ = s.press(.refine)
-    _ = s.press(.sides)
-    _ = s.press(.nextSide)
-    #expect(s.fit.sides == .mirrored && s.side == .right)
-  }
-
-  @Test func tabSwitchesSideOnlyWhileApart() {
-    var s = session()
-    _ = s.press(.nextSide)
-    #expect(s.side == .right)
-    _ = s.press(.sides)
-    _ = s.press(.nextSide)
-    #expect(s.side == .left)
-    _ = s.press(.nextSide)
-    #expect(s.side == .right)
-  }
-
-  @Test func apartKeysMoveTheFocusedEdge() {
-    var s = session()
-    _ = s.press(.sides)
-    // the right side: the arrows move the edge where they point
-    _ = s.press(.left)
-    #expect(s.fit.right == 1696 && s.fit.left == 1327 && s.target == .width)
-    _ = s.press(.right, shift: true)
-    #expect(s.fit.right == 1700)
-    _ = s.press(.nextSide)
-    _ = s.press(.right)
-    #expect(s.fit.left == 1328 && s.fit.right == 1700)
-    _ = s.press(.left, shift: true)
-    #expect(s.fit.left == 1324)
-    // depth is shared
-    _ = s.press(.down)
-    #expect(s.fit.depth == 65 && s.target == .depth)
-  }
-
-  @Test func apartCornersAndShouldersBelongToTheFocusedSide() {
-    var s = session()
-    _ = s.press(.sides)
-    _ = s.press(.lock)
-    _ = s.press(.right, shift: true)  // circular: the right side's radius
-    #expect(s.fit.values(of: .right).cornerX == 4 && s.fit.values(of: .left).cornerX == 0)
-    _ = s.press(.nextSide)
-    _ = s.press(.down)
-    #expect(s.fit.values(of: .left).cornerX == 1 && s.fit.values(of: .left).cornerY == 1)
-    _ = s.press(.toggleCorners)
-    _ = s.press(.right)
-    _ = s.press(.down, shift: true)
-    #expect(s.fit.values(of: .left).cornerX == 2 && s.fit.values(of: .left).cornerY == 5)
-    #expect(s.fit.values(of: .right).cornerX == 4 && s.fit.values(of: .right).cornerY == 4)
-    _ = s.press(.lock)
-    _ = s.press(.right, shift: true)
-    #expect(s.fit.values(of: .left).shoulder == 4 && s.fit.values(of: .right).shoulder == 0)
-  }
-
-  @Test func apartPointerSetsOneSide() {
-    var s = session()
-    _ = s.press(.sides)
-    s.drag(to: point(1696.5, 30))  // the pixel at column 1696 becomes the right dot: the edge is 1696
-    #expect(s.fit.right == 1696 && s.fit.left == 1327 && s.side == .right && s.target == .width)
-    s.drag(to: point(1320.5, 30))  // column 1320: the left edge is 1321
-    #expect(s.fit.left == 1321 && s.fit.right == 1696 && s.side == .left)
-    s.hover(at: point(1700, 30))
-    #expect(s.side == .right && s.fit.left == 1321)
-    _ = s.press(.lock)
-    s.drag(to: point(1330, 55))  // a lower corner on the left
-    #expect(s.side == .left && s.fit.values(of: .left).cornerX > 0 && s.fit.values(of: .right).cornerX == 0)
-    _ = s.press(.lock)
-    s.drag(to: point(1318, 4))  // beside the top of the left side
-    #expect(s.fit.values(of: .left).shoulder > 0 && s.fit.values(of: .right).shoulder == 0)
+    for _ in 0..<4 {
+      for key in everyKey where ![.escape, .lock, .back, .adjust, .mode, .startOver].contains(key) {
+        _ = s.press(key)
+        #expect(s.fit.sides == .mirrored, "\(key) in \(s.stage)")
+      }
+      _ = s.press(.adjust)
+    }
   }
 
   @Test func apartZonesFollowEachSidesOwnValues() {
@@ -500,39 +439,8 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
     #expect(f.shape.contains(x: 1500, y: 30) && f.shape.contains(x: 1490, y: 30))
   }
 
-  @Test func hudNamesTheSideOnlyWhenApart() {
-    var s = session()
-    _ = s.press(.sides)
-    var h = s.hud
-    #expect(h.target == "Width, right side" && h.keys.contains(KeyHint(keys: "S", action: "mirror")))
-    #expect(h.keys.contains(KeyHint(keys: "⇥", action: "other side")))
-    #expect(h.chips.contains(HUDChip(title: "Right side", selected: true)))
-    _ = s.press(.nextSide)
-    h = s.hud
-    #expect(h.target == "Width, left side" && h.chips.contains(HUDChip(title: "Left side", selected: true)))
-    _ = s.press(.lock)
-    #expect(s.hud.target == "Lower corner, left side")
-    _ = s.press(.lock)
-    #expect(s.hud.target == "Shoulder, left side")
-    lockToReview(&s)
-    let labels = s.reviewRows.map(\.label)
-    #expect(labels.contains("Left corner") && labels.contains("Right shoulder") && !labels.contains("Shoulders"))
-    // mirrored, no stage names a side
-    var m = session()
-    #expect(m.hud.keys.contains(KeyHint(keys: "S", action: "sides apart")))
-    for _ in 0..<3 {
-      #expect(!m.hud.target.contains("side,"))
-      _ = m.press(.lock)
-    }
-  }
-
-  @Test func marksStandOnTheFocusedSidesOutline() {
-    var s = session()
-    #expect(s.marks.count == 2)
-    _ = s.press(.sides)
-    #expect(s.marks.count == 1 && s.marks[0].point.x > 1512)
-    _ = s.press(.nextSide)
-    #expect(s.marks.count == 1 && s.marks[0].point.x < 1512)
+  @Test func marksStandOnEachSidesOutline() {
+    #expect(session().marks.count == 2)
     let f = lopsided()
     for target in [Target.width, .depth, .cornerRadius, .shoulder] {
       for side in [Side.left, .right] {
@@ -557,25 +465,13 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
       seedUnread: unread)
   }
 
-  @Test func backInBoxRestoresBothSidesOfAnApartStart() {
-    var s = apartSession()
-    _ = s.press(.left)  // right edge side focused: moves
-    _ = s.press(.nextSide)
-    _ = s.press(.left)
-    _ = s.press(.up)
-    #expect(s.fit.left != s.start.left && s.fit.right != s.start.right)
-    _ = s.press(.back)
-    #expect(s.fit.left == s.start.left && s.fit.right == s.start.right)
-    #expect(s.fit.sides == .apart && s.fit.depth == s.start.depth)
-    #expect(s.fit.left == 1300 && s.fit.right == 1700)
-  }
-
-  @Test func theHUDSaysAnUnreadSeedStartedMirroredAndSavingStillAsksToReplace() {
+  @Test func theHUDSaysAnUnreadSeedStartedMirroredAndSaveStillReplaces() {
     var s = apartSession(unread: true, replaces: true)
     #expect(s.hud.detail.contains("could not be rebuilt"))
     #expect(!apartSession().hud.detail.contains("could not be rebuilt"))
     lockToReview(&s)
-    #expect(s.press(.lock) == .none && s.confirmingReplace)
+    #expect(s.saveCard?.actions.last == KeyHint(keys: "⏎", action: "Replace"))
+    #expect(s.press(.lock) == .save)
   }
 
   /// The mirrored start of an unread seed is the seed's own fit, so the HUD never calls it the reported width.

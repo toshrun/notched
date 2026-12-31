@@ -324,6 +324,8 @@ func fitKey(for hint: KeyHint) -> FitKey {
   switch hint.keys {
   case "R": return .startOver
   case "esc": return .escape
+  case "⌫": return .back
+  case "F": return .finder
   // "⏎ esc" is the Home of the screen corners run alone, which Return and Esc both leave: a click is Return
   case "⏎", "⏎ esc": return .lock
   default: return .other
@@ -582,10 +584,6 @@ struct ReviewCard: View {
           .background(
             RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous).fill(Palette.noticeFill))
       }
-      if session.kind == .notch, !session.startedFromOutline, !alone {
-        // optional, so on its own line and apart from the keys that carry on
-        FlowKeys(keys: [KeyHint(keys: "D", action: FitSession.squarerCornersControl)], minimum: 240)
-      }
       FlowKeys(keys: keys)
       ActionRow(actions: actions, perform: perform)
     }
@@ -602,7 +600,10 @@ struct ReviewCard: View {
     let save =
       session.kind == .hole
       ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-      : (session.confirmingReplace ? "Replace seed" : (alone ? "Save corners" : "Save seed"))
+      : (alone
+        ? (session.confirmingReplace ? "Replace seed" : "Save corners")
+        // a whole notch fit's first Return replaces: the button says so before the press
+        : (session.replacesSeed ? "Replace seed" : "Save seed"))
     return [back, KeyHint(keys: "⏎", action: save)]
   }
 
@@ -632,9 +633,13 @@ struct ReviewCard: View {
               horizontal: false, vertical: true)
         }
       } else if session.replacesSeed {
-        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-          .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
-            horizontal: false, vertical: true)
+        Text(
+          alone
+            ? "A seed already there is copied to \(context.previousName) first, after a second ⏎."
+            : "A seed already there is copied to \(context.previousName) first."
+        )
+        .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+          horizontal: false, vertical: true)
       }
     }
   }

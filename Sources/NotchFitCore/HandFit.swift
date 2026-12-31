@@ -790,6 +790,38 @@ public struct HandFit: Equatable, Sendable {
     apartLeft = left
   }
 
+  /// This fit with its sides mirrored at the mean of the two: each side's half-width, lower corner radii and shoulder
+  /// become the mean of both sides', rounded to a whole px, and kept within the limits. A fit already mirrored is
+  /// returned as it is.
+  public func mirroredAtMean() -> HandFit {
+    guard let left = apartLeft else { return self }
+    let right = rightValues
+    func mean(_ a: Double, _ b: Double) -> Double { ((a + b) / 2).rounded() }
+    var out = self
+    out.apartLeft = nil
+    out.rightValues = NotchShape.Side(
+      halfWidth: mean(left.halfWidth, right.halfWidth), cornerX: mean(left.cornerX, right.cornerX),
+      cornerY: mean(left.cornerY, right.cornerY), shoulder: mean(left.shoulder, right.shoulder))
+    out.clamp()
+    return out
+  }
+
+  /// This fit's box with `other`'s lower corners, shoulders and corner shape, mirrored at their mean when `other`'s
+  /// sides differ, and kept within the box's limits: the start of a fit on a panel nothing is published for, from the
+  /// published profile of the nearest panel.
+  public func takingCornersAndShoulders(of other: HandFit) -> HandFit {
+    let from = other.mirroredAtMean()
+    var out = mirroredAtMean()
+    out.circular = from.circular
+    out.cornerX = from.cornerX
+    out.cornerY = from.cornerY
+    out.shoulder = from.shoulder
+    out.exponent = from.exponent
+    out.shoulderExponent = from.shoulderExponent
+    out.clamp()
+    return out
+  }
+
   /// The values with the box set back to `start`'s, and what hangs from it kept within the limits.
   public func resettingBox(to start: HandFit) -> HandFit {
     var out = self

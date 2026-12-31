@@ -49,14 +49,14 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(s.stage == .screenCorners && s.screenCornersAlone)
   }
 
-  /// A whole fit still goes back from its first pair of screen corners to Shoulders.
-  @Test func backspaceOnTheFirstPairOfAWholeFitGoesToShoulders() {
+  /// A whole fit still goes back from its first pair of screen corners to the Notch step, on the width.
+  @Test func backspaceOnTheFirstPairOfAWholeFitGoesToTheWidth() {
     var s = session()
-    for _ in 0..<3 { _ = s.press(.lock) }
+    _ = s.press(.lock)
     #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
     _ = s.press(.back)
-    #expect(s.stage == .shoulders)
+    #expect(s.stage == .box && s.target == .width)
   }
 
   /// The keys of a hole fit cannot reach the corners run alone: after Backspace, H and Return, the run is still the
@@ -64,7 +64,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
   @Test func theHoleKeysCannotTurnTheCornersRunAloneIntoAHoleFile() {
     var s = session()
     s.start(at: .screenCorners)
-    for key in [FitKey.back, .back, .back, .mode, .lock, .lock] { _ = s.press(key) }
+    for key in [FitKey.back, .back, .back, .mode, .lock] { _ = s.press(key) }
     #expect(s.kind == .notch && s.stage == .screenCorners)
     for _ in 0..<8 where s.stage == .screenCorners {
       _ = s.press(.right)
@@ -82,7 +82,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     let started = s.start(at: .box)
     #expect(started)
     #expect(s.stage == .box && !s.screenCornersAlone)
-    #expect(s.hud.stages.count == 5)
+    #expect(s.hud.stages.count == 3)
   }
 
   /// Run alone, the stage strip is the run's own two steps: Screen corners, then Review.
@@ -133,8 +133,10 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     #expect(s.hud.keys == [KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back")])
     #expect(s.hud.actions == FitSession.actions, "Home asks first, as it does when something would be lost")
     #expect(s.hud.caption.isEmpty, "the trust caption is a saved seed's")
-    _ = s.press(.refine)
-    #expect(s.stage == .review, "Detail refines a notch this step does not fit")
+    _ = s.press(.adjust)
+    #expect(s.stage == .review, "A adjusts a notch this step does not fit")
+    #expect(s.press(.finder) == .none, "Finder is the Save card's, which the run alone has not")
+    #expect(s.saveCard == nil && s.stepCard == nil)
     #expect(s.press(.lock) == .save)
   }
 
