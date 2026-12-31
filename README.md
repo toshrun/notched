@@ -8,6 +8,12 @@ The real outline of a MacBook's notch, in pixels, as a Swift library, a command 
 
 macOS reports the notch as a rectangle. The notch has rounded corners, so a mask, a glow, or a panel drawn to that rectangle shows a gap or an overlap. Notched gives the outline itself, and says how far to trust it.
 
+<p align="center">
+  <img src="docs/images/outline-and-rectangle.webp" width="760" alt="The notch of a 14-inch MacBook Pro (M5): the outline from Notched is dark, and the rectangle macOS reports sticks out past its rounded bottom corners in orange">
+</p>
+
+<p align="center"><sub>Drawn from the outline published for the 14-inch MacBook Pro (M5), a seed fitted by eye.</sub></p>
+
 ## Use it in a Swift app
 
 ```swift
