@@ -22,18 +22,18 @@ Checks 7 and 8 need the checkout. With a `notched` from a release archive, check
 
    Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. For an observer profile, read each `vernierCalibration` item's `configuration`: it is the one schema string with no fixed pattern, and it holds the tool's own names only. A host name, user name, serial number, or path anywhere fails the review.
 
-3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip; with a panel description, `panel.json` and the macro photo its `photoDigest` names. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the version listed after the log's tool version in `measurements[].version`, the reducing library's (with one version listed, that one): a release binary of that version, or a build of its tag.
+3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the version listed after the log's tool version in `measurements[].version`, the reducing library's (with one version listed, that one): a release binary of that version, or a build of its tag.
 
    ```sh
-   notched reduce LOG.jsonl --panel panel.json --out again.json
+   notched reduce LOG.jsonl --out again.json
    cmp again.json FILE
    ```
 
-   No sample evidence ships with Notched, so this check cannot be rehearsed from `vectors/`: it has no trial log, panel description, session file, or photo.
+   No sample evidence ships with Notched, so this check cannot be rehearsed from `vectors/`: it has no trial log, session file, or photo.
 
-   For a camera profile, `notched reduce session.json --out again.json`; the start profile is read from the path in the session file's `start`, relative to the session file. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile. For a panel description, `shasum -a 256 photo` equals the `panel.subpixelLayout.photoDigest` of the profile; the photo shows the stripe order the layout names.
+   For a camera profile, `notched reduce session.json --out again.json`; the start profile is read from the path in the session file's `start`, relative to the session file. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile.
 
-4. **Provenance.** The key equals the contributor's `notched identify` output. The method matches the kind of evidence. The measurement dates equal the dates of the logs or photos, and the contributor equals the logs' handle. The status matches the rung: above `seed` by an observer method needs a photo-verified panel description, `corroborated` needs two dates or both camera methods, `validated` needs `instrumentVerification` `artefact`. A seed is accepted only for a key that has no measured profile.
+4. **Provenance.** The key equals the contributor's `notched identify` output. The method matches the kind of evidence. The measurement dates equal the dates of the logs or photos, and the contributor equals the logs' handle. The status matches the rung: above `seed` by an observer method needs logs from a real observer, not a simulated one, `corroborated` needs two dates or both camera methods, `validated` needs `instrumentVerification` `artefact`. An observer profile's stated error allows for RGB and BGR stripes only ([Stripe order](measuring.md#stripe-order)); for a panel that may not have vertical stripes, such as the OLED MacBook Pros (Mac17,10 to Mac17,13), the review says so. A seed is accepted only for a key that has no measured profile.
 
 5. **Records.** The validation in check 1 is the whole check: a record cannot be produced again without the contributor's Mac. Also check that `libraryVersion` is a released version, that the file is named `<id>.json`, that no other file holds the same `id`, and that nothing in the pull request changes a profile's status because of the record.
 

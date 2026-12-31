@@ -181,7 +181,7 @@ struct ReportDigestTests {
   }
 
   /// Details says in one line, after the status and its caps, which stripe order the logs assumed, that it was not
-  /// checked, and that the stated error allows for the other order, where the panel description line was (#258).
+  /// checked, and that the stated error allows for the other order, where the old panel line was (#258).
   @Test func detailsStatesTheAssumedStripeOrderAndItsAllowance() throws {
     let report = try ReportFixture.quick.get()
     let rgb = "Stripe order: RGB assumed, not checked; the error allows 0.26 px for the other order on the sides"

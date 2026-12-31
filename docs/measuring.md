@@ -1,6 +1,6 @@
 # Measuring a cut-out
 
-For someone who will run a Notched Measure session (the Measure step of the Notched app) or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
+For someone who will run a Notched Measure session (the Measure step of the Notched app) or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. A finished session that passes its checks exports `measured`; the panel's stripe order is assumed, and the stated error allows for the other order ([Stripe order](#stripe-order)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
 
 The camera methods, which draw a target for photographs instead of asking an observer, are described under [Camera methods](contributing-profiles.md#camera-methods).
 
@@ -8,7 +8,7 @@ What a profile made this way says, and does not say, is set out under [Claims](#
 
 ## The Measure step
 
-Measure is an optional step of the Notched app: nothing else needs it, and a seed from the fit is enough for a first outline. Its row on the home screen reads "optional" until a session is run, then "done" with the day of the newest session. Press Measure, or key 3, to open its window: the Measure, Report and Inspector tabs this page describes. The method and the file formats are the same as they were when Notched Measure was an app of its own; the folder the app keeps its sessions, panel descriptions and camera targets in is still `Notched Measure`, so a session saved by the old app opens, and shows in the Report tab, as it did.
+Measure is an optional step of the Notched app: nothing else needs it, and a seed from the fit is enough for a first outline. Its row on the home screen reads "optional" until a session is run, then "done" with the day of the newest session. Press Measure, or key 3, to open its window: the Measure, Report and Inspector tabs this page describes. The method and the file formats are the same as they were when Notched Measure was an app of its own; the folder the app keeps its sessions and camera targets in is still `Notched Measure`, so a session saved by the old app opens, and shows in the Report tab, as it did.
 
 Leaving is always allowed. Close the window (its red button or ⌘W) and the home screen comes back, read again. A probe, a camera target or a session on the panel is put away with it, and nothing is reduced. Each answer is on disk the moment it is given, so a session left in the middle keeps every answer, and its log is let go of at once. When the Session section would offer to continue it (see below), the home screen reads "in progress", says how many answers are saved, and its button reads Continue measuring; that button opens the window and continues the session as the Session section's Continue does, or says why it cannot. The home screen and the Session section follow the same rules, so both offer the same session or neither does. With a session in progress, Start a session in the Measure tab begins a new one beside it.
 
@@ -131,45 +131,19 @@ An island-style cut-out is a stadium whose top side lies on the panel's top edge
 
 No display with a hole was available, so hole measurement is not checked against real hardware.
 
-## Subpixel layout
+## Stripe order
 
-An observer profile stays `seed` unless a panel description states the panel's subpixel layout and says that a photo verified it, and the layout it names is `rgb-stripe` or `bgr-stripe` and is the one every log assumed. Without that, the reduction reports the status the evidence supports and holds the profile at `seed`, naming the reason:
+Reduction assumes the panel's pixels are vertical stripes, red, green, and blue from left to right (`rgb-stripe`), and nothing checks it. A finished session that passes its checks is `measured`, or `corroborated` from two or more days, with no photo and no file; the only reason left that holds an observer profile at `seed` is `simulated-observer`, a log whose header says the answers came from a simulated observer.
 
-| Reason | Holds the profile at `seed` when |
-| --- | --- |
-| `subpixel-layout-unverified` | there is no panel description, or its layout has no photo verification |
-| `subpixel-layout-mismatch` | the photo-verified layout name differs from the layout a log assumed (`rgb-stripe` for RGB stripes, `bgr-stripe` for BGR), or is any other name, `uniform` included; a format 1 log names no layout and is always capped |
-| `simulated-observer` | a log's header says the answers came from a simulated observer |
+Instead, the stated error allows for the other stripe order (`bgr-stripe`). Each point's 95% interval widens on both ends by 0.26 px times the horizontal part of its edge's normal, `|n_x|`, added in full, not in quadrature, after the sessions are pooled: 0.26 px on the sides, 0 at the bottom, and in between on corners and shoulders. The contour's vertex bounds and the profile's error figures carry it, the width's interval widens by 0.52 px on each end and the centre's by 0.26 px, and the contour's vertices stay where the points' own intervals put them. The `task-agreement` check and the symmetry and centring tests judge the observer's noise, which the stripe order does not change, and use the intervals without it.
 
-The reasons are independent; the status is the lowest of the caps. A profile above `seed` by an observer method that lacks a photo-verified `rgb-stripe` or `bgr-stripe` layout fails `notched validate` with `observer-layout-unverified`, so `export` and the MCP tools refuse it. Camera methods average the stripes in the photograph and never use the stripe model, so the rule does not apply to them.
+The figure is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With BGR stripes shown and RGB stripes assumed, a side edge's estimate moves by about 0.24 px; the test `wrongStripeOrderBiasMatchesTheAnalysis` bounds it between 0.23 and 0.26 px. The bottom edge crosses every stripe alike, so the order does not matter there. `stripeOrderAllowanceCoversEveryAngle` checks the bound at every angle of the edge: either stripe order read as the other moves the edge by at most 0.792 of the allowance (0.206 px at the sides). The error is systematic: the stripe phase is constant along a side, so more points do not average it away, and calibration (V0 and M0) judges total light, so it cannot see it. A log of format 1 assumes an evenly lit pixel instead of stripes; the same allowance covers it except near the bottom, where the allowance falls below 0.05 px (half the black band between rows, which an evenly lit pixel also misses) and the error can reach that 0.05 px.
 
-The rule applies to every profile file, not only to a fresh reduction: a local measured or corroborated observer profile without a photo-verified `rgb-stripe` or `bgr-stripe` layout does not validate. Notch's extra profiles, the bundled lookup and the tools' profile listing skip it without a message, so none finds it; `notched coverage --profiles` refuses the folder with a `profile` error naming the file. Reduce its logs again with `--panel`, or in Notched Measure with a panel description, to get a profile that validates.
+Of 25 simulated sessions on a BGR panel read as RGB, three were stopped by `matching-transfer`, which on such a panel sees the other stripes' light, and gave no profile. In the 22 that finished, every task and segment's intervals held the true edge for at least 93% of in-range points (0.932 at the lowest, vernier on the bottom), and the vertices of every segment kind were inside their bounds at least 98% of the time, each share within 0.02 of the same seeds on an RGB panel (the test `otherStripeOrderCoversAsOften`).
 
-The reason for a cap is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With BGR stripes shown and RGB stripes assumed, a side edge's estimate moves by about 0.24 px; the test `wrongStripeOrderBiasMatchesTheAnalysis` bounds it between 0.23 and 0.26 px. The 95th-percentile error of simulated sessions is 0.43 px on the sides and corners and 0.23 px at the bottom's middle (see [Expected precision](#expected-precision)), so the BGR error is 56% of the side bound. It is systematic: the stripe phase is constant along a side, so more points do not average it away. Calibration (V0 and M0) judges total light, which a channel switched off removes wherever its stripe sits, so it cannot see the error. The bottom edge crosses every stripe alike, so the stripe order does not matter there; the same test checks that. Other layouts (an evenly lit pixel, OLED-like, PenTile, diamond, and any other name) are not modelled, so no figure is stated for them and they are always capped.
+The allowance covers RGB and BGR stripes only. Other layouts, such as an OLED panel's PenTile or diamond subpixels, are not modelled, and no figure is stated for them. The OLED MacBook Pros (Mac17,10 to Mac17,13) may not have vertical stripes, and no session has been run on one, so a profile from such a panel states an error that may not cover its layout. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are assumed as well, and no figure is stated for an error from them.
 
-After verification the stripe order is known. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are still assumed, and no figure is stated for an error from them.
-
-To verify the layout:
-
-1. Photograph a white area of the panel through a macro lens or a magnifier, so the stripes and their order show.
-2. Compute the photo's digest: `shasum -a 256 photo.heic`, and write it after `sha256:`.
-3. Write the panel description, the `panel` block of a profile. The digest in this example is that of the text `synthetic photo`, not of a photo:
-
-   ```json
-   {
-     "technology": "lcd",
-     "subpixelLayout": {
-       "name": "rgb-stripe",
-       "verification": "photo",
-       "photoDigest": "sha256:98dd5a38c3b23df2e3f064b4235b963575a16671c1ee3c9b9903381f4b5e4000"
-     }
-   }
-   ```
-
-   `technology` is `lcd`, `mini-led-lcd`, or `oled`. `verification` is `none` or `photo`; `photoDigest` goes with `photo` only. A file with another key, a layout name outside lowercase letters, digits, and hyphens (1 to 64 characters), or a digest that is not `sha256:` and 64 lowercase hex digits, is refused with a `file` error.
-4. Give it to the reduction: `notched reduce session.jsonl --panel panel.json --out profile.json --json`, or in Notched Measure, Report tab, Panel description.
-
-The photo is never read by the tool and never stored in the repository. The digest proves that a photo existed when the file was written, not what it shows, so a reviewer may ask for the photo, as for the trial logs. The panel description goes into the profile (schema 0.4), and its block (technology, layout name, verification, photo digest) is a parameter of the evidence digest: the same logs reduced under another layout name, with a verification of `none` instead of a photo, with another photo, or with no panel description give different ids. A reduction without `--panel` keeps the evidence digest and id it always had.
+A profile written before 0.6.0 may hold a `panel` block with a photo's digest ([definition](definition.md#panel)). It still validates and reads; a reduction no longer writes one.
 
 ## The report
 
@@ -177,21 +151,19 @@ The Report tab reduces one session, or sessions from different days together. It
 
 - the status: `measured` from one session; `corroborated` from sessions on two or more days whose two tasks agree on the straight edges, by an observer whose calibration allows it; and, when caps hold it at `seed`, how many;
 - the width and the centre to 0.1 px, separately: a sideways head offset moves both sides of the notch the same way, so width is more reliable than position;
-- a plain sentence for each cap (see Subpixel layout) and each failed check, and one line counting the checks that passed.
+- a plain sentence for each cap (see [Stripe order](#stripe-order)) and each failed check, and one line counting the checks that passed.
 
-Details, closed at first and left as it was last time, holds every line with its full numbers: each cap's reason and detail, the panel line, which names the saved layout and the start of its photo digest, or says none is stated, the width and centre to 0.001 px, each segment's 95% bound for each task, the calibration results, and every check with its limits and whether it passed.
-
-Panel description in the Report tab stores a panel description file for the display and reduces the sessions of the current report again with it; every later reduction of that display's sessions uses it.
+Details, closed at first and left as it was last time, holds every line with its full numbers: each cap's reason and detail, the stripe order line (for RGB logs, "Stripe order: RGB assumed, not checked; the error allows 0.26 px for the other order on the sides"), the width and centre to 0.001 px, each segment's 95% bound for each task, the calibration results, and every check with its limits and whether it passed.
 
 Export the profile, saving it in `~/Library/Application Support/Notched/measured` (the Results screen lists it there; in the seeds folder every `notched` command would skip it with a warning), and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile, pass its folder with `--profiles` or its file as `profile` ([`agents.md`](agents.md)); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
-The seeds are in `~/Library/Application Support/Notched/seeds` (the folder was `Notched Measure/seeds` up to 0.4 and moves on first use): the seed as `<model>-<width>x<height>.json`, a hole fit beside it as `<model>-<width>x<height>.hole.json`, and a probe's answers as `<model>-<width>x<height>.probe.json`, which the tools passing over seeds leave out without a word. The app keeps its other files in `~/Library/Application Support/Notched Measure`: each session's trial log as `sessions/<date>-<n>.jsonl` (a session carried on keeps its first file), and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
+The seeds are in `~/Library/Application Support/Notched/seeds` (the folder was `Notched Measure/seeds` up to 0.4 and moves on first use): the seed as `<model>-<width>x<height>.json`, a hole fit beside it as `<model>-<width>x<height>.hole.json`, and a probe's answers as `<model>-<width>x<height>.probe.json`, which the tools passing over seeds leave out without a word. The app keeps its other files in `~/Library/Application Support/Notched Measure`: each session's trial log as `sessions/<date>-<n>.jsonl` (a session carried on keeps its first file). Up to 0.5.0 the app also kept files in `panels/`; it no longer reads that folder and leaves it where it is. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
 notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
 ```
 
-`--panel panel.json` adds a panel description. With `--json` the summary lists `statusCaps`, each with `reason`, `status`, and `detail`, empty when nothing caps the status; the text report prints one `status capped at seed: <reason>: <detail>` line per cap. `--panel` applies to observer trial logs only.
+With `--json` the summary lists `statusCaps`, each with `reason`, `status`, and `detail`, empty when nothing caps the status; `simulated-observer` is the only reason. The text report prints one `status capped at seed: <reason>: <detail>` line per cap.
 
 | Check | Fails when | Effect |
 | --- | --- | --- |
@@ -206,7 +178,7 @@ notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-
 
 ## Expected precision
 
-These figures are from simulated sessions, not from any observer or panel. The simulation assumes an observer whose vernier spread is 0.15 px for edges with no gap and grows by 1% of the gap beyond, as published vernier thresholds do (Westheimer and McKee 1977; Whitaker and colleagues 2002; Levi and Klein 1992). It also assumes the stripe layout above, an edge 0.5 mm above the pixels, and reflection alignment within 5 mm. A real observer's calibration measures their own figures.
+These figures are from simulated sessions, not from any observer or panel. The simulation assumes an observer whose vernier spread is 0.15 px for edges with no gap and grows by 1% of the gap beyond, as published vernier thresholds do (Westheimer and McKee 1977; Whitaker and colleagues 2002; Levi and Klein 1992). It also assumes the stripe layout above, an edge 0.5 mm above the pixels, and reflection alignment within 5 mm. A real observer's calibration measures their own figures. The table gives the error of the estimates against the truth, which the stripe order allowance does not change; it widens the stated bounds only.
 
 | Quantity | 95th percentile of the error, px (12 sessions) |
 | --- | --- |
@@ -219,7 +191,7 @@ These figures are from simulated sessions, not from any observer or panel. The s
 
 Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 93% of in-range points (94% measured on macOS, the margin covering floating-point differences on other platforms); points whose edge lies beyond their stimulus are left out. The tests hold each figure here at most 0.01 px above the value stated.
 
-The contour's vertices are held to their bounds as well, apart from the points. A vertex is inside its bound when its distance from the true outline is at most 1.96 times its sigma. In the same 50 sessions (probe start), the shares by segment kind were: bottom 0.993 of 82950 vertices, corner 1.000 of 15200, shoulder 1.000 of 3720, side 0.999 of 19450. From a rough hand-fit start, with circular corners where the truth's right corner is squarer and up to 2.2 px off, 8 sessions gave bottom 0.983 of 13264, corner 0.970 of 2200, shoulder 1.000 of 578, side 1.000 of 3064. The tests require at least 95% for each kind in both. Within a session the vertices of a corner are strongly correlated, so these shares rest on 8 to 50 corners, not on the vertex counts. The error figures (`contourMax95Straight`, `contourMax95Corner`) are computed over these vertices; the same sessions held at least 95% of vertices within their kind's figure.
+The contour's vertices are held to their bounds as well, apart from the points. A vertex is inside its bound when its distance from the true outline is at most 1.96 times its sigma. In the same 50 sessions (probe start), the shares by segment kind were: bottom 0.993 of 82950 vertices, corner 1.000 of 15200, shoulder 1.000 of 3720, side 0.999 of 19450. From a rough hand-fit start, with circular corners where the truth's right corner is squarer and up to 2.2 px off, 8 sessions gave bottom 0.983 of 13264, corner 0.998 of 2200, shoulder 1.000 of 578, side 1.000 of 3064. The tests require at least 95% for each kind in both. Within a session the vertices of a corner are strongly correlated, so these shares rest on 8 to 50 corners, not on the vertex counts. The error figures (`contourMax95Straight`, `contourMax95Corner`) are computed over these vertices; the same sessions held at least 95% of vertices within their kind's figure.
 
 For a camera reduction, simulated stations with three photos whose positions scatter 0.1 px held their truth in 96.4% of 21 109 cases (the test requires 94.5% to 97.5%, so neither too narrow nor needlessly wide). Four rendered sessions of three photos from different poses gave straight vertices 0.976 of 4583 and corner vertices 0.975 of 803 inside their bounds; the test requires 94%. The simulation has no focus error, no blur-model error and no parallax from the photo position, which a bound from the photos' spread does not include.
 

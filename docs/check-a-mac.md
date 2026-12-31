@@ -84,4 +84,4 @@ Every result carries its status, and a seed stays a seed through every operation
 
 **Why not use the rectangle macOS reports?** A mask drawn from it blacks out pixels the panel shows and misses the corners' shape, which shows in screenshots, recordings, and designs close to the notch.
 
-**Does measuring need a camera?** No camera session. Notched Measure uses the panel and the observer's eye. Reaching `measured` needs one close-up photo of the panel's subpixels, through a magnifier or macro lens.
+**Does measuring need a camera?** No camera session. Notched Measure uses the panel and the observer's eye. A finished session that passes its checks is `measured`, with nothing else to send: the stated error allows for the panel's stripe order.
