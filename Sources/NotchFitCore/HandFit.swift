@@ -811,7 +811,8 @@ public struct HandFit: Equatable, Sendable {
   public func mirroredAtMean() -> HandFit {
     guard let left = apartLeft else { return self }
     let right = rightValues
-    func mean(_ a: Double, _ b: Double) -> Double { ((a + b) / 2).rounded() }
+    // `clamp()` rounds each mean to a whole px
+    func mean(_ a: Double, _ b: Double) -> Double { (a + b) / 2 }
     var out = self
     out.apartLeft = nil
     out.rightValues = NotchShape.Side(
