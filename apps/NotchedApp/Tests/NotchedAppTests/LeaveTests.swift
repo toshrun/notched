@@ -79,10 +79,8 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     if stage == .screenCorners { try step.seedFirst() }
     step.controller.start(display: display(), at: stage)
     let fit = try step.fit
-    // what the HUD's Home button and then the card's Home button call
-    let quit = try #require(fit.model.session.hud.actions.last)
-    #expect(quit.action == "Home")
-    fit.model.perform(fitKey(for: quit))
+    // what the step card's x and then the quit card's Home button call
+    fit.model.perform(.escape)
     #expect(fit.model.session.confirmingCancel && step.leaves == 0)
     let confirm = try #require(FitSession.quitActions.first { $0.action == "Home" })
     fit.model.perform(fitKey(for: confirm))
@@ -254,7 +252,6 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     let session = fit.model.session
     #expect(session.screenCornerShape(.topLeft) == .superellipse(radius: 71, exponent: 4))
     #expect(session.screenCornerShape(.topRight) == session.screenCornerShape(.topLeft))
-    #expect(session.hud.detail == "saved apart, opened at their mean")
     try returnToReview(fit)
     let line = fit.model.session.reviewRows.first { $0.label == "Saved apart" }?.detail
     #expect(
@@ -278,9 +275,8 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     fit.apply(.right, shift: false)
     fit.apply(.startOver, shift: false)
     #expect(fit.model.session.screenCornerShape(.topRight)?.radius == 71)
-    #expect(fit.model.session.hud.detail == "saved apart, opened at their mean")
     #expect(try Data(contentsOf: url) == bytes)
-    fit.model.perform(fitKey(for: try #require(fit.model.session.hud.actions.last)))
+    fit.model.perform(.escape)
     fit.model.perform(fitKey(for: try #require(FitSession.quitActions.first { $0.action == "Start over" })))
     #expect(step.leaves == 0 && fit.model.session.stage == .screenCorners)
     #expect(try Data(contentsOf: url) == bytes, "starting over from the quit card writes nothing")

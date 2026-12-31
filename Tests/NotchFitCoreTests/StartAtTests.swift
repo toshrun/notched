@@ -35,14 +35,14 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
   @Test func backspaceInTheCornersRunAloneStopsAtTheFirstPair() {
     var s = session()
     s.start(at: .screenCorners)
-    #expect(!s.hud.keys.contains { $0.keys == "⌫" }, "Backspace does nothing on the first pair")
+    #expect(s.stepCard?.actions.contains { $0.keys == "⌫" } == false, "Backspace does nothing on the first pair")
     for _ in 0..<3 { _ = s.press(.back) }
     #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     #expect(s.screenCornersAlone)
     _ = s.press(.right)
     _ = s.press(.lock)
     #expect(s.activeScreenCornerPair == .bottom)
-    #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
+    #expect(s.stepCard?.actions.contains(KeyHint(keys: "⌫", action: "Back")) == true)
     _ = s.press(.back)
     #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
     _ = s.press(.startOver)
@@ -54,7 +54,7 @@ private let round = ScreenCornerOrigin.reported(PanelCorner.superellipse(radius:
     var s = session()
     _ = s.press(.lock)
     #expect(s.stage == .screenCorners && s.activeScreenCornerPair == .top)
-    #expect(s.hud.keys.contains(KeyHint(keys: "⌫", action: "back")))
+    #expect(s.stepCard?.actions.contains(KeyHint(keys: "⌫", action: "Back")) == true)
     _ = s.press(.back)
     #expect(s.stage == .box && s.target == .width)
   }

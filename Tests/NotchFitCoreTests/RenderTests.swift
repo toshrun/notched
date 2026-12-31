@@ -69,15 +69,6 @@ import Testing
     return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
   }
 
-  @Test func boxStartsOnWidthWithTheStartNamed() {
-    let h = session().hud
-    #expect(h.target == "Width, both sides" && h.value == "370 px" && h.step == "1 px a side")
-    #expect(h.detail == "start: reported width, recentred · edges 1327 and 1697")
-    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming])
-    #expect(h.caption.isEmpty)
-    #expect(h.keys.first == KeyHint(keys: "← →", action: "narrow / widen"))
-  }
-
   /// A session at each stage of both fits: the four parts of the Notch step, Screen corners and Review, then Place,
   /// Size, and Review of a hole.
   private func everyStage() -> [FitSession] {
@@ -106,13 +97,22 @@ import Testing
     }
   }
 
+  /// The stages whose HUD still has a goal: a hole's Place, Size and Review, and the screen corners run alone's Review.
+  private func stagesWithAGoal() -> [FitSession] {
+    var alone = session()
+    alone.start(at: .screenCorners)
+    lockToReview(&alone)
+    return everyStage().filter { $0.kind == .hole } + [alone]
+  }
+
   @Test func everyStageHasAGoalAndAFixPerMisfit() {
-    let stages = everyStage()
-    #expect(Set(stages.map(\.stage)) == Set(Stage.allCases))
+    let stages = stagesWithAGoal()
+    #expect(stages.map(\.stage) == [.place, .size, .review, .review])
+    #expect(stages.last?.screenCornersAlone == true)
     for s in stages {
       let h = s.hud
       #expect(h.goal.hasPrefix("Goal: ") && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
-      #expect(h.misfits.isEmpty == (s.stage == .review || s.stage == .screenCorners), "\(s.stage)")
+      #expect(h.misfits.isEmpty == (s.stage == .review), "\(s.stage)")
       for line in h.misfits { #expect(line.contains("("), "\(s.stage): \(line)") }
     }
   }
@@ -139,40 +139,22 @@ import Testing
       ])
   }
 
-  @Test func theHUDShowsTheEdgeNotTheDotColumn() {
-    var s = session()
-    _ = s.press(.left)
-    let h = s.hud
-    #expect(h.value == "368 px" && h.detail == "edges 1328 and 1696 · started at 370 px, 1327 to 1697")
-  }
-
   @Test func depthIsTargetedByTheUpDownKeys() {
     var s = session()
     _ = s.press(.down)
-    let h = s.hud
-    #expect(h.target == "Depth" && h.value == "65 px" && h.detail == "reported 64 px · width 370 px")
-    #expect(h.pointerHint.contains("bottom"))
+    #expect(s.stepCard?.label == "Notch depth" && s.stepCard?.value == "65px")
+    #expect(s.stepCard?.hints.map(\.keys) == ["↓", "↑"])
   }
 
   @Test func cornersSayCircularOrElliptical() {
     var s = session()
     _ = s.press(.adjust)
     _ = s.press(.right, shift: true)
-    var h = s.hud
-    #expect(h.target == "Lower corners, both" && h.value == "4 × 4 px" && h.chips.map(\.selected) == [true, false])
-    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming], "the lower corners are part of the Notch step")
+    #expect(s.fit.circular && s.stepCard?.label == "Lower corners" && s.stepCard?.value == "4px")
+    #expect(s.steps.map(\.state) == [.current, .upcoming, .upcoming], "the lower corners are part of the Notch step")
     _ = s.press(.toggleCorners)
-    h = s.hud
-    #expect(h.chips.map(\.selected) == [false, true] && h.keys.contains(KeyHint(keys: "E", action: "circular")))
-  }
-
-  @Test func shouldersSayWhenAtTheMinimum() {
-    var s = session()
-    _ = s.press(.adjust)
-    _ = s.press(.adjust)
-    #expect(s.hud.value == "0 px" && s.hud.detail.hasPrefix("minimum, 0 px"))
-    _ = s.press(.right)
-    #expect(s.hud.value == "1 px" && !s.hud.detail.hasPrefix("minimum"))
+    #expect(!s.fit.circular && s.stepCard?.label == "Lower corners" && s.stepCard?.value == "4 × 4px")
+    #expect(s.stepCard?.hints.map(\.action) == ["wider", "narrower", "taller", "shorter"])
   }
 
   @Test func noticesAskTheirQuestions() {
@@ -193,10 +175,9 @@ import Testing
     var s = session()
     var texts: [String] = []
     for _ in 0..<8 {
-      let h = s.hud
       // the screen corners are named top left and so on: they are not the notch's sides
-      if s.stage != .screenCorners {
-        texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
+      if s.stage != .screenCorners, let card = s.stepCard {
+        texts += [card.label, card.value] + card.hints.map(\.action)
       }
       texts += s.reviewRows.filter { $0.group == nil }.flatMap { [$0.label, $0.value, $0.detail] }
       _ = s.press(.lock)
@@ -283,35 +264,20 @@ import Testing
     return try String(contentsOf: root.appendingPathComponent("docs/\(name)"), encoding: .utf8)
   }
 
+  /// The hole's HUD goals and fixes are in measuring.md; a notch step's card has no goal (its words are the card's).
   @Test func theDocsUseTheHUDsGoalSentencesAndFixes() throws {
     let measuring = try doc("measuring.md")
-    let checking = try doc("checking.md")
     let start = HandFit.start(
       panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
-    var notch = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
-    var hole = notch
+    var hole = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
     _ = hole.press(.mode)
     var huds: [HUDContent] = []
-    // width, lower corners and shoulders, Screen corners, Review, then the corner shape
-    for _ in 0..<3 {
-      huds.append(notch.hud)
-      _ = notch.press(.adjust)
-    }
-    let cornerShape = notch.hud
-    _ = notch.press(.lock)
-    huds.append(notch.hud)
-    lockToReview(&notch)
-    huds.append(notch.hud)
-    huds.append(cornerShape)
     for _ in 0..<2 {
       huds.append(hole.hud)
       _ = hole.press(.lock)
     }
     for h in huds {
       for text in [h.goal] + h.misfits { #expect(measuring.contains(text), "measuring.md lacks: \(text)") }
-    }
-    for h in huds.prefix(5) {
-      #expect(checking.contains(h.goal), "checking.md lacks: \(h.goal)")
     }
   }
 }

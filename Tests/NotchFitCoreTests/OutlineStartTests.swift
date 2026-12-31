@@ -89,7 +89,8 @@ import Testing
       _ = s.press(.adjust)
     }
     #expect(parts == [.box, .corners, .shoulders, .box] && s.notchParts == [.box, .corners, .shoulders])
-    #expect(!s.hud.keys.contains { $0.keys == "D" })
+    let card = try #require(s.stepCard)
+    #expect(!(card.hints + card.more).contains { $0.keys == "D" })
     fitToReview(&s)
     #expect(s.press(.lock) == .save)
   }
@@ -103,9 +104,8 @@ import Testing
     #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .detail, .screenCorners, .review])
   }
 
-  @Test func theBoxStageSaysWhereTheStartCameFrom() throws {
+  @Test func theReviewStatusSaysWhereTheStartCameFrom() throws {
     let s = Self.session(try Self.outline())
-    #expect(s.hud.detail.hasPrefix("start: the display outline macOS reports"), "\(s.hud.detail)")
     #expect(s.reviewStatusLine == FitSession.outlineReviewStatus)
     #expect(Self.session(try Self.outline(), source: false).reviewStatusLine == FitSession.reviewStatus)
   }

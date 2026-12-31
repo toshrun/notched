@@ -183,10 +183,10 @@ private let runKeys: [(FitKey, Bool)] = [
 
   @Test func returnConfirmsBothCornersAndGoesToTheNextPair() throws {
     var s = alone(four)
-    #expect(s.hud.cornerTitle == "Top corners, 1 of 2")
+    #expect(s.stepCard?.label == "Top corners")
     _ = s.press(.right)
     _ = s.press(.lock)
-    #expect(s.activeScreenCornerPair == .bottom && s.hud.cornerTitle == "Bottom corners, 2 of 2")
+    #expect(s.activeScreenCornerPair == .bottom && s.stepCard?.label == "Bottom corners")
     let corners = try #require(s.savedPanel?.corners)
     #expect(corners.topLeft == .superellipse(radius: 68, exponent: 4) && corners.topRight == corners.topLeft)
     #expect(corners.bottomLeft == nil && corners.bottomRight == nil, "the bottom pair is not reached yet")
@@ -236,12 +236,11 @@ private let runKeys: [(FitKey, Bool)] = [
     #expect(s.savedPanel == nil, "nothing confirmed: no corner is written")
   }
 
-  @Test func theStageNamesItsPairStepAndKeys() {
-    let h = alone(four).hud
-    #expect(h.step == "4 px")
-    #expect(h.keys.map(\.action) == ["outward / inward", "1 px", "next pair", "unmeasured"])
-    #expect(h.cornerChips.map(\.name) == ["Top corners", "Bottom corners"])
-    #expect(h.inset?.id == .topLeft)
+  @Test func theStageNamesItsPairAndKeys() throws {
+    let card = try #require(alone(four).stepCard)
+    #expect(card.label == "Top corners" && card.preview == .screenCorner(.top))
+    #expect(card.actions == [KeyHint(keys: "⏎", action: "Next")], "run alone, the first pair has no Back")
+    #expect(card.more.contains(KeyHint(keys: "U", action: "leave out")))
   }
 }
 
@@ -299,10 +298,9 @@ private let runKeys: [(FitKey, Bool)] = [
       .topLeft: .square, .topRight: superellipse(70.188), .bottomLeft: .square, .bottomRight: .square,
     ]
     var s = alone(outline)
-    #expect(s.hud.cornerTitle == "Top corners, 1 of 1")
+    #expect(s.stepCard?.label == "Top corners")
     #expect(shape(s, .top) == .superellipse(radius: 70, exponent: 4))
     #expect(s.screenCornersDrawn == [.topLeft, .topRight] && s.screenCornerGuides.count == 2)
-    #expect(s.hud.detail == "on the outline macOS reports")
     _ = s.press(.right, shift: true)
     _ = s.press(.lock)
     #expect(s.stage == .review)
@@ -355,13 +353,12 @@ private let runKeys: [(FitKey, Bool)] = [
       date: "2026-12-29", contributor: "tester")
   }
 
-  /// Criterion 4: a seed whose sides differ opens at their mean, and the stage and the Review say so.
+  /// Criterion 4: a seed whose sides differ opens at their mean, and the Review says so.
   @Test func aSeedSavedApartOpensAtTheMeanAndSaysSo() throws {
     let seed = try apartSeed()
     var s = alone(nil, saved: savedScreenCorners(seed: seed, holeFile: nil))
     #expect(shape(s, .top) == .superellipse(radius: 71, exponent: 4))
     #expect(s.screenCornerPair(.top).decision == .confirmed && s.screenCornerState(.bottom) == .square)
-    #expect(s.hud.detail == "saved apart, opened at their mean")
     let line =
       "Top corners saved as R 72.413 · n 4.035 and R 70.188 · n 4: both open at R 71 · n 4. The seed changes only when saved."
     #expect(s.screenCornerSavedApartLine(.top) == line)
@@ -371,14 +368,13 @@ private let runKeys: [(FitKey, Bool)] = [
     #expect(rows.map(\.label) == ["Top corners", "Bottom corners", "Saved apart", "Screen corners"])
     #expect(rows[2].detail == line && rows[2].pair == nil)
     #expect(rows[0].value == "R 71 · n 4")
-    // moved, the stage says how far from the opening; the Review still says what the seed states
+    // moved, the Review still says what the seed states
     _ = s.press(.back)
     _ = s.press(.right, shift: true)
-    #expect(s.hud.detail == "from the saved seed, n 4")
     #expect(s.screenCornerSavedApartLine(.top) == line)
     // starting over opens it again as it opened
     _ = s.press(.startOver)
-    #expect(shape(s, .top)?.radius == 71 && s.hud.detail == "saved apart, opened at their mean")
+    #expect(shape(s, .top)?.radius == 71)
   }
 
   @Test func theLineSaysOnBothForEqualSidesAndNamesASquareOrMissingSide() {
@@ -401,7 +397,7 @@ private let runKeys: [(FitKey, Bool)] = [
       missing.screenCornerSavedApartLine(.top)
         == "Top corners saved as left out and R 70 · n 4: both open at R 70 · n 4. The seed changes only when saved.")
     let whole = alone(nil, saved: PanelCorners(topLeft: .circular(radius: 64), topRight: .circular(radius: 64)))
-    #expect(whole.screenCornerSavedApartLine(.top) == nil && whole.hud.detail == "from the saved seed, n 2")
+    #expect(whole.screenCornerSavedApartLine(.top) == nil)
   }
 
   /// What a session that opened the seed would write if saved without a key: the mean on both sides. Nothing is

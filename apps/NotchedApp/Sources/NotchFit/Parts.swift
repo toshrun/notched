@@ -12,9 +12,11 @@ public enum Palette {
   private typealias D = RiggingNotched.Dark
   /// The primary button, selection, and the current step.
   public static let accent = D.hudBtnAccent
-  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrows, the crop's
-  /// lit px and the map's markers, the dots in Review's previews, and the value being fitted. Not in the library.
+  /// Everything a person fits by eye: the dots, the target marks, the screen corner lines and their arrows, the lines of
+  /// a step card's preview, and the notch as a part of the fit, beside its word. Not in the library.
   public static let fitLine = NotchedColour.fitLine
+  /// A hand fit's chip: the fit line's yellow at 15%. Not in the library.
+  public static let handFitTint = NotchedColour.fitLineTint
   public static let fitLineCG = RiggingCG.cg(NotchedColour.fitLine)
   /// The notch's lower corners, as a part of the fit, beside their word: the library's cyan.
   public static let lowerCorners = D.hudStateRunning
@@ -61,7 +63,7 @@ public enum Palette {
   public static let centreLine = D.hudAccentText
   /// A screen preview: a screen is black.
   public static let stage = D.stageNotch
-  /// The housing's silhouette in a preview, the glass side of a screen corner's crop, and the patch under the corner on
+  /// The housing's silhouette in a preview, the glass in a screen corner's preview, and the patch under the corner on
   /// the panel: the fit's slack grey, which the library lacks.
   public static let slack = NotchedColour.slack
   public static let slackCG = RiggingCG.cg(NotchedColour.slack)
@@ -89,30 +91,66 @@ enum PartText: Hashable, Sendable {
   case chip(ChipTint)
   /// The word of Details or More.
   case disclosure
+  /// A step's number in the step row: the current step's, or one still to come.
+  case stepNumber(current: Bool)
+  /// A step's name in the step row: the current step's, or another's.
+  case stepTitle(current: Bool)
+  /// What the keys move, such as "Notch width", in its part's colour beside its dot.
+  case partLabel(PartColour)
+  /// The value the keys set, such as "370px", read at a glance.
+  case value
+  /// What a key does, beside its keycap.
+  case hint
+  /// A card's title, such as "Review".
+  case title
+  /// A value's name in a list of values, beside its dot.
+  case rowLabel
+  /// A value in a list of values.
+  case rowValue
+  /// A line that says what a press does, or what Details holds.
+  case note
+  /// A file's path, in Details.
+  case path
 
-  /// Every role, each chip tint once.
+  /// Every role, each chip tint and part colour once.
   static var all: [PartText] {
-    [.keycap, .keycapOnAccent, .button, .primaryButton, .dimmedButton, .disclosure] + ChipTint.allCases.map(Self.chip)
+    [
+      .keycap, .keycapOnAccent, .button, .primaryButton, .dimmedButton, .disclosure, .stepNumber(current: true),
+      .stepNumber(current: false), .stepTitle(current: true), .stepTitle(current: false), .value, .hint, .title,
+      .rowLabel, .rowValue, .note, .path,
+    ] + ChipTint.allCases.map(Self.chip) + PartColour.allCases.map(Self.partLabel)
   }
 
   var size: Double {
     switch self {
     case .keycap, .keycapOnAccent: Size.caption
-    case .button, .primaryButton, .dimmedButton: Size.body
-    case .chip, .disclosure: Size.secondary
+    case .button, .primaryButton, .dimmedButton, .stepTitle, .hint, .rowValue: Size.body
+    case .chip, .disclosure, .stepNumber, .partLabel, .rowLabel, .note, .path: Size.secondary
+    case .value: Size.value
+    case .title: Size.heading
     }
   }
 
-  var weight: Font.Weight { self == .disclosure ? .regular : .semibold }
+  var weight: Font.Weight {
+    switch self {
+    case .disclosure, .partLabel, .hint, .rowLabel, .note, .path, .stepTitle(current: false): .regular
+    case .value, .title: .bold
+    default: .semibold
+    }
+  }
+
+  var design: Font.Design { self == .path ? .monospaced : .default }
 
   /// The text's colour in the card's `ink`.
   func colour(_ ink: Ink) -> Color {
     switch self {
-    case .keycap, .button: Palette.paper
+    case .keycap, .button, .value, .hint, .title, .rowValue, .stepNumber(current: true), .stepTitle(current: true):
+      Palette.paper
     case .keycapOnAccent, .primaryButton: Palette.ink
     case .dimmedButton: ink.faint
     case .chip(let tint): tint.ink(ink)
-    case .disclosure: ink.secondary
+    case .partLabel(let part): part.colour
+    case .disclosure, .stepNumber, .stepTitle, .rowLabel, .note, .path: ink.secondary
     }
   }
 
@@ -125,7 +163,7 @@ enum PartText: Hashable, Sendable {
     case .primaryButton: [Palette.accent]
     case .dimmedButton: [Palette.disabledFill]
     case .chip(let tint): [tint.fill]
-    case .disclosure: []
+    default: []
     }
   }
 }
@@ -134,7 +172,20 @@ private struct PartTextStyle: ViewModifier {
   let role: PartText
   @Environment(\.ink) private var ink
   func body(content: Content) -> some View {
-    content.font(.system(size: role.size, weight: role.weight)).foregroundStyle(role.colour(ink))
+    content.font(.system(size: role.size, weight: role.weight, design: role.design)).foregroundStyle(role.colour(ink))
+  }
+}
+
+extension PartColour {
+  /// The part's colour, beside its word (R7): the notch the fit line's yellow, the lower corners cyan, the shoulders
+  /// pink, the screen corners the accent.
+  var colour: Color {
+    switch self {
+    case .notch: Palette.fitLine
+    case .lowerCorners: Palette.lowerCorners
+    case .shoulders: Palette.shoulders
+    case .screenCorners: Palette.accent
+    }
   }
 }
 
@@ -255,6 +306,11 @@ public enum Mark: CaseIterable, Sendable {
       let inset = Icon.line / 2 * k
       return Path(ellipseIn: rect.insetBy(dx: inset, dy: inset))
     }
+    return Self.path(pathData, scale: k, in: rect)
+  }
+
+  /// SVG path data as the drawings write it, absolute M, L, C and Z only, `scale` points a unit from `rect`'s origin.
+  static func path(_ pathData: String, scale k: Double, in rect: CGRect) -> Path {
     var path = Path()
     var numbers: [Double] = []
     var command: Character = "M"
@@ -450,6 +506,7 @@ public struct CardCloseButton: View {
       Icon(.x).frame(width: Self.side, height: Self.side).background(Circle().fill(Palette.control))
     }
     .buttonStyle(.plain).accessibilityLabel(label).accessibilityHint(hint).help(help).cardPart(.close)
+    .buttonFrame()
     // the button lies outside the card's own ink, so it takes the system's here
     .modifier(SystemInk())
   }
@@ -512,7 +569,8 @@ public struct Disclosure: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(title).accessibilityValue(isOpen ? "expanded" : "collapsed")
+    .accessibilityLabel(title).accessibilityValue(isOpen ? "expanded" : "collapsed").accessibilityHint("Key Tab")
+    .buttonFrame()
   }
 }
 
@@ -546,6 +604,8 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
   case passed
   /// Failed: the library's failed tint.
   case failed
+  /// A hand fit: the fit line's yellow on its tint.
+  case handFit
 
   /// The words' and icon's colour in the card's `ink`.
   func ink(_ ink: Ink) -> Color {
@@ -556,6 +616,7 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
     case .filled: Palette.ink
     case .passed: Palette.onPassedTint
     case .failed: Palette.onFailedTint
+    case .handFit: Palette.fitLine
     }
   }
 
@@ -567,6 +628,7 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
     case .filled: Palette.accent
     case .passed: Palette.passedTint
     case .failed: Palette.failedTint
+    case .handFit: Palette.handFitTint
     }
   }
 
@@ -651,5 +713,147 @@ struct ChoiceChip: View {
     Chip(text: chip.title, tint: chip.selected ? .filled : .choice)
       .accessibilityElement(children: .ignore).accessibilityLabel(chip.title)
       .accessibilityAddTraits(chip.selected ? .isSelected : [])
+  }
+}
+
+// MARK: steps
+
+/// The step row: each step's number, or a tick once it is done, and its name; the current one in the text colour and
+/// semibold, the others secondary, as the drawings in docs/design/screens/ draw it. No dot and no fill: the step's state
+/// is its mark and its words (R6).
+struct FitStepRow: View {
+  let steps: [StageStep]
+  /// From one step to the next.
+  static let spacing = 14.0
+  /// From a step's number or tick to its name.
+  static let gap = 6.0
+  init(steps: [StageStep]) { self.steps = steps }
+  var body: some View {
+    HStack(spacing: Self.spacing) {
+      ForEach(steps, id: \.number) { step in
+        HStack(spacing: Self.gap) {
+          if step.state == .done {
+            Icon(.tick, colour: Palette.passed)
+          } else {
+            Text("\(step.number)").partText(.stepNumber(current: step.state == .current))
+          }
+          Text(step.title).partText(.stepTitle(current: step.state == .current)).lineLimit(1).fixedSize()
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(step.spoken(of: steps.count))
+        .accessibilityAddTraits(step.state == .current ? .isSelected : [])
+      }
+    }
+    .accessibilityElement(children: .contain).accessibilityLabel("Steps")
+  }
+}
+
+/// A key and what it does, on one line: its keycap, then the words.
+struct HintRow: View {
+  let hint: KeyHint
+  init(_ hint: KeyHint) { self.hint = hint }
+  var body: some View {
+    HStack(spacing: RiggingNotched.Space.s2) {
+      KeyCap(keys: hint.keys)
+      Text(hint.action).partText(.hint).fixedSize(horizontal: false, vertical: true)
+    }
+    .accessibilityElement(children: .ignore).accessibilityLabel(SpokenKey.hint(action: hint.action, keys: hint.keys))
+  }
+}
+
+/// The value a step sets, with its keys: a dot and the label in the part's colour, the value at `Size.value`, then one
+/// row per key hint.
+struct ValueBlock: View {
+  let label: String
+  let colour: PartColour
+  let value: String
+  let hints: [KeyHint]
+  /// The dot beside the label.
+  static let dot = 8.0
+  init(label: String, colour: PartColour, value: String, hints: [KeyHint]) {
+    self.label = label
+    self.colour = colour
+    self.value = value
+    self.hints = hints
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
+      HStack(spacing: RiggingNotched.Space.s2) {
+        Circle().fill(colour.colour).frame(width: Self.dot, height: Self.dot)
+        Text(label).partText(.partLabel(colour))
+      }
+      .accessibilityElement(children: .combine)
+      Text(value).partText(.value).monospacedDigit().lineLimit(1).accessibilityLabel("\(label), \(value)")
+      VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
+        ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in HintRow(hint) }
+      }
+    }
+  }
+}
+
+// MARK: previews
+
+/// A step card's preview, 240 pt wide, rounded by `Radius.card`: which part of the fit the card is about, drawn as
+/// docs/design/screens/ draws it. It never stands in for the line round the real notch or the real screen corner.
+enum Preview {
+  /// Every preview's width.
+  static let width = 240.0
+  /// The width of a preview's lines.
+  static let line = 3.0
+}
+
+/// The notch's outline as the step cards and Save draw it, 240 × 90 pt: the housing in the slack grey on the screen's
+/// black, the shoulders pink, the sides and the bottom yellow, the lower corners cyan, each in its part's colour (R7).
+/// The same drawing whatever the part, so the colours read as a key to the words beside them.
+struct OutlinePreview: View {
+  static let height = 90.0
+  /// The housing, then each part's line, as notchfit-box.svg draws them.
+  static let housing = "M34 6L206 6L206 58C206 70 200 76 188 76L52 76C40 76 34 70 34 58L34 6Z"
+  static let lines: [(PartColour, String)] = [
+    (.shoulders, "M24 6C30.67 6 34 9.33 34 16M206 16C206 9.33 209.33 6 216 6"),
+    (.notch, "M34 16L34 58M52 76L188 76M206 58L206 16"),
+    (.lowerCorners, "M34 58C34 70 40 76 52 76M188 76C200 76 206 70 206 58"),
+  ]
+  init() {}
+  var body: some View {
+    Canvas { context, size in
+      let rect = CGRect(origin: .zero, size: size)
+      context.fill(Mark.path(Self.housing, scale: 1, in: rect), with: .color(Palette.slack))
+      for (part, data) in Self.lines {
+        context.stroke(
+          Mark.path(data, scale: 1, in: rect), with: .color(part.colour),
+          style: StrokeStyle(lineWidth: Preview.line, lineCap: .round))
+      }
+    }
+    .frame(width: Preview.width, height: Self.height)
+    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card).fill(Palette.stage))
+    .clipShape(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card))
+    .wellRim()
+    .accessibilityHidden(true)
+  }
+}
+
+/// The left corner of a pair of screen corners as the Screen corners cards draw it, 240 × 120 pt: the glass in the slack
+/// grey and the fit line round its corner, at the top or the bottom.
+struct ScreenCornerPreview: View {
+  let pair: ScreenCornerPair
+  static let height = 120.0
+  /// The line round the corner, as screen-corners.svg and screen-corners-bottom.svg draw it.
+  static func line(_ pair: ScreenCornerPair) -> String {
+    switch pair {
+    case .top: "M6 120L6 70C6 30 30 6 70 6L240 6"
+    case .bottom: "M6 0L6 50C6 90 30 114 70 114L240 114"
+    }
+  }
+  init(pair: ScreenCornerPair) { self.pair = pair }
+  var body: some View {
+    Canvas { context, size in
+      context.stroke(
+        Mark.path(Self.line(pair), scale: 1, in: CGRect(origin: .zero, size: size)), with: .color(Palette.fitLine),
+        style: StrokeStyle(lineWidth: Preview.line, lineCap: .round, lineJoin: .round))
+    }
+    .frame(width: Preview.width, height: Self.height)
+    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card).fill(Palette.slack))
+    .clipShape(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card))
+    .accessibilityHidden(true)
   }
 }

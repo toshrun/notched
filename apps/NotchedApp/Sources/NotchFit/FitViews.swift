@@ -1,5 +1,6 @@
-// The HUD and the Review card, in SwiftUI. Always dark: black with an even ring, so they read the same over a light or
-// a dark menu bar and wallpaper.
+// The hole's HUD, the Review card of a hole and of the screen corners run alone, the quit card, and the window's root
+// that picks the card. Always dark: black with an even ring, so they read the same over a light or a dark menu bar and
+// wallpaper. A notch step's card and Save are in StepCards.swift.
 import NotchFitCore
 import NotchedCore
 import Rigging
@@ -40,9 +41,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-  /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. Over a
-  /// picture that fills its well, the crop of a screen corner, it lies on the picture's outermost point. A preview
-  /// rounds by `Radius.card`; the screen corner's crop and map, by `radius`, `Radius.row`.
+  /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. A preview
+  /// rounds by `Radius.card`.
   func wellRim(radius: Double = RiggingNotched.Radius.card) -> some View { modifier(WellRim(radius: radius)) }
 }
 
@@ -78,37 +78,6 @@ struct GoalLines: View {
   }
 }
 
-struct StageStrip: View {
-  let stages: [StageStep]
-  @Environment(\.ink) private var ink
-  var body: some View {
-    HStack(spacing: 6) {
-      ForEach(stages, id: \.number) { s in
-        HStack(spacing: 5) {
-          ZStack {
-            Circle().fill(s.state == .current ? Palette.accent : (s.state == .done ? Palette.passed : Palette.chip))
-            if s.state == .done {
-              Image(systemName: "checkmark").font(.system(size: Size.glyph, weight: .bold)).foregroundStyle(
-                Palette.ink)
-            } else {
-              Text("\(s.number)").font(.system(size: Size.caption, weight: .bold))
-                .foregroundStyle(s.state == .current ? Palette.ink : ink.secondary)
-            }
-          }
-          .frame(width: 16, height: 16)
-          Text(s.title).font(.system(size: Size.caption, weight: s.state == .current ? .semibold : .regular))
-            .foregroundStyle(s.state == .current ? Palette.paper : ink.secondary)
-            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel(s.spoken(of: stages.count))
-        .accessibilityAddTraits(s.state == .current ? .isSelected : [])
-        if s.number < stages.count { Spacer(minLength: 2) }
-      }
-    }
-    .accessibilityElement(children: .contain).accessibilityLabel("Steps")
-  }
-}
-
 /// A caption above a group of rows, such as the HUD's "TARGET" and the Review's "SCREEN CORNERS".
 public struct GroupHeading: View {
   let text: String
@@ -116,206 +85,6 @@ public struct GroupHeading: View {
   public var body: some View {
     Text(text.uppercased()).font(.system(size: Size.caption, weight: .semibold)).tracking(0.8)
       .secondaryInk()
-  }
-}
-
-/// The text colour of a screen corner's state word; the word itself always sits beside it (R5).
-private func cornerStateColour(_ state: ScreenCornerState, ink: Ink) -> Color {
-  switch state {
-  case .fitting: Palette.accent
-  case .fitted, .fromMacOS: Palette.paper
-  case .next, .waiting, .square, .notMeasured: ink.secondary
-  }
-}
-
-/// The two pairs of screen corners, top then bottom, each a name and its state word on a chip fill; the selected one has
-/// the library's selected fill (R6).
-struct CornerChips: View {
-  let chips: [CornerChip]
-  @Environment(\.ink) private var ink
-  var body: some View {
-    HStack(spacing: 6) {
-      ForEach(chips, id: \.id) { chip in
-        VStack(spacing: 1) {
-          Text(chip.name).font(.system(size: Size.caption, weight: chip.selected ? .semibold : .regular))
-            .foregroundStyle(chip.selected ? Palette.paper : ink.secondary)
-          Text(chip.state).font(.system(size: Size.caption, weight: .semibold))
-            .foregroundStyle(cornerStateColour(chip.status, ink: ink))
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 5)
-        .background(
-          RoundedRectangle(cornerRadius: RiggingNotched.Radius.chip, style: .continuous)
-            .fill(chip.selected ? Palette.selected : Palette.chip)
-        )
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(chip.name), \(chip.state)")
-        .accessibilityAddTraits(chip.selected ? .isSelected : [])
-      }
-    }
-  }
-}
-
-/// The pair's name and place with a small map of the screen, both its corners marked, at the row's other end; then the
-/// magnified crop of the panel at the pair's left corner (the right is its mirror) with its caption right under it. All
-/// of it is as wide as the crop.
-struct ScreenCornerPanel: View {
-  let title: String
-  let inset: ScreenCornerInset
-  let chips: [CornerChip]
-  /// What the crop is, said under it.
-  var caption = ScreenCornerPanel.caption
-  nonisolated static let caption = "\(ScreenCornerInsetView.magnification)× magnified · 1 px a square"
-  /// From the crop down to its caption, in points.
-  nonisolated static let captionGap = 3.0
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      // the title and the map both stand on the row's bottom, the same distance from the crop
-      HStack(alignment: .bottom, spacing: 12) {
-        Text(title).font(.system(size: Size.secondary, weight: .semibold))
-        Spacer(minLength: 0)
-        ScreenMap(
-          corners: Set(inset.id.pair.corners),
-          squareCorners: Set(chips.filter { $0.status == .square }.flatMap(\.id.corners)))
-      }
-      VStack(alignment: .leading, spacing: Self.captionGap) {
-        ScreenCornerInsetView(inset: inset)
-        Text(caption).font(.system(size: Size.caption)).secondaryInk()
-      }
-    }
-    .frame(width: ScreenCornerInsetView.size.width, alignment: .leading)
-  }
-}
-
-/// A fixed crop of the panel at the active pair's left corner, 8 times its size on the screen: one square per panel px.
-/// A drawing of the line being fitted, not a view of the panel: the yellow squares are the px the curve lights, grey is
-/// the side the curve takes as glass, black the side it takes as bezel, and the two screen edges run as lines where the
-/// crop reaches them. It looks right at every radius, so the fit is read on the panel's own corner.
-struct ScreenCornerInsetView: View {
-  let inset: ScreenCornerInset
-  @Environment(\.ink) private var ink
-  /// Points per panel px at the reference display: the real size on the screen.
-  nonisolated static let pointsPerPixel = 0.5
-  /// Times the real size.
-  nonisolated static let magnification = 8
-  /// Points per panel px in the picture.
-  nonisolated static let scale = Double(magnification) * pointsPerPixel
-  nonisolated static let size = CGSize(
-    width: Double(ScreenCornerInset.cropWidth) * scale, height: Double(ScreenCornerInset.cropHeight) * scale)
-
-  var body: some View {
-    let crop = inset.crop
-    let k = Self.scale
-    Canvas { context, _ in
-      var glass = Path()
-      for row in 0..<crop.height {
-        // one rectangle per run of glass px in the row
-        var column = 0
-        while column < crop.width {
-          guard inset.glass[row * crop.width + column] else {
-            column += 1
-            continue
-          }
-          let start = column
-          while column < crop.width, inset.glass[row * crop.width + column] { column += 1 }
-          glass.addRect(
-            CGRect(x: Double(start) * k, y: Double(row) * k, width: Double(column - start) * k, height: k))
-        }
-      }
-      context.fill(glass, with: .color(Palette.slack))
-      // the screen's edges, where the crop reaches them
-      var edges = Path()
-      let right = Double(inset.panelWidth - crop.x) * k
-      let bottom = Double(inset.panelHeight - crop.y) * k
-      for x in [Double(-crop.x) * k, right] where x >= 0 && x <= Self.size.width {
-        edges.move(to: CGPoint(x: x, y: 0))
-        edges.addLine(to: CGPoint(x: x, y: Self.size.height))
-      }
-      for y in [Double(-crop.y) * k, bottom] where y >= 0 && y <= Self.size.height {
-        edges.move(to: CGPoint(x: 0, y: y))
-        edges.addLine(to: CGPoint(x: Self.size.width, y: y))
-      }
-      context.stroke(edges, with: .color(ink.secondary), lineWidth: 1)
-      for dot in inset.dots {
-        context.fill(
-          Path(CGRect(x: (dot.x - Double(crop.x)) * k, y: (dot.y - Double(crop.y)) * k, width: k, height: k)),
-          with: .color(Palette.fitLine))
-      }
-    }
-    .frame(width: Self.size.width, height: Self.size.height)
-    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage))
-    .clipShape(RoundedRectangle(cornerRadius: RiggingNotched.Radius.row))
-    .wellRim(radius: RiggingNotched.Radius.row)
-  }
-}
-
-/// The screen as a small rectangle with the corners of one pair marked; a corner macOS reports square is drawn square.
-/// Small enough to share the pair title's row, with each marker whole inside it.
-struct ScreenMap: View {
-  /// The corners marked.
-  let corners: Set<ScreenCornerID>
-  @Environment(\.ink) private var ink
-  /// The corners that are square.
-  var squareCorners: Set<ScreenCornerID> = []
-  nonisolated static let size = CGSize(width: 34, height: 24)
-  /// The marker's radius, and the room the screen keeps from the map's edges so the marker stays inside them.
-  nonisolated static let markerRadius = 3.0
-
-  var body: some View {
-    let marker = Self.markerRadius
-    Canvas { context, size in
-      let screen = CGRect(origin: .zero, size: size).insetBy(dx: marker, dy: marker)
-      func radius(_ id: ScreenCornerID) -> Double { squareCorners.contains(id) ? 0 : RiggingNotched.Radius.row / 2 }
-      context.stroke(
-        Self.outline(
-          screen, topLeft: radius(.topLeft), topRight: radius(.topRight), bottomRight: radius(.bottomRight),
-          bottomLeft: radius(.bottomLeft)), with: .color(ink.secondary), lineWidth: 1)
-      for corner in corners {
-        let x = corner.isRight ? screen.maxX : screen.minX
-        let y = corner.isBottom ? screen.maxY : screen.minY
-        context.fill(
-          Path(ellipseIn: CGRect(x: x - marker, y: y - marker, width: 2 * marker, height: 2 * marker)),
-          with: .color(Palette.fitLine))
-      }
-    }
-    .frame(width: Self.size.width, height: Self.size.height)
-    // the rim is under the drawing: the marker sits on the map's corner, whole
-    .background(
-      RoundedRectangle(cornerRadius: RiggingNotched.Radius.row).fill(Palette.stage).wellRim(
-        radius: RiggingNotched.Radius.row))
-  }
-
-  /// A rectangle with each corner's own radius, 0 for a square one.
-  nonisolated static func outline(
-    _ r: CGRect, topLeft: Double, topRight: Double, bottomRight: Double, bottomLeft: Double
-  ) -> Path {
-    var path = Path()
-    path.move(to: CGPoint(x: r.minX + topLeft, y: r.minY))
-    path.addLine(to: CGPoint(x: r.maxX - topRight, y: r.minY))
-    if topRight > 0 {
-      path.addArc(
-        center: CGPoint(x: r.maxX - topRight, y: r.minY + topRight), radius: topRight, startAngle: .degrees(-90),
-        endAngle: .degrees(0), clockwise: false)
-    }
-    path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - bottomRight))
-    if bottomRight > 0 {
-      path.addArc(
-        center: CGPoint(x: r.maxX - bottomRight, y: r.maxY - bottomRight), radius: bottomRight, startAngle: .degrees(0),
-        endAngle: .degrees(90), clockwise: false)
-    }
-    path.addLine(to: CGPoint(x: r.minX + bottomLeft, y: r.maxY))
-    if bottomLeft > 0 {
-      path.addArc(
-        center: CGPoint(x: r.minX + bottomLeft, y: r.maxY - bottomLeft), radius: bottomLeft, startAngle: .degrees(90),
-        endAngle: .degrees(180), clockwise: false)
-    }
-    path.addLine(to: CGPoint(x: r.minX, y: r.minY + topLeft))
-    if topLeft > 0 {
-      path.addArc(
-        center: CGPoint(x: r.minX + topLeft, y: r.minY + topLeft), radius: topLeft, startAngle: .degrees(180),
-        endAngle: .degrees(270), clockwise: false)
-    }
-    path.closeSubpath()
-    return path
   }
 }
 
@@ -338,6 +107,16 @@ struct ButtonFramesKey: PreferenceKey {
   static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
 }
 
+extension View {
+  /// Reports this button's frame in the fit window (`ButtonFramesKey`), so a click on it goes to it.
+  func buttonFrame() -> some View {
+    background(
+      GeometryReader { proxy in
+        Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
+      })
+  }
+}
+
 /// The buttons on their own row, bottom right, with their keys; the rightmost is the primary one.
 struct ActionRow: View {
   let actions: [KeyHint]
@@ -347,15 +126,27 @@ struct ActionRow: View {
     HStack(spacing: 8) {
       Spacer(minLength: 0)
       ForEach(Array(actions.enumerated()), id: \.offset) { index, hint in
-        Button(action: { perform(fitKey(for: hint)) }) { Text(hint.action) }
-          .buttonStyle(CardButtonStyle(primary: index == actions.count - 1, keys: hint.keys))
-          .accessibilityLabel(hint.action).accessibilityHint("Key \(SpokenKey.label(hint.keys))")
-          .background(
-            GeometryReader { proxy in
-              Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
-            })
+        KeyButton(hint: hint, primary: index == actions.count - 1, perform: perform)
       }
     }
+  }
+}
+
+/// A fit card's button: the word, and the keycap of the key it presses. Every button of a fit card is one, so a click
+/// does what its key does.
+struct KeyButton: View {
+  let hint: KeyHint
+  var primary = false
+  var perform: (FitKey) -> Void = { _ in }
+
+  /// What a click does: the key its keycap names.
+  func press() { perform(fitKey(for: hint)) }
+
+  var body: some View {
+    Button(action: press) { Text(hint.action) }
+      .buttonStyle(CardButtonStyle(primary: primary, keys: hint.keys))
+      .accessibilityLabel(hint.action).accessibilityHint("Key \(SpokenKey.label(hint.keys))")
+      .buttonFrame()
   }
 }
 
@@ -383,7 +174,7 @@ struct HUDCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      StageStrip(stages: hud.stages)
+      FitStepRow(steps: hud.stages)
       CardRule()
       VStack(alignment: .leading, spacing: 3) {
         GroupHeading("Target")
@@ -396,26 +187,15 @@ struct HUDCard: View {
         Text(hud.detail).font(.system(size: Size.secondary)).secondaryInk().monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
       }
-      if let inset = hud.inset {
-        GoalLines(goal: hud.goal, misfits: hud.misfits)
-        ScreenCornerPanel(title: hud.cornerTitle, inset: inset, chips: hud.cornerChips)
-        if let help = hud.help {
-          Text(help).font(.system(size: Size.secondary)).secondaryInk()
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        CornerChips(chips: hud.cornerChips)
+      HStack(spacing: 6) {
+        ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in ChoiceChip(chip: chip) }
+        Spacer()
+        Text(hud.step).font(.system(size: Size.caption, weight: .medium)).foregroundStyle(Palette.paper)
+          .monospacedDigit()
       }
-      if hud.inset == nil {
-        HStack(spacing: 6) {
-          ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in ChoiceChip(chip: chip) }
-          Spacer()
-          Text(hud.step).font(.system(size: Size.caption, weight: .medium)).foregroundStyle(Palette.paper)
-            .monospacedDigit()
-        }
-        GoalLines(goal: hud.goal, misfits: hud.misfits)
-        Text(hud.pointerHint).font(.system(size: Size.secondary)).secondaryInk()
-          .fixedSize(horizontal: false, vertical: true)
-      }
+      GoalLines(goal: hud.goal, misfits: hud.misfits)
+      Text(hud.pointerHint).font(.system(size: Size.secondary)).secondaryInk()
+        .fixedSize(horizontal: false, vertical: true)
       FlowKeys(keys: hud.keys)
       if let notice = hud.notice {
         Text(notice).font(.system(size: Size.caption, weight: .semibold)).foregroundStyle(Palette.tagText)
@@ -450,46 +230,6 @@ struct FlowKeys: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(SpokenKey.hint(action: k.action, keys: k.keys))
       }
     }
-  }
-}
-
-/// The whole outline at 1.8 times its size on the screen: the housing's silhouette in grey, the dots, and the centre
-/// line it mirrors about.
-struct OutlinePreview: View {
-  let fit: HandFit
-  /// Points per panel pixel: 1.8 times a panel pixel's 0.5 pt.
-  static let pointsPerPixel = 0.9
-  /// The most the picture may be wide, in points; a wider notch is drawn smaller to fit.
-  static let maximumWidth = 480.0
-
-  var body: some View {
-    let pad = 6.0
-    let shape = fit.shape
-    let reach = fit.halfWidth + fit.shoulder
-    let k = min(Self.pointsPerPixel, Self.maximumWidth / (2 * reach))
-    let size = CGSize(width: 2 * reach * k + 2 * pad, height: fit.depth * k + 2 * pad)
-    Canvas { context, _ in
-      func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: (x - fit.centre + reach) * k + pad, y: y * k + pad) }
-      var path = Path()
-      for (i, v) in shape.contour(step: 0.5).enumerated() {
-        let pt = p(v.x, v.y)
-        if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
-      }
-      path.closeSubpath()
-      context.fill(path, with: .color(Palette.slack))
-      for d in fit.dots {
-        let origin = p(Double(d.column), Double(d.row))
-        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.fitLine))
-      }
-      var centre = Path()
-      centre.move(to: p(fit.centre, -4))
-      centre.addLine(to: p(fit.centre, fit.depth + 6))
-      context.stroke(
-        centre, with: .color(Palette.centreLine), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
-    }
-    .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: RiggingNotched.Radius.card).fill(Palette.stage))
-    .wellRim()
   }
 }
 
@@ -552,6 +292,8 @@ struct ScreenCornerRows: View {
   }
 }
 
+/// The Review of a hole fit and of the screen corners run alone, whose cards are #147's; a whole notch fit's Review is
+/// `SaveCardView`.
 struct ReviewCard: View {
   let session: FitSession
   let context: ReviewContext
@@ -562,12 +304,12 @@ struct ReviewCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      StageStrip(stages: session.hud.stages)
+      FitStepRow(steps: session.hud.stages)
       CardRule()
       HStack {
         Text(alone ? "Review screen corners" : "Review outline").font(.system(size: Size.heading, weight: .semibold))
         Spacer()
-        Text(alone ? "Seed · Corners" : (session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit")).font(
+        Text(alone ? "Seed · Corners" : "Hole file · Hand fit").font(
           .system(size: Size.secondary, weight: .semibold)
         ).foregroundStyle(Palette.accent)
       }
@@ -575,7 +317,7 @@ struct ReviewCard: View {
       if alone {
         aloneBody
       } else {
-        outlineBody
+        holeBody
       }
       if let notice = session.hud.notice {
         Text(notice).font(.system(size: Size.secondary, weight: .semibold)).foregroundStyle(Palette.tagText)
@@ -600,10 +342,7 @@ struct ReviewCard: View {
     let save =
       session.kind == .hole
       ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
-      : (alone
-        ? (session.confirmingReplace ? "Replace seed" : "Save corners")
-        // a whole notch fit's first Return replaces: the button says so before the press
-        : (session.replacesSeed ? "Replace seed" : "Save seed"))
+      : (session.confirmingReplace ? "Replace seed" : "Save corners")
     return [back, KeyHint(keys: "⏎", action: save)]
   }
 
@@ -633,22 +372,18 @@ struct ReviewCard: View {
               horizontal: false, vertical: true)
         }
       } else if session.replacesSeed {
-        Text(
-          alone
-            ? "A seed already there is copied to \(context.previousName) first, after a second ⏎."
-            : "A seed already there is copied to \(context.previousName) first."
-        )
-        .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
-          horizontal: false, vertical: true)
+        Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
+          .font(.system(size: Size.secondary)).secondaryInk().fixedSize(
+            horizontal: false, vertical: true)
       }
     }
   }
 
-  /// A whole fit: the outline's picture and values, the screen corners, where it saves, the goal, and what it is worth.
-  @ViewBuilder private var outlineBody: some View {
+  /// A hole fit: the hole's picture and values, where it saves, the goal, and what it is worth.
+  @ViewBuilder private var holeBody: some View {
     HStack {
       Spacer()
-      if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
+      HolePreview(hole: session.hole)
       Spacer()
     }
     VStack(spacing: 5) {
@@ -664,7 +399,6 @@ struct ReviewCard: View {
         }
       }
     }
-    ScreenCornerRows(rows: session.reviewRows.filter { $0.group != nil })
     savesTo
     GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
     VStack(alignment: .leading, spacing: 3) {
@@ -675,7 +409,7 @@ struct ReviewCard: View {
   }
 }
 
-/// Everything in the window apart from the picture: the HUD or the Review card, placed under the apron.
+/// Everything in the window apart from the picture: the card of the step, placed under the apron.
 struct FitRootView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ObservedObject var model: FitModel
@@ -705,12 +439,56 @@ struct FitRootView: View {
   }
 
   @ViewBuilder private func card(_ session: FitSession) -> some View {
+    FitCard(
+      session: session, review: model.review, disclosureOpen: model.disclosureOpen,
+      toggle: { model.disclosureOpen.toggle() }, perform: model.perform)
+  }
+}
+
+/// Which card the window shows for a session.
+enum FitCardKind: Equatable {
+  /// The card Esc opens.
+  case quit
+  /// A whole notch fit's Save.
+  case save(SaveCard)
+  /// A part of the Notch step, or a pair of screen corners.
+  case step(StepCard)
+  /// The Review of a hole fit or of the screen corners run alone (#147's).
+  case review
+  /// The hole's HUD (#147's).
+  case hud
+
+  init(_ session: FitSession) {
     if session.confirmingCancel {
-      QuitCard(perform: model.perform)
-    } else if session.stage == .review {
-      ReviewCard(session: session, context: model.review, perform: model.perform)
+      self = .quit
+    } else if let save = session.saveCard {
+      self = .save(save)
+    } else if let step = session.stepCard {
+      self = .step(step)
     } else {
-      HUDCard(hud: session.hud, perform: model.perform)
+      self = session.stage == .review ? .review : .hud
+    }
+  }
+}
+
+/// The card of a session: the quit card while it asks; else a whole notch fit's Save, a notch part's or a screen corner
+/// pair's card; else the hole's HUD, and the Review of a hole and of the screen corners run alone.
+struct FitCard: View {
+  let session: FitSession
+  let review: ReviewContext
+  var disclosureOpen = false
+  var toggle: () -> Void = {}
+  var perform: (FitKey) -> Void = { _ in }
+
+  var body: some View {
+    switch FitCardKind(session) {
+    case .quit: QuitCard(perform: perform)
+    case .save(let card):
+      SaveCardView(
+        card: card, path: review.seedPath, detailsOpen: disclosureOpen, toggle: toggle, perform: perform)
+    case .step(let card): StepCardView(card: card, moreOpen: disclosureOpen, toggle: toggle, perform: perform)
+    case .review: ReviewCard(session: session, context: review, perform: perform)
+    case .hud: HUDCard(hud: session.hud, perform: perform)
     }
   }
 }

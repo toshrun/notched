@@ -146,7 +146,6 @@ extension SaveScreenCornersTests {
     #expect(reopened.screenCornerSavedApartLine(.top) == nil, "no note: the seed states one whole px value")
     // Return on a saved pair confirms it; it never offers to leave it unmeasured
     reopened.start(at: .screenCorners)
-    #expect(reopened.hud.detail == "from the saved seed, n 2")
     _ = reopened.press(.lock)
     #expect(reopened.stage == .review && reopened.screenCornerState(.top) == .fitted)
     // starting over brings the saved corners back, and saving again keeps them

@@ -120,11 +120,40 @@ func everyCard() -> [(name: String, session: FitSession)] {
     let cards = everyCard()
     #expect(cards.count > 60)
     for (name, s) in cards {
-      let h =
-        s.stage == .review
-        ? try height(ReviewCard(session: s, context: reviewContext)) : try height(HUDCard(hud: s.hud))
-      #expect(h <= room(s), "\(name): the card is \(h) pt tall, the window has \(room(s)) pt under the apron")
+      for open in [false, true] {
+        let h = try height(FitCard(session: s, review: reviewContext, disclosureOpen: open))
+        #expect(
+          h <= room(s),
+          "\(name)\(open ? ", More or Details open" : ""): the card is \(h) pt tall, the window has \(room(s)) pt")
+      }
     }
+  }
+
+  /// The window draws the card the drawings give each stage: a notch part's or a screen corner pair's step card, a
+  /// whole notch fit's Save, the quit card while it asks, and the old cards for the hole and the screen corners run
+  /// alone's Review, which are #147's. Every fit card is 600 pt wide.
+  @Test @MainActor func eachStageHasItsCard() throws {
+    for (name, s) in everyCard() {
+      let kind = FitCardKind(s)
+      let expected: FitCardKind =
+        if s.confirmingCancel {
+          .quit
+        } else if s.kind == .hole {
+          s.stage == .review ? .review : .hud
+        } else if s.stage == .review {
+          s.screenCornersAlone ? .review : .save(try #require(s.saveCard))
+        } else {
+          .step(try #require(s.stepCard, "\(name): no step card"))
+        }
+      #expect(kind == expected, "\(name): \(kind)")
+      switch kind {
+      case .save, .step:
+        let width = Double(try render.render(FitCard(session: s, review: reviewContext)).width) / 2 - 40
+        #expect(width == StepCardView.width, "\(name): \(width) pt wide")
+      default: break
+      }
+    }
+    #expect(FitLayout.width == StepCardView.width, "the window is as wide as the card")
   }
 
   @Test func theCardsCoverEveryStageOfBothFits() {

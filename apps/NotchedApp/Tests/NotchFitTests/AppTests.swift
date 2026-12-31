@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import Rigging
 import SwiftUI
 import Testing
 
@@ -67,20 +68,20 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
   private let layout = FitLayout(geometry: display().geometry)
 
   @Test func theWindowIsCentredOnThePanelsCentreLine() {
-    #expect(layout.widthPixels == 1080 && layout.originX == 972)
+    #expect(layout.widthPixels == 1200 && layout.originX == 912)
     #expect(Double(layout.originX) + Double(layout.widthPixels) / 2 == 1512)
     let frame = layout.frame
-    #expect(frame.width == 540 && frame.height == 940 && frame.midX == 756)
+    #expect(frame.width == 600 && frame.height == 940 && frame.midX == 756)
     #expect(frame.maxY == 982, "its top edge is the display's")
   }
 
   @Test func windowPointsMapToPanelPixels() {
     // the window's top-left in AppKit points is (0, 940); a point 100 pt in and 30 pt down
     let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 940 - 30))
-    #expect(p == Point(x: 972 + 200, y: 60))
+    #expect(p == Point(x: 912 + 200, y: 60))
     #expect(layout.windowPoint(fromPanel: p) == CGPoint(x: 100, y: 30))
     // the centre line is the window's middle
-    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 940)).x == 1512)
+    #expect(layout.panelPoint(fromWindow: CGPoint(x: 300, y: 940)).x == 1512)
   }
 
   @Test func theHUDStartsTenPointsUnderTheApron() {
@@ -178,40 +179,24 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     return s
   }
 
-  /// The Box stage with an unread seed has the longest detail line, so it is checked too.
+  /// Each part's card, More closed and, on the width, open: 600 pt wide, as high as it holds, and inside the window.
   @Test(arguments: [(Stage.box, false), (.corners, false), (.shoulders, false), (.detail, false), (.box, true)])
-  @MainActor func theHUDFitsItsCardAndTheWindow(_ stage: Stage, unread: Bool) throws {
-    let s = staged(stage, unread: unread)
-    #expect(s.hud.detail.contains("could not be rebuilt") == unread, "\(s.hud.detail)")
-    let image = try render(HUDCard(hud: s.hud))
-    // 380 pt wide at 2×, plus the 20 pt of padding each side
-    #expect(image.width == Int((HUDCard.width + 40) * 2))
+  @MainActor func theStepCardFitsTheWindow(_ stage: Stage, moreOpen: Bool) throws {
+    let s = staged(stage)
+    let card = try #require(s.stepCard)
+    let image = try render(StepCardView(card: card, moreOpen: moreOpen))
+    // 600 pt wide at 2×, plus the 20 pt of padding each side
+    #expect(image.width == Int((StepCardView.width + 40) * 2))
     let height = Double(image.height) / 2 - 40
-    // 420 pt of rows plus the buttons row (38 pt): 420 leaves the tallest card 6 pt, and another macOS may wrap a line
-    #expect(height > 150 && height < 470, "\(stage) card is \(height) pt tall")
+    // the step row, the value with two keys, and the buttons: 206 pt as drawn; More adds a row per key
+    #expect(height > 190 && height < (moreOpen ? 480 : 260), "\(stage) card is \(height) pt tall")
     let layout = FitLayout(geometry: display().geometry)
     #expect(layout.hudTop(for: s.fit) + height <= FitLayout.height)
     // the dark card fills its middle, and the padding around it is clear
     let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
-    // the value is drawn in the fit line's yellow, in the card's right half and nowhere in its left, with no accent
-    let left = 0..<(image.width / 2)
-    let right = (image.width / 2)..<image.width
-    var noValue = s.hud
-    // a space keeps the line's height, so nothing else moves
-    noValue.value = " "
-    let valueless = try render(HUDCard(hud: noValue))
-    #expect(try fitLine(in: image, columns: right) - fitLine(in: valueless, columns: right) > 100, "the value")
-    #expect(try fitLine(in: image, columns: left) == fitLine(in: valueless, columns: left))
-    #expect(try accent(in: image, columns: right) == accent(in: valueless, columns: right), "no accent in the value")
-    // the selected chip is filled with the accent, in the card's left half and nowhere in its right
-    var noSelection = s.hud
-    for i in noSelection.chips.indices { noSelection.chips[i].selected = false }
-    let unselected = try render(HUDCard(hud: noSelection))
-    #expect(try accent(in: image, columns: left) - accent(in: unselected, columns: left) > 100, "the selected chip")
-    #expect(try accent(in: image, columns: right) == accent(in: unselected, columns: right))
-    try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
+    try snapshot(image, "notchfit-card-\(stage)\(moreOpen ? "-more" : "").png")
   }
 
   @Test @MainActor func theQuitCardFitsAndDrawsItsThreeButtons() throws {
@@ -226,43 +211,46 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     try snapshot(image, "notchfit-quit-card.png")
   }
 
-  /// Every step name is drawn in full: the strip's natural width, with every title at its own width, fits the HUD. A
-  /// notch fit's strip is its three steps; a hole fit's its three stages.
+  /// Every step name is drawn in full: the row's natural width, with every title at its own width, fits its card. A
+  /// notch fit's row is its three steps, on a step card; a hole fit's its three stages, on the hole's card.
   @Test(arguments: [FitKind.notch, .hole])
-  @MainActor func everyStageTabFitsTheHUDWidth(_ kind: FitKind) {
+  @MainActor func everyStepFitsItsCard(_ kind: FitKind) {
     let titles = kind == .notch ? FitStep.allCases.map(\.title) : Stage.sequence(for: .hole).map(\.title)
+    let inner = (kind == .notch ? StepCardView.width : HUDCard.width) - 2 * NotchCard.padding
     for (at, current) in titles.enumerated() {
       let steps = titles.enumerated().map {
         StageStep(number: $0 + 1, title: $1, state: $0 < at ? .done : ($0 == at ? .current : .upcoming))
       }
-      let host = NSHostingView(rootView: StageStrip(stages: steps).fixedSize())
-      #expect(host.fittingSize.width <= HUDCard.width - 32, "\(kind) at \(current): \(host.fittingSize.width) pt")
+      let host = NSHostingView(rootView: FitStepRow(steps: steps).fixedSize())
+      #expect(host.fittingSize.width <= inner, "\(kind) at \(current): \(host.fittingSize.width) pt")
     }
   }
 
-  @Test @MainActor func theReviewCardFitsTheWindow() throws {
+  @Test @MainActor func theSaveCardFitsTheWindow() throws {
     let s = staged(.review)
-    let context = ReviewContext(
-      display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",
-      seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
-      previousName: "Mac17,2-3024x1964.previous.json")
-    let image = try render(ReviewCard(session: s, context: context))
-    #expect(image.width == Int((ReviewCard.width + 40) * 2))
-    let height = Double(image.height) / 2 - 40
-    let layout = FitLayout(geometry: display().geometry)
-    #expect(height > 300, "\(height) pt: rows and preview are drawn")
-    #expect(layout.hudTop(for: s.fit) + height <= FitLayout.height, "the card is \(height) pt tall")
-    #expect(ReviewCard.width <= FitLayout.width)
-    try snapshot(image, "notchfit-review.png")
+    let card = try #require(s.saveCard)
+    for detailsOpen in [false, true] {
+      let image = try render(
+        SaveCardView(
+          card: card, path: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
+          detailsOpen: detailsOpen))
+      #expect(image.width == Int((StepCardView.width + 40) * 2))
+      let height = Double(image.height) / 2 - 40
+      let layout = FitLayout(geometry: display().geometry)
+      // the step row, the preview beside the title and five rows, the note, and the buttons: 262 pt as drawn
+      #expect(height > 240, "\(height) pt: the rows and the preview are drawn")
+      #expect(layout.hudTop(for: s.fit) + height <= FitLayout.height, "the card is \(height) pt tall")
+      try snapshot(image, detailsOpen ? "notchfit-review-details.png" : "notchfit-review.png")
+    }
   }
 
-  @Test @MainActor func theOutlinePreviewDrawsTheDotsAtOnePointEightTimes() throws {
-    var s = session()
-    _ = s.press(.left)
-    let image = try render(OutlinePreview(fit: s.fit))
-    #expect(abs(image.width - Int((2 * 184 * 0.9 + 12 + 40) * 2)) <= 1)
-    #expect(try count(image, near: [0xff, 0xe5, 0x00], tolerance: 4) > 200)
+  /// The notch's outline preview, as the drawings draw it: 240 × 90 pt, the housing in the slack grey.
+  @Test @MainActor func theOutlinePreviewIsTheDrawnSize() throws {
+    let image = try render(OutlinePreview())
+    #expect(image.width == Int((240 + 40) * 2) && image.height == Int((90 + 40) * 2), "\(image.width)")
     #expect(try count(image, near: [0x55, 0x55, 0x5c], tolerance: 4) > 5000)
+    let corner = try render(ScreenCornerPreview(pair: .top))
+    #expect(corner.width == Int((240 + 40) * 2) && corner.height == Int((120 + 40) * 2), "\(corner.width)")
   }
 
   @Test(arguments: [EdgeCase.noNotch, .noBuiltInDisplay, .scaled])
@@ -289,7 +277,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     let band = layout.bandRect
     let rgba = s.fit.raster(window: band, apronDistance: layout.apronPixels)
     let image = try #require(makeImage(rgba: rgba, width: band.width, height: band.height))
-    #expect(image.width == 1080 && image.height == 200)
+    #expect(image.width == 1200 && image.height == 200)
     // the dot beside the side's top: panel column 1327, row 10
     let dot = try pixel(image, 1327 - band.x, 10)
     #expect(dot == [0xff, 0xe5, 0x00, 255])

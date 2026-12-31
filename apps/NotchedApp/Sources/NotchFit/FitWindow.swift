@@ -180,6 +180,11 @@ final class FitWindowController {
     switch event.type {
     case .keyDown:
       guard !event.modifierFlags.contains(.command) else { return false }
+      // Tab opens and closes the card's More or Details (decision 253.20)
+      if event.keyCode == Self.tabKeyCode {
+        model.disclosureOpen.toggle()
+        return true
+      }
       guard let key = Self.key(for: event) else { return true }
       if [.left, .right, .up, .down].contains(key) { model.arrowHeld = true }
       NSCursor.setHiddenUntilMouseMoves(true)
@@ -203,6 +208,9 @@ final class FitWindowController {
       return false
     }
   }
+
+  /// The Tab key's code.
+  nonisolated static let tabKeyCode: UInt16 = 48
 
   static func key(for event: NSEvent) -> FitKey? {
     switch event.keyCode {

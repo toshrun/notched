@@ -62,7 +62,7 @@ private func session() -> FitSession {
 
   @Test func theHoleRegionKeepsTheShapeAndItsApronInThePicture() {
     let region = layout.holeRegion
-    #expect(region == PixelRect(x: 1020, y: 1, width: 984, height: 151))
+    #expect(region == PixelRect(x: 960, y: 1, width: 1104, height: 151))
     #expect(Double(region.x) - layout.apronPixels >= Double(layout.originX))
     #expect(Double(region.maxX) + layout.apronPixels <= Double(layout.originX + layout.widthPixels))
     #expect(Double(region.maxY) + layout.apronPixels <= Double(layout.bandPixels))

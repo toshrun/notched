@@ -129,8 +129,11 @@ struct Pixels {
     }
     #expect(notBlack == 0, "\(notBlack) pixels inside the ring are not #000000")
 
-    let hud = try Pixels(render.render(HUDCard(hud: render.staged(.box).hud)))
-    expectABlackCardWithAnEvenRing(hud, "the HUD")
+    let step = try Pixels(render.render(StepCardView(card: try #require(render.staged(.box).stepCard))))
+    expectABlackCardWithAnEvenRing(step, "a step card")
+    let save = try Pixels(render.render(SaveCardView(card: try #require(render.staged(.review).saveCard), path: "")))
+    expectABlackCardWithAnEvenRing(save, "Save")
+    expectABlackCardWithAnEvenRing(try Pixels(render.render(HUDCard(hud: holeSession(at: .place).hud))), "the HUD")
     expectABlackCardWithAnEvenRing(try Pixels(render.render(QuitCard())), "the Quit card")
     for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
       expectABlackCardWithAnEvenRing(try Pixels(render.render(EdgeCaseCard(edge: edge))), edge.tag)
@@ -312,12 +315,10 @@ struct Pixels {
   /// all four sides, with the well's black inside it.
   @Test @MainActor func everyPreviewWellHasAnEvenRim() throws {
     let review = render.staged(.review)
-    // each read where its sides are straight and bare: off the outline's centre line, and at the middle of the map,
-    // whose sides are little longer than its two corners
+    // each read where its sides are straight and bare, clear of the outline's lines
     let wells: [(String, Double, AnyView)] = [
-      ("the outline preview", 0.4, AnyView(OutlinePreview(fit: review.fit))),
+      ("the outline preview", 0.4, AnyView(OutlinePreview())),
       ("the hole preview", 0.4, AnyView(HolePreview(hole: review.hole))),
-      ("the screen map", 0.5, AnyView(ScreenMap(corners: [.topLeft, .topRight]))),
     ]
     for (name, along, view) in wells {
       let sides = try edges(of: try Pixels(render.render(view)), depth: scale + 1, along: along)
@@ -334,13 +335,13 @@ struct Pixels {
   /// app's own line, not macOS's separator, which shows through a colour laid over it.
   @Test @MainActor func theRuleUnderTheStagesIsOnePointOfTheRingColour() throws {
     let cards = [
-      ("the HUD", try Pixels(render.render(HUDCard(hud: render.staged(.box).hud)))),
+      ("the HUD", try Pixels(render.render(HUDCard(hud: holeSession(at: .place).hud)))),
       (
         "the Review card",
         try Pixels(
           render.render(
             ReviewCard(
-              session: render.staged(.review), context: ReviewContext(display: "", seedPath: "", previousName: ""))))
+              session: holeSession(at: .review), context: ReviewContext(display: "", seedPath: "", previousName: ""))))
       ),
     ]
     let inset = margin + scale * Int(NotchCard.padding)
@@ -360,27 +361,6 @@ struct Pixels {
     }
   }
 
-  /// The crop of a screen corner fills its well with a drawing, grey for glass and black for bezel, so its rim is the
-  /// same one point of the ring colour over whatever the drawing holds there, on all four sides.
-  @Test @MainActor func theCropOfAScreenCornerHasAnEvenRimOverItsDrawing() throws {
-    // a corner large enough that the crop lies off the panel's corner, so no screen edge runs under the rim
-    let large = Dictionary(
-      uniqueKeysWithValues: ScreenCornerID.allCases.map {
-        ($0, ScreenCornerOrigin.reported(.superellipse(radius: 400, exponent: 4)))
-      })
-    let inset = try #require(screenCornerSession(outline: large).hud.inset)
-    #expect(inset.crop.x > 0 && inset.crop.y > 0, "the crop starts \(inset.crop.x), \(inset.crop.y) px off the corner")
-    let sides = try edges(of: try Pixels(render.render(ScreenCornerInsetView(inset: inset))), depth: scale + 1)
-    var under: Set<[UInt8]> = []
-    for (side, pixels) in zip(["left", "right", "top", "bottom"], sides) {
-      let inside = pixels[scale]
-      under.insert(inside)
-      let rim = ring(over: inside)
-      #expect(pixels.prefix(scale).allSatisfy { near($0, rim) }, "the rim at the \(side) is \(pixels), over \(inside)")
-    }
-    #expect(under == [black, [0x55, 0x55, 0x5c, 255]], "the sides show bezel and glass: \(under)")
-  }
-
   /// A keycap is the library's key fill with an even one-point rim of the library's keycap line on all four sides.
   @Test @MainActor func aKeycapHasAnEvenRim() throws {
     let rim = onBlack(RiggingNotched.Dark.hudKey, RiggingNotched.Dark.lineKeycap)
@@ -398,14 +378,16 @@ struct Pixels {
   /// A label of several keys is one keycap per key, as frames 02 and 03 draw them, never one wide keycap round the
   /// label, and two keys to a row, so "← → ↑ ↓" is a block of two by two: rows of key one keycap tall, with
   /// `NotchedSpace.keycapGap` of the card's black between them; along each row's middle, one run of key per key, each
-  /// the keycap's 24 pt width, the same gap between neighbours; and every row starts at the same left edge. The HUD's
-  /// labels stay as they are.
+  /// the keycap's 24 pt width, the same gap between neighbours; and every row starts at the same left edge. The hole
+  /// HUD's labels stay as they are; a step card names one key a hint.
   @Test @MainActor func aLabelOfSeveralKeysIsOneKeycapPerKey() throws {
-    var hole = session()
-    _ = hole.press(.mode)
-    try #require(hole.kind == .hole)
-    let labels = Set((session().hud.keys + hole.hud.keys).map(\.keys).filter { $0.contains(" ") })
+    let holes = [holeSession(at: .place), holeSession(at: .size)]
+    let labels = Set(holes.flatMap(\.hud.keys).map(\.keys).filter { $0.contains(" ") })
     #expect(labels == ["← →", "↑ ↓", "← → ↑ ↓"], "the HUD's labels of several keys: \(labels.sorted())")
+    for stage in [Stage.box, .corners, .shoulders, .detail] {
+      let card = try #require(render.staged(stage).stepCard)
+      #expect((card.hints + card.more).allSatisfy { !$0.keys.contains(" ") }, "\(stage) names one key a hint")
+    }
     let side = scale * Int(KeyCap.height)
     let width = scale * Int(KeyCap.width)
     let gap = scale * Int(NotchedSpace.keycapGap)

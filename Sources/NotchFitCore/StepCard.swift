@@ -22,7 +22,7 @@ public enum FitStep: Int, CaseIterable, Sendable {
 }
 
 /// The colour a part is drawn in, beside its word.
-public enum PartColour: Equatable, Sendable {
+public enum PartColour: CaseIterable, Hashable, Sendable {
   /// Yellow: the notch, its box, the fitted line.
   case notch
   /// Cyan: the lower corners, and their shape.

@@ -465,26 +465,23 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
       seedUnread: unread)
   }
 
-  @Test func theHUDSaysAnUnreadSeedStartedMirroredAndSaveStillReplaces() {
+  @Test func theSaveCardSaysAnUnreadSeedStartedMirroredAndSaveStillReplaces() {
     var s = apartSession(unread: true, replaces: true)
-    #expect(s.hud.detail.contains("could not be rebuilt"))
-    #expect(!apartSession().hud.detail.contains("could not be rebuilt"))
     lockToReview(&s)
+    #expect(s.saveCard?.details.contains { $0.contains("could not be read") } == true)
+    var read = apartSession()
+    lockToReview(&read)
+    #expect(read.saveCard?.details.contains { $0.contains("could not be read") } == false)
     #expect(s.saveCard?.actions.last == KeyHint(keys: "⏎", action: "Replace"))
     #expect(s.press(.lock) == .save)
   }
 
-  /// The mirrored start of an unread seed is the seed's own fit, so the HUD never calls it the reported width.
-  @Test func theHUDDoesNotCallAnUnreadSeedsStartTheReportedWidth() {
+  /// The mirrored start of an unread seed is the seed's own fit, and the Save card says it could not be read.
+  @Test func theSaveCardSaysAnUnreadSeedsStartIsMirrored() {
     let reported = Rect<PanelPixels>(x: 1330, y: 0, width: 370, height: 64)
     let mirrored = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 185, depth: 64)
-    let unread = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: true)
-    #expect(unread.hud.detail.contains("started at") && unread.hud.detail.contains("could not be rebuilt"))
-    #expect(!unread.hud.detail.contains("reported width"), "\(unread.hud.detail)")
-    let plain = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: false)
-    #expect(plain.hud.detail.hasPrefix("start: reported width, recentred"), "\(plain.hud.detail)")
-    let seeded = FitSession(reported: reported, start: mirrored, replacesSeed: true, startedFromSeed: true)
-    #expect(seeded.hud.detail.hasPrefix("start: the saved seed · edges"), "\(seeded.hud.detail)")
-    #expect(!seeded.hud.detail.contains("reported width"), "\(seeded.hud.detail)")
+    var unread = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: true)
+    lockToReview(&unread)
+    #expect(unread.saveCard?.details.contains { $0.contains("could not be read") } == true)
   }
 }

@@ -37,13 +37,17 @@ public enum Size {
 /// Colours the library lacks, each named in docs/design/rules.md.
 public enum NotchedColour {
   /// Not in the library: the fit line, yellow #ffe500, everything a person fits by eye: the dots, the target marks,
-  /// the screen corner lines and their arrows, the magnified crop's lit px and the map's markers, the dots in Review's
-  /// previews, and the HUD's value being fitted. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
+  /// the screen corner lines and their arrows, the lines of a step card's preview, the dots in the hole's preview, and
+  /// the notch's part colour. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
   public static let fitLine = Color(.sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 1)
+  /// Not in the library: the fit line's yellow at 15%, the fill of a chip that says a value is a hand fit, under the
+  /// fit line's own yellow, as review.svg draws it. Proposed for the library.
+  public static let fitLineTint = Color(
+    .sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 0.15)
   /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
   /// bright enough that a one-pixel gap shows between the dots and the black housing. Also the patch under the screen
-  /// corner being fitted and the glass side of its magnified crop, so the fit line and the bezel's edge read against it
-  /// whatever the wallpaper.
+  /// corner being fitted, so the fit line and the bezel's edge read against it whatever the wallpaper, and the glass in
+  /// a step card's preview.
   public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
   /// Not in the library: the rim of a keycap on the accent, inside a primary button. The library gives no rim for a
   /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
