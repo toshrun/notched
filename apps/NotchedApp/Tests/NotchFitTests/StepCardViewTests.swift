@@ -143,9 +143,9 @@ private func everySmallCard() -> [(name: String, session: FitSession)] {
     let before = c.model.session
     #expect(c.handle(tab) && !c.model.disclosureOpen)
     #expect(c.model.session == before, "Tab sets nothing in the fit")
-    // a new target, a new part, a new step, the next pair, and the quit card each open closed
+    // a new part, a new step, the next pair, and the quit card each open closed
     let presses: [(String, NSEvent)] = [
-      ("the depth", try key(125, "")), ("lower corners", try key(0, "a")), ("screen corners", try key(36, "\r")),
+      ("lower corners", try key(0, "a")), ("screen corners", try key(36, "\r")),
       ("the bottom pair", try key(36, "\r")), ("the quit card", try key(53, "\u{1b}")),
     ]
     for (name, press) in presses {
@@ -161,6 +161,26 @@ private func everySmallCard() -> [(name: String, session: FitSession)] {
     _ = c.handle(tab)
     _ = c.handle(try key(124, ""))
     #expect(c.model.disclosureOpen, "a move keeps the card's More open")
+  }
+
+  /// A key that moves another value of the same part, the depth on the width's card or the height of elliptical lower
+  /// corners, keeps its More open (decision 253.50); the next part still opens closed.
+  @Test @MainActor func switchingTheTargetKeepsMoreOpenAndANewPartClosesIt() throws {
+    let c = controller(screenCornerSession(outline: roundedOutline, locks: 0))
+    let tab = try key(FitWindowController.tabKeyCode, "\t")
+    _ = c.handle(tab)
+    _ = c.handle(try key(125, ""))
+    #expect(c.model.session.target == .depth && c.model.disclosureOpen, "↓ on the width keeps More open")
+    _ = c.handle(try key(0, "a"))
+    _ = c.handle(try key(14, "e"))
+    #expect(c.model.session.stage == .corners && !c.model.session.fit.circular)
+    _ = c.handle(tab)
+    for (press, target) in [(try key(123, ""), Target.cornerX), (try key(125, ""), .cornerY)] {
+      _ = c.handle(press)
+      #expect(c.model.session.target == target && c.model.disclosureOpen, "\(target) keeps More open")
+    }
+    _ = c.handle(try key(0, "a"))
+    #expect(c.model.session.stage == .shoulders && !c.model.disclosureOpen, "a new part opens closed")
   }
 
   /// More lists its keys under the card's own, and Details the path, Finder and its lines: each makes its card taller.

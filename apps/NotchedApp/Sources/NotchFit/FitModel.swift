@@ -28,16 +28,17 @@ final class FitModel: ObservableObject {
   }
 }
 
-/// Which card a session shows, as far as its More or Details goes: a part, its target, a pair, or the quit card.
+/// Which card a session shows, as far as its More or Details goes: a part, a pair, or the quit card. The target is not
+/// one: ← or ↓ on elliptical lower corners, or ↓ on the width, moves another value of the same part, and its More stays
+/// open (decision 253.50).
 struct CardShown: Equatable {
   var stage: Stage
-  var target: Target
   var pair: ScreenCornerPair
   var asking: Bool
 }
 
 extension FitSession {
   var cardShown: CardShown {
-    CardShown(stage: stage, target: target, pair: activeScreenCornerPair, asking: confirmingCancel)
+    CardShown(stage: stage, pair: activeScreenCornerPair, asking: confirmingCancel)
   }
 }
