@@ -136,16 +136,15 @@ struct DocImageTests {
     try writeDocImage(try renderOnTheCPU(SaveCardView(card: left, path: docSeedPath)), "notchfit-review-unmeasured.png")
   }
 
-  /// The Bottom corners card on an outline that reports every corner rounded: the top pair moved 4 px and confirmed,
-  /// and the bottom pair moved 4 px from the outline. Return asks nothing any more (decision 253.9), so no still of a
-  /// question is written.
+  /// The Top corners card, the drawing `screen-corners`, on an outline that reports every corner rounded: the top pair
+  /// moved 4 px from the outline. The Bottom corners card's still is `StepStillTests`'. Return asks nothing any more
+  /// (decision 253.9), so no still of a question is written.
   @MainActor private func writeScreenCorners() throws {
     var s = screenCornerSession(outline: roundedOutline)
     _ = s.press(.right)
-    _ = s.press(.lock)
-    _ = s.press(.right)
-    try writeDocImage(
-      try renderOnTheCPU(StepCardView(card: try #require(s.stepCard))), "notchfit-screen-corners.png")
+    let card = try #require(s.stepCard)
+    #expect(card.label == "Top corners")
+    try writeDocImage(try renderOnTheCPU(StepCardView(card: card)), "notchfit-screen-corners.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

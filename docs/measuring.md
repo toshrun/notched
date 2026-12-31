@@ -51,7 +51,7 @@ Save lists the values, and it is the only step that writes. Its card is titled "
 
 NotchFit states two figures, both tested. Resolution: every value is a whole panel pixel, so one pixel too far in hides a row or column of dots and one pixel too far out leaves a row or column of slack, on the changed edge only. Outline accuracy, for a hole: the written contour lies within 0.002 px of the circle or stadium the box describes. No outline accuracy is stated for a notch.
 
-![NotchFit's Bottom corners card on a panel macOS reports rounded at all four corners, 4 px from the outline: the step row with Notch done and Screen corners current, the label "Bottom corners" in violet, the value R 68px, → "until the whole line shows" and ← "if there is a gap", a drawing of the bottom left corner at the right, More, and the buttons Back and Next](images/notchfit-screen-corners.png)
+![NotchFit's Top corners card on a panel macOS reports rounded at all four corners, 4 px from the outline: the step row with Notch done and Screen corners current, the label "Top corners" in violet, the value R 68px, → "until the whole line shows" and ← "if there is a gap", a drawing of the top left corner at the right, More, and the buttons Back and Next](images/notchfit-screen-corners.png)
 
 ![NotchFit's Lower corners card: the label in cyan, the value 4px, → "larger" and ← "smaller", the notch's outline with each part in its colour, More, and the buttons Back and Next](images/notchfit-corners.png)
 
