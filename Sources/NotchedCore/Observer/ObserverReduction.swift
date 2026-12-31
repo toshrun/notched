@@ -223,9 +223,10 @@ public struct ObserverReductionOptions: Sendable {
   /// than the bootstrap says. Vertex points' fit intervals are scaled by this.
   public var fitIntervalScale = 1.15
   /// The stated intervals allow for the panel's stripe order being the other one than the logs assumed (or for an
-  /// evenly lit pixel assumed): each point's interval widens on both ends by this times the horizontal part of its
-  /// normal, px, added in full after pooling; the width's by twice this and the centre's by this. The checks judge
-  /// the intervals without it.
+  /// evenly lit pixel assumed, except near the bottom: `SubpixelLayout.stripeOrderAllowance`): each point's interval
+  /// widens on both ends by this times the horizontal part of its normal, px, added in full after pooling; the width's
+  /// by twice this and the centre's by this. The checks judge the intervals, and the monotonic check the vertices'
+  /// bounds, without it.
   public var stripeOrderAllowance = SubpixelLayout.stripeOrderAllowance
   public init() {}
 }
@@ -1034,9 +1035,18 @@ public func reduceObserverLogs(
   let closedHole = startIsHole(first.header.start)
   let isHole = closedHole || first.header.plan.contains { $0.segment.isHole }
   if !isHole {
+    // the check judges the vertices' bounds without the stripe order allowance: the same contour, the allowance
+    // moving no vertex, with each vertex's sigma from the points' own intervals
+    let judged =
+      o.stripeOrderAllowance == 0
+      ? vertices
+      : try measuredContour(
+        start: first.header.start, estimates: contourEstimates(pooled), panelWidth: key.panelWidth,
+        panelHeight: key.panelHeight
+      ).vertices
     var monotonic = true
     var rowSigma: [Int: Double] = [:]
-    for v in vertices {
+    for v in judged {
       rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma ?? 0)
     }
     if let spans = try? rowSpans(probe) {

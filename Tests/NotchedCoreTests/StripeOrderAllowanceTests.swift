@@ -140,4 +140,25 @@ func worstStripeError(_ normal: Vector<PanelPixels>, shown: SubpixelLayout, assu
     #expect(agreement(with) != nil && agreement(with) == agreement(without))
     #expect(with.centred.z == without.centred.z)
   }
+
+  /// The monotonic check judges the vertices' bounds without the allowance: on a notch whose sides lean out by a
+  /// pixel per row going down, so every row's inset shrinks by more than its rows' own 95% bounds, the check fails
+  /// alike with an allowance and without, though the allowance alone would widen its tolerance past the step.
+  @Test func allowanceDoesNotLoosenTheMonotonicCheck() throws {
+    // the truth sheared: each half moves out by its depth, the left edge a pixel left per row down, the right right
+    let leaning = ObserverRig.truth.map { p in
+      Point<PanelPixels>(x: p.x + 0.8 * (p.x < 1512 ? -p.y : p.y), y: p.y)
+    }
+    let log = try ObserverRig.log(seed: 41, start: leaning) { $0.truth = leaning }
+    var none = ObserverReductionOptions()
+    none.stripeOrderAllowance = 0
+    var wide = ObserverReductionOptions()
+    // the widened sigmas alone would put the tolerance at 1.96 times 2 px or more on the sides
+    wide.stripeOrderAllowance = 2
+    let monotonic = { (r: ObserverReport) in r.checks.first { $0.name == "monotonic" } }
+    let without = try #require(monotonic(try reduceObserverLogs([log], options: none)))
+    let with = try #require(monotonic(try reduceObserverLogs([log], options: wide)))
+    #expect(!without.passed, "the leaning sides fail the check: \(without.detail)")
+    #expect(with == without)
+  }
 }
