@@ -361,7 +361,7 @@ private struct MarkShape: Shape {
 /// An icon: a mark in its box, lines 1.5 pt thick with round ends. `colour` nil draws it in the card's secondary ink.
 public struct Icon: View {
   /// The width of an icon's lines, points.
-  public static let line = 1.5
+  public nonisolated static let line = 1.5
   let mark: Mark
   let colour: Color?
   @Environment(\.ink) private var ink
