@@ -1,36 +1,17 @@
 <p align="center">
-  <img src="docs/brand/notched.svg" width="112" alt="Notched icon: a tape measure bent round a notch, and two eyes checking it">
+  <img src="docs/brand/banner.webp" width="830" alt="Notched: a tape measure bent round a MacBook's notch, and two eyes checking it">
 </p>
 
 # Notched
 
-The real outline of a MacBook's notch, in pixels, with a stated error. macOS reports only a rectangle. Notched publishes measured outlines as data, plus a Swift library, a command line, and an MCP server to use them.
+The real outline of a MacBook's notch, in pixels, as a Swift library, a command line, an MCP server, and open data.
 
-> **Status: 0.4.** One outline is published: a hand fit (a *seed*) of the MacBook Pro 14-inch (M5) panel, 3024 × 1964. Other Macs fall back to the rectangle macOS reports, and every result says which of the two it is. [Coverage by model](docs/coverage.md).
+macOS reports the notch as a rectangle. The notch has rounded corners, so a mask, a glow, or a panel drawn to that rectangle shows a gap or an overlap. Notched gives the outline itself, and says how far to trust it.
 
-## Quick start
-
-```sh
-git clone https://github.com/toshrun/notched && cd notched
-swift build -c release
-.build/release/notched doctor
-```
-
-`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches, and 0 for a display with no cut-out. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). The Notched app (`apps/NotchedApp`) needs macOS 15 and Xcode itself: Measure's SwiftUI macros plugin is not in the Command Line Tools. [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
-
-To save this Mac's own outline as a seed, the Notched app alone is enough, with no command line:
-
-1. Build it, signed with a certificate made once ([Build Notched](docs/checking.md#build-notched)): `(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)`.
-2. Open it: `open apps/NotchedApp/build/Notched.app`. The home screen names this Mac and the outline it has.
-3. Press Fit outline (key 1), fit the five stages against the notch, and press Return in Review. The seed is saved to `~/Library/Application Support/Notched/seeds`, and a card says so.
-4. Press Results (key 4) on the home screen: the saved seed is listed with what it is good for, with Reveal in Finder and Start over.
-
-Measure (key 3) is optional: a seed is enough for a first outline. `notched doctor` then names this Mac's profile, the seed included.
-
-## In a Swift app
+## Use it in a Swift app
 
 ```swift
-// Package.swift: ScreenShape ships in 0.5.0
+// Package.swift
 .package(url: "https://github.com/toshrun/notched", from: "0.5.0")
 // target dependency
 .product(name: "Notched", package: "notched")
@@ -47,23 +28,76 @@ import Notched
 }
 ```
 
-On a screen without a notch the path is empty. `ScreenShape.changes` reports display and mode changes, and a newly saved seed that changes the answer. [Swift guide](docs/swift.md).
+On a screen without a notch the path is empty. `ScreenShape.changes` reports a new display, a new mode, and a newly saved outline. [Swift guide](docs/swift.md).
 
-Notched needs no Screen Recording permission and makes no network requests.
+Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). No Screen Recording permission, and no network requests.
+
+## Check this Mac
+
+```sh
+git clone https://github.com/toshrun/notched && cd notched
+swift build -c release
+.build/release/notched doctor
+```
+
+`doctor` names this Mac, the outline it has, what that outline is good for, and the next step. It exits 4 when no profile matches, and 0 for a display with no cut-out. [Install](docs/install.md) puts `notched` on the `PATH`, or uses the release archive.
+
+## How far to trust an outline
+
+| `trust` | Where the outline comes from | Published for |
+|---|---|---|
+| `measured` | A measuring session on the panel, with a stated error | No Mac |
+| `seed` | A starting point, such as a fit by eye against the real notch | MacBook Pro 14-inch (M5), 3024 × 1964 |
+| `systemReported` | The rectangle macOS reports, with square corners | Every other Mac with a notch |
+
+[Coverage by model](docs/coverage.md) lists every catalogued Mac. A Mac that is not covered can be given its own outline, which [can be contributed](docs/contributing-profiles.md).
+
+<details>
+<summary><b>Fit this Mac's own outline</b></summary>
+
+<br>
+
+To save this Mac's own outline as a seed, the Notched app alone is enough, with no command line. The app needs macOS 15 and Xcode itself: Measure's SwiftUI macros plugin is not in the Command Line Tools.
+
+1. Build it, signed with a certificate made once ([Build Notched](docs/checking.md#build-notched)): `(cd apps/NotchedApp && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)`.
+2. Open it: `open apps/NotchedApp/build/Notched.app`. The home screen names this Mac and the outline it has.
+3. Press Fit outline (key 1), fit the five stages against the notch, and press Return in Review. The seed is saved to `~/Library/Application Support/Notched/seeds`, and a card says so.
+4. Press Results (key 4) on the home screen: the saved seed is listed with what it is good for, with Reveal in Finder and Start over.
+
+Measure (key 3) is optional: a seed is enough for a first outline. `notched doctor` then names this Mac's profile, the seed included.
+
+</details>
+
+## For agents
+
+`notched mcp` serves the same geometry to any MCP client over standard input and output. Every tool only reads.
+
+```json
+{
+  "mcpServers": {
+    "notched": {
+      "command": "/path/to/notched/.build/release/notched",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+[Tools and arguments](docs/mcp.md) · [Agent skill](skills/notched/SKILL.md) · [`llms.txt`](llms.txt)
 
 ## Docs
 
 | Page | Covers |
 |---|---|
 | [Install](docs/install.md) | Source, release archive, `PATH`, removal |
+| [Swift](docs/swift.md) | `ScreenShape`, screenshots, the other products |
 | [Command line](docs/cli.md) | One recipe per command |
 | [MCP server](docs/mcp.md) | Tools, and the entry for an MCP client |
-| [Swift](docs/swift.md) | `ScreenShape`, screenshots, the other products |
 | [Check a Mac](docs/check-a-mac.md) | This Mac's notch, its profile, and making one |
 | [Contribute a profile](docs/contributing-profiles.md) | Measure a panel and send the result |
 | [Definition](docs/definition.md) | Schema, status ladder, error terms |
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[All documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Licence
 

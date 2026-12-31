@@ -1,0 +1,27 @@
+# Notched
+
+> The real outline of a MacBook's notch, in pixels, with a stated trust level. Swift library, command line, MCP server, and open data. Code is Apache-2.0; data is CC BY 4.0.
+
+macOS reports the notch as a rectangle with square corners. Notched returns the outline itself where a profile exists, and the reported rectangle where none does. Every result carries a trust value: `systemReported`, `seed` (fitted by eye), or `measured`. One outline is published, a seed for the MacBook Pro 14-inch (M5), so check `trust` before relying on the corners.
+
+Requires macOS 13 and Swift 6.0. No Screen Recording permission, and no network requests.
+
+## Start
+
+- [README](https://raw.githubusercontent.com/toshrun/notched/main/README.md): what it is, and a first use
+- [Install](https://raw.githubusercontent.com/toshrun/notched/main/docs/install.md): source, release archive, `PATH`
+- [Agent skill](https://raw.githubusercontent.com/toshrun/notched/main/skills/notched/SKILL.md): when and how an agent uses Notched
+
+## Reference
+
+- [Swift](https://raw.githubusercontent.com/toshrun/notched/main/docs/swift.md): `ScreenShape` and the other products
+- [Command line](https://raw.githubusercontent.com/toshrun/notched/main/docs/cli.md): one recipe per command
+- [MCP server](https://raw.githubusercontent.com/toshrun/notched/main/docs/mcp.md): tools, arguments, client entry
+- [Commands, tools, and errors in full](https://raw.githubusercontent.com/toshrun/notched/main/docs/agents.md)
+- [Model coverage](https://raw.githubusercontent.com/toshrun/notched/main/docs/coverage.md): which Macs have an outline
+- [Definition](https://raw.githubusercontent.com/toshrun/notched/main/docs/definition.md): schema, status ladder, error terms
+
+## Optional
+
+- [Contribute a profile](https://raw.githubusercontent.com/toshrun/notched/main/docs/contributing-profiles.md)
+- [Changelog](https://raw.githubusercontent.com/toshrun/notched/main/CHANGELOG.md)
