@@ -7,6 +7,7 @@ import NotchFitCore
 import NotchedCore
 import NotchedMac
 import NotchedMeasure
+import NotchedProfiles
 
 /// The command line: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in DIR
 /// instead of the default seeds folder.
@@ -339,7 +340,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ notification: Notification) {
     let seeds = options.seeds ?? Self.defaultSeeds()
     let handle = options.handle
-    let controller = AppController(seeds: seeds, handle: { contributorHandle(remembering: handle) })
+    let controller = AppController(
+      seeds: seeds, handle: { contributorHandle(remembering: handle) }, published: BundledProfiles.all)
     let presenter = presenter
     let measure = MeasureStep()
     let router = assemble(

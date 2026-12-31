@@ -90,9 +90,10 @@ final class ToastWindow: NSWindow {
   override var canBecomeKey: Bool { false }
 }
 
-/// The outline macOS reports for `display`, when a fit on it starts from that outline: only when `seed`, the seed saved
-/// for the display, holds no fit to start from, as a person's saved work starts the fit. Nil otherwise, or when the
-/// outline does not read; a fit's screen corners then each start from a typical shape.
+/// The outline macOS reports for `display`, which gives a fit on it its screen corners, and its start when nothing is
+/// published for the display: only when `seed`, the seed saved for the display, holds no fit to start from, as a
+/// person's saved work starts the fit. Nil otherwise, or when the outline does not read; a fit's screen corners then
+/// each start from a typical shape.
 @MainActor
 public func outlineStartingFit(
   of display: DisplayFacts, seed: Profile?,
@@ -104,6 +105,17 @@ public func outlineStartingFit(
   return read
 }
 
+/// The published profile of the panel nearest in size to the display with `key`: the smallest difference in panel
+/// width plus height, and among equally near ones the most trusted (`mostTrusted(_:preferred:)`); nil when `profiles`
+/// is empty.
+func nearestPublished(_ profiles: [Profile], to key: ProfileKey) -> Profile? {
+  func distance(_ p: Profile) -> Int {
+    abs(p.key.panelWidth - key.panelWidth) + abs(p.key.panelHeight - key.panelHeight)
+  }
+  guard let nearest = profiles.map(distance).min() else { return nil }
+  return mostTrusted(profiles.filter { distance($0) == nearest })
+}
+
 @MainActor
 public final class AppController {
   private let seeds: URL
@@ -113,6 +125,12 @@ public final class AppController {
   /// How a saved seed is read back into a fit: `HandFit.start(reading:)`, which fits a model to a seed's contour and
   /// takes minutes in a debug build, so a test gives a quick one.
   private let reading: (Profile) -> (fit: HandFit?, unreadableApart: Bool)
+  /// The published notch profiles a fit starts from when nothing is saved for its display.
+  private let published: [Profile]
+  /// The outline macOS reports for a display, or nil when it does not read; a test hands in its own.
+  private let readOutline: @MainActor (DisplayFacts) -> ScreenOutline?
+  /// Shows a file or folder in Finder; a test hands in its own so Finder is never asked.
+  private let reveal: @MainActor (URL) -> Void
   private(set) var fit: FitWindowController?
   private(set) var card: CardWindow?
   private(set) var toast: ToastWindow?
@@ -145,13 +163,17 @@ public final class AppController {
   /// - Parameters:
   ///   - seeds: the folder seeds and hole files are read from and saved in.
   ///   - handle: the contributor's handle for a save, asked when a fit starts; nil when the person declines.
-  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?) {
-    self.init(seeds: seeds, handle: handle, showsWindows: true)
+  ///   - published: the published profiles a fit starts from when nothing is saved for its display.
+  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?, published: [Profile]) {
+    self.init(seeds: seeds, handle: handle, showsWindows: true, published: published)
   }
 
   init(
     seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
     reading: @escaping (Profile) -> (fit: HandFit?, unreadableApart: Bool) = { HandFit.start(reading: $0) },
+    published: [Profile] = [],
+    readOutline: @escaping @MainActor (DisplayFacts) -> ScreenOutline? = { try? readScreenOutline(of: $0).get() },
+    reveal: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
     displays: @escaping @MainActor () -> [DisplayFacts] = { activeDisplayFacts() },
     notifications: NotificationCenter = .default
   ) {
@@ -159,6 +181,10 @@ public final class AppController {
     self.handle = handle
     self.showsWindows = showsWindows
     self.reading = reading
+    // a hole profile states no notch to start from
+    self.published = published.filter { $0.resolvedCutout.kind == .notch }
+    self.readOutline = readOutline
+    self.reveal = reveal
     self.displays = displays
     self.notifications = notifications
     // quitting leaves no toast and no timer
@@ -210,13 +236,17 @@ public final class AppController {
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)
     let read = existing.map(reading)
-    // a saved seed is a person's work and starts the fit; without one, the outline macOS reports does, when it reads;
-    // when it does not, the reported box, as ever
-    let outline = outlineStartingFit(of: display, seed: existing, reading: reading)
-    let outlineFit = outline.map {
-      HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
-    }
-    let start = read?.fit ?? outlineFit ?? started
+    // a saved seed is a person's work and starts the fit; without one, the published profile for the display; without
+    // that, the outline macOS reports, when it reads; else the reported box with the corners and shoulders of the
+    // nearest panel's published profile. The outline gives the screen corners whenever the seed holds no fit.
+    let outline = read?.fit == nil ? readOutline(display) : nil
+    let fromPublished = read?.fit == nil ? publishedStart(for: display.key) : nil
+    let outlineFit =
+      fromPublished == nil
+      ? outline.map {
+        HandFit.start(outline: $0, panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight)
+      } : nil
+    let start = read?.fit ?? fromPublished?.fit ?? outlineFit ?? boxStart(started, for: display.key)
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
@@ -231,7 +261,7 @@ public final class AppController {
       }
     var session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
-      seedUnread: read?.unreadableApart ?? false, startedFromSeed: read?.fit != nil,
+      seedUnread: read?.unreadableApart ?? false, startedFromSeed: read?.fit != nil, publishedStart: fromPublished?.id,
       outlineSource: seedOutlineSource ?? (outlineFit == nil ? nil : outline?.source),
       hole: holeStart
         ?? HoleFit.start(
@@ -259,10 +289,31 @@ public final class AppController {
     let controller = FitWindowController(display: display, model: FitModel(session: session, review: context))
     controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
     controller.onClose = { [weak self] in self?.leaveFit() }
+    controller.onReveal = { [weak self] in self?.revealSeed(of: display.key) }
     fit = controller
     fitDisplay = display
     watchScreens()
     if showsWindows { controller.show() }
+  }
+
+  /// The most trusted published profile for the display with `key` and the fit it describes; nil when none is
+  /// published for it or its fit does not read.
+  private func publishedStart(for key: ProfileKey) -> (id: String, fit: HandFit)? {
+    guard let profile = mostTrusted(published, for: key), let fit = reading(profile).fit else { return nil }
+    return (profile.id, fit)
+  }
+
+  /// `box`, the box macOS reports, with the lower corners, shoulders and corner shape of the published profile of the
+  /// panel nearest the display with `key` (`nearestPublished`); `box` as it is when nothing is published or that
+  /// profile's fit does not read.
+  private func boxStart(_ box: HandFit, for key: ProfileKey) -> HandFit {
+    guard let nearest = nearestPublished(published, to: key), let fit = reading(nearest).fit else { return box }
+    return box.takingCornersAndShoulders(of: fit)
+  }
+
+  /// Shows the display's seed in Finder when one is saved, else the seeds folder; writes nothing.
+  private func revealSeed(of key: ProfileKey) {
+    reveal(seedFileExists(key, in: seeds) ? seedURL(key, in: seeds) : seeds)
   }
 
   /// Starts the hole fit alone, on a display macOS reports no rectangle for: from the hole file saved before, if any,
