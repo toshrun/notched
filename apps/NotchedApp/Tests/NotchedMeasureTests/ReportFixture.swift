@@ -27,7 +27,7 @@ enum ReportFixture {
   /// time.
   static let quick = Result { try reduced(truth: truth, start: start, seed: 3, trialsPerPoint: 5, resamples: 20) }
 
-  /// A session whose every check passes, still capped at seed: simulated, with no panel description.
+  /// A session whose every check passes, still capped at seed: simulated.
   static func passing() throws -> ObserverReport { try reduced(truth: evenTruth, start: evenStart, seed: 3) }
 
   /// The session's header: `start`'s sample plan on the 3024 × 1964 panel.
@@ -63,10 +63,12 @@ enum ReportFixture {
     return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())], options: options)
   }
 
-  /// `model` with the session's log listed and selected, and `report`, when given, reduced from it.
+  /// `model` with the session's log listed and selected, and `report`, when given, reduced from it under the layout
+  /// sessions assume.
   @MainActor static func show(_ report: ObserverReport?, in model: AppModel) {
     model.logs = [log]
     model.selected = [log]
     model.report = report
+    model.reportLayouts = report == nil ? [] : [.assumed]
   }
 }

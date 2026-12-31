@@ -11,8 +11,6 @@ import Testing
 struct ReportDigestTests {
   static let simulated = StatusCap(
     reason: .simulatedObserver, status: .seed, detail: "the answers came from a simulated observer")
-  static let unverified = StatusCap(
-    reason: .subpixelLayoutUnverified, status: .seed, detail: "the panel's subpixel layout is not verified by a photo")
   static let names = [
     "vernier-precision", "matching-bias", "matching-transfer", "fatigue", "task-agreement", "range", "simple-curve",
     "monotonic", "reported-rectangle",
@@ -27,7 +25,7 @@ struct ReportDigestTests {
   static let centre = Interval(value: 1511.969, lower: 1511.666, upper: 1512.272)
 
   static func digest(
-    status: ProfileStatus? = .seed, caps: [StatusCap] = [simulated, unverified], checks: [CheckFact] = checks(),
+    status: ProfileStatus? = .seed, caps: [StatusCap] = [simulated], checks: [CheckFact] = checks(),
     width: Interval? = width, centre: Interval? = centre, centredP: Double = 0.843, centringTested: Bool = true,
     kind: CutoutKind = .notch, outOfRange: [ContourSegment] = []
   ) -> ReportDigest {
@@ -43,21 +41,21 @@ struct ReportDigestTests {
         VernierCalibration(
           configuration: "V0-bottom-1", bias: Interval(value: -0.082, lower: -0.237, upper: 0.124), sigma: 0.448)
       ],
-      matching: MatchingCalibration(offset: 0.001, gain: 1.023, maxBias: 0.026), panel: panelLine(nil),
+      matching: MatchingCalibration(offset: 0.001, gain: 1.023, maxBias: 0.026),
+      stripeOrder: stripeOrderLine([.assumed]),
       outOfRange: outOfRange)
   }
 
-  /// The issue's picture: two caps, two of nine checks failed.
-  @Test func twoCapsAndTwoFailuresReadAsTheIssueDrawsThem() {
+  /// The issue's picture, less the panel's cap: one cap, two of nine checks failed.
+  @Test func aCapAndTwoFailuresReadAsTheIssueDrawsThem() {
     let d = Self.digest(
       checks: Self.checks(failing: ["range", "monotonic"]), outOfRange: Array(repeating: .cornerRight, count: 5))
     #expect(d.title == "Seed")
-    #expect(d.standing == "The evidence supports measured. Two things hold it at seed.")
+    #expect(d.standing == "The evidence supports measured. One thing holds it at seed.")
+    #expect(d.held == ["The answers came from a simulated observer."])
     #expect(
-      d.held == [
-        "The answers came from a simulated observer.",
-        "No photo confirms the panel's layout. Add a panel description.",
-      ])
+      Self.digest(caps: [Self.simulated, Self.simulated]).standing
+        == "The evidence supports measured. Two things hold it at seed.")
     #expect(
       d.failed == [
         "Five points on the right corner were out of range. Plan the next session from this result.",
@@ -164,8 +162,7 @@ struct ReportDigestTests {
       [
         "Status: seed (the evidence supports measured)",
         "Capped at seed: simulated-observer. the answers came from a simulated observer",
-        "Capped at seed: subpixel-layout-unverified. the panel's subpixel layout is not verified by a photo",
-        "Panel: no layout stated; choose a panel description to lift the cap",
+        "Stripe order: RGB assumed, not checked; the error allows 0.26 px for the other order on the sides",
         "Instrument verification: none (observer method)",
         "Width 367.961 px, 95% 367.356 to 368.567",
         "Centre 1511.969 px, 95% 1511.666 to 1512.272; centred on the panel: p 0.843",
@@ -181,6 +178,30 @@ struct ReportDigestTests {
     #expect(d.details.map(\.text) == expected)
     #expect(Set(d.details.map(\.id)).count == d.details.count, "every line has an id of its own")
     #expect(d.detailsMeta == "3 segment bounds, 1 calibration point, 9 checks")
+  }
+
+  /// Details says in one line, after the status and its caps, which stripe order the logs assumed, that it was not
+  /// checked, and that the stated error allows for the other order, where the panel description line was (#258).
+  @Test func detailsStatesTheAssumedStripeOrderAndItsAllowance() throws {
+    let report = try ReportFixture.quick.get()
+    let rgb = "Stripe order: RGB assumed, not checked; the error allows 0.26 px for the other order on the sides"
+    let texts = ReportDigest(report, layouts: [.assumed]).details.map(\.text)
+    #expect(texts.filter { $0.hasPrefix("Stripe order: ") } == [rgb])
+    let capped = texts.lastIndex { $0.hasPrefix("Capped") } ?? 0
+    #expect(texts.firstIndex(of: rgb) == capped + 1, "right after the status and its caps: \(texts)")
+    #expect(!texts.contains { $0.localizedCaseInsensitiveContains("photo") || $0.hasPrefix("Panel") })
+
+    var bgr = SubpixelLayout.assumed
+    bgr.order = .bgr
+    #expect(
+      stripeOrderLine([bgr, bgr])
+        == "Stripe order: BGR assumed, not checked; the error allows 0.26 px for the other order on the sides")
+    #expect(
+      stripeOrderLine([.uniform])
+        == "Stripe order: none assumed (an evenly lit pixel); the error allows 0.26 px on the sides")
+    #expect(
+      stripeOrderLine([.assumed, .uniform])
+        == "Stripe order: assumed per session, not checked; the error allows 0.26 px on the sides")
   }
 
   /// The range sentence counts the points out of range by segment, in words up to ten; a check of one of several
@@ -208,7 +229,7 @@ struct ReportDigestTests {
   /// lines count the report's caps and checks, and its range sentence counts the points its failed range check lists.
   @Test func aRealReportsFactsReachTheSummary() throws {
     let report = try ReportFixture.quick.get()
-    let d = ReportDigest(report, panel: nil, panelProblem: nil)
+    let d = ReportDigest(report, layouts: [.assumed])
     let width = try #require(report.summary.width)
     let centre = try #require(report.summary.centre)
     func tenth(_ v: Double) -> String { String(format: "%.1f", v) }
@@ -270,7 +291,7 @@ struct ReportDigestTests {
       model.reportDetailsOpen = true
       let open = height()
       // each line at least the body's 13 pt and 8 pt apart
-      let lines = Double(ReportDigest(report, panel: nil, panelProblem: nil).details.count)
+      let lines = Double(ReportDigest(report, layouts: [.assumed]).details.count)
       #expect(
         open - closed >= lines * 18, "open, the report is \(open) pt, closed \(closed) pt, for \(Int(lines)) lines")
     }

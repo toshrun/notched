@@ -40,13 +40,10 @@ final class AppModel {
   var logs: [URL] = []
   var selected: Set<URL> = []
   var report: ObserverReport?
-  var reportLogs: [TrialLog] = []
+  /// The subpixel layout each of `report`'s logs assumed, for Details' stripe order line.
+  var reportLayouts: [SubpixelLayout] = []
   /// The log files `report` was reduced from.
   var reportURLs: [URL] = []
-  /// The panel description the report was reduced with; nil when the display has none.
-  var reportPanel: PanelConstruction?
-  /// Why the display's saved panel description was not used for the report; nil when it was, or there is none.
-  var reportPanelProblem: String?
   var reducing = false
   var message: String?
   /// Where the report's profile was last saved; nil before a save, after a failed one, and once a new report shows.
@@ -648,33 +645,27 @@ final class AppModel {
     reduceForReport(urls)
   }
 
-  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs, when the
-  /// reduction completes, so a panel saved while a reduction runs applies to the report on screen, not to the one
-  /// pending.
+  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs' layouts,
+  /// when the reduction completes.
   private func reduceForReport(_ urls: [URL]) {
     reduceInBackground(urls) { [weak self] result in
       self?.reportURLs = urls
       self?.report = result.report
       self?.exportedPath = nil
-      self?.reportLogs = result.logs
-      self?.reportPanel = result.panel
-      self?.reportPanelProblem = result.panelProblem
+      self?.reportLayouts = result.layouts
     }
   }
 
-  /// What a background reduction produced. `panelProblem` says why the display's saved panel description, which no
-  /// longer decodes, was left out of the reduction.
+  /// What a background reduction produced: the report and the subpixel layout each log assumed.
   private struct Reduced {
     var report: ObserverReport?
-    var logs: [TrialLog]
-    var panel: PanelConstruction?
-    var panelProblem: String?
+    var layouts: [SubpixelLayout]
   }
 
   private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (Reduced) -> Void) {
     reducing = true
     Task.detached {
-      var result = Reduced(report: nil, logs: [], panel: nil, panelProblem: nil)
+      var result = Reduced(report: nil, layouts: [])
       var failure: String?
       do {
         let logs = try urls.map { url -> TrialLog in
@@ -683,12 +674,7 @@ final class AppModel {
           }
           return try TrialLog.parse([UInt8](data))
         }
-        // the display's saved panel description, whichever logs are chosen
-        var panel: PanelConstruction?
-        var problem: String?
-        do { panel = try logs.first.flatMap { try Storage.loadPanel($0.header.key) } } catch { problem = "\(error)" }
-        result = Reduced(
-          report: try reduceObserverLogs(logs, panel: panel), logs: logs, panel: panel, panelProblem: problem)
+        result = Reduced(report: try reduceObserverLogs(logs), layouts: logs.map(\.header.subpixels))
       } catch {
         failure = "\(error)"
       }
@@ -717,24 +703,6 @@ final class AppModel {
     } catch {
       exportedPath = nil
       message = "Could not save: \(error)"
-    }
-  }
-
-  /// Stores a panel description file for the display of the reported sessions and reduces them again with it.
-  func choosePanel() {
-    guard let key = reportLogs.first?.header.key else { return }
-    let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.json]
-    panel.message = "A panel description: technology and subpixel layout, with how the layout was verified"
-    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
-      return
-    }
-    do {
-      try Storage.savePanel([UInt8](data), key: key)
-      // the logs the report came from, not the current selection, which may be another display's
-      reduceForReport(reportURLs)
-    } catch {
-      message = "Not a panel description: \(error)"
     }
   }
 
