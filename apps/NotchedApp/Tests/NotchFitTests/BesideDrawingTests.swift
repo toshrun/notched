@@ -42,39 +42,50 @@ private func beside(drawing name: String, _ still: CGImage) throws -> CGImage {
 }
 
 /// Each step's still beside its drawing, for the pull request: the drawing from docs/design/screens at the left, the
-/// card as the app draws it at the right, both one height (`<drawing>-beside-drawing.png`).
+/// card as the app draws it at the right, both one height (`<drawing>-beside-drawing.png`). Corner shape is drawn with
+/// More open, as notchfit-detail draws it; Save is drawn as review draws it, then replacing a saved fit, then with
+/// Details open.
 @Suite(
   .enabled(if: besideShots != nil, "set NOTCHED_PR_SHOTS to write each step's still beside its drawing"), .serialized)
 struct BesideDrawingTests {
   /// Every step card with the drawing it answers to and the label it must carry.
-  @MainActor private func stepCards() throws -> [(drawing: String, label: String, card: StepCard)] {
+  @MainActor private func stepCards() throws -> [(drawing: String, label: String, card: StepCard, moreOpen: Bool)] {
     let cards = RenderTests()
     var top = screenCornerSession(outline: roundedOutline)
     _ = top.press(.right)
     return [
-      ("notchfit-box", "Notch width", try #require(cards.staged(.box).stepCard)),
-      ("notchfit-corners", "Lower corners", try #require(cards.staged(.corners).stepCard)),
-      ("notchfit-shoulders", "Shoulders", try #require(cards.staged(.shoulders).stepCard)),
-      ("notchfit-detail", "Corner shape", try #require(cards.staged(.detail).stepCard)),
-      ("screen-corners", "Top corners", try #require(top.stepCard)),
+      ("notchfit-box", "Notch width", try #require(cards.staged(.box).stepCard), false),
+      ("notchfit-corners", "Lower corners", try #require(cards.staged(.corners).stepCard), false),
+      ("notchfit-shoulders", "Shoulders", try #require(cards.staged(.shoulders).stepCard), false),
+      ("notchfit-detail", "Corner shape", try #require(cards.staged(.detail).stepCard), true),
+      ("screen-corners", "Top corners", try #require(top.stepCard), false),
       (
         "screen-corners-bottom", "Bottom corners",
-        try #require(screenCornerSession(outline: roundedOutline, at: .bottom).stepCard)
+        try #require(screenCornerSession(outline: roundedOutline, at: .bottom).stepCard), false
       ),
     ]
   }
 
   @Test @MainActor func eachStepsStillBesideItsDrawing() throws {
     let folder = try #require(besideShots)
-    for (drawing, label, card) in try stepCards() {
+    for (drawing, label, card, moreOpen) in try stepCards() {
       #expect(card.label == label, "\(drawing) shows \(card.label)")
-      let image = try beside(drawing: drawing, try renderOnTheCPU(StepCardView(card: card), padding: 0))
+      #expect(!moreOpen || !card.more.isEmpty, "\(drawing) has a More to open")
+      let image = try beside(
+        drawing: drawing, try renderOnTheCPU(StepCardView(card: card, moreOpen: moreOpen), padding: 0))
       try writePNG(image, "\(drawing)-beside-drawing.png", in: folder)
     }
     let save = try #require(RenderTests().staged(.review, replaces: false).saveCard)
-    #expect(save.title == "Review")
-    let image = try beside(
-      drawing: "review", try renderOnTheCPU(SaveCardView(card: save, path: docSeedPath), padding: 0))
-    try writePNG(image, "review-beside-drawing.png", in: folder)
+    #expect(save.title == "Review" && save.note == nil && save.actions.last?.action == "Save")
+    let replace = try #require(RenderTests().staged(.review, replaces: true).saveCard)
+    #expect(replace.note != nil && replace.actions.last?.action == "Replace", "Replace and its one line")
+    #expect(!save.details.isEmpty, "Details has lines to show")
+    for (card, detailsOpen, name) in [
+      (save, false, "review"), (replace, false, "review-replace"), (save, true, "review-details"),
+    ] {
+      let still = try renderOnTheCPU(
+        SaveCardView(card: card, path: docSeedPath, detailsOpen: detailsOpen), padding: 0)
+      try writePNG(try beside(drawing: "review", still), "\(name)-beside-drawing.png", in: folder)
+    }
   }
 }
