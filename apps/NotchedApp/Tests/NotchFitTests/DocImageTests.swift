@@ -18,13 +18,39 @@ private let docImageFolder: URL? = ProcessInfo.processInfo.environment["NOTCHED_
 
 /// Writes `image` as a PNG named `name` in `docImageFolder`, with no metadata, so the same view gives the same bytes.
 private func writeDocImage(_ image: CGImage, _ name: String) throws {
-  let folder = try #require(docImageFolder)
+  try writePNG(image, name, in: try #require(docImageFolder))
+}
+
+/// Writes `image` as a PNG named `name` in `folder`, with no metadata, so the same view gives the same bytes.
+func writePNG(_ image: CGImage, _ name: String, in folder: URL) throws {
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   let url = folder.appendingPathComponent(name)
   let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
   CGImageDestinationAddImage(out, image, nil)
   #expect(CGImageDestinationFinalize(out))
 }
+
+/// `view` drawn by AppKit into a bitmap with the CPU, in a window that is never shown, with 20 pt round it.
+/// ImageRenderer's pixels for the cards differ by one here and there from one process to the next; this path gives the
+/// same bytes every time.
+@MainActor func renderOnTheCPU<V: View>(_ view: V) throws -> CGImage {
+  _ = NSApplication.shared
+  let host = NSHostingView(
+    rootView: view.padding(20).transaction {
+      $0.animation = nil
+      $0.disablesAnimations = true
+    })
+  host.frame = CGRect(origin: .zero, size: host.fittingSize)
+  let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+  window.contentView = host
+  host.layoutSubtreeIfNeeded()
+  let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+  host.cacheDisplay(in: host.bounds, to: rep)
+  return try #require(rep.cgImage)
+}
+
+/// The path the doc stills show for the Mac17,2 test display's seed.
+let docSeedPath = "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json"
 
 /// A simulated housing over the dots: the outline's grey, the dots, then the housing in black on top, as the panel
 /// hides everything behind the notch. The housing is fixed, and the fit moves against it.
@@ -84,25 +110,6 @@ struct DocImageTests {
     return try #require(renderer.cgImage)
   }
 
-  /// `view` drawn by AppKit into a bitmap with the CPU, in a window that is never shown. ImageRenderer's pixels for the
-  /// cards differ by one here and there from one process to the next; this path gives the same bytes every time.
-  @MainActor
-  private func renderOnTheCPU<V: View>(_ view: V) throws -> CGImage {
-    _ = NSApplication.shared
-    let host = NSHostingView(
-      rootView: view.padding(20).transaction {
-        $0.animation = nil
-        $0.disablesAnimations = true
-      })
-    host.frame = CGRect(origin: .zero, size: host.fittingSize)
-    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = host
-    host.layoutSubtreeIfNeeded()
-    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: rep)
-    return try #require(rep.cgImage)
-  }
-
   /// All the pictures in one test, in a fixed order: tests run in any order, and the order the views are first drawn in
   /// can change a pixel here and there.
   @Test @MainActor func writesThePictures() throws {
@@ -111,37 +118,34 @@ struct DocImageTests {
     try writeFits()
   }
 
-  /// The HUD in the Box, Corners, and Detail stages and the Review card, as on the Mac17,2 test display.
+  /// The Notch width, Lower corners and Corner shape cards and the Save card, as on the Mac17,2 test display.
   @MainActor private func writeCards() throws {
     let cards = RenderTests()
     for (stage, name) in [
       (Stage.box, "notchfit-hud.png"), (.corners, "notchfit-corners.png"), (.detail, "notchfit-detail.png"),
     ] {
-      try writeDocImage(try renderOnTheCPU(HUDCard(hud: cards.staged(stage).hud)), name)
+      try writeDocImage(try renderOnTheCPU(StepCardView(card: try #require(cards.staged(stage).stepCard))), name)
     }
-    let review = cards.staged(.review)
-    let context = ReviewContext(
-      display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",
-      seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
-      previousName: "Mac17,2-3024x1964.previous.json")
-    try writeDocImage(try renderOnTheCPU(ReviewCard(session: review, context: context)), "notchfit-review.png")
-    // the top pair fitted and the bottom pair left unmeasured: the hint to go back shows
+    let review = try #require(cards.staged(.review, replaces: false).saveCard)
+    try writeDocImage(try renderOnTheCPU(SaveCardView(card: review, path: docSeedPath)), "notchfit-review.png")
+    // the top pair confirmed and the bottom pair left out: its row reads Not measured
     var unmeasured = screenCornerSession(outline: roundedOutline)
     _ = unmeasured.press(.lock)
     _ = unmeasured.press(.notMeasured)
-    try writeDocImage(
-      try renderOnTheCPU(ReviewCard(session: unmeasured, context: context)), "notchfit-review-unmeasured.png")
+    let left = try #require(unmeasured.saveCard)
+    try writeDocImage(try renderOnTheCPU(SaveCardView(card: left, path: docSeedPath)), "notchfit-review-unmeasured.png")
   }
 
-  /// The HUD in the Screen corners stage on an outline that reports every corner rounded: the top pair moved 4 px and
-  /// set, and the bottom pair active, moved 4 px from the outline. Return asks nothing any more (decision 253.9), so
-  /// no still of a question is written.
+  /// The Bottom corners card on an outline that reports every corner rounded: the top pair moved 4 px and confirmed,
+  /// and the bottom pair moved 4 px from the outline. Return asks nothing any more (decision 253.9), so no still of a
+  /// question is written.
   @MainActor private func writeScreenCorners() throws {
     var s = screenCornerSession(outline: roundedOutline)
     _ = s.press(.right)
     _ = s.press(.lock)
     _ = s.press(.right)
-    try writeDocImage(try renderOnTheCPU(HUDCard(hud: s.hud)), "notchfit-screen-corners.png")
+    try writeDocImage(
+      try renderOnTheCPU(StepCardView(card: try #require(s.stepCard))), "notchfit-screen-corners.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

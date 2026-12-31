@@ -51,17 +51,15 @@ Save lists the values, and it is the only step that writes. Its card is titled "
 
 NotchFit states two figures, both tested. Resolution: every value is a whole panel pixel, so one pixel too far in hides a row or column of dots and one pixel too far out leaves a row or column of slack, on the changed edge only. Outline accuracy, for a hole: the written contour lies within 0.002 px of the circle or stadium the box describes. No outline accuracy is stated for a notch.
 
-![NotchFit's HUD card in the Screen corners stage on a panel macOS reports rounded at all four corners, fitting the bottom pair 4 px from the outline: the goal, the pair's name "Bottom corners, 2 of 2" with a small map of the screen at the right end of its row marking both bottom corners, the magnified crop of the bottom left corner with its caption "8× magnified · 1 px a square" under it, the two pairs as chips each with its state (set · R 68, fitting), the keys, and the Start over and Home buttons](images/notchfit-screen-corners.png)
+![NotchFit's Bottom corners card on a panel macOS reports rounded at all four corners, 4 px from the outline: the step row with Notch done and Screen corners current, the label "Bottom corners" in violet, the value R 68px, → "until the whole line shows" and ← "if there is a gap", a drawing of the bottom left corner at the right, More, and the buttons Back and Next](images/notchfit-screen-corners.png)
 
-![NotchFit's HUD card in the Screen corners stage with no outline from macOS, on the top corners at R 70 px, asking "Leave these corners unmeasured?" after Return on a pair that was never moved; the question is below the two pairs' chips and the keys, above the Start over and Home buttons](images/notchfit-screen-corners-ask.png)
+![NotchFit's Lower corners card: the label in cyan, the value 4px, → "larger" and ← "smaller", the notch's outline with each part in its colour, More, and the buttons Back and Next](images/notchfit-corners.png)
 
-![NotchFit's HUD card in the Corners stage, with the lower corner radii and the keys that change them](images/notchfit-corners.png)
+![NotchFit's Corner shape card: the label in the lower corners' cyan, the value 2.0, → "squarer" and ← "rounder", the notch's outline, More, and the buttons Back and Next](images/notchfit-detail.png)
 
-![NotchFit's HUD card in the Detail stage, with the corner squareness and its keys](images/notchfit-detail.png)
+![Simulated: NotchFit's Save card on a Mac17,2 test display, titled Review with the chip Hand fit, listing the notch, lower corners, shoulders, top corners and bottom corners beside the notch's outline, with Details closed and the buttons Start over, Back and Save](images/notchfit-review.png)
 
-![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to, and the status seed, with the optional "Squarer corners (optional)" control apart from the keys that go back, cancel, and save](images/notchfit-review.png)
-
-![Simulated: NotchFit's review card with the top corners set from macOS and the bottom corners left unmeasured, listed as not measured, and the line saying Backspace goes back to set them](images/notchfit-review-unmeasured.png)
+![Simulated: NotchFit's Save card with the top corners confirmed on the outline macOS reports, R 64px, and the bottom corners left out, reading Not measured](images/notchfit-review-unmeasured.png)
 
 A seed is never presented as the outline. If the seed is too far from the edge somewhere, the session reports those points as out of range and leaves them out; plan the next session from the result.
 

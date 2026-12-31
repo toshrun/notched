@@ -162,8 +162,8 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
 
   /// Steps a session to `stage` with a few edits, as a person would: A through the parts of the Notch step, a nudge
   /// on the lower corners and the shoulders, then Return, a nudge on each screen corner pair so Return confirms it.
-  func staged(_ stage: Stage, unread: Bool = false) -> FitSession {
-    var s = session(replaces: true, unread: unread)
+  func staged(_ stage: Stage, unread: Bool = false, replaces: Bool = true) -> FitSession {
+    var s = session(replaces: replaces, unread: unread)
     _ = s.press(.left)
     for _ in 0..<2 where s.stage != stage {
       _ = s.press(.adjust)
