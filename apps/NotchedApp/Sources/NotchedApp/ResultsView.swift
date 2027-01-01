@@ -10,12 +10,6 @@ struct ResultsCard: View {
   let state: ResultsState
   var act: (ResultsKeyAction) -> Void = { _ in }
 
-  /// The words on the buttons.
-  static let homeTitle = "Home"
-  static let revealTitle = "Reveal in Finder"
-  static let startOverTitle = "Start over"
-  static let keepTitle = "Keep"
-
   /// What the card says when no file is saved.
   static let emptyNote = "Nothing is saved for this Mac yet. Fit the outline to save a seed."
 
@@ -85,24 +79,11 @@ struct ResultsCard: View {
     }
   }
 
-  /// On their own row, bottom right, the primary rightmost.
+  /// On their own row, bottom right, the primary rightmost: `ResultsState.buttons`.
   private var buttons: some View {
     HStack(spacing: 8) {
       Spacer(minLength: 0)
-      if state.asking {
-        KeyedButton(title: Self.startOverTitle, key: "⏎", label: Self.startOverTitle) { act(.startOver) }
-        KeyedButton(title: Self.keepTitle, key: "esc", primary: true, label: Self.keepTitle) { act(.keep) }
-      } else {
-        KeyedButton(title: Self.homeTitle, key: "esc", primary: state.rows.isEmpty, label: Self.homeTitle) {
-          act(.home)
-        }
-        if state.canStartOver {
-          KeyedButton(title: Self.startOverTitle, key: "S", label: Self.startOverTitle) { act(.startOver) }
-        }
-        if !state.rows.isEmpty {
-          KeyedButton(title: Self.revealTitle, key: "R", primary: true, label: Self.revealTitle) { act(.reveal) }
-        }
-      }
+      ForEach(state.buttons, id: \.title) { KeyedButton(button: $0, act: act) }
     }
   }
 }

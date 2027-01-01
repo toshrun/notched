@@ -56,13 +56,14 @@ struct Housing {
   }
 }
 
-/// Locks stage after stage until the notch session reaches the Review (every screen corner confirmed as it stands).
+/// Presses Return until the notch session reaches the Review: each screen corner pair is confirmed as it stands, or,
+/// when it is a typical shape nobody moved, left out.
 func lockToReview(_ s: inout FitSession) {
   for _ in 0..<20 where s.stage != .review { _ = s.press(.lock) }
 }
 
-/// Returns through every stage to Review, nudging each screen corner once, so Return fits it without asking whether to
-/// leave it unmeasured.
+/// Returns through every stage to Review, nudging each screen corner once, so Return confirms it rather than leaving a
+/// typical shape out.
 func fitToReview(_ s: inout FitSession) {
   for _ in 0..<20 where s.stage != .review {
     if s.stage == .screenCorners { _ = s.press(.right) }
@@ -81,14 +82,13 @@ let everyKey: [FitKey] = {
     case .lock: .back
     case .back: .escape
     case .escape: .startOver
-    case .startOver: .refine
-    case .refine: .toggleCorners
+    case .startOver: .adjust
+    case .adjust: .toggleCorners
     case .toggleCorners: .blink
-    case .blink: .sides
-    case .sides: .nextSide
-    case .nextSide: .mode
+    case .blink: .mode
     case .mode: .notMeasured
-    case .notMeasured: .other
+    case .notMeasured: .finder
+    case .finder: .other
     case .other: nil
     }
   }

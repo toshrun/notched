@@ -7,28 +7,29 @@ import NotchedDesign
 /// A key NotchFit reacts to.
 public enum FitKey: Equatable, Sendable {
   case left, right, up, down
-  /// Return: lock the stage; in Review, save, or close for Screen corners run alone.
+  /// Return: the filled button. From any part of the Notch step, on to the first rounded pair of screen corners, else
+  /// Save; on a pair, the next pair, else Save, and in a whole fit Save at once from a top pair that, like every pair
+  /// after it, is a typical shape nobody moved; on Save, save.
   case lock
-  /// Backspace: back one stage; in Box, reset the box.
+  /// Backspace: Back. On the width, opens the card that asks before leaving; on another part, the part before; from
+  /// Screen corners, the width; from Save, the last rounded pair, else the width.
   case back
   /// Esc: opens the card that asks before leaving; on the card, leaves with nothing saved.
   case escape
   /// R: discard the fit in memory and begin again at the first stage.
   case startOver
-  /// D: Review's optional "Squarer corners" control, which opens Detail.
-  case refine
+  /// A: Adjust, the next part of the Notch step: width, lower corners, shoulders, corner shape, then width again.
+  case adjust
   /// E: circular or elliptical corners.
   case toggleCorners
   /// B: blink the dots.
   case blink
-  /// S: set the notch's sides apart, or mirror them again.
-  case sides
-  /// Tab: while the sides are apart, the other side.
-  case nextSide
   /// H: switch between fitting a notch and a hole, in the first stage only.
   case mode
-  /// U: in Screen corners, leave the pair unmeasured (asked once, confirmed by a second U or Return).
+  /// U: in Screen corners, leave the pair out at once, not measured.
   case notMeasured
+  /// F: on Save, show the saved file, else the seeds folder, in Finder.
+  case finder
   /// Any other key.
   case other
 }
@@ -40,11 +41,23 @@ public enum FitEvent: Equatable, Sendable {
   case save
   /// Close without saving.
   case close
+  /// Show the saved file, else the seeds folder, in Finder. Nothing is written.
+  case reveal
 }
 
 /// What is being fitted.
 public enum FitKind: Equatable, Sendable {
   case notch, hole
+}
+
+/// Where a start's lower corners, shoulders and corner shape were filled in from, when no person set them and the
+/// start is not a published profile for the display (`FitSession.publishedStart`).
+public enum FilledSource: Equatable, Sendable {
+  /// The published profile of the nearest panel, by id: the box macOS reports took its lower corners, shoulders and
+  /// corner shape.
+  case nearestPanel(String)
+  /// The saved fit, which was saved with parts filled in and never adjusted (`filledFitVersion`).
+  case savedFit
 }
 
 public struct FitSession: Equatable, Sendable {
@@ -67,14 +80,22 @@ public struct FitSession: Equatable, Sendable {
   /// Whether a hole file exists that saving a hole fit would replace. A hole fit is saved apart from the display's
   /// seed, so this never concerns the seed.
   public let replacesHoleFile: Bool
-  /// The side the keys move while the sides are apart.
-  public private(set) var side = Side.right
   /// Whether a seed file exists that saving would replace.
   public let replacesSeed: Bool
   /// Whether the saved seed has its sides apart but could not be rebuilt, so the fit started mirrored.
   public let seedUnread: Bool
   /// Whether the start is the fit the saved seed describes, not the reported box recentred.
   public let startedFromSeed: Bool
+  /// The name of the published profile the start was read from, or nil when it came from anything else.
+  public let publishedStart: String?
+  /// Where the start's lower corners, shoulders and corner shape were filled in from beyond `publishedStart`, or nil.
+  public let filledFrom: FilledSource?
+  /// The parts of the Notch step whose values came from another profile (`publishedStart`, `filledFrom`) and nobody
+  /// confirmed: a part is confirmed once A reaches it or a key or drag moves it, and the width (with the depth) by
+  /// Return on the Notch step. Any left at Save saves the fit as filled in (`filledFitVersion`), not as fitted.
+  public private(set) var filledParts: Set<Stage> = []
+  /// Whether the start had its sides apart, so the fit opened mirrored at their mean (`HandFit.mirroredAtMean()`).
+  public let startedApart: Bool
   /// Where the display outline the start was read from came from, or nil when the start is anything else. A fit that
   /// has it starts on the outline's corners and shoulders, has no Detail stage, and saves with a `macos-bezel-path`
   /// measurement.
@@ -83,7 +104,8 @@ public struct FitSession: Equatable, Sendable {
   public var startedFromOutline: Bool { outlineSource != nil }
   /// The quit card is open: Esc leaves, R starts over, Return keeps fitting, and every other key waits.
   public private(set) var confirmingCancel = false
-  /// Return was pressed once in Review with a seed to replace: the next Return saves.
+  /// Return was pressed once in the Review of a hole fit, or of the screen corners run alone, with a file to replace:
+  /// the next Return saves. A whole notch fit's Save replaces on its first Return, and never sets it.
   public private(set) var confirmingReplace = false
   /// Whether the dots blink (0.4 s on, 0.4 s off).
   public private(set) var blinking = false
@@ -97,9 +119,6 @@ public struct FitSession: Equatable, Sendable {
   public internal(set) var screenCornerPairs: [ScreenCornerPairFit]
   /// The pair the keys move in the Screen corners stage.
   public internal(set) var activeScreenCornerPair = ScreenCornerPair.top
-  /// U, or Return on a typical pair never moved, asked whether to leave the pair unmeasured: U or Return leaves it, any
-  /// other key cancels the question.
-  public internal(set) var confirmingNotMeasured = false
   /// The session started at Screen corners, for that step run alone: its Review saves the corners into the seed and
   /// nothing else (`Profile.savingScreenCorners`). Backspace stops at the first rounded pair, and starting over
   /// begins the run again there, so the run never reaches the notch's stages. Never true of a hole fit.
@@ -108,10 +127,14 @@ public struct FitSession: Equatable, Sendable {
 
   /// - Parameters:
   ///   - reported: the rectangle macOS reports, in panel px.
-  ///   - start: the starting fit: the reported box recentred, or an existing seed's parameters.
+  ///   - start: the starting fit: the reported box recentred, or an existing seed's parameters. A start whose sides
+  ///     differ opens mirrored at their mean (`startedApart`).
   ///   - replacesSeed: whether a seed for this display is already saved.
   ///   - seedUnread: whether the saved seed has its sides apart but could not be rebuilt.
   ///   - startedFromSeed: whether `start` is the fit the saved seed describes.
+  ///   - publishedStart: the name of the published profile `start` was read from, or nil. Every part of the Notch step
+  ///     starts filled in (`filledParts`).
+  ///   - filledFrom: where `start`'s lower corners, shoulders and corner shape were filled in from otherwise, or nil.
   ///   - outlineSource: where the outline `start` was read from came from, when `start` is that outline's fit.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
@@ -120,7 +143,8 @@ public struct FitSession: Equatable, Sendable {
   ///     rule applied to them (`restoring`).
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
-    startedFromSeed: Bool = false, outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
+    startedFromSeed: Bool = false, publishedStart: String? = nil, filledFrom: FilledSource? = nil,
+    outlineSource: ScreenOutline.Source? = nil, hole: HoleFit? = nil,
     replacesHoleFile: Bool = false, screenOutline: [ScreenCornerID: ScreenCornerOrigin]? = nil,
     savedCorners: PanelCorners? = nil
   ) {
@@ -133,11 +157,16 @@ public struct FitSession: Equatable, Sendable {
       panelWidth: start.panelWidth, panelHeight: start.panelHeight)
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
+    self.publishedStart = publishedStart
+    self.filledFrom = filledFrom
     self.outlineSource = outlineSource
     holeOnly = false
     self.reported = reported
-    self.start = start
-    fit = start
+    // left and right are one number: a start whose sides differ opens at their mean
+    startedApart = start.sides == .apart
+    let opened = start.mirroredAtMean()
+    self.start = opened
+    fit = opened
     self.replacesSeed = replacesSeed
     let holeStart =
       hole
@@ -145,6 +174,7 @@ public struct FitSession: Equatable, Sendable {
     self.hole = holeStart
     self.holeStart = holeStart
     self.replacesHoleFile = replacesHoleFile
+    filledParts = filledAtStart
   }
 
   /// A session that fits only a hole, for a display on which macOS reports no rectangle: it begins at the hole's Place,
@@ -164,6 +194,9 @@ public struct FitSession: Equatable, Sendable {
       screenOutline: nil, panelWidth: hole.panelWidth, panelHeight: hole.panelHeight)
     seedUnread = false
     startedFromSeed = false
+    publishedStart = nil
+    filledFrom = nil
+    startedApart = false
     outlineSource = nil
     replacesSeed = false
     holeOnly = true
@@ -185,7 +218,6 @@ public struct FitSession: Equatable, Sendable {
     }
     guard let t = fit.target(at: point, stage: stage) else { return }
     target = t
-    if fit.sides == .apart { side = fit.side(at: point) }
   }
 
   /// A drag with the button held: sets the value the zone under the pointer owns.
@@ -198,8 +230,8 @@ public struct FitSession: Equatable, Sendable {
     }
     guard let t = fit.target(at: point, stage: stage) else { return }
     target = t
-    if fit.sides == .apart { side = fit.side(at: point) }
     fit = fit.settingTarget(t, at: point)
+    filledParts.remove(stage)
   }
 
   /// Applies a key press. Returns what the window must do besides redrawing.
@@ -213,11 +245,6 @@ public struct FitSession: Equatable, Sendable {
       }
       return .none
     }
-    if confirmingNotMeasured {
-      confirmingNotMeasured = false
-      if key == .notMeasured || key == .lock { leaveScreenCornerPairNotMeasured() }
-      return .none
-    }
     if key != .lock { confirmingReplace = false }
     let step = Self.step(shift: shift)
     switch key {
@@ -229,16 +256,10 @@ public struct FitSession: Equatable, Sendable {
       blinking.toggle()
     case .mode:
       if !holeOnly, stage == (kind == .notch ? .box : .place) { switchKind() }
-    case .sides:
-      if kind == .notch, [.box, .corners, .shoulders].contains(stage) {
-        if fit.sides == .mirrored { fit.split() } else { fit.mirror(from: side) }
-      }
-    case .nextSide:
-      if kind == .notch, fit.sides == .apart, [.box, .corners, .shoulders].contains(stage) { side = side.other }
-    case .refine:
-      if kind == .notch, stage == .review, !startedFromOutline, !screenCornersAlone {
-        stage = .detail
-        target = .squareness
+    case .adjust:
+      if kind == .notch, let next = nextNotchPart {
+        open(next)
+        filledParts.remove(next)
       }
     case .lock:
       return lock()
@@ -258,7 +279,9 @@ public struct FitSession: Equatable, Sendable {
         move(key, by: step)
       }
     case .notMeasured:
-      if kind == .notch, stage == .screenCorners { confirmingNotMeasured = true }
+      if kind == .notch, stage == .screenCorners { leaveScreenCornerPairNotMeasured() }
+    case .finder:
+      if kind == .notch, stage == .review, !screenCornersAlone { return .reveal }
     case .other:
       break
     }
@@ -266,10 +289,10 @@ public struct FitSession: Equatable, Sendable {
   }
 
   /// Starts a notch fit at `stage`, for a step run alone: `.screenCorners` puts the keys on the first rounded pair of
-  /// screen corners, as Return from Shoulders does, and `.box` is where every session starts. Any other stage, a hole
-  /// fit, or Screen corners with no rounded corner (`hasRoundedScreenCorner`) leaves the session where it is. Started at
-  /// Screen corners, the session is `screenCornersAlone`: Backspace stops at the first rounded pair, R begins the run
-  /// again there, and its Review saves the corners alone.
+  /// screen corners, as Return from the Notch step does, and `.box` is where every session starts. Any other stage, a
+  /// hole fit, or Screen corners with no rounded corner (`hasRoundedScreenCorner`) leaves the session where it is.
+  /// Started at Screen corners, the session is `screenCornersAlone`: Backspace stops at the first rounded pair, R begins
+  /// the run again there, and its Review saves the corners alone.
   /// - Returns: whether the session is now at `stage`.
   @discardableResult
   public mutating func start(at stage: Stage) -> Bool {
@@ -284,7 +307,6 @@ public struct FitSession: Equatable, Sendable {
       guard let first = roundedScreenCornerPair(after: nil) else { return false }
       self.stage = .screenCorners
       activeScreenCornerPair = first
-      confirmingNotMeasured = false
       startedScreenCornersAlone = true
     default:
       return false
@@ -304,7 +326,6 @@ public struct FitSession: Equatable, Sendable {
     kind = holeOnly ? .hole : .notch
     hole = holeStart
     holeTarget = .move
-    side = .right
     confirmingCancel = false
     confirmingReplace = false
     blinking = false
@@ -315,21 +336,24 @@ public struct FitSession: Equatable, Sendable {
         screenOutline: screenOutline, panelWidth: fit.panelWidth, panelHeight: fit.panelHeight),
       panelWidth: fit.panelWidth, panelHeight: fit.panelHeight)
     activeScreenCornerPair = .top
-    confirmingNotMeasured = false
     startedScreenCornersAlone = false
+    filledParts = filledAtStart
     if alone { start(at: .screenCorners) }
+  }
+
+  /// The parts of the Notch step a session starts with filled in: every part from a published profile for the
+  /// display, the lower corners, shoulders and corner shape from `filledFrom`, else none.
+  private var filledAtStart: Set<Stage> {
+    if publishedStart != nil { return Set(notchParts) }
+    return filledFrom == nil ? [] : Set(notchParts).subtracting([.box])
   }
 
   private mutating func lock() -> FitEvent {
     if kind == .hole { return lockHole() }
     switch stage {
-    case .box:
-      stage = .corners
-      target = fit.circular ? .cornerRadius : .cornerX
-    case .corners:
-      stage = .shoulders
-      target = .shoulder
-    case .shoulders:
+    case .box, .corners, .shoulders, .detail:
+      // the parts skipped keep their values; the width was on the first card and is passed, so it is confirmed
+      filledParts.remove(.box)
       if let first = roundedScreenCornerPair(after: nil) {
         stage = .screenCorners
         activeScreenCornerPair = first
@@ -337,51 +361,74 @@ public struct FitSession: Equatable, Sendable {
         stage = .review
       }
     case .screenCorners:
-      if returnAsksBeforeFitting { confirmingNotMeasured = true } else { confirmScreenCornerPair() }
+      // a typical shape nobody moved is a guess: left out, never saved as fitted; with every pair after it one too,
+      // all of them are, and Save is next
+      if returnLeavesTheRestOut {
+        leaveTheRestNotMeasured()
+      } else if returnLeavesPairOut {
+        leaveScreenCornerPairNotMeasured()
+      } else {
+        confirmScreenCornerPair()
+      }
     case .review:
-      if replacesSeed && !confirmingReplace {
+      // a whole notch fit's Save says Replace before the press; the run alone asks again, as the hole fit does
+      if screenCornersAlone && replacesSeed && !confirmingReplace {
         confirmingReplace = true
       } else {
         return .save
       }
-    case .detail:
-      stage = .review
     case .place, .size:
       break
     }
     return .none
   }
 
+  /// The parts of the Notch step, in the order A walks them: a fit started from the display outline has no corner shape.
+  public var notchParts: [Stage] {
+    startedFromOutline ? [.box, .corners, .shoulders] : [.box, .corners, .shoulders, .detail]
+  }
+
+  /// The part A opens from the current one, or nil outside the Notch step.
+  private var nextNotchPart: Stage? {
+    let parts = notchParts
+    guard let i = parts.firstIndex(of: stage) else { return nil }
+    return parts[(i + 1) % parts.count]
+  }
+
+  /// Puts the keys on a part of the Notch step.
+  private mutating func open(_ part: Stage) {
+    stage = part
+    switch part {
+    case .corners: target = fit.circular ? .cornerRadius : .cornerX
+    case .shoulders: target = .shoulder
+    case .detail: target = .squareness
+    default: target = .width
+    }
+  }
+
   private mutating func goBack() {
     if kind == .hole { return goBackHole() }
     switch stage {
     case .box:
-      fit = fit.resettingBox(to: start)
-      target = .width
-    case .corners:
-      stage = .box
-      target = .width
-    case .shoulders:
-      stage = .corners
-      target = fit.circular ? .cornerRadius : .cornerX
+      // no step lies before the width: Back asks before leaving
+      confirmingCancel = true
+    case .corners, .shoulders, .detail:
+      let parts = notchParts
+      if let i = parts.firstIndex(of: stage), i > 0 { open(parts[i - 1]) }
     case .screenCorners:
       if let previous = roundedScreenCornerPair(before: activeScreenCornerPair) {
         activeScreenCornerPair = previous
       } else if !screenCornersAlone {
         // run alone, the first rounded pair is where the run starts: no notch stage lies behind it
-        stage = .shoulders
-        target = .shoulder
+        open(.box)
       }
     case .review:
       if let last = roundedScreenCornerPair(before: nil) {
         stage = .screenCorners
         activeScreenCornerPair = last
       } else {
-        stage = .shoulders
-        target = .shoulder
+        open(.box)
       }
-    case .detail:
-      stage = .review
     case .place, .size:
       break
     }
@@ -391,7 +438,7 @@ public struct FitSession: Equatable, Sendable {
     let sign: Double = (key == .left || key == .up) ? -1 : 1
     let horizontal = key == .left || key == .right
     if kind == .hole { return moveHole(sign: sign, horizontal: horizontal, by: step) }
-    if fit.sides == .apart, moveApart(sign: sign, horizontal: horizontal, by: step) { return }
+    filledParts.remove(stage)
     switch stage {
     case .box:
       if horizontal {
@@ -427,42 +474,10 @@ public struct FitSession: Equatable, Sendable {
     }
   }
 
-  /// A key press while the sides are apart: moves the focused side's own value. False for the stages that have no
-  /// value of a side's own, which then move as they do mirrored.
-  private mutating func moveApart(sign: Double, horizontal: Bool, by step: Double) -> Bool {
-    let own = fit.values(of: side)
-    switch stage {
-    case .box:
-      guard horizontal else { return false }
-      // the arrows move the edge where they point: left is towards smaller x on either side
-      target = .width
-      let edge = side == .left ? fit.left : fit.right
-      fit.setEdge(side, x: edge + sign * step)
-    case .corners:
-      if fit.circular {
-        target = .cornerRadius
-        fit.setCircularCorner(own.cornerX + sign * step, side: side)
-      } else if horizontal {
-        target = .cornerX
-        fit.setCornerX(own.cornerX + sign * step, side: side)
-      } else {
-        target = .cornerY
-        fit.setCornerY(own.cornerY + sign * step, side: side)
-      }
-    case .shoulders:
-      guard horizontal else { return true }
-      target = .shoulder
-      fit.setShoulder(own.shoulder + sign * step, side: side)
-    case .screenCorners, .review, .detail, .place, .size:
-      return false
-    }
-    return true
-  }
-
-  /// The marks for the value the next key moves: both mirrored places, or the focused side's alone.
+  /// The marks for the value the next key moves, at both mirrored places.
   public var marks: [TargetMark] {
     if kind == .hole { return hole.marks(for: holeTarget) }
-    return fit.sides == .apart ? fit.marks(for: target, side: side) : fit.marks(for: target)
+    return fit.marks(for: target)
   }
 
   // MARK: hole
@@ -541,7 +556,7 @@ public struct FitSession: Equatable, Sendable {
     }
     return try fit.profile(
       key: key, fingerprint: fingerprint, date: date, contributor: contributor, outline: outlineSource,
-      panel: savedPanel)
+      panel: savedPanel, filledIn: !filledParts.isEmpty)
   }
 
   /// The picture over the panel for what is being fitted.

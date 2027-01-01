@@ -89,65 +89,39 @@ import Testing
     #expect(lineAccent == 0 && lineFitLine > 50, "the line at the \(id.name) corner: \(lineFitLine) yellow px")
   }
 
-  @Test(arguments: ScreenCornerPair.allCases)
-  @MainActor func theCropsLitPxAreTheFitLine(_ pair: ScreenCornerPair) throws {
-    let s = screenCornerSession(outline: roundedOutline, at: pair)
-    let inset = try #require(s.hud.inset)
-    let (accent, fitLine) = try colours(try render.render(ScreenCornerInsetView(inset: inset)))
-    #expect(accent == 0, "\(accent) accent px in the crop")
-    // 8 × 8 image px a lit px
-    #expect(fitLine >= inset.dots.count * 64 * 8 / 10, "\(fitLine) yellow px for \(inset.dots.count) lit px")
-  }
-
-  /// Both markers of the pair: one in each half of the map.
-  @Test(arguments: ScreenCornerPair.allCases)
-  @MainActor func theMapsMarkersAreTheFitLine(_ pair: ScreenCornerPair) throws {
-    let image = try render.render(ScreenMap(corners: Set(pair.corners)))
-    let (accent, _) = try colours(image)
-    #expect(accent == 0, "\(accent) accent px in the map")
-    let half = image.width / 2
-    for (side, x) in [("left", 0), ("right", half)] {
-      let part = try #require(image.cropping(to: CGRect(x: x, y: 0, width: half, height: image.height)))
-      let fitLine = try colours(part).fitLine
-      #expect(fitLine > 20, "\(fitLine) yellow px in the map's \(side) marker")
+  /// A step card's previews (R7): the notch's outline draws each part in its colour, the shoulders pink, the sides and
+  /// the bottom yellow, the lower corners cyan; a screen corner's draws its line in the fit line's yellow. Neither draws
+  /// the accent. The hole's preview draws its dots in the fit line's yellow.
+  @Test @MainActor func thePreviewsDrawEachPartInItsColour() throws {
+    let outline = try render.render(OutlinePreview())
+    let (accent, fitLine) = try colours(outline)
+    let cyan = try render.count(outline, near: [0x78, 0xdc, 0xe8], tolerance: RenderTests.accentTolerance)
+    let pink = try render.count(outline, near: [0xe9, 0x8b, 0xda], tolerance: RenderTests.accentTolerance)
+    #expect(accent == 0, "\(accent) accent px in the outline preview")
+    // the sides and the bottom, 3 pt wide at 2x, are the longest lines; each corner and shoulder is a short arc
+    #expect(fitLine > 2000 && cyan > 300 && pink > 200, "yellow \(fitLine), cyan \(cyan), pink \(pink) px")
+    for pair in ScreenCornerPair.allCases {
+      let corner = try colours(try render.render(ScreenCornerPreview(pair: pair)))
+      #expect(corner.accent == 0 && corner.fitLine > 2000, "the \(pair.name) preview: \(corner)")
     }
-  }
-
-  /// The outline preview's dots; its dashed centre line, which the outline mirrors about, keeps the accent.
-  @Test @MainActor func theReviewsPreviewsDrawTheDotsInTheFitLine() throws {
-    let fit = render.staged(.review).fit
-    let image = try render.render(OutlinePreview(fit: fit))
-    // the centre line's column: the render's 20 pt of padding, the preview's 6 pt, and half the outline's reach
-    let reach = fit.halfWidth + fit.shoulder
-    let k = min(OutlinePreview.pointsPerPixel, OutlinePreview.maximumWidth / (2 * reach))
-    let centre = Int(((20 + 6 + reach * k) * 2).rounded())
-    let left = try #require(image.cropping(to: CGRect(x: 0, y: 0, width: centre - 4, height: image.height)))
-    let right = try #require(
-      image.cropping(to: CGRect(x: centre + 4, y: 0, width: image.width - centre - 4, height: image.height)))
-    let beside = try colours(left).accent + colours(right).accent
-    let outline = try colours(image)
-    #expect(beside == 0 && outline.fitLine > 200, "the outline preview: \(outline), \(beside) accent px off its centre")
-    #expect(outline.accent > 0, "the centre line is drawn")
     let hole = try colours(try render.render(HolePreview(hole: holeSession(at: .review).hole)))
     #expect(hole.accent == 0 && hole.fitLine > 50, "the hole preview: \(hole)")
   }
 
-  /// The value being fitted, as what the HUD draws with it less what it draws without it.
-  @Test(arguments: [Stage.box, .corners, .shoulders, .detail, .screenCorners, .place, .size])
-  @MainActor func theValueBeingFittedIsTheFitLine(_ stage: Stage) throws {
-    let s =
-      switch stage {
-      case .place, .size: holeSession(at: stage)
-      case .screenCorners: screenCornerSession(outline: roundedOutline)
-      default: render.staged(stage)
-      }
+  /// The value a step sets is drawn in the text colour (R7), not the fit line's yellow: what the card draws with it less
+  /// what it draws without it holds paper and no yellow.
+  @Test(arguments: [Stage.box, .corners, .shoulders, .detail, .screenCorners])
+  @MainActor func theValueIsDrawnInTheTextColour(_ stage: Stage) throws {
+    let s = stage == .screenCorners ? screenCornerSession(outline: roundedOutline) : render.staged(stage)
     try #require(s.stage == stage)
-    var noValue = s.hud
+    let card = try #require(s.stepCard)
+    var noValue = card
     // a space keeps the line's height, so nothing else moves
     noValue.value = " "
-    let with = try colours(try render.render(HUDCard(hud: s.hud)))
-    let without = try colours(try render.render(HUDCard(hud: noValue)))
-    #expect(with.accent == without.accent, "the value at \(stage) adds \(with.accent - without.accent) accent px")
-    #expect(with.fitLine - without.fitLine > 100, "the value at \(stage) adds \(with.fitLine - without.fitLine) px")
+    let with = try render.render(StepCardView(card: card))
+    let without = try render.render(StepCardView(card: noValue))
+    let paper = try render.count(with, near: RenderTests.paper) - render.count(without, near: RenderTests.paper)
+    #expect(try colours(with).fitLine == colours(without).fitLine, "the value at \(stage) adds yellow")
+    #expect(paper > 100, "the value at \(stage) adds \(paper) paper px")
   }
 }
