@@ -1,0 +1,15 @@
+$ notched
+
+          █████████████████████████████████████████████████████████
+          █████████████████████████████████████████████████████████
+          █████████████████████████████████████████████████████████
+          █████████████████████████████████████████████████████████
+          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+○ MacBook Air 15-inch, M3   no outline published yet
+  This is the plain rectangle macOS reports. Its corners are square,
+  and the real ones are not.
+
+  A fit by hand helps every owner of this Mac.
+
+Next: notched fit
