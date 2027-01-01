@@ -62,7 +62,6 @@ private func reread(_ p: Profile) throws -> Profile {
     s.start(at: .screenCorners)
     _ = s.press(.right)
     _ = s.press(.lock)  // the top pair fitted
-    _ = s.press(.notMeasured)
     _ = s.press(.notMeasured)  // the bottom pair left unmeasured
     #expect(s.stage == .review)
     let p = try reread(try save(s))
@@ -84,7 +83,7 @@ private func reread(_ p: Profile) throws -> Profile {
 
   @Test func aSessionThatTouchedNoCornerWritesTheBytesItWroteBefore() throws {
     var s = session()
-    for _ in 0..<3 { _ = s.press(.lock) }
+    _ = s.press(.lock)
     #expect(s.stage == .screenCorners)
     let direct = try s.fit.profile(
       key: testKey, fingerprint: testFingerprint, date: "2026-12-27", contributor: "tester")
@@ -105,7 +104,7 @@ private func reread(_ p: Profile) throws -> Profile {
     #expect(again.contour != saved.contour)
     // a corner changes, the notch is not touched
     var third = session(saved: saved.panel?.corners)
-    for _ in 0..<3 { _ = third.press(.lock) }
+    _ = third.press(.lock)
     _ = third.press(.right)
     _ = third.press(.right)
     lockToReview(&third)
@@ -147,9 +146,8 @@ extension SaveScreenCornersTests {
     #expect(reopened.screenCornerSavedApartLine(.top) == nil, "no note: the seed states one whole px value")
     // Return on a saved pair confirms it; it never offers to leave it unmeasured
     reopened.start(at: .screenCorners)
-    #expect(reopened.hud.detail == "from the saved seed, n 2")
     _ = reopened.press(.lock)
-    #expect(!reopened.confirmingNotMeasured && reopened.stage == .review)
+    #expect(reopened.stage == .review && reopened.screenCornerState(.top) == .fitted)
     // starting over brings the saved corners back, and saving again keeps them
     _ = reopened.press(.startOver)
     // run alone, the run begins again on the first pair, which is the one being fitted

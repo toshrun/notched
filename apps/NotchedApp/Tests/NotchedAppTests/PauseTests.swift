@@ -66,6 +66,13 @@ private let external = DisplayFacts(
     #expect(try files(in: rig.folder).isEmpty)
   }
 
+  /// Return presses the scaled card's filled button, Open Displays Settings, not Close.
+  @Test @MainActor func returnOnTheScaledCardOpensDisplaysSettings() throws {
+    let rig = try Rig()
+    rig.change(to: [display(mode: (3600, 2338), points: (1800, 1169))])
+    #expect(try #require(rig.controller.card).onReturn != nil)
+  }
+
   @Test @MainActor func thePauseCardHandsOutItsCardMenuCommandsAndTakesThemBack() throws {
     let rig = try Rig()
     let dismiss = NSMenuItem(title: "", action: #selector(CardCommands.dismissItem), keyEquivalent: "")

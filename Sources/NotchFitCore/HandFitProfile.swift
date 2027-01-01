@@ -9,7 +9,7 @@ extension HandFit {
   /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask. It
   /// is schema 0.3 with no cut-out statement, and records `notchFitVersion` when the sides are mirrored (what the
   /// first release drew) and `handFitVersion` when they differ, and `outlineFitVersion` when it started from the display outline or its shoulders are
-  /// superellipses.
+  /// superellipses; `filledFitVersion` in place of each when a part was filled in from another profile (`filledIn`).
   ///
   /// A fit that started from the display outline macOS reports (`outline`) also carries a `macos-bezel-path`
   /// measurement with the macOS build and the normalisation scale, which makes the profile schema 0.6. That measurement
@@ -22,9 +22,11 @@ extension HandFit {
   ///   - contributor: the contributor's handle.
   ///   - outline: where the outline the fit started from was read, or nil when it started from anything else.
   ///   - panel: the screen corners the person set, or nil for none; stating any makes the profile schema 0.7.
+  ///   - filledIn: whether a part of the notch came from another profile and nobody confirmed it: the measurement then
+  ///     records `filledFitVersion` in place of any other version, and the `macos-bezel-path` one is as above.
   public func profile(
     key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, outline: ScreenOutline.Source? = nil,
-    panel: PanelConstruction? = nil
+    panel: PanelConstruction? = nil, filledIn: Bool = false
   ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
@@ -33,7 +35,9 @@ extension HandFit {
     let shape = shape
     // an outline start, or superellipse shoulders, reopen only by the outline reading; mirrored fits keep their bytes
     let fromOutline = outline != nil || shoulderExponent != Self.roundExponent
-    let version = fromOutline ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion)
+    let version =
+      filledIn
+      ? filledFitVersion : (fromOutline ? outlineFitVersion : (shape.isMirrored ? notchFitVersion : handFitVersion))
     return try handFitProfile(
       contour: shape.contour(), cutout: nil, idSuffix: "", version: version, key: key, fingerprint: fingerprint,
       date: date, contributor: contributor, outline: outline, panel: panel)

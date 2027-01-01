@@ -494,32 +494,35 @@ private let unreadableText = "{ this is not a profile"
   @Test func eachKeyDoesItsOneThing() {
     let full = state(rows: true)
     #expect(resultsKeyAction(keyCode: 53, characters: "\u{1b}", state: full) == .home)
-    #expect(resultsKeyAction(keyCode: 15, characters: "r", state: full) == .reveal)
-    #expect(resultsKeyAction(keyCode: 15, characters: "R", state: full) == .reveal)
-    #expect(resultsKeyAction(keyCode: 1, characters: "s", state: full) == .startOver)
-    #expect(resultsKeyAction(keyCode: 36, characters: "\r", state: full) == nil, "Return asks nothing here")
+    #expect(resultsKeyAction(keyCode: 3, characters: "f", state: full) == .reveal)
+    #expect(resultsKeyAction(keyCode: 3, characters: "F", state: full) == .reveal)
+    #expect(resultsKeyAction(keyCode: 15, characters: "r", state: full) == .startOver)
+    #expect(resultsKeyAction(keyCode: 1, characters: "s", state: full) == nil, "S is Remove, on the card that asks")
+    #expect(resultsKeyAction(keyCode: 36, characters: "\r", state: full) == .reveal, "Return presses Reveal in Finder")
   }
 
-  @Test func whileAskingEscKeepsAndReturnConfirmsAndNothingElseWorks() {
+  @Test func whileAskingEscAndReturnKeepAndSRemoves() {
     let asking = state(rows: true, asking: true)
     #expect(resultsKeyAction(keyCode: 53, characters: "\u{1b}", state: asking) == .keep)
-    #expect(resultsKeyAction(keyCode: 36, characters: "\r", state: asking) == .startOver)
-    #expect(resultsKeyAction(keyCode: 76, characters: "\r", state: asking) == .startOver)
+    #expect(resultsKeyAction(keyCode: 36, characters: "\r", state: asking) == .keep)
+    #expect(resultsKeyAction(keyCode: 76, characters: "\r", state: asking) == .keep)
+    #expect(resultsKeyAction(keyCode: 1, characters: "s", state: asking) == .startOver)
     #expect(resultsKeyAction(keyCode: 15, characters: "r", state: asking) == nil)
-    #expect(resultsKeyAction(keyCode: 1, characters: "s", state: asking) == nil)
+    #expect(resultsKeyAction(keyCode: 3, characters: "f", state: asking) == nil)
   }
 
   @Test func aKeyThatWouldDoNothingIsNoKey() {
     let none = state(rows: false)
+    #expect(resultsKeyAction(keyCode: 3, characters: "f", state: none) == nil)
     #expect(resultsKeyAction(keyCode: 15, characters: "r", state: none) == nil)
-    #expect(resultsKeyAction(keyCode: 1, characters: "s", state: none) == nil)
     #expect(resultsKeyAction(keyCode: 53, characters: "\u{1b}", state: none) == .home)
+    #expect(resultsKeyAction(keyCode: 36, characters: "\r", state: none) == .home, "Home is the filled button")
   }
 
   @Test func aHeldKeyDoesNothing() {
     let full = state(rows: true)
     #expect(resultsKeyAction(keyCode: 53, characters: "\u{1b}", isRepeat: true, state: full) == nil)
-    #expect(resultsKeyAction(keyCode: 15, characters: "r", isRepeat: true, state: full) == nil)
+    #expect(resultsKeyAction(keyCode: 3, characters: "f", isRepeat: true, state: full) == nil)
     #expect(
       resultsKeyAction(keyCode: 36, characters: "\r", isRepeat: true, state: state(rows: true, asking: true)) == nil)
   }
@@ -664,14 +667,15 @@ extension Support {
     let width = NSHostingView(rootView: ResultsCard(state: try #require(states.first { $0.name == "every" }?.state)))
       .fittingSize.width
     #expect(abs(try #require(listing["Reveal in Finder"]).maxX - (width - NotchCard.padding)) < 0.01)
-    #expect(Set(try buttons("asking").keys) == ["Start over", "Keep"])
+    #expect(Set(try buttons("asking").keys) == ["Remove", "Keep"])
     // with no file there is nothing to reveal and nothing to remove: those buttons are not drawn
     #expect(Set(try buttons("none").keys) == ["Home"])
   }
 
   @Test @MainActor func theButtonNamesAreVerbsWithNoEllipsis() {
     for title in [
-      ResultsCard.homeTitle, ResultsCard.revealTitle, ResultsCard.startOverTitle, ResultsCard.keepTitle,
+      ResultsState.homeTitle, ResultsState.revealTitle, ResultsState.startOverTitle, ResultsState.removeTitle,
+      ResultsState.keepTitle,
     ] {
       #expect(!title.hasSuffix("…") && !title.hasSuffix("..."))
     }

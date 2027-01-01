@@ -216,28 +216,30 @@ import Testing
 }
 
 @Suite struct HomeKeyTests {
-  private let steps = HomeState.Content.steps(display(), [])
+  private let steps = HomeState.Content.steps(display(), HomeStep.allCases.map { StepRow(step: $0, state: "") })
   private let blocked = HomeState.Content.blocked(.noBuiltInDisplay)
 
+  /// The page's table numbers the steps 1 to 5, with 3 the edge check's, which the app has not yet.
   @Test func aStepsKeyRunsIt() {
     #expect(homeKeyAction(keyCode: 18, characters: "1", content: steps) == .run(.notchOutline))
     #expect(homeKeyAction(keyCode: 19, characters: "2", content: steps) == .run(.screenCorners))
-    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == .run(.measure))
-    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == .run(.results))
-    #expect(homeKeyAction(keyCode: 23, characters: "5", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 20, characters: "3", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 21, characters: "4", content: steps) == .run(.measure))
+    #expect(homeKeyAction(keyCode: 23, characters: "5", content: steps) == .run(.results))
   }
 
-  /// Esc always quits; Return presses Quit only where Quit is the filled button: no notch, which nothing on this Mac
-  /// changes. With the lid closed the next step is opening it, and a scaled display's is Displays settings.
-  @Test func escQuitsAndReturnQuitsOnlyWhereQuitIsTheNextStep() {
+  /// Esc always quits; Return presses the filled button: Fit outline, Displays settings on a scaled display, and Quit
+  /// where Quit is the next step: no notch, which nothing on this Mac changes. With the lid closed the next step is
+  /// opening it.
+  @Test func escQuitsAndReturnPressesTheFilledButton() {
     let noNotch = HomeState.Content.blocked(.noNotch)
     let scaled = HomeState.Content.blocked(.scaled)
     for content in [steps, blocked, noNotch, scaled] {
       #expect(homeKeyAction(keyCode: 53, characters: "\u{1b}", content: content) == .quit, "\(content)")
     }
-    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: steps) == nil)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: steps) == .run(.notchOutline))
     #expect(homeKeyAction(keyCode: 36, characters: "\r", content: blocked) == nil)
-    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: scaled) == nil)
+    #expect(homeKeyAction(keyCode: 36, characters: "\r", content: scaled) == .openSettings)
     #expect(homeKeyAction(keyCode: 36, characters: "\r", content: noNotch) == .quit)
     #expect(homeKeyAction(keyCode: 76, characters: "\r", content: noNotch) == .quit)
     #expect([steps, blocked, noNotch, scaled].map(\.quitIsTheNextStep) == [false, false, true, false])
@@ -265,7 +267,7 @@ import Testing
   }
 
   @Test func eachStepHasItsOwnKey() {
-    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "3", "4"])
+    #expect(HomeStep.allCases.map(\.key) == ["1", "2", "4", "5"])
     #expect(HomeStep.allCases.map(\.stage) == [.box, .screenCorners, nil, nil])
   }
 }

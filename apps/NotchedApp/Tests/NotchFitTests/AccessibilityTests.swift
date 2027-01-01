@@ -17,7 +17,7 @@ import Testing
     let glyphs = Set("←→↑↓⇧⏎⌫⇥⌘⌥⌃")
     var seen = Set<String>()
     for (name, s) in everyCard() {
-      for hint in s.hud.keys + s.hud.actions {
+      for hint in cardHints(s) {
         let spoken = SpokenKey.label(hint.keys)
         seen.insert(hint.keys)
         #expect(
@@ -36,13 +36,15 @@ import Testing
   }
 
   @Test func aStageSaysItsPlaceAndItsStanding() {
-    let steps = [
-      StageStep(number: 1, title: "Box", state: .done), StageStep(number: 2, title: "Corners", state: .current),
-      StageStep(number: 3, title: "Shoulders", state: .upcoming),
-    ]
+    let notch = render.staged(.box).steps
     #expect(
-      steps.map { $0.spoken(of: 3) } == [
-        "Step 1 of 3, Box, done", "Step 2 of 3, Corners, current", "Step 3 of 3, Shoulders, not yet",
+      notch.map { $0.spoken(of: notch.count) } == [
+        "Step 1 of 3, Notch, current", "Step 2 of 3, Screen corners, not yet", "Step 3 of 3, Save, not yet",
+      ])
+    let corners = screenCornerSession(outline: proLikeOutline).steps
+    #expect(
+      corners.map { $0.spoken(of: corners.count) } == [
+        "Step 1 of 3, Notch, done", "Step 2 of 3, Screen corners, current", "Step 3 of 3, Save, not yet",
       ])
   }
 
@@ -140,9 +142,10 @@ import Testing
 
   @Test @MainActor func everyCardStillFitsUnderIncreasedContrast() throws {
     // the ink changes colours only: a card is as tall with it as without
-    for (name, s) in everyCard().prefix(12) where s.stage != .review {
-      let normal = try render.render(HUDCard(hud: s.hud))
-      let strong = try render.render(HUDCard(hud: s.hud).environment(\.ink, Ink(increased: true)))
+    for (name, s) in everyCard().prefix(16) {
+      let card = FitCard(session: s, review: ReviewContext(display: "", seedPath: "", previousName: ""))
+      let normal = try render.render(card)
+      let strong = try render.render(card.environment(\.ink, Ink(increased: true)))
       #expect(normal.height == strong.height && normal.width == strong.width, "\(name)")
     }
   }
@@ -150,9 +153,9 @@ import Testing
   // MARK: no text cut off
 
   @Test @MainActor func theStepRowOfEveryCardFitsInsideTheCardsWidth() {
-    let inner = HUDCard.width - 2 * NotchCard.padding
-    for (name, s) in everyCard() where s.stage != .review {
-      let width = NSHostingView(rootView: StageStrip(stages: s.hud.stages)).fittingSize.width
+    for (name, s) in everyCard() where !s.confirmingCancel {
+      let inner = (s.kind == .notch ? StepCardView.width : HUDCard.width) - 2 * NotchCard.padding
+      let width = NSHostingView(rootView: FitStepRow(steps: s.hud.stages)).fittingSize.width
       #expect(width <= inner, "\(name): the step row needs \(width) pt of \(inner)")
     }
   }
@@ -163,10 +166,11 @@ import Testing
   /// Contrast, and the HUD as it stands the moment an arrow is held, which Reduce Motion reaches without the fade.
   @Test @MainActor func stillsOfTheCardsUnderIncreasedContrastAndReducedMotion() throws {
     let strong = Ink(increased: true)
-    let box = render.staged(.box).hud
-    try snapshot(try render.render(HUDCard(hud: box).environment(\.ink, strong)), "notchfit-box-increase-contrast.png")
+    let box = try #require(render.staged(.box).stepCard)
     try snapshot(
-      try render.render(HUDCard(hud: render.staged(.corners).hud).environment(\.ink, strong)),
+      try render.render(StepCardView(card: box).environment(\.ink, strong)), "notchfit-box-increase-contrast.png")
+    try snapshot(
+      try render.render(StepCardView(card: try #require(render.staged(.corners).stepCard)).environment(\.ink, strong)),
       "notchfit-corners-increase-contrast.png")
     try snapshot(try render.render(QuitCard().environment(\.ink, strong)), "notchfit-quit-card-increase-contrast.png")
     for edge in [EdgeCase.noNotch, .scaled] {
@@ -178,7 +182,7 @@ import Testing
     try snapshot(
       try render.render(ToastCard(toast: toast).environment(\.ink, strong)), "notchfit-toast-increase-contrast.png")
     // Reduce Motion: the card is at once what the fade ends in, the edge shown through it
-    try snapshot(try render.render(HUDCard(hud: box).opacity(0.4)), "notchfit-box-reduce-motion-arrow-held.png")
+    try snapshot(try render.render(StepCardView(card: box).opacity(0.4)), "notchfit-box-reduce-motion-arrow-held.png")
   }
 
   // MARK: the accessibility tree
@@ -194,7 +198,7 @@ import Testing
   /// The text of `type`'s declaration in the NotchFit sources: from its `struct` line to the next at the margin.
   private func declaration(of type: String) throws -> String {
     let folder = Self.root.appendingPathComponent("apps/NotchedApp/Sources/NotchFit")
-    for file in ["FitViews.swift", "Cards.swift"] {
+    for file in ["Parts.swift", "FitViews.swift", "StepCards.swift", "Cards.swift"] {
       let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
       guard let start = text.range(of: "struct \(type): ") else { continue }
       let rest = text[start.lowerBound...]
@@ -211,9 +215,10 @@ import Testing
 
   @Test func everyViewVoiceOverNeedsANameForSetsOne() throws {
     let named: [String: String] = [
-      "KeyCap": "SpokenKey", "StageStrip": "spoken(of:", "ChoiceChip": "chip.title", "CornerChips": "chip.state",
-      "FlowKeys": "SpokenKey.hint", "ActionRow": "SpokenKey.label", "ToastCard": "toast.title",
-      "EdgeCaseCard": "edge.title",
+      "KeyCap": "SpokenKey", "FitStepRow": "spoken(of:", "ChoiceChip": "chip.title", "HintRow": "SpokenKey.hint",
+      "FlowKeys": "SpokenKey.hint", "KeyButton": "SpokenKey.label", "ToastCard": "toast.title",
+      "EdgeCaseCard": "edge.title", "StepCardView": "card.label", "SaveCardView": "card.title",
+      "Disclosure": "title",
     ]
     for (type, needle) in named {
       let text = try declaration(of: type)
@@ -223,7 +228,7 @@ import Testing
     let toast = try declaration(of: "ToastCard")
     #expect(toast.contains("cardClose(") && toast.contains("Self.closeLabel"), "the toast's close button has no label")
     #expect(try declaration(of: "CardCloseButton").contains(".accessibilityLabel(label)"), "the shared x has no label")
-    #expect(try declaration(of: "EdgeCaseCard").contains(#"accessibilityLabel("Close")"#))
+    #expect(try declaration(of: "EdgeCaseCard").contains("accessibilityLabel(button.title)"), "an edge card's button")
   }
 
   // MARK: the system's settings, end to end
@@ -279,4 +284,12 @@ import Testing
       #expect(item.keyEquivalentModifierMask.contains(.control), "\(item.title) keeps clear of ⌥⌘D, the Dock's")
     }
   }
+}
+
+/// Every key a session's card names: a step card's hints, More and buttons; Save's buttons and its Finder; else the
+/// HUD's keys and buttons.
+func cardHints(_ s: FitSession) -> [KeyHint] {
+  if let card = s.stepCard { return card.hints + card.more + card.actions }
+  if let save = s.saveCard { return save.actions + [SaveCardView.finder] }
+  return s.hud.keys + s.hud.actions
 }
