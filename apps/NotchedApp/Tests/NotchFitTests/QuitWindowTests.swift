@@ -24,7 +24,7 @@ private func session() -> FitSession {
 private func edited() -> FitSession {
   var s = session()
   _ = s.press(.left)
-  _ = s.press(.lock)
+  _ = s.press(.adjust)
   return s
 }
 
@@ -77,14 +77,13 @@ private func middle(of button: CGRect) -> CGPoint { eventLocation(CGPoint(x: but
   @Test @MainActor func aClickOnAButtonIsLeftToTheButton() throws {
     let s = edited()
     let c = controller(s)
-    settle(c) { c.model.buttonFrames.count == 2 }
+    settle(c) { c.model.buttonFrames.count == 4 }
     let buttons = c.model.buttonFrames
-    try #require(buttons.count == 2, "the HUD card reports its two buttons: \(buttons)")
-    #expect(buttons[0].maxX < buttons[1].minX, "Start over lies left of Home: \(buttons)")
+    try #require(buttons.count == 4, "the step card reports More, Back, Next and its x: \(buttons)")
     let top = c.layout.hudTop(bottom: s.shapeBottom)
     let room = CGRect(x: 0, y: top, width: FitLayout.width, height: FitLayout.height - top)
     #expect(buttons.allSatisfy { room.contains($0) }, "the buttons lie in the window, under the card's top: \(buttons)")
-    for (name, button) in zip(["Start over", "Home"], buttons) {
+    for (name, button) in zip(["1", "2", "3", "4"], buttons) {
       let press = try mouseEvent(.leftMouseDown, at: middle(of: button), in: c.window)
       let release = try mouseEvent(.leftMouseUp, at: middle(of: button), in: c.window)
       #expect(!c.handle(press), "\(name): the window took the press")
@@ -127,12 +126,12 @@ private func middle(of button: CGRect) -> CGPoint { eventLocation(CGPoint(x: but
     #expect(!c.window.isVisible)
   }
 
-  /// Esc swaps the HUD card for the quit card with its three buttons, side by side; a click on any of them is still the
+  /// Esc swaps the step card for the quit card with its three buttons, side by side; a click on any of them is still the
   /// button's; Return closes the card and the HUD card is back.
   @Test @MainActor func theWindowShowsTheQuitCardWithItsThreeButtonsUntilReturnClosesIt() throws {
     let c = controller(edited())
-    settle(c) { c.model.buttonFrames.count == 2 }
-    try #require(c.model.buttonFrames.count == 2, "the HUD card reports its two buttons: \(c.model.buttonFrames)")
+    settle(c) { c.model.buttonFrames.count == 4 }
+    try #require(c.model.buttonFrames.count == 4, "the step card reports its four buttons: \(c.model.buttonFrames)")
     c.model.perform(.escape)
     try #require(c.model.session.confirmingCancel, "Esc did not open the question")
     settle(c) { c.model.buttonFrames.count == 3 }
@@ -146,8 +145,8 @@ private func middle(of button: CGRect) -> CGPoint { eventLocation(CGPoint(x: but
     }
     c.model.perform(.lock)
     #expect(!c.model.session.confirmingCancel, "Return did not close the card")
-    settle(c) { c.model.buttonFrames.count == 2 }
-    #expect(c.model.buttonFrames.count == 2, "the HUD card's two buttons are back: \(c.model.buttonFrames)")
+    settle(c) { c.model.buttonFrames.count == 4 }
+    #expect(c.model.buttonFrames.count == 4, "the step card's four buttons are back: \(c.model.buttonFrames)")
     #expect(!c.window.isVisible)
   }
 }

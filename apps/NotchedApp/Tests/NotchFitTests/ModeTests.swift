@@ -34,15 +34,22 @@ private func session() -> FitSession {
 @Suite struct KeyMapTests {
   @Test @MainActor func theNewKeys() throws {
     #expect(FitWindowController.key(for: try keyEvent(code: 4, characters: "h")) == .mode)
-    #expect(FitWindowController.key(for: try keyEvent(code: 1, characters: "s")) == .sides)
-    #expect(FitWindowController.key(for: try keyEvent(code: 48, characters: "\t")) == .nextSide)
     #expect(FitWindowController.key(for: try keyEvent(code: 32, characters: "u")) == .notMeasured)
+    #expect(FitWindowController.key(for: try keyEvent(code: 0, characters: "a")) == .adjust)
+    #expect(FitWindowController.key(for: try keyEvent(code: 3, characters: "f")) == .finder)
+  }
+
+  /// S, Tab and D are gone (decisions 253.7 and 253.8): each is a key the fit ignores.
+  @Test @MainActor func sTabAndDAreGone() throws {
+    for (code, characters) in [(UInt16(1), "s"), (48, "\t"), (2, "d")] {
+      #expect(FitWindowController.key(for: try keyEvent(code: code, characters: characters)) == .other, "\(code)")
+    }
   }
 
   @Test @MainActor func theExistingKeysAreUnchanged() throws {
     let expected: [(UInt16, String, FitKey)] = [
       (123, "", .left), (124, "", .right), (125, "", .down), (126, "", .up), (36, "\r", .lock), (51, "", .back),
-      (53, "", .escape), (14, "e", .toggleCorners), (11, "b", .blink), (2, "d", .refine), (0, "a", .other),
+      (53, "", .escape), (14, "e", .toggleCorners), (11, "b", .blink),
     ]
     for (code, characters, key) in expected {
       #expect(FitWindowController.key(for: try keyEvent(code: code, characters: characters)) == key, "\(code)")
@@ -55,7 +62,7 @@ private func session() -> FitSession {
 
   @Test func theHoleRegionKeepsTheShapeAndItsApronInThePicture() {
     let region = layout.holeRegion
-    #expect(region == PixelRect(x: 1020, y: 1, width: 984, height: 151))
+    #expect(region == PixelRect(x: 960, y: 1, width: 1104, height: 151))
     #expect(Double(region.x) - layout.apronPixels >= Double(layout.originX))
     #expect(Double(region.maxX) + layout.apronPixels <= Double(layout.originX + layout.widthPixels))
     #expect(Double(region.maxY) + layout.apronPixels <= Double(layout.bandPixels))

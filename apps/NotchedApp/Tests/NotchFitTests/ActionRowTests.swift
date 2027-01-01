@@ -69,34 +69,24 @@ private func screenCorners(of fits: BezelPathFits) -> [ScreenCornerID: ScreenCor
 }
 
 /// A card in a state that makes it tall on the test display: a question open, the most rows, the longest lines. Each is
-/// drawn at or near the fit the display starts with. The tallest card NotchFit reaches there is
-/// `reviewApartReplacing`: 823 pt tall, it ends 889 pt down the window. No case pushes a value far from
-/// its start, which can make a card taller still: each px of notch depth lowers a Review's foot by 1.4 pt.
+/// drawn at or near the fit the display starts with. No case pushes a value far from its start, which can make a card
+/// taller still: each px of notch depth lowers a Review's foot by 1.4 pt.
 enum TallCard: String, CaseIterable, Sendable {
-  /// The Review of a hand fit with a seed to replace, after the first Return: its question is open.
+  /// The Review of a hand fit with a seed to replace, which says so before its one press.
   case reviewReplacing = "review-replacing"
-  /// The same Review with the sides set apart in Box, which gives each side its own corner and shoulder rows.
-  case reviewApartReplacing = "review-apart-replacing"
   /// The Review of a fit that started from the display outline, on the corners a Pro-like panel reports.
   case reviewFromTheOutline = "review-from-the-outline"
-  /// The Review of a fit that started from the display outline because the seed file to replace gave no fit, with the
-  /// sides set apart in Box and its question open. Its screen corners are the ones the display reports, whose
-  /// exponents have decimals and wrap in the value's column.
-  case reviewFromTheOutlineApartReplacing = "review-from-the-outline-apart-replacing"
-  /// The Review of a seed saved from the display outline and opened again, with its question open.
+  /// The Review of a fit that started from the display outline because the seed file to replace gave no fit. Its
+  /// screen corners are the ones the display reports, whose exponents have decimals and wrap in the value's column.
+  case reviewFromTheOutlineReplacing = "review-from-the-outline-replacing"
+  /// The Review of a seed saved from the display outline and opened again, with a seed to replace.
   case reviewOfAnOutlineSeedReplacing = "review-outline-seed-replacing"
-  /// The same Review with the sides set apart in Box.
-  case reviewOfAnOutlineSeedApartReplacing = "review-outline-seed-apart-replacing"
-  /// The Review listing a square, a fitted, a not measured, and a from macOS screen corner, with its question open.
+  /// The Review listing a fitted and a not measured screen corner, with a seed to replace.
   case reviewOfMixedCorners = "review-mixed-corners"
   /// The Review of a hole fit with a hole file to replace, after the first Return.
   case holeReviewReplacing = "hole-review-replacing"
-  /// The Screen corners card with the U question open.
-  case screenCornersAsking = "screen-corners-asking"
-  /// The Box card with the longest lines it shows: an unread seed, and the sides apart.
-  case boxUnreadApart = "box-unread-apart"
-  /// The same Box card carrying the longest notice any stage shows.
-  case boxWithTheLongestNotice = "box-longest-notice"
+  /// The width's card of an unread seed, with More open: the most keys a step card lists.
+  case boxUnreadMoreOpen = "box-unread-more-open"
 }
 
 /// Each of those cards fits the window, so the buttons row at its foot stays inside it.
@@ -110,96 +100,68 @@ enum TallCard: String, CaseIterable, Sendable {
     return s
   }
 
-  /// The Review after its first Return, which asks before it replaces the seed or the hole file.
+  /// The Review with a file to replace: a whole notch fit's says Replace before its one press; a hole fit's, and the
+  /// screen corners run alone's, ask after their first Return.
   private func replacing(_ s: FitSession) throws -> FitSession {
     var s = review(s)
-    #expect(s.stage == .review && s.press(.lock) == .none)
-    try #require(s.confirmingReplace && s.hud.notice != nil)
+    if s.kind == .hole || s.screenCornersAlone {
+      #expect(s.stage == .review && s.press(.lock) == .none)
+      try #require(s.confirmingReplace && s.hud.notice != nil)
+    } else {
+      try #require(s.stage == .review && s.replacesSeed)
+    }
     return s
   }
 
-  /// The Box stage of a seed that could not be rebuilt, with the sides set apart.
-  private func boxUnreadApart() throws -> FitSession {
-    var s = session(replaces: true, unread: true)
-    _ = s.press(.sides)
-    try #require(s.stage == .box && s.fit.sides == .apart && s.hud.detail.contains("could not be rebuilt"))
-    return s
-  }
-
-  /// The session of `card` and its card, drawn.
+  /// The session of `card` and its card as the window draws it, More or Details open.
   @MainActor private func drawn(_ card: TallCard) throws -> (session: FitSession, image: CGImage) {
+    let s = try tallSession(card)
+    return (s, try render.render(FitCard(session: s, review: reviewContext, disclosureOpen: true)))
+  }
+
+  /// The session of `card`.
+  @MainActor private func tallSession(_ card: TallCard) throws -> FitSession {
     switch card {
     case .reviewReplacing:
       let s = try replacing(render.staged(.review))
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewApartReplacing:
-      var s = session(replaces: true)
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart && !s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
+      return s
     case .reviewFromTheOutline:
       let seed = try outlineSeed()
       let s = review(session(start: seed.fit, outlineSource: seed.source, screenOutline: proLikeOutline))
       try #require(s.stage == .review && s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewFromTheOutlineApartReplacing:
+      return s
+    case .reviewFromTheOutlineReplacing:
       let seed = try outlineSeed()
-      var s = session(
-        start: seed.fit, replaces: true, outlineSource: seed.source, screenOutline: screenCorners(of: seed.source.fits))
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart)
+      let s = try replacing(
+        session(
+          start: seed.fit, replaces: true, outlineSource: seed.source,
+          screenOutline: screenCorners(of: seed.source.fits)))
       try #require(s.startedFromOutline && !s.startedFromSeed)
       let reported = s.reviewRows.filter { $0.cornerState == .fromMacOS }.map(\.value)
       // the top pair as macOS reports it, in whole px; the bottom pair is square
       try #require(reported.count == 1, "\(reported)")
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
+      return s
     case .reviewOfAnOutlineSeedReplacing:
       let seed = try outlineSeed()
       let s = try replacing(session(start: seed.fit, replaces: true, fromSeed: true, outlineSource: seed.source))
       try #require(s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .reviewOfAnOutlineSeedApartReplacing:
-      let seed = try outlineSeed()
-      var s = session(start: seed.fit, replaces: true, fromSeed: true, outlineSource: seed.source)
-      _ = s.press(.sides)
-      s = try replacing(s)
-      try #require(s.fit.sides == .apart)
-      try #require(s.startedFromSeed && s.startedFromOutline)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
+      return s
     case .reviewOfMixedCorners:
       var s = session(replaces: true, screenOutline: squareTopLeftOutline)
-      for key in [FitKey.lock, .lock, .lock, .right, .lock, .notMeasured, .notMeasured] { _ = s.press(key) }
+      for key in [FitKey.lock, .right, .lock, .notMeasured] { _ = s.press(key) }
       s = try replacing(s)
       try #require(s.reviewRows.compactMap(\.cornerState) == [.fitted, .notMeasured])
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
+      return s
     case .holeReviewReplacing:
       var s = session(replacesHoleFile: true)
       _ = s.press(.mode)
       s = try replacing(s)
       try #require(s.kind == .hole)
-      return (s, try render.render(ReviewCard(session: s, context: reviewContext)))
-    case .screenCornersAsking:
-      var s = screenCornerSession(outline: roundedOutline)
-      _ = s.press(.notMeasured)
-      try #require(s.stage == .screenCorners && s.hud.notice?.hasPrefix(FitSession.notMeasuredQuestion) == true)
-      return (s, try render.render(HUDCard(hud: s.hud)))
-    case .boxUnreadApart:
-      let s = try boxUnreadApart()
-      return (s, try render.render(HUDCard(hud: s.hud)))
-    case .boxWithTheLongestNotice:
-      let s = try boxUnreadApart()
-      // no key opens a notice in Box, so the longest one a stage shows is set on its content
-      var hole = session(replacesHoleFile: true)
-      _ = hole.press(.mode)
-      let notices = try [
-        FitSession.notMeasuredQuestion, replacing(render.staged(.review)).hud.notice, replacing(hole).hud.notice,
-      ].compactMap { $0 }
-      try #require(notices.count == 3)
-      var hud = s.hud
-      hud.notice = notices.max { $0.count < $1.count }
-      return (s, try render.render(HUDCard(hud: hud)))
+      return s
+    case .boxUnreadMoreOpen:
+      let s = session(replaces: true, unread: true)
+      try #require(s.stage == .box && s.seedUnread)
+      return s
     }
   }
 
@@ -227,17 +189,17 @@ enum TallCard: String, CaseIterable, Sendable {
   @MainActor private func height(_ image: CGImage) -> Double { Double(image.height) / 2 - 40 }
 
   /// The rows of a drawn card where its buttons lie, cut to `columns`. The card ends 20 pt above the picture's lower
-  /// edge and pads its content by 16 pt, and a button is 28 pt high; the picture is at 2×.
+  /// edge and pads its content by 20 pt, and a button is 32 pt high; the picture is at 2×.
   private func buttonRows(of image: CGImage, columns: Range<Int>) throws -> CGImage {
-    let top = image.height - 2 * (20 + 16 + 28)
+    let top = image.height - 2 * (20 + 20 + 32)
     return try #require(
-      image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 28)))
+      image.cropping(to: CGRect(x: columns.lowerBound, y: top, width: columns.count, height: 2 * 32)))
   }
 
   /// The accent button is drawn in the card's last rows, wholly in the right half, and ends at the card's inner right
   /// edge: the primary button is the rightmost.
   private func expectTheButtonsRow(in image: CGImage, _ card: String) throws {
-    let inner = (2 * (20 + 16))..<(image.width - 2 * (20 + 16))
+    let inner = (2 * (20 + 20))..<(image.width - 2 * (20 + 20))
     #expect(try accent(in: buttonRows(of: image, columns: inner)) > 2000, "\(card): no accent button")
     let left = inner.lowerBound..<(image.width / 2)
     #expect(try accent(in: buttonRows(of: image, columns: left)) == 0, "\(card): accent at the left")
@@ -247,25 +209,25 @@ enum TallCard: String, CaseIterable, Sendable {
       "\(card): the accent button does not end at the right edge")
   }
 
-  @Test @MainActor func theHUDCardDrawsItsButtonsOnTheirOwnRowAtTheRight() throws {
-    for (name, hud) in [
-      ("box", render.staged(.box).hud), ("screen corners", screenCornerSession(outline: proLikeOutline).hud),
-    ] {
-      #expect(hud.actions == FitSession.actions)
-      let full = try render.render(HUDCard(hud: hud))
+  @Test @MainActor func theStepCardDrawsItsButtonsOnTheirOwnRowAtTheRight() throws {
+    for (name, s) in [("box", render.staged(.box)), ("screen corners", screenCornerSession(outline: proLikeOutline))] {
+      let card = try #require(s.stepCard)
+      #expect(card.actions.last == KeyHint(keys: "⏎", action: "Next"))
+      let full = try render.render(StepCardView(card: card))
       try expectTheButtonsRow(in: full, name)
-      var bare = hud
+      var bare = card
       bare.actions = []
-      let without = try render.render(HUDCard(hud: bare))
-      #expect(height(full) - height(without) > 20, "\(name): the row has its own height in the card")
-      let inner = (2 * (20 + 16))..<(without.width - 2 * (20 + 16))
+      let without = try render.render(StepCardView(card: bare))
+      // the row keeps More, shorter than a button
+      #expect(height(full) - height(without) > 10, "\(name): the buttons have their own height in the row")
+      let inner = (2 * (20 + 20))..<(without.width - 2 * (20 + 20))
       #expect(try accent(in: buttonRows(of: without, columns: inner)) == 0, "\(name): with no action, no button")
     }
   }
 
   @Test @MainActor func theReviewCardDrawsItsButtonsOnTheirOwnRowAtTheRight() throws {
-    let notch = render.staged(.review)
-    try expectTheButtonsRow(in: try render.render(ReviewCard(session: notch, context: reviewContext)), "review")
+    let notch = try #require(render.staged(.review).saveCard)
+    try expectTheButtonsRow(in: try render.render(SaveCardView(card: notch, path: "")), "save")
     var hole = session(replacesHoleFile: true)
     for key in [FitKey.mode, .lock, .lock] { _ = hole.press(key) }
     #expect(hole.kind == .hole && hole.stage == .review)
@@ -277,9 +239,9 @@ enum TallCard: String, CaseIterable, Sendable {
   @Test @MainActor func theEdgeCardsLeaveTheFramesSpaceAboveTheirButtons() throws {
     for edge in [EdgeCase.noNotch, .noBuiltInDisplay, .scaled] {
       let p = try Pixels(render.render(EdgeCaseCard(edge: edge)))
-      // the buttons are 28 pt high, 16 pt above the card's foot, which is 20 pt above the picture's; at 2x
-      let buttonsTop = p.height - 2 * (20 + 16 + 28)
-      let inner = (2 * (20 + 16))..<(p.width - 2 * (20 + 16))
+      // the buttons are 32 pt high, 20 pt above the card's foot, which is 20 pt above the picture's; at 2x
+      let buttonsTop = p.height - 2 * (20 + 20 + 32)
+      let inner = (2 * (20 + 20))..<(p.width - 2 * (20 + 20))
       let note = try #require(
         (0..<buttonsTop).last { y in inner.contains { !p.holds([0, 0, 0, 255], $0, y) } }, "\(edge.tag): no note")
       let gap = Double(buttonsTop - 1 - note) / 2
@@ -302,7 +264,7 @@ enum TallCard: String, CaseIterable, Sendable {
     }
   }
 
-  /// The saved card's close button is the one the home screen draws: 20 pt, the card's padding in from the top and the
+  /// The saved card's close button is the one the home screen draws: 24 pt, the card's padding in from the top and the
   /// right, for a seed and for a hole.
   @Test @MainActor func theToastsCloseButtonIsThePaddingInFromTheTopAndTheRight() throws {
     for toast in [
@@ -317,11 +279,69 @@ enum TallCard: String, CaseIterable, Sendable {
       host.layoutSubtreeIfNeeded()
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
       let close = try #require(found[.close], "\(toast.title): no close button")
-      #expect(abs(close.width - 20) < 0.01 && abs(close.height - 20) < 0.01, "\(toast.title): \(close.size)")
+      #expect(abs(close.width - 24) < 0.01 && abs(close.height - 24) < 0.01, "\(toast.title): \(close.size)")
       #expect(abs(close.minY - NotchCard.padding) < 0.01, "\(toast.title): \(close.minY) pt from the top")
       #expect(
         abs(host.frame.width - close.maxX - NotchCard.padding) < 0.01,
         "\(toast.title): \(host.frame.width - close.maxX) pt from the right")
+    }
+  }
+
+  /// The key the keyboard maps for a keycap: Return, Backspace and Esc by their codes, a letter by its character.
+  @MainActor private func keyboardKey(_ keycap: String) throws -> FitKey? {
+    let (code, characters): (UInt16, String) =
+      switch keycap {
+      case "⏎": (36, "\r")
+      case "⌫": (51, "\u{7f}")
+      case "esc": (53, "\u{1b}")
+      // a code no key of the fit has, so the character decides
+      default: (999, keycap.lowercased())
+      }
+    let event = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    return FitWindowController.key(for: event)
+  }
+
+  /// Every button of every card the fit draws: a click sends the key its keycap names, the key the keyboard maps for
+  /// that keycap, and both leave the same session. The x is Esc's.
+  @Test @MainActor func aClickDoesWhatTheKeyDoes() throws {
+    var seen = Set<String>()
+    for (name, s) in everyCard() {
+      let buttons: [KeyHint] =
+        switch FitCardKind(s) {
+        case .quit: FitSession.quitActions
+        case .save(let card): card.actions + [SaveCardView.finder]
+        case .step(let card): card.actions
+        case .review, .hud: s.hud.actions
+        }
+      for hint in buttons {
+        var click = FitKey.other
+        KeyButton(hint: hint, perform: { click = $0 }).press()
+        let key = try keyboardKey(hint.keys)
+        seen.insert(hint.keys)
+        #expect(
+          click != .other && click == key,
+          "\(name), \(hint.action): a click sends \(click), the key \(String(describing: key))")
+        var clicked = s
+        var pressed = s
+        let a = clicked.press(click)
+        let b = pressed.press(key ?? .other)
+        #expect(a == b && clicked == pressed, "\(name), \(hint.action): the click and the key differ")
+      }
+    }
+    #expect(seen.isSuperset(of: ["⏎", "⌫", "R", "F", "esc"]), "\(seen)")
+    #expect(try keyboardKey("esc") == .escape, "the x sends Esc's key")
+    // and each card draws those buttons as `KeyButton`s: no other button of a key
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../Sources/NotchFit").standardized
+    for name in ["FitViews.swift", "StepCards.swift"] {
+      let text = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+      let buttons = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { $0.contains("Button(") && !$0.hasPrefix("KeyButton(") }
+      let keyButton = "Button(action: press) { Text(hint.action) }"
+      #expect(buttons == (name == "FitViews.swift" ? [keyButton] : []), "\(name): \(buttons)")
     }
   }
 }

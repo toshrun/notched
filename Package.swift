@@ -65,7 +65,7 @@ var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign",
     .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
     .testTarget(
       name: "NotchedMacTests",
-      dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedTestSupport"]),
+      dependencies: ["Notched", "NotchedCore", "NotchedDesign", "NotchedMac", "NotchedProfiles", "NotchedTestSupport"]),
     .testTarget(
       name: "NotchedOutlineTests",
       dependencies: [

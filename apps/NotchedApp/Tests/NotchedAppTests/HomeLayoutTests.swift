@@ -154,7 +154,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
       let card = HomeCard(state: state)
       let width = NSHostingView(rootView: card).fittingSize.width
       let close = try #require(frames(of: card)[.close], "\(name): no close button")
-      #expect(abs(close.width - 20) < 0.01 && abs(close.height - 20) < 0.01, "\(name): the x is \(close.size)")
+      #expect(abs(close.width - 24) < 0.01 && abs(close.height - 24) < 0.01, "\(name): the x is \(close.size)")
       #expect(abs(close.minY - NotchCard.padding) < 0.01, "\(name): \(close.minY) pt from the top")
       #expect(abs(width - close.maxX - NotchCard.padding) < 0.01, "\(name): \(width - close.maxX) pt from the right")
     }
@@ -270,7 +270,7 @@ private func drawnOutsideTheCard(_ image: CGImage, margin points: Double) throws
 @Suite struct KeyCapTests {
   @Test @MainActor func aNamedKeyBesideAGlyphKeepsItsWidth() {
     func width(_ keys: String) -> Double { NSHostingView(rootView: KeyCap(keys: keys)).fittingSize.width }
-    #expect(width("esc") > KeyCap.side)
+    #expect(width("esc") > KeyCap.width)
     #expect(abs(width("⏎ esc") - (width("⏎") + NotchedSpace.keycapGap + width("esc"))) < 0.5)
   }
 }

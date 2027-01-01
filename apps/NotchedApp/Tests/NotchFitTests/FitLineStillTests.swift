@@ -146,21 +146,21 @@ struct FitLineStillTests {
   @Test(arguments: [(Stage.box, "box"), (.corners, "corners"), (.shoulders, "shoulders")])
   @MainActor func theNotchStep(_ stage: Stage, _ name: String) throws {
     let s = render.staged(stage)
-    try write(try still(try bandPicture(of: s), above: try render.render(HUDCard(hud: s.hud))), name)
+    try write(try still(try bandPicture(of: s), above: try render.render(FitCard(session: s, review: context))), name)
   }
 
   @Test(arguments: [(Stage.place, "place"), (.size, "size")])
   @MainActor func theHoleStep(_ stage: Stage, _ name: String) throws {
     let s = holeSession(at: stage)
     try #require(s.stage == stage)
-    try write(try still(try bandPicture(of: s), above: try render.render(HUDCard(hud: s.hud))), name)
+    try write(try still(try bandPicture(of: s), above: try render.render(FitCard(session: s, review: context))), name)
   }
 
   /// The first screen corner: the overlay at the panel's top left corner above the card.
   @Test @MainActor func theScreenCorners() throws {
     let s = screenCornerSession(outline: roundedOutline)
     let overlay = try overlayPicture(of: s, at: .topLeft)
-    let card = try render.render(HUDCard(hud: s.hud))
+    let card = try render.render(FitCard(session: s, review: context))
     // the overlay sits at the still's top left, as at the screen's
     let padded = try #require(
       CGContext(
@@ -173,14 +173,14 @@ struct FitLineStillTests {
   @Test @MainActor func theReview() throws {
     let s = render.staged(.review)
     try write(
-      try still(try bandPicture(of: s), above: try render.render(ReviewCard(session: s, context: context))), "review")
+      try still(try bandPicture(of: s), above: try render.render(FitCard(session: s, review: context))), "review")
   }
 
   @Test @MainActor func theReviewOfAHole() throws {
     let s = holeSession(at: .review)
     try #require(s.stage == .review)
     try write(
-      try still(try bandPicture(of: s), above: try render.render(ReviewCard(session: s, context: context))),
+      try still(try bandPicture(of: s), above: try render.render(FitCard(session: s, review: context))),
       "review-hole")
   }
 }

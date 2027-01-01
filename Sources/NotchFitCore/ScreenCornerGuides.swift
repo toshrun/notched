@@ -48,13 +48,4 @@ extension FitSession {
       x: tip.x + dx * ScreenCornerGuides.arrowLength, y: tip.y + dy * ScreenCornerGuides.arrowLength)
     return ScreenCornerGuides(id: id, patch: patch, tail: tail, tip: tip)
   }
-
-  /// "Top corners, 1 of 2": the active pair's place among the rounded pairs, top then bottom. Empty outside the Screen
-  /// corners stage of a notch fit.
-  public var screenCornerTitle: String {
-    guard kind == .notch, stage == .screenCorners else { return "" }
-    let rounded = ScreenCornerPair.allCases.filter { screenCornerPair($0).isRounded }
-    guard let index = rounded.firstIndex(of: activeScreenCornerPair) else { return "" }
-    return "\(activeScreenCornerPair.name), \(index + 1) of \(rounded.count)"
-  }
 }

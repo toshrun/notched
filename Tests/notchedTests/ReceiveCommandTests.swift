@@ -103,10 +103,12 @@ private func laterHandFit() throws -> Profile {
     defer { try? FileManager.default.removeItem(at: dir) }
     let bin = try notchedBinary()
     let seed = [UInt8](try Data(contentsOf: root.appendingPathComponent("vectors/profile-synthetic-seed.json")))
-    for text in [Array("{ broken".utf8), seed + seed] {
+    // the last text quotes a schema holding a carriage return, which must not break the line; the line breaks are
+    // compared as text, since the filtered "\r" and "\n" would join into one CR LF character and count as one
+    for text in [Array("{ broken".utf8), seed + seed, Array(#"{"schema": "a\rb c"}"#.utf8)] {
       let r = try run(bin, ["receive", "-", "--into", dir.path], input: text)
       #expect(r.status == 1 && r.stdout.isEmpty)
-      #expect(r.stderr.hasPrefix("notched: refused: ") && r.stderr.filter { $0 == "\n" }.count == 1, "\(r.stderr)")
+      #expect(r.stderr.hasPrefix("notched: refused: ") && r.stderr.filter(\.isNewline) == "\n", "\(r.stderr)")
     }
     let long = try run(bin, ["receive", "-"], input: [UInt8](repeating: 0x20, count: 2_000_000))
     #expect(long.status == 1 && long.stderr.contains("over the limit"), "\(long.stderr)")
@@ -223,11 +225,15 @@ private func laterHandFit() throws -> Profile {
       return r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func script() throws -> (status: Int32, stdout: String, stderr: String) {
+    /// Runs the script for issue 7 in `directory`, the repository when nil, with `bin` as NOTCHED_BIN, the built
+    /// notched's absolute path when nil.
+    func script(
+      bin: String? = nil, in directory: URL? = nil
+    ) throws -> (status: Int32, stdout: String, stderr: String) {
       let path = stubs.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")
       return try run(
         URL(fileURLWithPath: "/bin/sh"), [repo.appendingPathComponent("scripts/receive-profile.sh").path, "7", "main"],
-        in: repo, environment: ["PATH": path, "NOTCHED_BIN": try notchedBinary().path])
+        in: directory ?? repo, environment: ["PATH": path, "NOTCHED_BIN": try bin ?? notchedBinary().path])
     }
   }
 
@@ -273,6 +279,16 @@ private func laterHandFit() throws -> Profile {
     for absolute in [box.root.path, scratchFolder, NSHomeDirectory(), "/Users/", "/home/", "/private/", "/var/"] {
       #expect(!message.contains(absolute), "the message names \(absolute): \(message)")
     }
+  }
+
+  /// A NOTCHED_BIN relative to the folder the script is run from still runs once the script is in its worktree.
+  @Test func aRelativeNotchedBinRuns() throws {
+    let later = try laterHandFit()
+    let box = try Sandbox(profile: try later.fileBytes(), digest: later.digest)
+    defer { try? FileManager.default.removeItem(at: box.root) }
+    let r = try box.script(bin: "./notched", in: try notchedBinary().deletingLastPathComponent())
+    #expect(r.status == 0, "\(r.stderr)")
+    #expect(!(try box.git(["branch", "--list", "profile/7"]).isEmpty))
   }
 
   @Test func theScriptStopsOnARefusedProfile() throws {

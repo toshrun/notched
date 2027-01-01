@@ -3,14 +3,14 @@
 import Foundation
 import NotchedCore
 
-/// The steps of a hand fit, then the review. A notch is fitted in `box`, `corners`, `shoulders`, and `screenCorners`; a
-/// hole in `place` and `size`. `review` closes both.
+/// The stages of a hand fit, then the review. A notch is fitted in `box`, `corners`, `shoulders` and `detail`, the parts
+/// of its Notch step, then `screenCorners`; a hole in `place` and `size`. `review` closes both.
 public enum Stage: Int, CaseIterable, Sendable {
   case box, corners, shoulders
   /// A notch: the panel's four outer screen corners.
   case screenCorners
   case review
-  /// Optional, after the review: the corners' squareness.
+  /// The last part of the Notch step, reached by Adjust: the lower corners' squareness, their shape.
   case detail
   /// A hole: where the box lies.
   case place
@@ -30,11 +30,11 @@ public enum Stage: Int, CaseIterable, Sendable {
     }
   }
 
-  /// The stages a fit of `kind` goes through, in order. A notch's `detail` is not a step: it stays reachable from the
-  /// review.
+  /// The stages a fit of `kind` can pass through, in order: a notch's four parts, which Adjust walks, then its screen
+  /// corners and the review.
   public static func sequence(for kind: FitKind) -> [Stage] {
     switch kind {
-    case .notch: [.box, .corners, .shoulders, .screenCorners, .review]
+    case .notch: [.box, .corners, .shoulders, .detail, .screenCorners, .review]
     case .hole: [.place, .size, .review]
     }
   }

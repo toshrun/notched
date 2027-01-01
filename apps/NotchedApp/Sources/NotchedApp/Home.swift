@@ -49,13 +49,13 @@ enum HomeStep: CaseIterable, Equatable, Sendable {
     }
   }
 
-  /// The key that runs it from the home screen.
+  /// The key that runs it from the home screen, as the page's key table numbers the steps: 3 is the edge check's.
   var key: String {
     switch self {
     case .notchOutline: "1"
     case .screenCorners: "2"
-    case .measure: "3"
-    case .results: "4"
+    case .measure: "4"
+    case .results: "5"
     }
   }
 

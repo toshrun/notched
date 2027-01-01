@@ -1,6 +1,7 @@
 // What the Results screen shows: the files saved for this Mac's built-in display, each with one line on what it is good
 // for, and the files Start over removes. A value made from what was read; reading is `ResultsState.read`, at the edge.
 import Foundation
+import NotchFit
 import NotchFitCore
 import NotchedCore
 
@@ -50,7 +51,7 @@ struct ResultRow: Equatable, Sendable {
 }
 
 /// What a key does on the Results screen.
-enum ResultsKeyAction: Equatable {
+enum ResultsKeyAction: Equatable, Sendable {
   /// Back to the home screen, read again.
   case home
   /// The files, selected in Finder.
@@ -224,22 +225,43 @@ struct ResultsState: Equatable, Sendable {
   }
 }
 
-/// The action of the key with `characters` (`keyCode` for Return and Esc) on a Results screen in `state`: Esc goes home,
-/// or keeps the files when Start over asked; R reveals them and S starts over where there is something to do, and
-/// Return answers the question. A key held down does nothing.
+extension ResultsState {
+  /// The words on the buttons.
+  static let homeTitle = "Home"
+  static let revealTitle = "Reveal in Finder"
+  static let startOverTitle = "Start over"
+  static let removeTitle = "Remove"
+  static let keepTitle = "Keep"
+
+  /// The card's buttons, left to right, each with its key as the page's table gives it, the filled one Return's: Home
+  /// (filled with no file), Start over (R) where there is something to remove, and Reveal in Finder (F, filled) where
+  /// there is a file; while Start over asks, Remove (S) and Keep (filled). The view draws these and the keyboard reads
+  /// them (`resultsKeyAction`).
+  var buttons: [CardButton<ResultsKeyAction>] {
+    if asking {
+      return [
+        CardButton(Self.removeTitle, key: "S", action: .startOver),
+        CardButton(Self.keepTitle, key: nil, primary: true, action: .keep),
+      ]
+    }
+    var out = [CardButton(Self.homeTitle, key: "esc", primary: rows.isEmpty, action: ResultsKeyAction.home)]
+    if canStartOver { out.append(CardButton(Self.startOverTitle, key: "R", action: .startOver)) }
+    if !rows.isEmpty { out.append(CardButton(Self.revealTitle, key: "F", primary: true, action: .reveal)) }
+    return out
+  }
+}
+
+/// The action of the key with `characters` (`keyCode` for Return and Esc) on a Results screen in `state`, as its
+/// buttons (`ResultsState.buttons`) give it: Esc goes home, or keeps the files when Start over asked; Return presses the
+/// filled button; F reveals the files and R starts over where there is something to do, and S removes the files once
+/// Start over asked. A key held down does nothing.
 func resultsKeyAction(
   keyCode: UInt16, characters: String?, isRepeat: Bool = false, state: ResultsState
 ) -> ResultsKeyAction? {
   if isRepeat { return nil }
   switch keyCode {
   case 53: return state.asking ? .keep : .home
-  case 36, 76: return state.asking ? .startOver : nil
-  default:
-    guard !state.asking else { return nil }
-    switch characters?.lowercased() {
-    case "r": return state.rows.isEmpty ? nil : .reveal
-    case "s": return state.canStartOver ? .startOver : nil
-    default: return nil
-    }
+  case 36, 76: return CardButton.action(of: state.buttons, isReturn: true, characters: nil)
+  default: return CardButton.action(of: state.buttons, isReturn: false, characters: characters)
   }
 }

@@ -6,8 +6,9 @@ import NotchedCore
 import NotchedMac
 
 struct FitLayout {
-  /// The window's size in points: room for the apron, and under it the HUD or the Review card at its tallest, a question showing.
-  static let width = 540.0
+  /// The window's size in points: room for the apron, and under it a step card, 600 pt wide as the drawings draw it
+  /// (`StepCardView.width`), or the Review card at its tallest, a question showing.
+  static let width = StepCardView.width
   static let height = 940.0
   /// How tall the picture of the apron and dots is, in points, from the top edge.
   static let bandHeight = 100.0
