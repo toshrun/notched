@@ -40,7 +40,8 @@ private let statesHole: @Sendable (ProfileKey) -> Bool = { $0.modelIdentifier ==
 @Suite(.serialized) struct HoleOfferTests {
   @MainActor private func controller(_ folder: URL) -> AppController {
     _ = NSApplication.shared
-    return AppController(seeds: folder, handle: { "tester" }, showsWindows: false, notifications: NotificationCenter())
+    return AppController(
+      seeds: folder, handle: { _ in "tester" }, showsWindows: false, notifications: NotificationCenter())
   }
 
   /// Mac17,10 with no rectangle: the hole fit opens at Place, a circle on the centre line near the top, and H does not

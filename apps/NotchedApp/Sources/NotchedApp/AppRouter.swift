@@ -344,7 +344,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let seeds = options.seeds ?? Self.defaultSeeds()
     let handle = options.handle
     let controller = AppController(
-      seeds: seeds, handle: { contributorHandle(remembering: handle) }, published: BundledProfiles.all)
+      seeds: seeds, handle: { contributorHandle(remembering: handle, modelIdentifier: $0) },
+      published: BundledProfiles.all)
     let presenter = presenter
     let measure = MeasureStep()
     let router = assemble(

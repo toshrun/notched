@@ -126,7 +126,8 @@ func nearestPublished(_ profiles: [Profile], to key: ProfileKey) -> Profile? {
 @MainActor
 public final class AppController {
   private let seeds: URL
-  private let handle: @MainActor () -> String?
+  /// The contributor's handle for a save, made from the fit display's model identifier when none is kept.
+  private let handle: @MainActor (String) -> String
   /// Whether the windows are ordered in: false only in tests, which make them and drive them unseen.
   private let showsWindows: Bool
   /// How a saved seed is read back into a fit: `HandFit.start(reading:)`, which fits a model to a seed's contour and
@@ -160,8 +161,8 @@ public final class AppController {
   private var fitDisplay: DisplayFacts?
   /// Whether the open fit is the hole fit alone (`beginHoleOnly`), which pauses by `fitPause`'s hole rules.
   private var fitIsHoleOnly = false
-  /// Called once on every way out of the fit: Home, Esc twice, a declined handle, a stage the fit cannot start at, an
-  /// edge card's close, and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
+  /// Called once on every way out of the fit: Home, Esc twice, a stage the fit cannot start at, an edge card's close,
+  /// and a save (once the seed is written and its toast is up). Nothing unsaved is written on the way
   /// out.
   public var onLeave: @MainActor () -> Void = {}
   /// The saved card's primary button asks for the Measure step; the card is closed first.
@@ -169,14 +170,14 @@ public final class AppController {
 
   /// - Parameters:
   ///   - seeds: the folder seeds and hole files are read from and saved in.
-  ///   - handle: the contributor's handle for a save, asked when a fit starts; nil when the person declines.
+  ///   - handle: the contributor's handle for a save, given the fit display's model identifier when a fit starts.
   ///   - published: the published profiles a fit starts from when nothing is saved for its display.
-  public convenience init(seeds: URL, handle: @escaping @MainActor () -> String?, published: [Profile]) {
+  public convenience init(seeds: URL, handle: @escaping @MainActor (String) -> String, published: [Profile]) {
     self.init(seeds: seeds, handle: handle, showsWindows: true, published: published)
   }
 
   init(
-    seeds: URL, handle: @escaping @MainActor () -> String?, showsWindows: Bool,
+    seeds: URL, handle: @escaping @MainActor (String) -> String, showsWindows: Bool,
     reading: @escaping (Profile) -> (fit: HandFit?, unreadableApart: Bool) = { HandFit.start(reading: $0) },
     published: [Profile] = [],
     readOutline: @escaping @MainActor (DisplayFacts) -> ScreenOutline? = { try? readScreenOutline(of: $0).get() },
@@ -218,15 +219,12 @@ public final class AppController {
 
   private func begin(_ display: DisplayFacts, at stage: Stage) {
     // the corners are saved into the seed, so Screen corners alone has no file to change without one: back home, before
-    // a handle is asked for
+    // a handle is made
     if stage == .screenCorners, existingSeed(display.key, in: seeds) == nil {
       leave()
       return
     }
-    guard let handle = handle() else {
-      leave()
-      return
-    }
+    let handle = handle(display.key.modelIdentifier)
     guard let notchPoints = display.fingerprint.reportedNotch, let toPanel = display.geometry.panelToPoints.inverse
     else {
       // no rectangle reported: only the hole fit runs, when it is asked for (`Stage.place`)

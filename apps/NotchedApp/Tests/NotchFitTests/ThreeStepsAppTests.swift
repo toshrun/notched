@@ -110,7 +110,7 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     if let seed { try saveSeed(seed, in: folder) }
     let finder = finder
     controller = AppController(
-      seeds: folder, handle: { "someone" }, showsWindows: false, reading: { (fits[$0.id], false) },
+      seeds: folder, handle: { _ in "someone" }, showsWindows: false, reading: { (fits[$0.id], false) },
       published: published, readOutline: { _ in outline }, reveal: { finder.revealed.append($0) },
       notifications: NotificationCenter())
   }

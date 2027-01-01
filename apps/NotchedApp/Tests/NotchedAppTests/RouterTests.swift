@@ -190,7 +190,7 @@ import Testing
     // Screen corners saves into the seed, so it runs only with one
     _ = try saveSeed(try seed("2026-12-01"), in: folder)
     let controller = AppController(
-      seeds: folder, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) },
+      seeds: folder, handle: { _ in "tester" }, showsWindows: false, reading: { _ in (nil, false) },
       notifications: NotificationCenter())
     var shown = 0
     var measureStarts: [Bool] = []
