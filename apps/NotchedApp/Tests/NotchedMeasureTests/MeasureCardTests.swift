@@ -347,18 +347,37 @@ struct MeasureCardTests {
 
   // MARK: window
 
-  /// The window is 640pt wide on Measure and 760pt on Report and Inspector, as its content asks.
-  @Test func theWindowIs640OnMeasureAnd760OnReportAndInspector() async throws {
+  /// The step's own window is 640pt wide on Measure, as high as the card, and 760pt on Report and Inspector, as high as
+  /// their lists need, following each tab as it changes.
+  @Test(.enabled(if: hasAScreen, "the step's window needs a screen"))
+  func theWindowIs640OnMeasureAnd760OnReportAndInspector() async throws {
+    _ = NSApplication.shared
     try await withRootAndDefaults { defaults in
-      let model = try await model(defaults, fitted: false)
-      defer { model.close() }
-      for (tab, width) in [(MeasureWindowTab.measure, 640.0), (.report, 760), (.inspector, 760)] {
-        let host = NSHostingController(rootView: ContentView(model: model, tab: tab))
-        host.sizingOptions = .preferredContentSize
-        host.view.layoutSubtreeIfNeeded()
-        #expect(abs(Double(host.preferredContentSize.width) - width) < 0.5, "\(tab): \(host.preferredContentSize)")
-        if tab != .measure { #expect(host.preferredContentSize.height >= 620) }
+      let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
+      step.show()
+      defer { step.leave() }
+      // the step's own window: another test's step may show one of the same title meanwhile
+      let window = try #require(NSApp.windows.first { $0.delegate === step })
+      let model = try #require(step.model)
+      /// The window's content size once it has followed its content, waited for up to two seconds.
+      @MainActor func settled(width: Double) async throws -> NSSize {
+        for _ in 0..<100 {
+          window.contentView?.layoutSubtreeIfNeeded()
+          if abs(window.contentRect(forFrameRect: window.frame).width - width) < 0.5 { break }
+          try await Task.sleep(for: .milliseconds(20))
+        }
+        return window.contentRect(forFrameRect: window.frame).size
       }
+      let measure = try await settled(width: 640)
+      #expect(abs(measure.width - 640) < 0.5 && measure.height < 620, "Measure: \(measure)")
+      for tab in [MeasureWindowTab.report, .inspector] {
+        model.windowTab = tab
+        let size = try await settled(width: 760)
+        #expect(abs(size.width - 760) < 0.5 && size.height >= 620, "\(tab): \(size)")
+      }
+      model.windowTab = .measure
+      let back = try await settled(width: 640)
+      #expect(abs(back.width - 640) < 0.5 && abs(back.height - measure.height) < 0.5, "Measure again: \(back)")
     }
   }
 }

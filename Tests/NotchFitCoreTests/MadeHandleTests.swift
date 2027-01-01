@@ -61,7 +61,8 @@ import Testing
   }
 
   /// Made-up names of an account, a person, a computer and a home folder, and this machine's own account and host
-  /// names, each set in the environment where it can be: no handle of a thousand holds any part of them. The made-up
+  /// names: no handle of a thousand holds any part of them. `madeHandle` takes only the model identifier and a
+  /// generator, so nothing is set in the process's environment, which other suites read while this one runs. The made-up
   /// names' parts of three characters or more are checked; of the machine's, only parts of five or more, which no
   /// handle's four random characters after its `-` can hold by chance, so the test passes alike on any host.
   @Test func noHandleHoldsAnAccountComputerOrFolderName() {
@@ -70,14 +71,6 @@ import Testing
       NSUserName(), NSFullUserName(), ProcessInfo.processInfo.hostName, NSHomeDirectory(),
       FileManager.default.homeDirectoryForCurrentUser.lastPathComponent,
     ]
-    let before = ["USER", "LOGNAME"].map { ($0, ProcessInfo.processInfo.environment[$0]) }
-    setenv("USER", "someone", 1)
-    setenv("LOGNAME", "someone", 1)
-    defer {
-      for (name, value) in before {
-        if let value { setenv(name, value, 1) } else { unsetenv(name) }
-      }
-    }
     let identifier = "Mac17,2"
     let prefix = "mac17-2"
     func parts(of names: [String], atLeast length: Int) -> Set<String> {

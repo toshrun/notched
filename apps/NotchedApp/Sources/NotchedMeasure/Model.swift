@@ -16,6 +16,8 @@ final class AppModel {
   }
 
   var facts: DisplayFacts?
+  /// The window's tab showing: Measure when the step opens.
+  var windowTab = MeasureWindowTab.measure
   var screen: NSScreen?
   var space: LinearDisplaySpace?
   var problem: String?

@@ -83,7 +83,8 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   private let defaults: UserDefaults
   private let notifications: NotificationCenter
   private var window: NSWindow?
-  private var model: AppModel?
+  /// The window's model while it shows; a test switches its tab.
+  private(set) var model: AppModel?
   private var appearanceBefore: NSAppearance?
   /// The observer of the window coming forward, which checks the display; present while the window is.
   private var keyObserver: NSObjectProtocol?
@@ -113,10 +114,16 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     let model = AppModel(defaults: defaults, notifications: notifications)
     model.onFitNotch = { [weak self] in self?.fitNotch() }
     self.model = model
-    let host = NSHostingController(rootView: ContentView(model: model))
-    // the window follows the content: 640pt wide and as high as the card on Measure, 760pt on Report and Inspector
-    host.sizingOptions = []
+    let host = SizedHostingController(rootView: ContentView(model: model))
     let made = NSWindow(contentViewController: host)
+    // the window follows the content: 640pt wide and as high as the card on Measure, 760pt on Report and Inspector,
+    // each time a tab changes or Details open; once laid out, so no layout pass resizes the window inside itself
+    host.onPreferredSize = { [weak made] size in
+      Task { @MainActor in
+        if let made { Self.fit(made, content: size) }
+      }
+    }
+    host.sizingOptions = .preferredContentSize
     made.title = "Notched Measure"
     made.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     made.isReleasedWhenClosed = false
@@ -165,9 +172,29 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     return true
   }
 
+  /// Sizes `window` so its content is `size`, its top left corner where it was; nothing for an empty size or the size
+  /// it has.
+  static func fit(_ window: NSWindow, content size: NSSize) {
+    guard size.width > 0, size.height > 0, window.contentRect(forFrameRect: window.frame).size != size else { return }
+    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+    frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+    window.setFrame(frame, display: true)
+  }
+
   public func windowShouldClose(_ sender: NSWindow) -> Bool {
     // the window goes through `leave`, so the panel is put away first
     leave()
     return false
+  }
+}
+
+/// The window's hosting controller, which says each new size its content asks for (`sizingOptions` set to
+/// `.preferredContentSize`).
+final class SizedHostingController: NSHostingController<ContentView> {
+  /// Called with each new preferred content size.
+  var onPreferredSize: @MainActor (NSSize) -> Void = { _ in }
+
+  override var preferredContentSize: NSSize {
+    didSet { if preferredContentSize != oldValue { onPreferredSize(preferredContentSize) } }
   }
 }

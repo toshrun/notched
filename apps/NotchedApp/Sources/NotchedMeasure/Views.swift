@@ -20,10 +20,12 @@ enum MeasureWindowTab: Hashable {
 
 struct ContentView: View {
   @Bindable var model: AppModel
-  @State var tab = MeasureWindowTab.measure
+
+  /// The tab showing, kept by the model so the window can size itself to it.
+  private var tab: MeasureWindowTab { model.windowTab }
 
   var body: some View {
-    TabView(selection: $tab) {
+    TabView(selection: $model.windowTab) {
       MeasureTab(model: model).tabItem { Text("Measure") }.tag(MeasureWindowTab.measure)
       ReportTab(model: model).tabItem { Text("Report") }.tag(MeasureWindowTab.report)
       InspectorTab(model: model).tabItem { Text("Inspector") }.tag(MeasureWindowTab.inspector)
