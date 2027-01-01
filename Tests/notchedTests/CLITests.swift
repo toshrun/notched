@@ -162,7 +162,9 @@ private func scratch() throws -> URL {
       try Data(try withObserver(seed, configuration: configuration).fileBytes()).write(to: URL(fileURLWithPath: path))
       let r = try runCLI(["validate", path])
       #expect(r.status == status, "\(configuration): \(r.stdout) \(r.stderr)")
-      if status != 0 { #expect((r.stdout + r.stderr).contains("configuration-not-a-probe-id"), "\(r.stdout) \(r.stderr)") }
+      if status != 0 {
+        #expect((r.stdout + r.stderr).contains("configuration-not-a-probe-id"), "\(r.stdout) \(r.stderr)")
+      }
     }
   }
 

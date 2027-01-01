@@ -53,7 +53,8 @@ private func literals(in source: String) -> [[String]] {
 private func inAlphabet(_ line: String) -> Bool {
   !line.isEmpty
     && line.unicodeScalars.allSatisfy {
-      ("A"..."Z").contains($0) || ("a"..."z").contains($0) || ("0"..."9").contains($0) || "+/=".unicodeScalars.contains($0)
+      ("A"..."Z").contains($0) || ("a"..."z").contains($0) || ("0"..."9").contains($0)
+        || "+/=".unicodeScalars.contains($0)
     }
 }
 
@@ -98,7 +99,8 @@ private func hostileBytes(_ tag: String) -> [UInt8] {
   ]
 
   private func script(in root: URL, environment: [String: String] = [:]) throws -> (status: Int32, output: String) {
-    try run("/bin/sh", [root.appendingPathComponent("scripts/embed-profiles.sh").path], in: root, environment: environment)
+    try run(
+      "/bin/sh", [root.appendingPathComponent("scripts/embed-profiles.sh").path], in: root, environment: environment)
   }
 
   /// Hostile files give source that type-checks, every payload line is base64, and the library's decoder gives each

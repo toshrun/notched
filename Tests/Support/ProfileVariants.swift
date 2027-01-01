@@ -72,9 +72,14 @@ public func meanX(of profile: Profile, where part: (CurveSegment) -> Bool) throw
 /// `configuration`, sealed again so its digest is valid: a fixture for the rule on that field.
 public func withObserver(_ profile: Profile, configuration: String) throws -> Profile {
   var p = profile
-  p.measurements.append(Measurement(method: .observerVernier, version: "0.0.0", date: "2026-11-03", contributor: "test"))
+  p.measurements.append(
+    Measurement(method: .observerVernier, version: "0.0.0", date: "2026-11-03", contributor: "test"))
   p.observer = ObserverSummary(
-    handle: "test", vernier: [VernierCalibration(configuration: configuration, bias: Interval(value: 0.1, lower: -0.2, upper: 0.4), sigma: 0.3)],
+    handle: "test",
+    vernier: [
+      VernierCalibration(
+        configuration: configuration, bias: Interval(value: 0.1, lower: -0.2, upper: 0.4), sigma: 0.3)
+    ],
     matching: MatchingCalibration(offset: 0, gain: 1, maxBias: 0.05), width: nil, centre: nil, canCorroborate: false)
   return try p.sealed()
 }

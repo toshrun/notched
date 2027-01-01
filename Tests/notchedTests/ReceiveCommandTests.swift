@@ -132,7 +132,8 @@ private func laterHandFit() throws -> Profile {
       if status == 0 {
         #expect(!written.isEmpty)
       } else {
-        #expect(r.stderr.hasPrefix("notched: refused: ") && r.stderr.contains("configuration-not-a-probe-id"), "\(r.stderr)")
+        #expect(
+          r.stderr.hasPrefix("notched: refused: ") && r.stderr.contains("configuration-not-a-probe-id"), "\(r.stderr)")
         #expect(written.isEmpty, "\(written)")
       }
     }
