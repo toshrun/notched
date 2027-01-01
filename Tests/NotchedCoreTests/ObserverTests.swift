@@ -777,9 +777,10 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
 
   /// Sessions on a panel whose stripes run BGR, read as the RGB the logs assume, keep the true edge inside the stated
   /// interval as often as sessions on an RGB panel: per task and segment for points, per segment kind for vertices,
-  /// each BGR share no more than 0.02 below the RGB share of the same seeds, so only the panel differs. The 93% floor
-  /// for points is the assumed order's own test above, which these sessions need not repeat: a session on another
-  /// platform can move one bottom point across it, a shift the allowance absorbs. Vertices keep their 95% floor.
+  /// each BGR share no more than 0.02 below the RGB share. The same seeds give both, so only the panel differs. The
+  /// 93% floor for points is the assumed order's own test above; these sessions do not repeat it, as their lowest
+  /// share, vernier on the bottom, which the allowance does not widen, clears it by one point, and another platform's
+  /// floating point can move that point (decision 258.30). Vertices keep their 95% floor.
   @Test func otherStripeOrderCoversAsOften() async throws {
     let seeds = Array(1001...1025) as [UInt64]
     func shares(bgr: Bool) async throws -> (points: [String: Double], vertices: [String: Double], blocked: Int) {
