@@ -68,6 +68,16 @@ public struct ModelFit: Sendable {
   public let derivation: Derivation
 }
 
+/// What one model fit did, for tests that bound its work instead of timing it (decision 286.1).
+final class FitWork {
+  /// The cost evaluations of the simplex search.
+  var evaluations = 0
+  /// The evaluations whose model is valid and gives an open outline to measure the contour's points against.
+  var modelled = 0
+  /// The segment distances the nearest-point index computed, over every modelled evaluation.
+  var segments = 0
+}
+
 /// A circle or stadium fitted to a closed contour inside the panel.
 public struct HoleModelFit: Sendable {
   public enum Kind: String, Sendable, CaseIterable {
@@ -143,6 +153,11 @@ extension NotchContour {
   /// - Throws: a `profile` error when the contour does not meet the top edge, or the profile's cut-out is a hole, which
   ///   has its own models (`fitHole`).
   public func fitModel(_ kind: ModelFit.Kind) throws -> ModelFit {
+    try fitModel(kind, work: nil)
+  }
+
+  /// `fitModel(_:)`, counting its work in `work` when given.
+  func fitModel(_ kind: ModelFit.Kind, work: FitWork?) throws -> ModelFit {
     guard let top = topEdge else { throw NotchedError(.profile, "the model needs a contour that meets the top edge") }
     guard profile.resolvedCutout.kind != .hole else {
       throw NotchedError(.profile, "the model needs a notch; a hole's contour has its own models")
@@ -171,19 +186,23 @@ extension NotchContour {
         shoulderRadius: max(0, kind == .superellipse ? v[5] : v[4]))
     }
     func cost(_ v: [Double]) -> Double {
+      work?.evaluations += 1
       let m = model(v)
       guard m.valid else { return .infinity }
       let open = (try? splitAtTopEdge(m.outline).open) ?? []
       guard open.count >= 2 else { return .infinity }
+      work?.modelled += 1
       // the same sum as with `Boundary.nearest`, bit for bit: the same squared distances, rooted and squared again,
       // added in the same order (decision 224.2)
       let index = PolylineIndex(open)
       var hint = 0
+      var segments = 0
       var sum = 0.0
       for p in data {
-        let n = index.nearestDistance2(p.x, p.y, hint: &hint).squareRoot()
+        let n = index.nearestDistance2(p.x, p.y, hint: &hint, segments: &segments).squareRoot()
         sum += n * n
       }
+      work?.segments += segments
       return sum / Double(data.count)
     }
     let starts: [[Double]]
