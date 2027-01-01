@@ -199,7 +199,7 @@ import Testing
   /// (0.1.0, 11.5 ms now, where the search for sides apart took 0.85 s before), and `isUnreadableApart` (0.2.0 and
   /// 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit (decisions 175.23 and 175.25). The
   /// whole open, nearly all of it the two-radius model fit, takes under 1 s on every platform: about 0.42 s before,
-  /// under 0.2 s now with the other tests running (decision 224.3).
+  /// about 0.15 s now (decision 224.3).
   @Test(arguments: [
     ("0.0.0", false, 130), (notchFitVersion, false, 100), (handFitVersion, true, 130), (outlineFitVersion, true, 130),
   ])
