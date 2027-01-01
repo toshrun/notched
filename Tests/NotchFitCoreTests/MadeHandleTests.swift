@@ -61,7 +61,9 @@ import Testing
   }
 
   /// Made-up names of an account, a person, a computer and a home folder, and this machine's own account and host
-  /// names, each set in the environment where it can be: no handle of a thousand holds any part of them.
+  /// names, each set in the environment where it can be: no handle of a thousand holds any part of them. The made-up
+  /// names' parts of three characters or more are checked; of the machine's, only parts of five or more, which no
+  /// handle's four random characters after its `-` can hold by chance, so the test passes alike on any host.
   @Test func noHandleHoldsAnAccountComputerOrFolderName() {
     let made = ["someone", "Dana Someone", "Someones-MacBook-Air", "/Users/someone"]
     let machine = [
@@ -78,11 +80,14 @@ import Testing
     }
     let identifier = "Mac17,2"
     let prefix = "mac17-2"
-    let parts = Set(
-      (made + machine).flatMap { name in
-        name.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
-      }
-    ).filter { $0.count >= 3 && !prefix.contains($0) }
+    func parts(of names: [String], atLeast length: Int) -> Set<String> {
+      Set(
+        names.flatMap { name in
+          name.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+        }
+      ).filter { $0.count >= length && !prefix.contains($0) }
+    }
+    let parts = parts(of: made, atLeast: 3).union(parts(of: machine, atLeast: 5))
     #expect(parts.isSuperset(of: ["someone", "dana", "someones", "macbook", "air", "users"]))
     var generator = SplitMix64(seed: 4)
     for _ in 0..<1000 {
