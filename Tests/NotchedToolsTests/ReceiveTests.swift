@@ -44,7 +44,7 @@ private func refusal(_ text: [UInt8], published: [Profile] = []) throws -> Strin
   } catch let e as NotchedError {
     #expect(e.code == .profile)
     #expect(e.message.hasPrefix("refused: "), "\(e.message)")
-    #expect(!e.message.contains("\n") && !e.message.contains(". "), "not one sentence: \(e.message)")
+    #expect(!e.message.contains(where: \.isNewline) && !e.message.contains(". "), "not one sentence: \(e.message)")
     return e.message
   }
   Issue.record("the text was not refused")
@@ -81,6 +81,26 @@ private func refusal(_ text: [UInt8], published: [Profile] = []) throws -> Strin
   @Test func aRefusalNamingTheTextIsOneSentence() throws {
     let message = try refusal(Array(#"{"schema": "first. Second sentence\nthird line"}"#.utf8))
     #expect(message.contains("(schema first; Second sentence third line)"), "\(message)")
+  }
+
+  /// A schema longer than 64 characters is named by its first 64 only.
+  @Test func aLongSchemaIsCutAt64Characters() throws {
+    let long = String(repeating: "0123456789", count: 10)
+    let message = try refusal(Array(#"{"schema": "\#(long)"}"#.utf8))
+    #expect(message.contains("(schema \(long.prefix(64))), not a profile"), "\(message)")
+  }
+
+  /// Every line break in the text, written as a JSON escape, becomes one space in the refusal, CR LF included.
+  @Test(arguments: [#"\r"#, #"\r\n"#, #"\u2028"#, #"\u2029"#, #"\u0085"#, #"\u000b"#, #"\f"#])
+  func aRefusalFoldsEveryLineBreak(_ lineBreak: String) throws {
+    let message = try refusal(Array(#"{"schema": "a\#(lineBreak)b. c\#(lineBreak)d"}"#.utf8))
+    #expect(message == "refused: the text holds another kind of document (schema a b; c d), not a profile")
+  }
+
+  /// A line separator written raw in the UTF-8 text, not escaped, is folded too.
+  @Test func aRefusalFoldsARawLineSeparator() throws {
+    let message = try refusal(Array("{\"schema\": \"a\u{2028}b. c\u{2028}d\"}".utf8))
+    #expect(message == "refused: the text holds another kind of document (schema a b; c d), not a profile")
   }
 
   /// A path written with JSON escapes is a path once read, in any string of the profile.

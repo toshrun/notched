@@ -10,7 +10,8 @@
 #   scripts/receive-profile.sh ISSUE [BASE]
 #
 # BASE is the commit the branch starts from, origin/main when omitted. NOTCHED_BIN names a built notched to use instead
-# of building one in the worktree; the tests set it. Nothing taken from the issue is run: the profile is text for
+# of building one in the worktree; the tests set it. A NOTCHED_BIN with a slash is a path, relative to the folder the
+# script is run from; one without is found on PATH. Nothing taken from the issue is run: the profile is text for
 # `notched receive`, which refuses a path, a second profile, or more than 1 MiB.
 set -eu
 
@@ -79,6 +80,12 @@ build() {
   swift build --package-path "$wt" --product notched >&2
   echo "$(swift build --package-path "$wt" --show-bin-path)/notched"
 }
+# notched runs after a cd into the worktree, so a relative NOTCHED_BIN is made absolute here; a bare name is found on
+# PATH
+case ${NOTCHED_BIN:-} in
+/*) ;;
+*/*) NOTCHED_BIN=$PWD/$NOTCHED_BIN ;;
+esac
 bin=${NOTCHED_BIN:-$(build)}
 
 # run in the worktree with a folder relative to it, so the text, which becomes the commit's message, names no folder
