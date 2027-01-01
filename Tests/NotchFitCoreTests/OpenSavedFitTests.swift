@@ -11,7 +11,7 @@ import Testing
 /// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
 /// has 25 ms, half its time before, and must open in under three quarters of the time of the search it skips
 /// (decisions 175.16, 175.21, and 175.25). A contour no fit draws opens in under 1 s, its search within the limits
-/// of decisions 175.23 and 175.25, and its two-radius model fit within bounds on its work counts (decision 286.1).
+/// of decision 286.6, and its two-radius model fit within bounds on its work counts (decision 286.1).
 /// Times are the processor time of a thread of user-interactive quality of service (decisions 175.20 and 224.6).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
@@ -194,14 +194,14 @@ import Testing
 
   /// The synthetic seed, which no fit draws, under each version a seed can carry, sealed as a file holds it: the answer
   /// before, its two-radius start, flagged unreadable only when the version says its sides were apart. The search the
-  /// version leads to must fail within the limit, set midway (by ratio) between its slowest time now under full load
-  /// and its fastest time before: the search for sides apart (0.0.0, 23 ms now, 0.73 s before), the mirrored search
-  /// (0.1.0, 11.5 ms now, where the search for sides apart took 0.85 s before), and `isUnreadableApart` (0.2.0 and
-  /// 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit (decisions 175.23 and 175.25). The
-  /// whole open, nearly all of it the two-radius model fit, takes under 1 s on every platform: about 0.42 s before,
-  /// about 0.15 s now (decision 224.3).
+  /// version leads to must fail within the limit, set midway (by ratio) between its slowest time now under the
+  /// heaviest load measured and its fastest time before: the search for sides apart (0.0.0, 46 ms now, 0.73 s before),
+  /// the mirrored search (0.1.0, 24 ms now, where the search for sides apart took 0.85 s before), and
+  /// `isUnreadableApart` (0.2.0 and 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit
+  /// (decisions 175.23 and 286.6). The whole open, nearly all of it the two-radius model fit, takes under 1 s on every
+  /// platform: about 0.42 s before, about 0.15 s now (decision 224.3); it keeps that limit (decision 286.6).
   @Test(arguments: [
-    ("0.0.0", false, 130), (notchFitVersion, false, 100), (handFitVersion, true, 130), (outlineFitVersion, true, 130),
+    ("0.0.0", false, 180), (notchFitVersion, false, 140), (handFitVersion, true, 180), (outlineFitVersion, true, 180),
   ])
   func aContourNoFitDrawsStartsFromTheModel(_ version: String, _ unreadableApart: Bool, _ macLimitMs: Int) throws {
     #if os(macOS)
