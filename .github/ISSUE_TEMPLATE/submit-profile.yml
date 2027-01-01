@@ -54,12 +54,6 @@ body:
       label: Commands
       description: For a camera profile or a reduction, the command lines used, `notched reduce` included.
       render: text
-  - type: textarea
-    id: panel
-    attributes:
-      label: Panel description
-      description: For an observer profile at `measured` or better, the panel description file's contents.
-      render: json
   - type: checkboxes
     id: confirm
     attributes:

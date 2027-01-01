@@ -371,7 +371,8 @@ public enum SubpixelVerification: Equatable, Sendable {
 }
 
 /// The subpixel layout a profile states, by name, and how it was checked. Not the observer's stripe model
-/// (`SubpixelLayout`), which is a measurement aid.
+/// (`SubpixelLayout`), which is a measurement aid. No longer written by any tool from 0.6.0, as no status needs it;
+/// kept so a profile that states one still reads, validates, and reseals byte for byte.
 public struct PanelSubpixelLayout: Equatable, Sendable {
   /// A lowercase name such as `rgb-stripe`.
   public var name: String
@@ -380,17 +381,6 @@ public struct PanelSubpixelLayout: Equatable, Sendable {
   public init(name: String, verification: SubpixelVerification) {
     self.name = name
     self.verification = verification
-  }
-
-  /// The names of the two stripe layouts the reduction models.
-  static let rgbStripe = "rgb-stripe"
-  static let bgrStripe = "bgr-stripe"
-
-  /// Whether this layout can lift the cap on an observer profile's status: one of the two stripe layouts the
-  /// reduction models, verified by a photo. The status caps and the `observer-layout-unverified` rule both read it.
-  var liftsObserverCap: Bool {
-    guard case .photo = verification else { return false }
-    return name == Self.rgbStripe || name == Self.bgrStripe
   }
 }
 
