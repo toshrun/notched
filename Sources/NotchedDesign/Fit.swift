@@ -175,10 +175,13 @@ extension NotchContour {
       guard m.valid else { return .infinity }
       let open = (try? splitAtTopEdge(m.outline).open) ?? []
       guard open.count >= 2 else { return .infinity }
-      let index = Boundary(loops: [open], closed: false, cell: 2)
+      // the same sum as with `Boundary.nearest`, bit for bit: the same squared distances, rooted and squared again,
+      // added in the same order (decision 224.2)
+      let index = PolylineIndex(open)
+      var hint = 0
       var sum = 0.0
       for p in data {
-        let n = index.nearest(p.x, p.y).distance
+        let n = index.nearestDistance2(p.x, p.y, hint: &hint).squareRoot()
         sum += n * n
       }
       return sum / Double(data.count)

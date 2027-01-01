@@ -24,6 +24,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Fixed
 
+- **A seed no fit draws opens in about a fifth of a second (#224).** NotchFit starts such a seed, a probe seed for one, from the two-radius model, whose fit took about 0.4 s on Apple silicon and now takes about 0.12 s, with the same model to the last bit; `notched design --fit` gains the same for both models. The tests hold that open to 1 s again, and the fit to 0.25 s.
 - **No test reaches the real Notched folder (#143).** A screen-change post in one test made a Measure model in another create `Application Support/Notched`. `AppController` and every test's `AppModel` now listen on a notification centre they are given (`.default` in the app), and a test fails when one is left on the default. The CI step names the folder it finds. `MeasureStep` takes the centre it gives its model, and the test scan also fails a model or step built outside a temporary storage root.
 
 - **A fit closes safely when its display changes (#182).** A change to the built-in display's mode or presence during the notch fit, the hole fit, or the screen corners pauses the fit behind the existing scaled-mode, no-built-in-display, or no-notch card, which adds that the fit is kept; nothing is saved, and the fit goes on at the same stage with the same values when the display is back at its own mode. Closing the lid never saves; an external display coming or going changes nothing.

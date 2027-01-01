@@ -10,8 +10,9 @@ import Testing
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
 /// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
 /// has 25 ms, half its time before, and must open in under three quarters of the time of the search it skips
-/// (decisions 175.16, 175.21, and 175.25). For a contour no fit draws only its search is timed (decisions 175.14 and
-/// 175.23). Times are the thread's processor time (decision 175.20).
+/// (decisions 175.16, 175.21, and 175.25). A contour no fit draws opens in under 1 s, its search within the limits
+/// of decisions 175.23 and 175.25, and its two-radius model fit in under 250 ms (decision 224.3). Times are the
+/// processor time of a thread of user-interactive quality of service (decisions 175.20 and 224.6).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
 
@@ -23,19 +24,31 @@ import Testing
     return .seconds(t.tv_sec) + .nanoseconds(t.tv_nsec)
   }
 
-  /// Runs `body` up to three times: its result, and the least processor time a run took on this thread. It stops at
-  /// the first run under `limit`, or at the first over five times it, so a slow run is not repeated.
+  /// Runs `body` up to three times: its result, and the least processor time a run took. It stops at the first run
+  /// under `limit`, or at the first over five times it, so a slow run is not repeated. The runs are on a thread of
+  /// user-interactive quality of service, as NotchFit opens a seed from its window: on a busy Mac a test's own thread
+  /// can be moved to an efficiency core, where the model fit takes about 1.8 times as long (decision 224.6).
   private func timed<T>(limit: Duration, _ body: () -> T) -> (value: T, time: Duration) {
-    var value: T?
-    var best: Duration?
-    for _ in 0..<3 {
-      let start = threadTime()
-      value = body()
-      let time = threadTime() - start
-      best = min(best ?? time, time)
-      if time < limit || time > limit * 5 { break }
+    withoutActuallyEscaping(body) { body in
+      let runs = TimedRuns(body)
+      let done = DispatchSemaphore(value: 0)
+      let thread = Thread {
+        for _ in 0..<3 {
+          let start = threadTime()
+          runs.value = runs.body?()
+          let time = threadTime() - start
+          runs.best = min(runs.best ?? time, time)
+          if time < limit || time > limit * 5 { break }
+        }
+        // the body must not outlive `withoutActuallyEscaping`
+        runs.body = nil
+        done.signal()
+      }
+      thread.qualityOfService = .userInteractive
+      thread.start()
+      done.wait()
+      return (runs.value!, runs.best!)
     }
-    return (value!, best!)
   }
 
   /// Opens `seed` as NotchFit does, timed as `timed(limit:_:)` times it.
@@ -50,7 +63,7 @@ import Testing
     _ time: Duration, under limit: Duration, _ name: String, sourceLocation: SourceLocation = #_sourceLocation
   ) {
     #if !DEBUG
-      #expect(time < limit, "\(name) opened in \(time), over \(limit)", sourceLocation: sourceLocation)
+      #expect(time < limit, "\(name) took \(time), over \(limit)", sourceLocation: sourceLocation)
     #endif
   }
 
@@ -185,7 +198,8 @@ import Testing
   /// and its fastest time before: the search for sides apart (0.0.0, 23 ms now, 0.73 s before), the mirrored search
   /// (0.1.0, 11.5 ms now, where the search for sides apart took 0.85 s before), and `isUnreadableApart` (0.2.0 and
   /// 0.3.0, as 0.0.0). Linux, about 2.65 times slower, gets 2.65 times the limit (decisions 175.23 and 175.25). The
-  /// whole open, nearly all of it the two-radius model fit, is not timed (decisions 175.12 and 175.23; #224 covers it).
+  /// whole open, nearly all of it the two-radius model fit, takes under 1 s on every platform: about 0.42 s before,
+  /// under 0.2 s now with the other tests running (decision 224.3).
   @Test(arguments: [
     ("0.0.0", false, 130), (notchFitVersion, false, 100), (handFitVersion, true, 130), (outlineFitVersion, true, 130),
   ])
@@ -200,9 +214,10 @@ import Testing
       seed.measurements = [Measurement(method: .handFit, version: version, date: "2026-11-07", contributor: "x")]
       seed = try seed.sealed()
     }
-    let reading = HandFit.start(reading: seed)
+    let (reading, openTime) = open(seed, limit: .seconds(1))
     #expect(reading.fit == fit(halfWidth: 184, depth: 64, corner: 20, shoulder: 0))
     #expect(reading.unreadableApart == unreadableApart)
+    expectQuick(openTime, under: .seconds(1), "open of a contour no fit draws, \(version)")
     let (found, time) = timed(limit: limit) {
       switch version {
       case notchFitVersion: HandFit.mirroredFit(from: seed) != nil
@@ -213,4 +228,46 @@ import Testing
     #expect(!found)
     expectQuick(time, under: limit, "search of a contour no fit draws, \(version)")
   }
+
+  /// The two-radius model fit of the synthetic seed gives the model it gave before #224, bit for bit on macOS and
+  /// within 1e-5 px elsewhere, where the platform's own arithmetic gives other bits (decision 224.1). It took 0.39 s
+  /// on Apple silicon, about 0.12 s now; the limit is 250 ms on macOS and 2.65 times that elsewhere (decision 224.3).
+  @Test func theSeedsModelFitIsUnchangedAndQuick() throws {
+    #if os(macOS)
+      let limit = Duration.milliseconds(250)
+    #else
+      let limit = Duration.milliseconds(250) * 2.65
+    #endif
+    let contour = try NotchContour(profile: try syntheticSeed())
+    let (result, time) = timed(limit: limit) { try? contour.fitModel(.twoRadius) }
+    let fit = try #require(result)
+    let m = fit.model
+    let fields = [m.left, m.right, m.depth, m.cornerRadius, m.exponent, m.shoulderRadius]
+    let before: [UInt64] = [
+      0x4094_c001_4320_2aca, 0x409a_7ffe_ebe2_7f7c, 0x4050_0020_2962_f6bf, 0x4033_fd67_8554_8e48, 0x4000_0000_0000_0000,
+      0,
+    ]
+    #if os(macOS)
+      #expect(fields.map(\.bitPattern) == before)
+      #expect(fit.rms.bitPattern == 0x3fb5_31a2_f10e_9eb4)
+      #expect(fit.maxDeviation.bitPattern == 0x3fdf_66fb_d75f_4fbb)
+    #else
+      for (field, bits) in zip(fields, before) {
+        #expect(abs(field - Double(bitPattern: bits)) < 1e-5, "\(field) against \(Double(bitPattern: bits))")
+      }
+      #expect(abs(fit.rms - Double(bitPattern: 0x3fb5_31a2_f10e_9eb4)) < 1e-5)
+      #expect(abs(fit.maxDeviation - Double(bitPattern: 0x3fdf_66fb_d75f_4fbb)) < 1e-5)
+    #endif
+    expectQuick(time, under: limit, "two-radius model fit of the synthetic seed")
+  }
+}
+
+/// The body `timed(limit:_:)` runs on its own thread, and what the runs gave. The thread that made it waits until the
+/// runs end before it reads them.
+private final class TimedRuns<T>: @unchecked Sendable {
+  var body: (() -> T)?
+  var value: T?
+  var best: Duration?
+
+  init(_ body: @escaping () -> T) { self.body = body }
 }
