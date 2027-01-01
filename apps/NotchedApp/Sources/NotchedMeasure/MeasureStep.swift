@@ -82,6 +82,8 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   private var window: NSWindow?
   private var model: AppModel?
   private var appearanceBefore: NSAppearance?
+  /// The observer of the window coming forward, which checks the display; present while the window is.
+  private var keyObserver: NSObjectProtocol?
 
   /// - Parameters:
   ///   - defaults: where the step keeps its settings between launches.
@@ -117,6 +119,13 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     window = made
     NSApp.activate()
     made.makeKeyAndOrderFront(nil)
+    // watched once the window is in front, so opening checks the display once, as the model's launch does; a refused
+    // seed is not named again each time the window comes forward
+    keyObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: made, queue: .main
+    ) { [weak model] _ in
+      MainActor.assumeIsolated { model?.check(repeatingRefusal: false) }
+    }
     if resume { model.resumeSavedSession() }
   }
 
@@ -124,6 +133,8 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   /// closes. Every answer already given is in its log, so a session left in the middle carries on from there.
   public func leave() {
     guard let window else { return }
+    if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
+    keyObserver = nil
     model?.leave()
     model?.close()
     self.window = nil

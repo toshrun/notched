@@ -45,7 +45,7 @@ struct MeasureTab: View {
           LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
         }
         if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
-        ButtonRow(buttons: [RowButton("Check again") { model.refresh() }])
+        ButtonRow(buttons: [RowButton("Check again") { model.check() }])
       } header: {
         SectionTitle("Display")
       }
@@ -63,9 +63,8 @@ struct MeasureTab: View {
           Text("Handle").frame(height: Look.fieldHeight)
         }
         Picker("Display glass", selection: $model.glass) {
-          Text("Not chosen").tag(Optional<CoverGlass>.none)
-          Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))
-          Text("Nano-texture (matte)").tag(Optional<CoverGlass>.some(.nanoTexture))
+          Text("Glossy").tag(CoverGlass.glossy)
+          Text("Nano-texture (matte)").tag(CoverGlass.nanoTexture)
         }
         if model.glass == .nanoTexture {
           Text(
