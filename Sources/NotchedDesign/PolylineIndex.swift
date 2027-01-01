@@ -175,16 +175,24 @@ struct PolylineIndex: Sendable {
   /// one; otherwise the search descends the boxes. Either way a run is searched only when its box is no farther than
   /// the best so far.
   func nearestDistance2(_ x: Double, _ y: Double, hint: inout Int) -> Double {
+    var segments = 0
+    return nearestDistance2(x, y, hint: &hint, segments: &segments)
+  }
+
+  /// `nearestDistance2(_:_:hint:)`, adding to `segments` the number of segment distances it computes.
+  func nearestDistance2(_ x: Double, _ y: Double, hint: inout Int, segments: inout Int) -> Double {
     let n = count
     guard n > 0 else { return .infinity }
     let segmentsPerRun = Self.segmentsPerRun
     let boxesPerBox = Self.boxesPerBox
     var bestSegment = min(max(hint, 0), n - 1)
+    var computed = 0
     let best2 = xs.withUnsafeBufferPointer { xs in
       ys.withUnsafeBufferPointer { ys in
         runs.withUnsafeBufferPointer { runs in
           let h = bestSegment
           var best2 = segmentDistance2(x, y, xs[h], ys[h], xs[h + 1], ys[h + 1]).0
+          computed += 1
           /// Whether every point of box `i` of `boxes` is farther than the best so far.
           @inline(__always) func beyond(_ boxes: UnsafeBufferPointer<Double>, _ i: Int) -> Bool {
             let gx = x < boxes[4 * i] ? boxes[4 * i] - x : (x > boxes[4 * i + 1] ? x - boxes[4 * i + 1] : 0)
@@ -194,7 +202,10 @@ struct PolylineIndex: Sendable {
           /// Every segment of run `r`, unless its box is farther than the best so far.
           @inline(__always) func search(run r: Int) {
             guard !beyond(runs, r) else { return }
-            for s in (r * segmentsPerRun)..<min(n, (r + 1) * segmentsPerRun) {
+            let first = r * segmentsPerRun
+            let end = min(n, (r + 1) * segmentsPerRun)
+            computed += end - first
+            for s in first..<end {
               let d2 = segmentDistance2(x, y, xs[s], ys[s], xs[s + 1], ys[s + 1]).0
               if d2 < best2 {
                 best2 = d2
@@ -222,6 +233,7 @@ struct PolylineIndex: Sendable {
       }
     }
     hint = bestSegment
+    segments += computed
     return best2
   }
 }

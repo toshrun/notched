@@ -141,16 +141,21 @@ enum CarryOnFixture {
 }
 
 /// Holds each read of the logs a model starts until the test lets it go, numbered from 0 in the order they start. A
-/// wait that lasts `cap` records an issue and goes on, so a read the test never lets go fails the test instead of
-/// hanging it.
+/// wait that lasts `turns` turns of the main actor records an issue and goes on, so a read the test never lets go fails
+/// the test instead of hanging it. A wait resumed in time stops its timer, so it wakes the main actor no more.
 actor HeldReads {
-  /// Long enough for a held read to be let go while other tests hold the main actor, which the test's own steps wait
-  /// for; short enough that a read never let go fails by name inside the tests' 5 minute limit.
-  private let cap: Duration = .seconds(240)
+  /// Turns of the main actor a wait lasts. Other tests holding the main actor spend none, so a held read can always be
+  /// let go; half the budget of the test's own waits, so a read never let go fails by its own name before the wait on
+  /// the task that reads it does.
+  private let turns: Int
   private var started = 0
   private var released: Set<Int> = []
   private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
   private var watching: [Int: CheckedContinuation<Void, Never>] = [:]
+  private var waitTimers: [Int: Task<Void, Never>] = [:]
+  private var watchTimers: [Int: Task<Void, Never>] = [:]
+
+  init(turns: Int = MainActorTurns.budget / 2) { self.turns = turns }
 
   /// Reads `logs` for the newest unfinished log of `kind` now, then waits to be let go before handing it back.
   func read(_ logs: [URL], kind: CutoutKind) async -> UnfinishedLog? {
@@ -158,8 +163,9 @@ actor HeldReads {
     let n = started
     started += 1
     watching.removeValue(forKey: n)?.resume()
+    watchTimers.removeValue(forKey: n)?.cancel()
     if !released.contains(n) {
-      expire { $0.waiting.removeValue(forKey: n).map { ($0, "read \(n) was never let go") } }
+      waitTimers[n] = expire { $0.waiting.removeValue(forKey: n).map { ($0, "read \(n) was never let go") } }
       await withCheckedContinuation { waiting[n] = $0 }
     }
     return found
@@ -168,7 +174,7 @@ actor HeldReads {
   /// Returns once read `n` has read the logs.
   func untilRead(_ n: Int) async {
     if started <= n {
-      expire { $0.watching.removeValue(forKey: n).map { ($0, "read \(n) never started") } }
+      watchTimers[n] = expire { $0.watching.removeValue(forKey: n).map { ($0, "read \(n) never started") } }
       await withCheckedContinuation { watching[n] = $0 }
     }
   }
@@ -177,19 +183,24 @@ actor HeldReads {
   func release(_ n: Int) {
     released.insert(n)
     waiting.removeValue(forKey: n)?.resume()
+    waitTimers.removeValue(forKey: n)?.cancel()
   }
 
-  /// After `cap`, resumes the wait `take` removes, if it is still there, and records why it lasted.
-  private func expire(_ take: @escaping @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?) {
-    Task {
-      try? await Task.sleep(for: cap)
+  /// After `turns` turns of the main actor, resumes the wait `take` removes, if it is still there, and records why it
+  /// lasted; cancelled, it stops counting and does neither.
+  private func expire(
+    _ take: @escaping @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?
+  ) -> Task<Void, Never> {
+    let turns = turns
+    return Task {
+      guard await MainActorTurns.spend(turns) else { return }
       await self.timeOut(take)
     }
   }
 
   private func timeOut(_ take: @Sendable (isolated HeldReads) -> (CheckedContinuation<Void, Never>, String)?) {
     guard let (wait, why) = take(self) else { return }
-    Issue.record("\(why) within \(cap)")
+    Issue.record("\(why) within \(turns) turns of the main actor")
     wait.resume()
   }
 }
@@ -455,9 +466,10 @@ struct CarryOnModelTests {
   private func stoppedLog(_ model: AppModel, as name: String, early: Bool = false) async throws -> (
     url: URL, run: ObserverRun
   ) {
-    let run = try await Task.detached {
-      try early ? CarryOnFixture.stoppedEarlyForModel() : CarryOnFixture.stoppedInBlock3ForModel()
-    }.value
+    let answered = await withinTurns("the fixture's answers") {
+      Result { try early ? CarryOnFixture.stoppedEarlyForModel() : CarryOnFixture.stoppedInBlock3ForModel() }
+    }
+    let run = try #require(answered).get()
     let now = try model.sessionHeader(
       try #require(model.facts), space: try #require(model.space), seed: try #require(model.seed), glass: .glossy)
     try #require(SessionFit.of(now).problem(with: run.header) == nil, "the session fits the one the model would start")
@@ -479,16 +491,24 @@ struct CarryOnModelTests {
     }
   }
 
+  /// Waits for `task`, a task of the model, to end, within `MainActorTurns.budget` turns of the main actor: a task
+  /// that never ends fails the test, named `what`, instead of hanging the run.
+  private func landed(
+    _ task: Task<Void, Never>?, _ what: String, sourceLocation: SourceLocation = #_sourceLocation
+  ) async {
+    _ = await withinTurns(what, sourceLocation: sourceLocation) { await task?.value }
+  }
+
   /// Reads the sessions folder again and waits for the offer worked out off the main thread.
-  private func refreshed(_ model: AppModel) async {
+  private func refreshed(_ model: AppModel, sourceLocation: SourceLocation = #_sourceLocation) async {
     model.refresh()
-    await model.offerTask?.value
+    await landed(model.offerTask, "the offer", sourceLocation: sourceLocation)
   }
 
   /// Presses Carry on and waits for the log to be locked, read and checked off the main thread.
-  private func carriedOn(_ model: AppModel) async {
+  private func carriedOn(_ model: AppModel, sourceLocation: SourceLocation = #_sourceLocation) async {
     model.carryOnSession()
-    await model.carryOnTask?.value
+    await landed(model.carryOnTask, "Carry on", sourceLocation: sourceLocation)
   }
 
   /// AC1: after a quit, a session stopped in block 3 carries on in block 3, after "close one eye" and the ring, and
@@ -505,7 +525,7 @@ struct CarryOnModelTests {
       // a second press while the first is in flight is ignored, so it neither runs nor names the first's lock
       model.carryOnSession()
       model.carryOnSession()
-      await model.carryOnTask?.value
+      await landed(model.carryOnTask, "Carry on")
       #expect(model.message == nil)
       #expect(model.activity == .measuring, "\(model.message ?? "")")
       let input = try #require(stage.input, "the session draws on the model's stage")
@@ -571,7 +591,7 @@ struct CarryOnModelTests {
       #expect(model.activity == .idle)
       #expect(!LogWriter.isInUse(new), "the stopped session let go of its log")
       #expect(model.carryOn == .none, "no Continue while the folder is read again")
-      await model.offerTask?.value
+      await landed(model.offerTask, "the offer")
       #expect(model.carryOn == offered)
       #expect(try CarryOnFixture.contents(url) == before)
     }
@@ -579,7 +599,7 @@ struct CarryOnModelTests {
 
   /// AC5 with an answer (179.4): a new session stopped after its first answer is the newest unfinished log, so it is
   /// the one offered; the older log is no longer offered but stays on disk, byte for byte.
-  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"), .timeLimit(.minutes(5)))
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
   func aNewSessionWithAnAnswerIsOfferedInsteadOfTheOlder() async throws {
     try await withDefaults { defaults in
       let stage = RecordingStage()
@@ -605,7 +625,7 @@ struct CarryOnModelTests {
       input.key(.escape)
       input.key(.character("q"))
       #expect(model.activity == .idle)
-      await model.offerTask?.value
+      await landed(model.offerTask, "the offer")
       guard case .offered(let offered, _, _, let answers, _) = model.carryOn else {
         Issue.record("not offered: \(model.carryOn)")
         return
@@ -647,11 +667,11 @@ struct CarryOnModelTests {
 
   /// The offer is worked out off the main thread, and shows no Carry on until it lands; a read of logs that have since
   /// changed is dropped when it lands, even after the newer one, so the offer is the newer read's.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(5)))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
   func aStaleReadOfTheLogsIsDropped() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
-      await model.offerTask?.value
+      await landed(model.offerTask, "the first offer")
       let held = HeldReads()
       model.readUnfinished = { await held.read($0, kind: $1) }
       let (url, _) = try await stoppedLog(model, as: "2026-01-05-1.jsonl", early: true)
@@ -666,16 +686,16 @@ struct CarryOnModelTests {
         try ObserverRun(header: try CarryOnFixture.header()).headerLine(), as: "2026-01-06-1.jsonl")
       model.refresh()
       await held.release(1)
-      await model.offerTask?.value
+      await landed(model.offerTask, "the newer read")
       await held.release(0)
-      await first?.value
+      await landed(first, "the stale read")
       #expect(model.carryOn == .none)
     }
   }
 
   /// A seed kind changed and changed back before the other kind's read lands shows the first kind's offer again at
   /// once, with no replay, and the other kind's read is dropped when it lands.
-  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"), .timeLimit(.minutes(5)))
+  @Test(.enabled(if: hasAScreen, "a ready model needs a screen"))
   func aSeedKindChangedBackShowsItsOfferAgain() async throws {
     try await withDefaults { defaults in
       let model = try model(RecordingStage(), defaults: defaults)
@@ -693,7 +713,7 @@ struct CarryOnModelTests {
       model.seedKind = .notch
       #expect(model.carryOn == offered)
       await held.release(0)
-      await holeRead?.value
+      await landed(holeRead, "the hole's read")
       #expect(model.carryOn == offered)
     }
   }
@@ -711,9 +731,9 @@ struct CarryOnModelTests {
   }
 
   /// Presses the home screen's Continue measuring for `model` and waits for it to continue or say why not.
-  private func resumed(_ model: AppModel) async {
+  private func resumed(_ model: AppModel, sourceLocation: SourceLocation = #_sourceLocation) async {
     model.resumeSavedSession()
-    await model.resumeTask?.value
+    await landed(model.resumeTask, "Continue measuring", sourceLocation: sourceLocation)
   }
 
   /// The answers in the log at `url`: its lines after the header.
@@ -847,14 +867,14 @@ struct CarryOnModelTests {
       model.carryOnSession()
       let carrying = try #require(model.carryOnTask)
       model.leave()
-      await carrying.value
+      await landed(carrying, "Carry on")
       #expect(stage.input == nil && model.activity == .idle, "the session's panel is not shown")
       #expect(model.carryOnTask == nil, "a later Continue is not refused")
       model.resumeSavedSession()
       let resuming = try #require(model.resumeTask)
       model.leave()
-      await resuming.value
-      await model.carryOnTask?.value
+      await landed(resuming, "Continue measuring")
+      await landed(model.carryOnTask, "Carry on")
       #expect(stage.input == nil && model.activity == .idle, "the home screen's press starts nothing either")
       #expect(!LogWriter.isInUse(url))
       #expect(try CarryOnFixture.contents(url) == before)

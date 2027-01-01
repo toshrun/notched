@@ -55,8 +55,8 @@ struct ExportedPathTests {
     model.selected = [log]
 
     model.reduceSelected()
-    let deadline = Date().addingTimeInterval(10)
-    while model.reducing && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    // counted in sleeps, each ended by a turn of the main actor, so other tests holding it spend none
+    for _ in 0..<1000 where model.reducing { try await Task.sleep(for: .milliseconds(10)) }
 
     #expect(!model.reducing)
     #expect(model.exportedPath == nil)
