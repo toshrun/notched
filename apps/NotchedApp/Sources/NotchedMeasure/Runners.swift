@@ -271,15 +271,21 @@ final class TaskRunner: PanelInput, DisplayHolding {
   let onBlockEnd: @MainActor (Int) -> Void
   /// Called when the session ends: with the failure when it stopped on an answer that could not be saved.
   let onFinished: @MainActor (WriteFailure?) -> Void
+  /// Called once "No reflection?" has switched the session to nano-texture glass, so the setting follows (254.3).
+  let onNanoTexture: @MainActor () -> Void
+  /// Why the last "No reflection?" could not switch the session; nil when it did, or it was not pressed.
+  private var switchFailure: String?
 
   /// A session drawn on the stage `stage` makes for it.
   init(
     log: SessionLog, onBlockEnd: @escaping @MainActor (Int) -> Void,
-    onFinished: @escaping @MainActor (WriteFailure?) -> Void, stage: (PanelInput) -> Stage
+    onFinished: @escaping @MainActor (WriteFailure?) -> Void, onNanoTexture: @escaping @MainActor () -> Void = {},
+    stage: (PanelInput) -> Stage
   ) {
     self.log = log
     self.onBlockEnd = onBlockEnd
     self.onFinished = onFinished
+    self.onNanoTexture = onNanoTexture
     panel = stage(self)
   }
 
@@ -319,17 +325,49 @@ final class TaskRunner: PanelInput, DisplayHolding {
     case .reflection:
       panel.showRing(
         at: run.ring(block: block), radius: 40,
-        text: """
-          Look at the circle at the top of the screen.
-
-          In the dark glass, find the reflection of your open eye.
-          Move your head until that reflection is inside the circle.
-
-          Press Return.
-          """)
+        text: Self.reflectionText(offersSwitch: log.holdsNoAnswer, failure: switchFailure))
     case .fixed, .none:
-      panel.showRing(at: nil, radius: 0, text: "Put your head at the fixed position.\n\nPress Return.")
+      panel.showRing(at: nil, radius: 0, text: Self.fixedText)
     }
+  }
+
+  /// The reflection alignment screen: one eye open, 50 cm from the screen, the reflection inside the ring. While the
+  /// session holds no answer it offers "No reflection?" on N (254.1), with why the last switch failed, if it did.
+  static func reflectionText(offersSwitch: Bool, failure: String? = nil) -> String {
+    let base = """
+      Look at the circle at the top of the screen.
+
+      Keep one eye open, about 50 cm from the screen.
+      In the dark glass, find the reflection of your open eye.
+      Move your head until that reflection is inside the circle.
+
+      Press Return.
+      """
+    guard offersSwitch else { return base }
+    let failed = failure.map { "\nNot switched: \($0)." } ?? ""
+    return base + "\n\nNo reflection?  N: nano-texture" + failed
+  }
+
+  /// The fixed-position alignment screen: one eye open, 50 cm from the screen.
+  static let fixedText = """
+    Put your head at the fixed position, about 50 cm from the screen.
+    Keep one eye open.
+
+    Press Return.
+    """
+
+  /// N on the reflection alignment screen: the session switches to nano-texture and the fixed-position screen shows,
+  /// or, when the log cannot be rewritten, the reflection screen shows again with why. Once an answer is recorded it
+  /// does nothing.
+  private func switchToNanoTexture() {
+    do {
+      guard try log.switchToNanoTexture() else { return }
+      switchFailure = nil
+      onNanoTexture()
+    } catch {
+      switchFailure = error.reason
+    }
+    align()
   }
 
   private func nextTrial() {
@@ -426,6 +464,8 @@ final class TaskRunner: PanelInput, DisplayHolding {
         nextTrial()
       } else if case .escape = key {
         pause()
+      } else if case .character("n") = key, run.header.alignment == .reflection {
+        switchToNanoTexture()
       }
     case .card:
       if case .enter = key, let t = current { showTrial(hint: Self.hint(for: t.point, hole: isHole), loud: false) }

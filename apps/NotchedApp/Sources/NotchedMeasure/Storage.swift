@@ -449,6 +449,9 @@ protocol LineSink: AnyObject {
   var url: URL { get }
   /// Writes `bytes` after the last line written, or throws and leaves the file as it was before the call.
   func append(_ bytes: [UInt8]) throws(WriteFailure)
+  /// Replaces every line of the file with `first`, under the lock the sink holds; throws when the lock is gone or the
+  /// write fails.
+  func restart(with first: [UInt8]) throws(WriteFailure)
 }
 
 /// A log file written a whole line at a time. Each line is written and synced to disk before `append` returns; a line
@@ -549,6 +552,13 @@ final class LogWriter: LineSink {
   func cut(to length: Int) throws(WriteFailure) {
     guard ftruncate(lock, off_t(length)) == 0, fsync(lock) == 0 else { throw Self.failure(url, errno: errno) }
     committed = UInt64(length)
+  }
+
+  /// Cuts the file to nothing and writes `first` as its only line, through the descriptor that holds the lock; once the
+  /// lock is released, the cut fails and nothing changes.
+  func restart(with first: [UInt8]) throws(WriteFailure) {
+    try cut(to: 0)
+    try append(first)
   }
 
   /// The failure an `open` or another call on `url` gave as `errno`: another writer's lock as `inUseReason`.

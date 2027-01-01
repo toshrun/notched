@@ -220,6 +220,101 @@ struct ReadyToStartTests {
       displayID: facts.displayID, isMain: facts.isMain, isBuiltIn: facts.isBuiltIn, name: facts.name, key: facts.key,
       fingerprint: Fingerprint(reportedNotch: nil, scale: 2), geometry: facts.geometry)
   }
+
+  // MARK: no reflection
+
+  /// "No reflection?" on the alignment screen of a glossy session with no answer: N switches it to nano-texture and
+  /// the fixed position, Return starts the trials, and the one log states nano-texture and fixed throughout; the
+  /// setting follows.
+  @Test(.enabled(if: hasAScreen, "a runner the model starts needs a screen"))
+  func noReflectionSwitchesTheSessionToNanoTextureInOneLog() async throws {
+    try await withRootAndDefaults { defaults in
+      try Storage.saveSeed(try Self.handFitSeed())
+      let stage = RecordingStage()
+      let model = model(defaults, reader: reader(), stage: stage)
+      model.startSession()
+      #expect(model.activity == .measuring, "\(model.message ?? "")")
+      let input = try #require(stage.input)
+      input.key(.enter)
+      input.key(.enter)
+      #expect(stage.drawn.last == .ring(TaskRunner.reflectionText(offersSwitch: true)))
+      #expect(TaskRunner.reflectionText(offersSwitch: true).contains("No reflection?  N: nano-texture"))
+      for text in [TaskRunner.reflectionText(offersSwitch: false), TaskRunner.fixedText] {
+        #expect(text.contains("one eye open") && text.contains("about 50 cm from the screen"), "\(text)")
+      }
+      input.key(.character("n"))
+      #expect(stage.drawn.last == .ring(TaskRunner.fixedText))
+      #expect(model.glass == .nanoTexture && defaults.string(forKey: "glass") == "nano-texture")
+      input.key(.enter)
+      for _ in 1...3 {
+        if stage.card?.hasPrefix("NEW KIND OF PICTURE") == true { input.key(.enter) }
+        try #require(stage.stimulus != nil, "\(stage.drawn.last.map { "\($0)" } ?? "")")
+        input.key(.space)
+        // the gap after an answer
+        try await Task.sleep(for: .milliseconds(400))
+      }
+      model.leave()
+      let logs = Storage.sessionLogs()
+      #expect(logs.count == 1, "one log")
+      let bytes = [UInt8](try Data(contentsOf: try #require(logs.first)))
+      let log = try TrialLog.parse(bytes)
+      #expect(log.header.glass == .nanoTexture && log.header.alignment == .fixed)
+      #expect(log.trials.count == 3 && log.trials.allSatisfy(\.aligned))
+      let replayed = try ObserverRun(continuing: log)
+      #expect(try replayed.logBytes() == bytes, "every line after the header is the nano-texture run's")
+      #expect(!String(decoding: bytes, as: UTF8.self).contains("glossy"))
+      model.close()
+    }
+  }
+
+  /// Once an answer is recorded, N on the alignment screen offers and does nothing: the log and the screen stay.
+  @Test func noReflectionDoesNothingAfterAnAnswer() async throws {
+    try await withRootAndDefaults { _ in
+      let (log, sink) = try flakySessionLog(failOn: 10_000)
+      let stage = RecordingStage()
+      var switched = 0
+      let runner = TaskRunner(
+        log: log, onBlockEnd: { _ in }, onFinished: { _ in }, onNanoTexture: { switched += 1 }, stage: { _ in stage })
+      runner.beginBlock()
+      for _ in 1...4 { runner.key(.enter) }
+      try #require(stage.stimulus != nil)
+      runner.key(.space)
+      #expect(runner.log.run.completed == 1)
+      // past the gap after the answer, paused, then back to the ring
+      try await Task.sleep(for: .milliseconds(400))
+      runner.key(.escape)
+      try #require(stage.card == runner.log.pauseText)
+      runner.key(.enter)
+      runner.key(.enter)
+      let ring = TaskRunner.reflectionText(offersSwitch: false)
+      #expect(stage.drawn.last == .ring(ring) && !ring.contains("No reflection?"))
+      let before = [UInt8](try Data(contentsOf: sink.url))
+      runner.key(.character("n"))
+      #expect(stage.drawn.last == .ring(ring) && switched == 0)
+      #expect([UInt8](try Data(contentsOf: sink.url)) == before)
+      #expect(runner.log.run.header.glass == .glossy)
+    }
+  }
+
+  /// The log itself: switched only while it holds no answer, to its new header line alone, under its writer's lock.
+  @Test func theLogSwitchesOnlyWhileItHoldsNoAnswer() throws {
+    try withTemporaryStorageRoot {
+      var (log, sink) = try flakySessionLog(failOn: 10_000)
+      #expect(try log.switchToNanoTexture())
+      let header = try log.run.headerLine()
+      #expect([UInt8](try Data(contentsOf: sink.url)) == header)
+      #expect(log.run.header.glass == .nanoTexture && log.run.header.alignment == .fixed)
+      #expect(try log.switchToNanoTexture() == false, "nano-texture already")
+    }
+    try withTemporaryStorageRoot {
+      var (answered, answeredSink) = try flakySessionLog(failOn: 10_000)
+      var driver = SessionDriver()
+      #expect(driver.answer(&answered) == nil)
+      let before = [UInt8](try Data(contentsOf: answeredSink.url))
+      #expect(try answered.switchToNanoTexture() == false)
+      #expect([UInt8](try Data(contentsOf: answeredSink.url)) == before && answered.run.header.glass == .glossy)
+    }
+  }
 }
 
 /// The instants a check waited until, in place of waiting.

@@ -603,7 +603,8 @@ final class AppModel {
     runnerStart = DisplayState(f, space: space)
     taskRunner = TaskRunner(
       log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-      onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
+      onFinished: { [weak self] failure in self?.sessionFinished(failure) },
+      onNanoTexture: { [weak self] in self?.glass = .nanoTexture }, stage: { makeStage($0, screen, space) })
     taskRunner?.beginBlock()
   }
 
