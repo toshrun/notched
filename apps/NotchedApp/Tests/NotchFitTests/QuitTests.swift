@@ -30,21 +30,19 @@ private func session() -> FitSession {
 private func sessions() -> [(name: String, stage: Stage, session: FitSession)] {
   var out: [(name: String, stage: Stage, session: FitSession)] = []
   var s = session()
-  for (name, stage) in [
-    ("box", Stage.box), ("corners", .corners), ("shoulders", .shoulders), ("screen corners", .screenCorners),
-  ] {
+  // the parts of the Notch step, which A walks
+  for (name, stage) in [("box", Stage.box), ("corners", .corners), ("shoulders", .shoulders), ("detail", .detail)] {
     out.append((name, stage, s))
-    // a screen corner is nudged once, so Return fits it and does not ask to leave it unmeasured
-    if stage == .screenCorners { _ = s.press(.right) }
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
   }
+  s = session()
+  _ = s.press(.lock)
+  out.append(("screen corners", .screenCorners, s))
   for _ in 0..<3 where s.stage == .screenCorners {
     _ = s.press(.right)
     _ = s.press(.lock)
   }
   out.append(("review", .review, s))
-  _ = s.press(.refine)
-  out.append(("detail", .detail, s))
   s = session()
   _ = s.press(.mode)
   out.append(("place", .place, s))
@@ -83,8 +81,8 @@ private func sessions() -> [(name: String, stage: Stage, session: FitSession)] {
         geometry: geometry),
       model: FitModel(session: session(), review: ReviewContext(display: "", seedPath: "", previousName: "")))
     let staged = sessions()
-    // every stage of both fits is here, Detail after the Review it is opened from: a stage added later fails this
-    #expect(staged.filter { $0.session.kind == .notch }.map(\.stage) == Stage.sequence(for: .notch) + [.detail])
+    // every stage of both fits is here: a stage added later fails this
+    #expect(staged.filter { $0.session.kind == .notch }.map(\.stage) == Stage.sequence(for: .notch))
     #expect(staged.filter { $0.session.kind == .hole }.map(\.stage) == Stage.sequence(for: .hole))
     for (name, stage, s) in staged {
       #expect(s.stage == stage, "\(name) is in \(s.stage)")

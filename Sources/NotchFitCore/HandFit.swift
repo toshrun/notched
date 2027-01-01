@@ -22,6 +22,11 @@ public let outlineReadVersion = "0.1.0"
 /// corners and leaves the notch's own date as it was.
 public let screenCornersFitVersion = "0.4.0"
 
+/// The version recorded for a notch fit with a part filled in from another profile (a published profile, or the
+/// nearest panel's) that nobody confirmed: told apart from a fitted one, and reopened mirrored with those parts still
+/// filled in.
+public let filledFitVersion = "0.5.0"
+
 /// Whether a fit's sides are tied together or set separately.
 public enum Sides: Equatable, Sendable {
   /// Both sides take every value; the notch is symmetric about the centre line.
@@ -434,6 +439,10 @@ public struct HandFit: Equatable, Sendable {
   /// when its contour does not suit the model), and whether the seed was saved apart but could not be rebuilt. A seed
   /// saved mirrored skips the search for sides apart, which cannot succeed on it.
   public static func start(reading seed: Profile) -> (fit: HandFit?, unreadableApart: Bool) {
+    // a filled-in fit is always saved mirrored, with the shoulders it took, round or not
+    if wasSavedFilledIn(seed) {
+      return (mirroredFit(from: seed) ?? outlineFit(from: seed) ?? mirroredStart(from: seed), false)
+    }
     if wasSavedMirrored(seed) { return (mirroredFit(from: seed) ?? mirroredStart(from: seed), false) }
     // a fit saved from the display outline comes back with its exponents: the outline's search ends with round
     // shoulders and either sides, so it reads every seed the search for sides apart reads, and that search is skipped
@@ -474,6 +483,12 @@ public struct HandFit: Equatable, Sendable {
   /// version that records sides apart or the display outline.
   private static func wasSavedMirrored(_ seed: Profile) -> Bool {
     seed.measurements.contains { $0.method == .handFit && $0.version == notchFitVersion } && !wasSavedApart(seed)
+  }
+
+  /// Whether the seed was saved with a part of the notch filled in from another profile and never confirmed: a hand-fit
+  /// measurement at `filledFitVersion`.
+  public static func wasSavedFilledIn(_ seed: Profile) -> Bool {
+    seed.measurements.contains { $0.method == .handFit && $0.version == filledFitVersion }
   }
 
   private static func wasSavedFromOutline(_ seed: Profile) -> Bool {
@@ -788,6 +803,39 @@ public struct HandFit: Equatable, Sendable {
     self.shoulderExponent = shoulderExponent
     circular = left.cornerX == left.cornerY && right.cornerX == right.cornerY
     apartLeft = left
+  }
+
+  /// This fit with its sides mirrored at the mean of the two: each side's half-width, lower corner radii and shoulder
+  /// become the mean of both sides', rounded to a whole px, and kept within the limits. A fit already mirrored is
+  /// returned as it is.
+  public func mirroredAtMean() -> HandFit {
+    guard let left = apartLeft else { return self }
+    let right = rightValues
+    // `clamp()` rounds each mean to a whole px
+    func mean(_ a: Double, _ b: Double) -> Double { (a + b) / 2 }
+    var out = self
+    out.apartLeft = nil
+    out.rightValues = NotchShape.Side(
+      halfWidth: mean(left.halfWidth, right.halfWidth), cornerX: mean(left.cornerX, right.cornerX),
+      cornerY: mean(left.cornerY, right.cornerY), shoulder: mean(left.shoulder, right.shoulder))
+    out.clamp()
+    return out
+  }
+
+  /// This fit's box with `other`'s lower corners, shoulders and corner shape, mirrored at their mean when `other`'s
+  /// sides differ, and kept within the box's limits: the start of a fit on a panel nothing is published for, from the
+  /// published profile of the nearest panel.
+  public func takingCornersAndShoulders(of other: HandFit) -> HandFit {
+    let from = other.mirroredAtMean()
+    var out = mirroredAtMean()
+    out.circular = from.circular
+    out.cornerX = from.cornerX
+    out.cornerY = from.cornerY
+    out.shoulder = from.shoulder
+    out.exponent = from.exponent
+    out.shoulderExponent = from.shoulderExponent
+    out.clamp()
+    return out
   }
 
   /// The values with the box set back to `start`'s, and what hangs from it kept within the limits.

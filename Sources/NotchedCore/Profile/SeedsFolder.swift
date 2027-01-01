@@ -31,11 +31,18 @@ public enum SeedsFolder {
 }
 
 extension SeedsFolder {
-  /// Whether a seed may answer where a caller does not say: `ScreenShape`, `Notch`, the command line, and the MCP
-  /// server share this one default (stated in `docs/agents.md`). A seed that answers keeps its `seed` status and is
-  /// never authoritative; it answers before a published `seed`, and a published profile at `measured` or better wins
-  /// over it.
+  /// Whether a seed saved on this Mac may answer where a caller does not say: `ScreenShape`, `Notch`, the command line,
+  /// and the MCP server share this one default (stated in `docs/agents.md`). A published seed answers either way. A
+  /// seed that answers keeps its `seed` status and is never authoritative; a saved one answers before a published
+  /// `seed`, and a published profile at `measured` or better wins over it.
   public static let answersByDefault = true
+
+  /// Whether `profile` may give a display's outline: a profile at `measured` or better always, and a `seed` when
+  /// `allowSeed` or when it is published, its digest among `published`. A seed saved on this Mac then counts only with
+  /// `allowSeed`; a published one counts either way.
+  package static func mayGiveOutline(_ profile: Profile, allowSeed: Bool, published: Set<String>) -> Bool {
+    profile.status.isAuthoritative || (profile.status == .seed && (allowSeed || published.contains(profile.digest)))
+  }
 
   /// What reading a seeds folder found.
   public struct Read: Equatable, Sendable {

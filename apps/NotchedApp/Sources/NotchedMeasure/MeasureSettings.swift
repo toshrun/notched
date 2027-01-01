@@ -15,4 +15,10 @@ enum MeasureSettings {
       if let value = saved[key] { defaults.set(value, forKey: key) }
     }
   }
+
+  /// The setting `key` as the step reads it once its settings are carried over: `defaults`' own, else the old
+  /// domain's; nil when neither has one. Writes nothing.
+  static func value(_ key: String, in defaults: UserDefaults, old: String = oldDomain) -> Any? {
+    defaults.object(forKey: key) ?? UserDefaults.standard.persistentDomain(forName: old)?[key]
+  }
 }

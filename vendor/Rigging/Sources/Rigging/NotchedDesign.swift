@@ -23,8 +23,9 @@ public enum Size {
   public static let heading = 15.0
   /// RiggingNotched.Typography.title: the value in the HUD.
   public static let title = 20.0
-  /// Not in the library: a checkmark inside a stage dot is an icon, not text.
-  public static let glyph = 7.0
+  /// Not in the library: the value a fit step sets, 32 pt bold, read at a glance. The library's largest size is 20.
+  /// Proposed for the library.
+  public static let value = 32.0
   /// Not in the library: an instruction on the measurement stage, read from about 50 cm in a dark room.
   public static let stageText = 22.0
   /// Not in the library: the question line near the stage's bottom edge.
@@ -34,13 +35,17 @@ public enum Size {
 /// Colours the library lacks, each named in docs/design/rules.md.
 public enum NotchedColour {
   /// Not in the library: the fit line, yellow #ffe500, everything a person fits by eye: the dots, the target marks,
-  /// the screen corner lines and their arrows, the magnified crop's lit px and the map's markers, the dots in Review's
-  /// previews, and the HUD's value being fitted. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
+  /// the screen corner lines and their arrows, the lines of a step card's preview, the dots in the hole's preview, and
+  /// the notch's part colour. 5.8:1 on the slack grey, where the library's violet is 3.4:1.
   public static let fitLine = Color(.sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 1)
+  /// Not in the library: the fit line's yellow at 15%, the fill of a chip that says a value is a hand fit, under the
+  /// fit line's own yellow, as review.svg draws it. Proposed for the library.
+  public static let fitLineTint = Color(
+    .sRGB, red: 0xff / 255.0, green: 0xe5 / 255.0, blue: 0x00 / 255.0, opacity: 0.15)
   /// Not in the library: the fit's slack, neutral grey #55555c, the panel inside the outline the housing may not hide,
   /// bright enough that a one-pixel gap shows between the dots and the black housing. Also the patch under the screen
-  /// corner being fitted and the glass side of its magnified crop, so the fit line and the bezel's edge read against it
-  /// whatever the wallpaper.
+  /// corner being fitted, so the fit line and the bezel's edge read against it whatever the wallpaper, and the glass in
+  /// a step card's preview.
   public static let slack = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5c / 255.0, opacity: 1)
   /// Not in the library: the rim of a keycap on the accent, inside a primary button. The library gives no rim for a
   /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
@@ -59,8 +64,9 @@ public enum NotchedSpace {
 public enum NotchCard {
   /// The reference Mac's notch radius, for a card when the notch's own radius is unknown (docs/design/rules.md R8).
   public static let referenceNotchRadius = 8.5
-  /// The padding inside the HUD, the Review card and the edge cards: the library's `Space.s4`.
-  public static let padding = Double(RiggingNotched.Space.s4)
+  /// The padding inside every card, at the notch or away from it: the library's `Space.gapPane` (20), as the drawings in
+  /// docs/design/screens/ pad a card.
+  public static let padding = Double(RiggingNotched.Space.gapPane)
 
   public static func radius(notch: Double = referenceNotchRadius, padding: Double = padding) -> Double {
     notch + padding

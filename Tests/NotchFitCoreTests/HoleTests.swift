@@ -463,7 +463,7 @@ private struct HoleHousing {
     #expect(s.kind == .hole && s.stage == .place)
     _ = s.press(.mode)
     #expect(s.kind == .notch && s.stage == .box)
-    _ = s.press(.lock)
+    _ = s.press(.adjust)
     _ = s.press(.mode)
     #expect(s.kind == .notch && s.stage == .corners, "H does nothing past the first stage")
     var h = session()
@@ -535,10 +535,11 @@ private struct HoleHousing {
     var s = session()
     let notch = s.fit
     _ = s.press(.mode)
-    _ = s.press(.sides)
-    _ = s.press(.nextSide)
-    _ = s.press(.refine)
-    #expect(s.fit == notch && s.fit.sides == .mirrored && s.stage == .place && s.kind == .hole)
+    _ = s.press(.adjust)
+    _ = s.press(.finder)
+    #expect(s.fit == notch && s.stage == .place && s.kind == .hole)
+    lockToReview(&s)
+    #expect(s.press(.finder) == .none, "a hole's Review has no Finder")
   }
 
   @Test func pointerDragsTheHole() {
@@ -570,8 +571,8 @@ private struct HoleHousing {
     #expect(t.press(.lock) == .save)
     var n = session(replaces: true, replacesHole: true)
     lockToReview(&n)
-    #expect(n.press(.lock) == .none, "the notch still asks about its own seed")
-    #expect(n.hud.notice?.contains("A seed for this display") == true)
+    #expect(n.saveCard?.note == "Replaces the saved fit.", "the notch's Save says it replaces its own seed")
+    #expect(n.press(.lock) == .save)
   }
 
   @Test func theReviewNamesWhereItSavesAndWhatItIsNot() {
@@ -628,21 +629,18 @@ private struct HoleHousing {
 }
 
 @Suite struct NotchStageStripTests {
-  @Test func theNotchStripIsUnchanged() {
+  @Test func theNotchStripIsTheThreeSteps() {
     let start = HandFit.start(
       panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
     var s = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
     #expect(
       s.hud.stages == [
-        StageStep(number: 1, title: "Box", state: .current), StageStep(number: 2, title: "Corners", state: .upcoming),
-        StageStep(number: 3, title: "Shoulders", state: .upcoming),
-        StageStep(number: 4, title: "Screen corners", state: .upcoming),
-        StageStep(number: 5, title: "Review", state: .upcoming),
+        StageStep(number: 1, title: "Notch", state: .current),
+        StageStep(number: 2, title: "Screen corners", state: .upcoming),
+        StageStep(number: 3, title: "Save", state: .upcoming),
       ])
     lockToReview(&s)
-    _ = s.press(.refine)
-    #expect(s.hud.stages.map(\.state) == [.done, .done, .done, .done, .current])
-    #expect(Stage.sequence(for: .notch) == [.box, .corners, .shoulders, .screenCorners, .review])
+    #expect(s.hud.stages.map(\.state) == [.done, .done, .current])
   }
 }
 
