@@ -1,4 +1,4 @@
-import Synchronization
+import Foundation
 import Testing
 
 /// A bound on a wait counted in turns of the main actor, not in seconds. A turn is a sleep of `tick` that ends on the
@@ -24,20 +24,22 @@ enum MainActorTurns {
   }
 }
 
-/// A continuation resumed once, by whichever of the wait and the count of turns comes first.
-private final class ResumeOnce<T: Sendable>: Sendable {
-  private let continuation: Mutex<CheckedContinuation<T, Never>?>
+/// A continuation resumed once, by whichever of the wait and the count of turns comes first. Unchecked Sendable: every
+/// access to `continuation` holds `lock`; a `Mutex` here crashes Swift 6.0's IRGen.
+private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<T, Never>?
 
-  init(_ continuation: CheckedContinuation<T, Never>) { self.continuation = Mutex(continuation) }
+  init(_ continuation: CheckedContinuation<T, Never>) { self.continuation = continuation }
 
   /// Whether it has been taken.
-  var taken: Bool { continuation.withLock { $0 == nil } }
+  var taken: Bool { lock.withLock { continuation == nil } }
 
   /// The continuation, the first time; nil after.
   func take() -> CheckedContinuation<T, Never>? {
-    continuation.withLock { held in
-      defer { held = nil }
-      return held
+    lock.withLock {
+      defer { continuation = nil }
+      return continuation
     }
   }
 }
