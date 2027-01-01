@@ -221,6 +221,23 @@ struct ReadyToStartTests {
       fingerprint: Fingerprint(reportedNotch: nil, scale: 2), geometry: facts.geometry)
   }
 
+  // MARK: fit notch
+
+  /// Fit notch leaves for the fit only while nothing runs.
+  @Test func fitNotchAsksForTheFitOnlyWhileNothingRuns() async throws {
+    try await withRootAndDefaults { defaults in
+      let model = model(defaults, reader: reader(nil))
+      var asked = 0
+      model.onFitNotch = { asked += 1 }
+      model.fitNotch()
+      #expect(asked == 1)
+      model.activity = .measuring
+      model.fitNotch()
+      #expect(asked == 1)
+      model.close()
+    }
+  }
+
   // MARK: no reflection
 
   /// "No reflection?" on the alignment screen of a glossy session with no answer: N switches it to nano-texture and

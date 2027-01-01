@@ -115,6 +115,8 @@ final class AppModel {
   @ObservationIgnored private var checkWaiting = false
   /// Counts the checks begun: a wait whose number is no longer the latest shows nothing when it ends.
   @ObservationIgnored private var checkGeneration = 0
+  /// Called by `fitNotch`: the step leaves for the notch fit, which comes back here when it is left.
+  @ObservationIgnored var onFitNotch: @MainActor () -> Void = {}
 
   /// The display's glass: glossy while none is saved, and written only once it changes (254.3).
   var glass: CoverGlass {
@@ -240,6 +242,13 @@ final class AppModel {
       self.checkWaiting = false
       self.displayCheck = self.displayFound
     }
+  }
+
+  /// Leaves the step for the notch fit (`onFitNotch`), which opens Measure again when it is left; nothing while a
+  /// probe, session or camera target runs.
+  func fitNotch() {
+    guard activity == .idle else { return }
+    onFitNotch()
   }
 
   /// Reads the display and the saved seed again; says why a saved seed is refused when `repeatingRefusal`, or else only

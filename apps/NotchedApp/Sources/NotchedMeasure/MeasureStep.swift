@@ -77,6 +77,9 @@ public struct MeasureHistory: Equatable, Sendable {
 public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Called once the window is gone, every way out: the window closed, or the step left.
   public var onLeave: @MainActor () -> Void = {}
+  /// Called once the window is gone for the notch fit (`fitNotch()`), in place of `onLeave`: the app runs the fit, and
+  /// opens the step again when the fit is left.
+  public var onFitNotch: @MainActor () -> Void = {}
   private let defaults: UserDefaults
   private let notifications: NotificationCenter
   private var window: NSWindow?
@@ -108,6 +111,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     Self.applyAppearance()
     MeasureSettings.carryOver(from: MeasureSettings.oldDomain, into: defaults)
     let model = AppModel(defaults: defaults, notifications: notifications)
+    model.onFitNotch = { [weak self] in self?.fitNotch() }
     self.model = model
     let host = NSHostingController(rootView: ContentView(model: model).frame(minWidth: 760, minHeight: 620))
     let made = NSWindow(contentViewController: host)
@@ -132,7 +136,20 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Leaves the step: a probe, session or camera target on the panel is put away with what it saved, and the window
   /// closes. Every answer already given is in its log, so a session left in the middle carries on from there.
   public func leave() {
-    guard let window else { return }
+    guard putAway() else { return }
+    onLeave()
+  }
+
+  /// Leaves the step for the notch fit: the window closes as `leave` closes it, then `onFitNotch` runs in place of
+  /// `onLeave`. The step's Fit notch reaches it through `AppModel.fitNotch()`.
+  public func fitNotch() {
+    guard putAway() else { return }
+    onFitNotch()
+  }
+
+  /// Puts the panel and the window away; false when the window is not showing.
+  private func putAway() -> Bool {
+    guard let window else { return false }
     if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
     keyObserver = nil
     model?.leave()
@@ -143,7 +160,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     window.orderOut(nil)
     NSApp.appearance = appearanceBefore
     appearanceBefore = nil
-    onLeave()
+    return true
   }
 
   public func windowShouldClose(_ sender: NSWindow) -> Bool {

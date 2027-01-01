@@ -1,5 +1,5 @@
 // Where the app is: home, or a step it runs. A step's every way out comes back home, read again, so what the step saved
-// shows there. `notched://fit` runs the notch fit from home.
+// shows there; a notch fit started from Measure opens Measure again. `notched://fit` runs the notch fit from home.
 import AppKit
 import Foundation
 import NotchFit
@@ -76,6 +76,10 @@ final class AppRouter {
   private let results: ResultsPorts
   /// `notched://fit` came before the home screen showed.
   private var fitRequested = false
+  /// The display the last step ran on, which Fit notch from Measure fits.
+  private var stepDisplay: DisplayFacts?
+  /// Whether the fit running was started from Measure, so leaving it opens Measure again instead of home.
+  private var fitReturnsToMeasure = false
 
   /// - Parameters:
   ///   - readHome: the home screen for this Mac now.
@@ -117,6 +121,7 @@ final class AppRouter {
       return
     }
     screen = .step(step)
+    stepDisplay = display
     hideHome()
     if let stage = step.stage {
       startStep(display, stage)
@@ -174,13 +179,31 @@ final class AppRouter {
   func fitHole() {
     guard case .home(let state) = screen, let display = state.holeFit else { return }
     screen = .step(.notchOutline)
+    stepDisplay = display
     hideHome()
     startStep(display, .place)
   }
 
-  /// A step was left, saved or not: home, read again.
+  /// Fit notch from Measure, whose window is already gone: the notch fit starts on the display Measure ran on, and
+  /// leaving it, saved or not, opens Measure again (`leave()`). Anything but Measure running is ignored.
+  func fitFromMeasure() {
+    guard case .step(.measure) = screen, let display = stepDisplay, let stage = HomeStep.notchOutline.stage else {
+      return
+    }
+    screen = .step(.notchOutline)
+    fitReturnsToMeasure = true
+    startStep(display, stage)
+  }
+
+  /// A step was left, saved or not: home, read again; a fit started from Measure opens Measure again instead.
   func leave() {
     guard case .step = screen else { return }
+    if fitReturnsToMeasure {
+      fitReturnsToMeasure = false
+      screen = .step(.measure)
+      startMeasure(false)
+      return
+    }
     refreshHome(.front)
   }
 
@@ -357,6 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         read: { ResultsState.read(name: $0, key: $1, seeds: seeds) }, show: { presenter.showResults($0) },
         reveal: { NSWorkspace.shared.activateFileViewerSelecting($0) }, remove: { ResultsState.remove($0) }))
     measure.onLeave = { [weak router] in router?.leave() }
+    measure.onFitNotch = { [weak router] in router?.fitFromMeasure() }
     presenter.run = { [weak router] in router?.run($0) }
     self.measure = measure
     presenter.fitHole = { [weak router] in router?.fitHole() }

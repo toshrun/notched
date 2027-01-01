@@ -82,6 +82,28 @@ import Testing
     #expect(rows.first { $0.step == .measure } == StepRow(step: .measure, state: "done", date: "2026-12-27"))
   }
 
+  /// Fit notch from Measure starts the notch fit on the display Measure ran on; leaving the fit, every way, opens
+  /// Measure again instead of home, and a later fit from home still comes home.
+  @Test @MainActor func fitNotchFromMeasureComesBackToMeasure() throws {
+    let h = try Harness()
+    h.router.launch()
+    h.router.fitFromMeasure()
+    #expect(h.started.isEmpty, "only Measure running can ask for the fit")
+    h.router.run(.measure)
+    h.router.fitFromMeasure()
+    #expect(h.router.screen == .step(.notchOutline))
+    #expect(h.started.map(\.1) == [.box] && h.started.first?.0 == display())
+    #expect(h.hidden == 1 && h.shown.count == 1, "home stays hidden")
+    h.router.leave()
+    #expect(h.router.screen == .step(.measure) && h.measureStarts == [false, false])
+    #expect(h.shown.count == 1, "not home")
+    h.router.leave()
+    #expect(h.shown.count == 2, "Measure left: home")
+    h.router.run(.notchOutline)
+    h.router.leave()
+    #expect(h.shown.count == 3 && h.measureStarts == [false, false], "a fit from home comes home")
+  }
+
   /// A session that stopped before its last answer: the step's button goes on with it, and the home screen says so.
   @Test @MainActor func aSavedSessionIsContinuedFromHome() throws {
     let h = try Harness()
