@@ -1,18 +1,18 @@
 import Foundation
 import NotchedCore
-import NotchedDesign
 import NotchedTestSupport
 import Testing
 
 @testable import NotchFitCore
+@testable import NotchedDesign
 
 /// Opening a seed NotchFit wrote gives back the fit it was saved with, within the time limits of decision 175.4: 1 s
 /// where the search before took 2 s or more, a quarter of its time before where it was faster (release build, Apple
 /// silicon), raised to 30 times the new time where that is larger (decision 175.13). A seed from the display outline
 /// has 25 ms, half its time before, and must open in under three quarters of the time of the search it skips
 /// (decisions 175.16, 175.21, and 175.25). A contour no fit draws opens in under 1 s, its search within the limits
-/// of decisions 175.23 and 175.25, and its two-radius model fit in under 250 ms (decision 224.3). Times are the
-/// processor time of a thread of user-interactive quality of service (decisions 175.20 and 224.6).
+/// of decisions 175.23 and 175.25, and its two-radius model fit within bounds on its work counts (decision 286.1).
+/// Times are the processor time of a thread of user-interactive quality of service (decisions 175.20 and 224.6).
 @Suite struct OpenSavedFitTests {
   private typealias Reading = (fit: HandFit?, unreadableApart: Bool)
 
@@ -230,17 +230,15 @@ import Testing
   }
 
   /// The two-radius model fit of the synthetic seed gives the model it gave before #224, bit for bit on macOS and
-  /// within 1e-5 px elsewhere, where the platform's own arithmetic gives other bits (decision 224.1). It took 0.39 s
-  /// on Apple silicon, about 0.12 s now; the limit is 250 ms on macOS and 2.65 times that elsewhere (decision 224.3).
+  /// within 1e-5 px elsewhere, where the platform's own arithmetic gives other bits (decision 224.1). Its work is
+  /// bounded by counts, not time, so a busy machine cannot fail it (decision 286.1): 831 cost evaluations on macOS
+  /// (826 in the Linux container of decision 224.1), at most 1050; each of the contour's 2009 points measured against
+  /// every modelled outline by the nearest-point index, at 10.3 segment distances a point on average, at most 16. The
+  /// cost before #224 computes no segment distances and fails; so does an index that stops skipping segments.
   @Test func theSeedsModelFitIsUnchangedAndQuick() throws {
-    #if os(macOS)
-      let limit = Duration.milliseconds(250)
-    #else
-      let limit = Duration.milliseconds(250) * 2.65
-    #endif
     let contour = try NotchContour(profile: try syntheticSeed())
-    let (result, time) = timed(limit: limit) { try? contour.fitModel(.twoRadius) }
-    let fit = try #require(result)
+    let work = FitWork()
+    let fit = try contour.fitModel(.twoRadius, work: work)
     let m = fit.model
     let fields = [m.left, m.right, m.depth, m.cornerRadius, m.exponent, m.shoulderRadius]
     let before: [UInt64] = [
@@ -258,7 +256,13 @@ import Testing
       #expect(abs(fit.rms - Double(bitPattern: 0x3fb5_31a2_f10e_9eb4)) < 1e-5)
       #expect(abs(fit.maxDeviation - Double(bitPattern: 0x3fdf_66fb_d75f_4fbb)) < 1e-5)
     #endif
-    expectQuick(time, under: limit, "two-radius model fit of the synthetic seed")
+    // every point of every modelled outline measured by the nearest-point index (decision 224.2), which computes at
+    // least the distance to the segment it starts from, and on average under 16 of them
+    let points = contour.curve.count
+    #expect(work.modelled > 0)
+    #expect(work.evaluations <= 1050, "\(work.evaluations) cost evaluations")
+    #expect(work.segments >= work.modelled * points, "\(work.segments) segment distances")
+    #expect(work.segments <= 16 * work.modelled * points, "\(work.segments) segment distances")
   }
 }
 
