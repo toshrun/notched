@@ -51,7 +51,7 @@ notched fit
 
 ### Measure
 
-Notched Measure is an optional step of the home screen, in the same app: press Measure (key 4). It has no app of its own to build. See [measuring.md](measuring.md#the-measure-step).
+Notched Measure is an optional step of the home screen, in the same app: press Measure (key 4). It has no app of its own to build, and opens ready to start: with a saved fit, Return starts a session. See [measuring.md](measuring.md#the-measure-step).
 
 ### Results
 
