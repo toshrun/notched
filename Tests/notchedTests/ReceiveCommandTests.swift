@@ -117,6 +117,27 @@ private func laterHandFit() throws -> Profile {
     #expect(file.status == 2, "\(file.stderr)")
   }
 
+  /// An observer's `configuration` outside the shape of a probe id is refused and nothing is written; the same profile
+  /// with a probe id is received.
+  @Test func receiveRefusesAConfigurationThatIsNotAProbeID() throws {
+    let seed = try loadProfile(atPath: root.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
+    let bin = try notchedBinary()
+    for (configuration, status) in [("V0-side-left", Int32(0)), ("\"\"\"#\\(x)", 1)] {
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let input = try withObserver(seed, configuration: configuration).fileBytes()
+      let r = try run(bin, ["receive", "-", "--into", dir.path], input: input)
+      #expect(r.status == status, "\(configuration): \(r.stderr)")
+      let written = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+      if status == 0 {
+        #expect(!written.isEmpty)
+      } else {
+        #expect(r.stderr.hasPrefix("notched: refused: ") && r.stderr.contains("configuration-not-a-probe-id"), "\(r.stderr)")
+        #expect(written.isEmpty, "\(written)")
+      }
+    }
+  }
+
   /// `receive --into` writes the profile under its id and the entry that keeps the published one in use.
   @Test func receiveIntoWritesTheProfileAndTheEntry() throws {
     let dir = try scratch()

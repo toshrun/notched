@@ -44,13 +44,17 @@ public enum PreferredProfiles {
     return Set(try ids(bytes: [UInt8](data)))
   }
 
-  /// The text of the published `preferred.json`, compiled in.
-  public static let publishedText = embeddedPreferredText
+  /// The bytes of the published `preferred.json`, compiled in. Empty when the compiled-in copy is not base64, which
+  /// the tests rule out.
+  private static let publishedBytes: [UInt8] = embeddedFileBytes(base64: embeddedPreferredBase64) ?? []
 
-  /// The published entries, which every choice of a profile reads by default. Empty when the compiled-in text is not
+  /// The text of the published `preferred.json`, compiled in, without its final newline.
+  public static let publishedText = String(
+    decoding: publishedBytes.last == 0x0A ? publishedBytes.dropLast() : publishedBytes[...], as: UTF8.self)
+
+  /// The published entries, which every choice of a profile reads by default. Empty when the compiled-in file is not
   /// valid, which the tests rule out.
-  public static let published: Set<String> = Set(
-    (try? ids(bytes: Array((embeddedPreferredText + "\n").utf8))) ?? [])
+  public static let published: Set<String> = Set((try? ids(bytes: publishedBytes)) ?? [])
 }
 
 /// Whether a file of a folder of profiles is a profile: a `.json` file other than `preferred.json`.

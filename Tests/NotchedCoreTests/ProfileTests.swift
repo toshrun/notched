@@ -1,5 +1,6 @@
 import Foundation
 import NotchedCore
+import NotchedTestSupport
 import Testing
 
 @Suite struct ProfileSchemaTests {
@@ -27,6 +28,26 @@ import Testing
     let violations = try schema.validate(.object(doc))
     #expect(violations.isEmpty == valid, "\(side) \(value): \(violations)")
     if !valid { #expect(violations.contains { $0.path.contains(side) }, "\(violations)") }
+  }
+
+  /// A vernier calibration's `configuration` has the shape of a probe id: 1 to 64 letters, digits, `-` and `_`. The
+  /// schema refuses any other, and validation names it by the same cases.
+  @Test(arguments: [
+    ("V-bottom-1", true), ("M-corner-left-2", true), ("V0-side-left", true), (String(repeating: "a", count: 64), true),
+    (String(repeating: "a", count: 65), false), ("V0-side left", false), ("a\"b", false), ("/Users/x", false),
+  ])
+  func configurationIsAProbeID(configuration: String, valid: Bool) throws {
+    let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
+    let p = try withObserver(try syntheticProfile(), configuration: configuration)
+    let violations = try schema.validate(try JSONValue.parse(try p.fileBytes()))
+    #expect(violations.isEmpty == valid, "\(configuration): \(violations)")
+    // the observer is the one member refused; `oneOf` with null reports it there
+    if !valid { #expect(violations.allSatisfy { $0.path == "/observer" }, "\(violations)") }
+    let report = try validateProfile(bytes: try p.fileBytes())
+    #expect(report.ok == valid, "\(report.problems)")
+    let named = report.problems.filter { $0.hasPrefix("configuration-not-a-probe-id:") }
+    #expect(named.count == (valid ? 0 : 1), "\(report.problems)")
+    #expect(!named.contains { $0.contains(configuration) }, "the refusal repeats the value")
   }
 }
 

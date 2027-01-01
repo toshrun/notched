@@ -31,6 +31,17 @@ private func jsonFiles(in folder: URL) throws -> [String] {
     #expect(Set(BundledProfiles.all.map(\.id)).count == BundledProfiles.all.count, "two profiles share an id")
   }
 
+  /// The compiled-in copy of each profile file is the file, byte for byte.
+  @Test func eachEmbeddedFileIsTheFileByteForByte() throws {
+    let names = try jsonFiles(in: sourceFolder)
+    #expect(!names.isEmpty)
+    #expect(BundledProfiles.files.map(\.name) == names)
+    for (name, bytes) in BundledProfiles.files {
+      let file = try Data(contentsOf: sourceFolder.appendingPathComponent(name))
+      #expect(bytes == [UInt8](file), "\(name): run scripts/embed-profiles.sh")
+    }
+  }
+
   /// The resource bundle holds exactly the tracked folder's profiles.
   @Test func theBundleHoldsTheTrackedProfiles() throws {
     let directory = try #require(BundledProfiles.directory)

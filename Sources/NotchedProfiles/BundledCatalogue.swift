@@ -22,8 +22,9 @@ public enum BundledCatalogue {
     }
   }
 
-  /// The bytes of the published catalogue, from the compiled-in copy. Never nil; optional for compatibility.
-  public static let bytes: [UInt8]? = Array((embeddedCatalogueText + "\n").utf8)
+  /// The bytes of the published catalogue, from the compiled-in copy. Nil only when the copy is not base64, which the
+  /// tests rule out.
+  public static let bytes: [UInt8]? = embeddedFileBytes(base64: embeddedCatalogueBase64)
 
   /// The published catalogue; nil only when the compiled-in copy is not a valid catalogue. Decoded once, on first
   /// use.

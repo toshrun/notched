@@ -315,6 +315,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `cutout-attachment-mismatch` | the contour does not meet the panel as `attachment` says |
 | `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
 | `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` named `rgb-stripe` or `bgr-stripe` whose `verification` is `photo` |
+| `configuration-not-a-probe-id` | an `observer.vernierCalibration` item whose `configuration` is not 1 to 64 letters, digits, `-` and `_`, the shape of a probe id such as `V0-side-left` (the schema states it too) |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
 
 A visual-check record has its own named problems, reported by `validateVisualCheck` and, against a profile, by `notched validate --profiles DIR`:

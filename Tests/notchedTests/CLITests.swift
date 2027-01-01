@@ -151,6 +151,21 @@ private func scratch() throws -> URL {
     #expect(text.contains("validated-needs-artefact") && text.contains("corroborated-camera-independence"), "\(text)")
   }
 
+  /// An observer's `configuration` outside the shape of a probe id fails validation and is named; the same profile with
+  /// a probe id passes.
+  @Test func validateRefusesAConfigurationThatIsNotAProbeID() throws {
+    let seed = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    for (configuration, status) in [("V0-side-left", Int32(0)), ("\"\"\"#\\(x)", 1)] {
+      let path = dir.appendingPathComponent("observer.json").path
+      try Data(try withObserver(seed, configuration: configuration).fileBytes()).write(to: URL(fileURLWithPath: path))
+      let r = try runCLI(["validate", path])
+      #expect(r.status == status, "\(configuration): \(r.stdout) \(r.stderr)")
+      if status != 0 { #expect((r.stdout + r.stderr).contains("configuration-not-a-probe-id"), "\(r.stdout) \(r.stderr)") }
+    }
+  }
+
   @Test func exportsCarryTheirDerivation() throws {
     let profile = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
     for (format, extra) in [("coverage", ["--mode", "1800x1169"]), ("rows", []), ("svg", [])] {
