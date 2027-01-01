@@ -37,7 +37,9 @@ extension Operations {
   ///   below `seed`, gives another digest, or holds a profile already published.
   public static func receive(text: [UInt8], published: [Profile], preferred: Set<String>) throws -> ReceivedProfile {
     func refuse(_ why: String) -> NotchedError {
-      let sentence = why.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: ". ", with: "; ")
+      // every line break, CR LF and the Unicode separators included, becomes one space
+      let line = String(why.map { $0.isNewline ? " " : $0 })
+      let sentence = line.replacingOccurrences(of: ". ", with: "; ")
       return NotchedError(.profile, "refused: \(sentence)")
     }
     guard text.count <= receiveLimit else {
