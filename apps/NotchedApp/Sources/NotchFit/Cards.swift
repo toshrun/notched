@@ -53,6 +53,28 @@ public struct EdgeCase: Equatable, Sendable {
     opensDisplaySettings: true)
 }
 
+/// What a button of an edge card does.
+public enum EdgeCardAction: Equatable, Sendable {
+  case close, openSettings
+}
+
+extension EdgeCase {
+  /// The card's buttons, the filled one, Return's, rightmost: Close, and Open Displays Settings where the display is
+  /// scaled. Esc closes the card whichever is filled.
+  public var buttons: [CardButton<EdgeCardAction>] {
+    var out = [CardButton("Close", key: "esc", primary: !opensDisplaySettings, action: EdgeCardAction.close)]
+    if opensDisplaySettings {
+      out.append(CardButton("Open Displays Settings", key: nil, primary: true, action: .openSettings))
+    }
+    return out
+  }
+
+  /// What Return does on the card: what its filled button does.
+  public var returnAction: EdgeCardAction {
+    CardButton.action(of: buttons, isReturn: true, characters: nil) ?? .close
+  }
+}
+
 struct EdgeCaseCard: View {
   let edge: EdgeCase
   var openSettings: () -> Void = {}
@@ -61,6 +83,14 @@ struct EdgeCaseCard: View {
 
   /// The space between the note and the buttons, as frames 05 and 06 leave it.
   static let buttonsGap = RiggingNotched.Space.s5
+
+  /// What VoiceOver says presses `button`: its keys, and the Card menu's item for Open Displays Settings.
+  static func spokenHint(_ button: CardButton<EdgeCardAction>) -> String {
+    switch button.action {
+    case .close: button.primary ? "Key \(SpokenKey.name("esc")) or Return" : "Key \(SpokenKey.name("esc"))"
+    case .openSettings: "Key Return, or Card menu, Open Displays Settings"
+    }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.buttonsGap) {
@@ -75,16 +105,10 @@ struct EdgeCaseCard: View {
       // on their own row, bottom right, the primary rightmost
       HStack(spacing: 8) {
         Spacer(minLength: 0)
-        Button(action: close) {
-          HStack(spacing: 5) {
-            Text("Close")
-            KeyCap(keys: "esc")
-          }
-        }.buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings))
-          .accessibilityLabel("Close").accessibilityHint("Key \(SpokenKey.name("esc")) or Return")
-        if edge.opensDisplaySettings {
-          Button("Open Displays Settings", action: openSettings).buttonStyle(CardButtonStyle(primary: true))
-            .accessibilityHint("Card menu, Open Displays Settings")
+        ForEach(edge.buttons, id: \.title) { button in
+          Button(button.title) { button.action == .close ? close() : openSettings() }
+            .buttonStyle(CardButtonStyle(primary: button.primary, keys: button.keycap))
+            .accessibilityLabel(button.title).accessibilityHint(Self.spokenHint(button))
         }
       }
     }
@@ -132,71 +156,6 @@ extension View {
       CardCloseButton(label: label, help: help, hint: hint, action: action).padding(inset)
     }
     .coordinateSpace(name: cardSpace)
-  }
-}
-
-/// The close button both cards share: an x in a 20 pt circle.
-public struct CardCloseButton: View {
-  public static let side = 20.0
-  /// The space a title beside it leaves clear of it.
-  public static let clearance = 12.0
-  let label: String
-  let help: String
-  let hint: String
-  let action: () -> Void
-  public init(label: String, help: String, hint: String = "", action: @escaping () -> Void) {
-    self.label = label
-    self.help = help
-    self.hint = hint
-    self.action = action
-  }
-  public var body: some View {
-    Button(action: action) {
-      Image(systemName: "xmark").font(.system(size: Size.caption, weight: .bold)).secondaryInk()
-        .frame(width: Self.side, height: Self.side).background(Circle().fill(Palette.control))
-    }
-    .buttonStyle(.plain).accessibilityLabel(label).accessibilityHint(hint).help(help).cardPart(.close)
-    // the button lies outside the card's own ink, so it takes the system's here
-    .modifier(SystemInk())
-  }
-}
-
-/// A card's button: a capsule 28 pt high; violet with ink text when primary, and a keycap in it on the accent; `dimmed`,
-/// faint on the disabled fill, for one that cannot work now.
-public struct CardButtonStyle: ButtonStyle {
-  @Environment(\.ink) private var ink
-  var primary = false
-  var dimmed = false
-  public init(primary: Bool = false, dimmed: Bool = false) {
-    self.primary = primary
-    self.dimmed = dimmed
-  }
-  public func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: Size.body, weight: .semibold))
-      .foregroundStyle(dimmed ? ink.faint : primary ? Palette.ink : Palette.paper)
-      .environment(\.onAccent, primary && !dimmed)
-      .padding(.horizontal, 12).frame(height: 28)
-      .background(
-        Capsule(style: .continuous).fill(dimmed ? Palette.disabledFill : primary ? Palette.accent : Palette.control)
-      )
-      .opacity(configuration.isPressed ? 0.7 : 1)
-  }
-}
-
-/// A tag: the accent tint with its text, as on an edge card (frames 05 and 06); `filled`, the accent itself with the
-/// accent's ink, as on the toast (frame 07).
-public struct TagPill: View {
-  let text: String
-  var filled = false
-  public init(text: String, filled: Bool = false) {
-    self.text = text
-    self.filled = filled
-  }
-  public var body: some View {
-    Text(text).font(.system(size: Size.secondary, weight: .semibold))
-      .foregroundStyle(filled ? Palette.ink : Palette.tagText)
-      .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(filled ? Palette.accent : Palette.noticeFill))
   }
 }
 
@@ -267,7 +226,7 @@ struct ToastCard: View {
     .glassCard(width: Self.width)
     .accessibilityElement(children: .contain).accessibilityLabel(toast.title)
     .cardClose(
-      inset: RiggingNotched.Space.s4, label: Self.closeLabel, help: "Close", hint: "Card menu, Close Card",
+      inset: NotchCard.padding, label: Self.closeLabel, help: "Close", hint: "Card menu, Close Card",
       action: close)
   }
 }

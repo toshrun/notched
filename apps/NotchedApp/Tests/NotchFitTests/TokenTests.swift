@@ -107,7 +107,7 @@ struct TokenTests {
   /// The one material docs/design/rules.md names, file and line: the toast's backdrop blur, standing for the library
   /// glass's blur, with the library's glass over it.
   static let namedMaterial = (
-    file: "apps/NotchedApp/Sources/NotchFit/FitViews.swift:",
+    file: "apps/NotchedApp/Sources/NotchFit/Parts.swift:",
     line: ".background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Palette.glass)))"
   )
 
@@ -248,13 +248,14 @@ struct TokenTests {
     }
     let rules = try Self.read("docs/design/rules.md")
     for name in [
-      "`Size.glyph`", "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.fitLine`",
+      "`Size.stageText`", "`Size.stageHint`", "`space.grey`", "`NotchedColour.fitLine`",
       "`NotchedColour.lineKeycapOnAccent`", "`NotchCard.referenceNotchRadius` (8.5)", "`NotchedSpace.keycapGap` (3)",
+      "`Size.value` (32)", "`NotchCard.padding` is the library's `Space.gapPane` (20)", "`NotchedColour.fitLineTint`",
     ] {
       #expect(rules.contains(name), "\(name), which the library lacks, is named in docs/design/rules.md")
     }
     #expect(rules.contains("`FitColour.apron`"), "the apron's full black is named in docs/design/rules.md R1")
-    #expect(Size.glyph == 7 && Size.stageText == 22 && Size.stageHint == 17)
+    #expect(Size.stageText == 22 && Size.stageHint == 17 && Size.value == 32)
     #expect(NotchCard.referenceNotchRadius == 8.5, "the reference notch radius is the value docs/design/rules.md names")
     #expect(NotchedSpace.keycapGap == 3, "the gap between one label's keycaps is the value docs/design/rules.md names")
   }
@@ -262,8 +263,9 @@ struct TokenTests {
   @Test func aCardAtTheNotchRoundsFromTheNotchAndItsPadding() {
     #expect(NotchCard.radius(notch: 8.5, padding: 16) == 24.5)
     #expect(NotchCard.radius(notch: 10, padding: 12) == 22)
-    #expect(NotchCard.padding == Double(RiggingNotched.Space.s4), "the cards' padding is the library's")
-    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.s4))
+    #expect(NotchCard.padding == Double(RiggingNotched.Space.gapPane), "the cards' padding is the library's")
+    #expect(NotchCard.padding == 20, "the cards' padding is the drawings' 20 pt")
+    #expect(NotchCard.radius() == NotchCard.referenceNotchRadius + Double(RiggingNotched.Space.gapPane))
   }
 
   /// The portable picture's bytes (NotchFitCore cannot import SwiftUI) are the library's colours, and its slack and its
@@ -283,6 +285,82 @@ struct TokenTests {
     #expect(bytes(NotchedColour.fitLine) == [0xff, 0xe5, 0x00, 255])
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.fitLine` (`#ffe500`)"))
     #expect(bytes(NotchedColour.slack) == [0x55, 0x55, 0x5c, 255])
+    // the parts' colours the screens page names, each the library's: the lower corners cyan, the shoulders pink
+    #expect(bytes(Palette.lowerCorners) == bytes(RiggingNotched.Dark.hudStateRunning))
+    #expect(bytes(Palette.lowerCorners) == [0x78, 0xdc, 0xe8, 255], "the lower corners are the page's #78dce8")
+    #expect(bytes(Palette.shoulders) == bytes(RiggingNotched.Dark.hudStateDecision))
+    #expect(bytes(Palette.shoulders) == [0xe9, 0x8b, 0xda, 255], "the shoulders are the page's #e98bda")
+    let rules = try Self.read("docs/design/rules.md")
+    #expect(rules.contains("`hudStateRunning` (`Palette.lowerCorners`, `#78dce8`)"), "R7 names the lower corners'")
+    #expect(rules.contains("`hudStateDecision` (`Palette.shoulders`, `#e98bda`)"), "R7 names the shoulders'")
     #expect(try Self.read("docs/design/rules.md").contains("`NotchedColour.slack` (`#55555c`)"))
+  }
+
+  /// The declaration of `type` in NotchFit's `file`, from its `struct` line to the next at the margin.
+  private static func declaration(of type: String, in file: String) throws -> String {
+    let text = try read("apps/NotchedApp/Sources/NotchFit/\(file)")
+    let start = try #require(text.range(of: "struct \(type): "), "no struct \(type) in \(file)")
+    let rest = text[start.lowerBound...]
+    return String(rest[..<(rest.range(of: "\n}\n")?.upperBound ?? rest.endIndex)])
+  }
+
+  /// R6: the step row marks each step by a tick in the passed colour, its number and its words' weight and colour,
+  /// never a dot, a fill or the accent.
+  @Test func theStepRowMarksAStepByItsTickNumberAndWordsAlone() throws {
+    let rules = try Self.read("docs/design/rules.md")
+    #expect(rules.contains("No dot, no fill and no accent marks a step."), "R6 says how a step is marked")
+    let row = try Self.declaration(of: "FitStepRow", in: "Parts.swift")
+    #expect(row.contains("Icon(.tick, colour: Palette.passed)"), "a step done is a tick in the passed colour")
+    for drawn in ["Palette.accent", "Circle()", ".fill(", "Palette.selected"] {
+      #expect(!row.contains(drawn), "the step row draws \(drawn)")
+    }
+    #expect(PartText.stepTitle(current: true).colour(Ink()) == Palette.paper)
+    #expect(PartText.stepTitle(current: true).weight == .semibold)
+    #expect(PartText.stepTitle(current: false).colour(Ink()) == Palette.secondary)
+    #expect(PartText.stepTitle(current: false).weight == .regular)
+  }
+
+  /// R7: each part's colour is the one the screens page tables, the value is the text colour, and a hand fit's chip is
+  /// the fit line on its tint.
+  @Test func eachPartHasThePagesColourAndTheValueIsTheTextColour() throws {
+    func bytes(_ c: Color) -> [UInt8] {
+      let ns = NSColor(c).usingColorSpace(.sRGB)!
+      return [ns.redComponent, ns.greenComponent, ns.blueComponent, ns.alphaComponent].map {
+        UInt8(($0 * 255).rounded())
+      }
+    }
+    let colours: [PartColour: Color] = [
+      .notch: NotchedColour.fitLine, .lowerCorners: RiggingNotched.Dark.hudStateRunning,
+      .shoulders: RiggingNotched.Dark.hudStateDecision, .screenCorners: RiggingNotched.Dark.hudBtnAccent,
+    ]
+    for part in PartColour.allCases {
+      let expected = try #require(colours[part])
+      #expect(bytes(part.colour) == bytes(expected), "\(part)")
+      #expect(PartText.partLabel(part).colour(Ink()) == part.colour, "\(part)'s label is in its colour")
+    }
+    #expect(PartText.value.colour(Ink()) == Palette.paper, "the value is the text colour, not the fit line")
+    #expect(bytes(NotchedColour.fitLineTint) == [0xff, 0xe5, 0x00, 38], "the hand fit's tint is the fit line at 15%")
+    #expect(ChipTint.handFit.fill == Palette.handFitTint && ChipTint.handFit.ink(Ink()) == Palette.fitLine)
+    let rules = try Self.read("docs/design/rules.md")
+    for line in [
+      "The value a step sets is drawn in the text colour (`hudText`), not the fit line",
+      "the screen corners the accent; done `hudStatePassed`; failed `stateFailed`",
+      "A hand fit's chip is the fit line on `NotchedColour.fitLineTint`.",
+    ] {
+      #expect(rules.contains(line), "R7 lacks: \(line)")
+    }
+  }
+
+  /// R11: More and Details are the one `Disclosure`, closed at first, opened and closed by Tab.
+  @Test func moreAndDetailsAreTheOneDisclosureThatTabOpens() throws {
+    let rules = try Self.read("docs/design/rules.md")
+    #expect(rules.contains("In NotchFit it is one part, `Disclosure`"), "R11 names the part")
+    #expect(rules.contains("Tab opens and closes it, and each new card opens with it closed."))
+    let cards = try Self.read("apps/NotchedApp/Sources/NotchFit/StepCards.swift")
+    #expect(cards.contains(#"Disclosure(title: "More""#) && cards.contains(#"Disclosure(title: "Details""#))
+    #expect(FitWindowController.tabKeyCode == 48, "Tab's key code")
+    let disclosure = try Self.declaration(of: "Disclosure", in: "Parts.swift")
+    #expect(disclosure.contains("isOpen ? .chevronOpen : .chevron") && disclosure.contains(".partText(.disclosure)"))
+    #expect(PartText.disclosure.colour(Ink()) == Palette.secondary, "the word is the secondary text")
   }
 }
