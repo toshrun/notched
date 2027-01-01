@@ -23,12 +23,12 @@ public struct SavedSession: Equatable, Sendable {
   public var words: String { "\(completed) of \(total) answers saved" }
 }
 
-/// What the home screen shows of Measure: the day of the newest session, and the session the Session section offers to
+/// What the home screen shows of Measure: the day of the newest session, and the session the Measure card offers to
 /// continue, if any.
 public struct MeasureHistory: Equatable, Sendable {
   /// The day the newest session log started, YYYY-MM-DD; nil when no session was ever run.
   public var lastDate: String?
-  /// The session the Session section offers to continue when the step opens: the newest unfinished one of the notch
+  /// The session the Measure card offers to continue when the step opens: the newest unfinished one of the notch
   /// seed, when it fits the display, seed and handle and no other copy writes to it.
   public var unfinished: SavedSession?
 
@@ -113,7 +113,9 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     let model = AppModel(defaults: defaults, notifications: notifications)
     model.onFitNotch = { [weak self] in self?.fitNotch() }
     self.model = model
-    let host = NSHostingController(rootView: ContentView(model: model).frame(minWidth: 760, minHeight: 620))
+    let host = NSHostingController(rootView: ContentView(model: model))
+    // the window follows the content: 640pt wide and as high as the card on Measure, 760pt on Report and Inspector
+    host.sizingOptions = []
     let made = NSWindow(contentViewController: host)
     made.title = "Notched Measure"
     made.styleMask = [.titled, .closable, .miniaturizable, .resizable]

@@ -819,8 +819,8 @@ struct SnapshotTests {
   }
 
   /// The Measure tab between blocks on this Mac's built-in display, as it is and after a change to a scaled mode,
-  /// once the screen change has refreshed the Display section: Continue, then Continue dimmed with the reason under it.
-  /// As it is, with the display ready, the Seed section says why the probe waits: `probe-between-blocks`.
+  /// once the screen change has read the display again: Continue, then Continue dimmed with the reason beside it. As
+  /// it is, with the display ready, the card says why the probe waits: `probe-between-blocks`.
   @Test @MainActor func savesTheMeasureTabBetweenBlocks() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -848,7 +848,7 @@ struct SnapshotTests {
       let view = MeasureTab(model: model).measureLook()
       let size = CGSize(width: 760, height: 1040)
       try save(try #require(try render(view, size: size).cgImage), "between-blocks-before", in: folder)
-      // at the native mode the probe waits for the session, and the Seed section says so
+      // at the native mode the probe waits for the session, and the card says so
       if model.probeWait != nil {
         try save(try #require(try render(view, size: size).cgImage), "probe-between-blocks", in: folder)
       }
@@ -861,10 +861,10 @@ struct SnapshotTests {
     }
   }
 
-  /// The Session section with nothing running, on a ready display: with no unfinished log, Start a session alone;
-  /// with one that fits, Continue beside it and the line saying where it stopped; with one that does not, Start a
-  /// session alone and the line saying why.
-  @Test @MainActor func savesTheSessionSection() throws {
+  /// The Measure card with nothing running, on a ready display: with no unfinished log, Start alone; with one that
+  /// fits, the card with the line saying where it stopped, Start over and Continue; with one that does not, Start and
+  /// the line saying why.
+  @Test @MainActor func savesTheMeasureCardsSessions() throws {
     let folder = try #require(snapshotFolder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let reader = DisplayReader()
@@ -877,19 +877,20 @@ struct SnapshotTests {
       let model = try readyModel(
         reader: reader, centre: NotificationCenter(), stage: RecordingStage(), defaults: defaults)
       let log = Storage.sessions.appendingPathComponent("2026-12-27-1.jsonl")
-      let view = Form { SessionSection(model: model) }.formStyle(.grouped).measureLook()
-      // each as tall as its section, so no empty band lies under it
-      for (name, carryOn, height) in [
-        ("session-no-log", CarryOn.none, 160.0),
-        ("session-carry-on", .offered(url: log, block: 3, blocks: 8, answers: 1104, total: 2975), 196),
+      let view = inWindow(MeasureTab(model: model)).frame(width: MeasureWindowTab.measure.width)
+      // each as tall as its card, so no empty band lies under it
+      for (name, carryOn) in [
+        ("session-no-log", CarryOn.none),
+        ("session-carry-on", .offered(url: log, block: 3, blocks: 8, answers: 1104, total: 2975)),
         (
           "session-not-offered",
-          .notOffered(url: log, reason: "it was measured under the colour profile sRGB IEC61966-2.1, not Display P3"),
-          196
+          .notOffered(url: log, reason: "it was measured under the colour profile sRGB IEC61966-2.1, not Display P3")
         ),
       ] {
         model.carryOn = carryOn
-        try save(try #require(try render(view, size: CGSize(width: 760, height: height)).cgImage), name, in: folder)
+        let height = NSHostingView(rootView: view.fixedSize(horizontal: false, vertical: true)).fittingSize.height
+        let size = CGSize(width: MeasureWindowTab.measure.width, height: height.rounded(.up))
+        try save(try #require(try render(view, size: size).cgImage), name, in: folder)
       }
     }
   }

@@ -33,6 +33,16 @@ enum DisplayProblem: Equatable, Sendable {
     }
   }
 
+  /// The sentence beside the chip in the Display row, as display-row-states.svg writes it: short, to fit the row.
+  var short: String {
+    switch self {
+    case .wrongSize: "Use the default size."
+    case .noDisplay: "Open the lid."
+    case .colourProfile: "Choose another profile."
+    case .noNotch: "None is reported."
+    }
+  }
+
   /// The action that fixes it (254.13): Displays settings where a setting is wrong, else Check again.
   var fix: DisplayFix {
     switch self {

@@ -194,15 +194,15 @@ extension StorageTests {
     #expect(Storage.settledSeedKind(chosen: .notch, available: [.hole]) == .notch)
   }
 
-  /// A display with no reported notch blocks only a notch seed; its message points to the Seed picker only when the
-  /// picker is shown, that is when a hole seed is saved.
+  /// A display with no reported notch blocks only a notch seed; its message points to the Outline row's Hole only when the
+  /// choice is shown, that is when a hole seed is saved.
   @Test func noReportedNotchGatesOnlyTheNotchSeed() {
     let file = "Test1,1-3024x1964.hole.json"
     #expect(Storage.noNotchProblem(chosen: .hole, available: [.hole], holeFile: file) == nil)
     let withHole = Storage.noNotchProblem(chosen: .notch, available: [.hole], holeFile: file)
-    #expect(withHole?.contains("under Seed") == true)
+    #expect(withHole?.contains("Outline row") == true)
     let without = Storage.noNotchProblem(chosen: .notch, available: [], holeFile: file)
-    #expect(without?.contains("under Seed") == false)
+    #expect(without?.contains("Outline row") == false)
     #expect(without?.contains(file) == true)
     #expect(Storage.noNotchProblem(chosen: .notch, available: [.notch], holeFile: file)?.contains(file) == true)
   }

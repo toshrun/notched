@@ -23,7 +23,7 @@ final class AppModel {
   var seed: Profile? {
     didSet { updateCarryOn() }
   }
-  /// What the Session section offers besides Start a session: the newest unfinished log of the chosen seed kind, or
+  /// What the Measure card offers besides Start: the newest unfinished log of the chosen seed kind, or
   /// why it cannot carry on.
   var carryOn = CarryOn.none
   /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
@@ -57,6 +57,9 @@ final class AppModel {
   /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
   /// it was, or nothing runs.
   var displayChange: DisplayChange?
+  /// Whether the display came back as it was after a change while the session waits between blocks: the card says
+  /// Display ready until the session continues.
+  var displayBack = false
   /// What the display's chip and row show: Checking while a check runs, for at least `checkMinimum`, then the result.
   /// Start and the runners never wait for it: they follow `ready`, read at once (254.4).
   private(set) var displayCheck = DisplayCheck.checking
@@ -204,8 +207,8 @@ final class AppModel {
   /// What a session still needs before it can start, as the Measure tab lists it; empty when it can start.
   var sessionNeeds: [String] {
     var needs: [String] = []
-    if !ready { needs.append("the display check above to pass") }
-    if seed == nil { needs.append("a seed (run the probe, or fit one by hand with NotchFit)") }
+    if !ready { needs.append("the display check to pass") }
+    if seed == nil { needs.append("a fit of the notch") }
     return needs
   }
 
@@ -369,7 +372,8 @@ final class AppModel {
   /// when the display or a hole seed dims them as well, which the Display section's problem line or the picker shows.
   var probeWait: String? {
     switch activity {
-    case .measuring, .betweenBlocks: ready && seedKind != .hole ? "Finish the session to run a probe." : nil
+    case .measuring, .betweenBlocks:
+      ready && seedKind != .hole ? "Run probe is off until the session is finished." : nil
     case .idle, .probing, .showingTarget: nil
     }
   }
@@ -381,7 +385,9 @@ final class AppModel {
     check(repeatingRefusal: false)
     let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
     guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
+    let changed = displayChange != nil
     displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    displayBack = displayChange == nil && (changed || displayBack)
     // a new mode resizes the screen; with no built-in display, `screen` is the one last read
     let frame = facts == nil ? nil : screen?.frame
     if let displayChange {
@@ -397,6 +403,7 @@ final class AppModel {
   private func runnerEnded() {
     runnerStart = nil
     displayChange = nil
+    displayBack = false
   }
 
   // MARK: seed
@@ -620,9 +627,9 @@ final class AppModel {
   /// The read of the logs in flight, if any: the one that sets `carryOn` when it lands.
   private var pendingOffer: Task<Void, Never>? { unfinishedReading == nil ? nil : offerTask }
 
-  /// Continues the session the home screen offered, by the rules the Session section's Continue follows: once the
+  /// Continues the session the home screen offered, by the rules the Measure card's Continue follows: once the
   /// offer is worked out, the offered session continues; otherwise a message says why not. The home screen reads the
-  /// offer by the same rules, so it offers no session the Session section would refuse.
+  /// offer by the same rules, so it offers no session the Measure card would refuse.
   func resumeSavedSession() {
     guard resumeTask == nil else { return }
     let visit = visit
@@ -642,7 +649,7 @@ final class AppModel {
     resumeTask = nil
     guard activity == .idle else { return nil }
     guard ready else {
-      message = "The saved session continues once the display check above passes."
+      message = "The saved session continues once the display check passes."
       return nil
     }
     switch carryOn {
@@ -682,11 +689,14 @@ final class AppModel {
   }
 
   func continueSession() {
+    displayBack = false
     activity = .measuring
     taskRunner?.beginBlock()
   }
 
   private func blockEnded(next: Int) {
+    // a change and its return during the block are the stage's to show, not the card's
+    displayBack = false
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
     reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }

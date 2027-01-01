@@ -208,7 +208,7 @@ struct CarryOnTests {
           == .offered(url: url, block: 3, blocks: 8, answers: run.completed, total: run.totalTrials))
       #expect(
         Storage.carryOnLine(offer)
-          == "Session 2026-01-05-1 stopped in block 3 of 8, after \(run.completed) of \(run.totalTrials) answers.")
+          == "The session of 2026-01-05 stopped in block 3 of 8, after \(run.completed) of \(run.totalTrials) answers.")
       // stopped on block 2's last answer, it carries on in block 3, and the offer names block 3
       let atEnd = try CarryOnFixture.answered(try CarryOnFixture.header()) { $0.currentBlock < 3 }
       try #require(atEnd.records.last?.block == 2)
@@ -218,7 +218,7 @@ struct CarryOnTests {
           == .offered(url: url, block: 3, blocks: 8, answers: atEnd.completed, total: atEnd.totalTrials))
       #expect(
         Storage.carryOnLine(.offered(url: url, block: 3, blocks: 8, answers: 1104, total: 2975))
-          == "Session 2026-01-05-1 stopped in block 3 of 8, after 1,104 of 2,975 answers.")
+          == "The session of 2026-01-05 stopped in block 3 of 8, after 1,104 of 2,975 answers.")
     }
   }
 
@@ -281,7 +281,7 @@ struct CarryOnTests {
       let url = try CarryOnFixture.write(try run.logBytes(), as: "2026-01-05-1.jsonl")
       let offer = Storage.carryOn(Storage.newestUnfinishedLog([url], kind: .notch), fit: fit)
       #expect(offer == .notOffered(url: url, reason: reason))
-      #expect(Storage.carryOnLine(offer) == "Session 2026-01-05-1 cannot continue: \(reason).")
+      #expect(Storage.carryOnLine(offer) == "The session of 2026-01-05 cannot continue: \(reason).")
       #expect(throws: WriteFailure(file: url, reason: reason)) { try SessionLog.carryOn(at: url, fit: fit) }
     }
   }
@@ -812,7 +812,8 @@ struct CarryOnModelTests {
       let stage = RecordingStage()
       let model = try model(stage, defaults: defaults)
       await resumed(model)
-      #expect(model.message == "Session 2026-01-05-1 cannot continue: it was measured on another display, a Other1,1.")
+      #expect(
+        model.message == "The session of 2026-01-05 cannot continue: it was measured on another display, a Other1,1.")
       #expect(model.activity == .idle && stage.input == nil)
       #expect(try CarryOnFixture.contents(url) == before)
     }
@@ -825,7 +826,7 @@ struct CarryOnModelTests {
       // the caller's storage root, which `withDefaults` sets
       let model = AppModel(defaults: defaults, readDisplay: { nil }, notifications: NotificationCenter())
       await resumed(model)
-      #expect(model.message == "The saved session continues once the display check above passes.")
+      #expect(model.message == "The saved session continues once the display check passes.")
     }
   }
 

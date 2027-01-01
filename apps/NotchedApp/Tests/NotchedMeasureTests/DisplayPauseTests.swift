@@ -371,7 +371,7 @@ struct DisplayPauseTests {
       #expect(model.probeWait == nil, "idle: the probe can start")
       model.startSession()
       #expect(model.activity == .measuring, "\(model.message ?? "")")
-      let wait = "Finish the session to run a probe."
+      let wait = "Run probe is off until the session is finished."
       #expect(model.probeWait == wait)
       model.activity = .betweenBlocks(next: 2)
       #expect(model.probeWait == wait)
