@@ -33,6 +33,8 @@ A letter has one meaning on every screen:
 | A | Adjust |
 | F | Finder |
 | C | Check again |
+| L | Export logs |
+| M | Measure again |
 | S | Remove, on the card that asks. In an edge check, Step |
 | N | Doesn't fit |
 | Space | Skip |
