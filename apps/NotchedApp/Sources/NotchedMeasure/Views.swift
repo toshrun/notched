@@ -238,17 +238,19 @@ struct ReportTab: View {
   }
 }
 
-/// The report's line about the panel description: the layout and its photo, how to give one, or why the saved one was
-/// not used.
-func panelLine(_ panel: PanelConstruction?, problem: String? = nil) -> String {
-  if let problem { return "Panel: the saved description was not used (\(problem)); choose another to lift the cap" }
-  guard let layout = panel?.subpixelLayout else {
-    return "Panel: no layout stated; choose a panel description to lift the cap"
+/// Details' line about the stripe order the report's logs assumed, one layout a log, and that the stated error allows
+/// `SubpixelLayout.stripeOrderAllowance` for it. Logs that assumed different layouts, or none, say only that it was
+/// assumed.
+func stripeOrderLine(_ layouts: [SubpixelLayout]) -> String {
+  let allowance = "the error allows \(SubpixelLayout.stripeOrderAllowance) px"
+  // an evenly lit pixel (apertures filling it) names no stripes; read from the apertures, as a log writes its weights
+  // to three decimals
+  let orders = Set(layouts.map { $0.apertureWidth >= 1 && $0.apertureHeight >= 1 ? nil : $0.order.rawValue })
+  guard orders.count == 1, let order = orders.first else {
+    return "Stripe order: assumed per session, not checked; \(allowance) on the sides"
   }
-  switch layout.verification {
-  case .none: return "Panel: \(layout.name), not verified by a photo"
-  case .photo(let digest): return "Panel: \(layout.name), verified by photo \(digest.dropFirst(7).prefix(12))"
-  }
+  guard let order else { return "Stripe order: none assumed (an evenly lit pixel); \(allowance) on the sides" }
+  return "Stripe order: \(order) assumed, not checked; \(allowance) for the other order on the sides"
 }
 
 struct ReportView: View {
@@ -256,7 +258,7 @@ struct ReportView: View {
   let report: ObserverReport
 
   var body: some View {
-    let digest = ReportDigest(report, panel: model.reportPanel, panelProblem: model.reportPanelProblem)
+    let digest = ReportDigest(report, layouts: model.reportLayouts)
     ScrollView {
       // the well, the summary, Details and the buttons a block apart, as frame 08 sets the well apart
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
@@ -264,15 +266,17 @@ struct ReportView: View {
         Well(aspect: plot.aspect) { plot }
         ReportSummary(digest: digest)
         DetailsGroup(digest: digest, isOpen: $model.reportDetailsOpen)
-        ReportActions(model: model, profile: report.profile)
+        // no profile, no button row
+        if let profile = report.profile { ReportActions(model: model, profile: profile) }
       }
       .textSelection(.enabled)
     }
   }
 }
 
-/// The report's buttons, and once the profile is saved, the command that sends it for review on its own line with the
-/// folder it went to faint under it. `commandHovered` draws the command as under the pointer, for a snapshot.
+/// The report's Export profile button, on its own row when there is a profile, and once the profile is saved, the
+/// command that sends it for review on its own line with the folder it went to faint under it. `commandHovered` draws
+/// the command as under the pointer, for a snapshot.
 struct ReportActions: View {
   let model: AppModel
   let profile: Profile?
@@ -280,11 +284,7 @@ struct ReportActions: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-      ButtonRow(
-        buttons: [
-          RowButton(.panelDescription) { model.choosePanel() },
-          profile.map { p in RowButton(.exportProfile) { model.export(profile: p) } },
-        ].compactMap { $0 })
+      if let profile { ButtonRow(buttons: [RowButton(.exportProfile) { model.export(profile: profile) }]) }
       if let path = model.exportedPath {
         // the folder a subtext under its command, 4 pt below it
         VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
@@ -470,8 +470,8 @@ struct ReportDigest {
   let bounds: [BoundFact]
   let vernier: [VernierCalibration]
   let matching: MatchingCalibration
-  /// The report's line about the panel description (`panelLine`).
-  let panel: String
+  /// Details' line about the stripe order the logs assumed (`stripeOrderLine`).
+  let stripeOrder: String
   /// The segment of each point whose match lies outside its stimulus range, one entry a point.
   let outOfRange: [ContourSegment]
 
@@ -525,7 +525,7 @@ struct ReportDigest {
       (.title, "Status: \(status?.rawValue ?? "none") (the evidence supports \(eligible.rawValue))")
     ]
     lines += caps.map { (.capped($0), "Capped" + cappedRest($0)) }
-    lines.append((.subdued, panel))
+    lines.append((.subdued, stripeOrder))
     lines.append((.subdued, "Instrument verification: none (observer method)"))
     if let w = width { lines.append((.plain, "Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))")) }
     if let c = centre { lines.append((.plain, centreLine(c, centredP: centredP, kind: kind))) }
@@ -559,9 +559,6 @@ struct ReportDigest {
   func capSentence(_ cap: StatusCap) -> String {
     switch cap.reason {
     case .simulatedObserver: "The answers came from a simulated observer."
-    case .subpixelLayoutUnverified: "No photo confirms the panel's layout. Add a panel description."
-    case .subpixelLayoutMismatch:
-      "The photo shows a panel layout the sessions did not assume. Choose another panel description."
     }
   }
 
@@ -643,8 +640,8 @@ struct ReportDigest {
 }
 
 extension ReportDigest {
-  /// `report`'s facts, with the panel description it was reduced with and why a saved one was not used.
-  init(_ report: ObserverReport, panel: PanelConstruction?, panelProblem: String?) {
+  /// `report`'s facts, with the subpixel layout each of its logs assumed.
+  init(_ report: ObserverReport, layouts: [SubpixelLayout]) {
     let checks = report.checks.map { CheckFact(name: $0.name, passed: $0.passed, detail: $0.detail) }
     self.init(
       status: report.profile?.status, eligible: report.eligibleStatus, caps: report.statusCaps, checks: checks,
@@ -654,7 +651,7 @@ extension ReportDigest {
         BoundFact(segment: $0.segment, task: $0.task, bound: $0.bound, points: $0.points)
       },
       vernier: report.summary.vernier, matching: report.summary.matching,
-      panel: panelLine(panel, problem: panelProblem),
+      stripeOrder: stripeOrderLine(layouts),
       outOfRange: report.estimates.filter { !$0.inRange }.map(\.point.segment))
   }
 }

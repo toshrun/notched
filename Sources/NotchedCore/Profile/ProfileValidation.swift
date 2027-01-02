@@ -45,8 +45,6 @@ public let maximumContourSpacing = 0.25
 ///   for it;
 /// - `corroborated` and above by camera methods needs sessions on two or more dates, or both camera methods
 ///   (`corroborated-camera-independence`); by observer methods, both tasks on two or more dates;
-/// - a status above `seed` by an observer method needs a panel subpixel layout named `rgb-stripe` or `bgr-stripe` and
-///   verified by a photo (`observer-layout-unverified`);
 /// - `validated` needs `instrumentVerification` `artefact` (`validated-needs-artefact`).
 public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
@@ -160,13 +158,6 @@ public func semanticProblems(_ p: Profile) -> [String] {
       out.append("status \(p.status.rawValue) with coverage needs coverageRMS")
     }
     if p.evidenceDigest == nil { out.append("status \(p.status.rawValue) needs an evidenceDigest") }
-  }
-  if p.status > .seed && !observerMethods.isEmpty {
-    if p.panel?.subpixelLayout?.liftsObserverCap != true {
-      out.append(
-        "observer-layout-unverified: status \(p.status.rawValue) by an observer method needs a panel subpixel layout, rgb-stripe or bgr-stripe, verified by a photo"
-      )
-    }
   }
   if p.status >= .corroborated && p.measurements.count < 2 {
     out.append("status \(p.status.rawValue) needs at least two measurements")

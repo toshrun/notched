@@ -12,7 +12,9 @@ import Testing
   static let pinnedVersion = "0.0.0"
   /// SHA-256 of the observer profile's file bytes for session seed 1, sealed again with the library's version in its
   /// measurements replaced by `pinnedVersion`. The profile's own digest stays in the bytes and is pinned with them.
-  static let profileDigest = "sha256:2deac13105d8f09ca367a43bce412e8b670f40f9f7c065e9671665d173ae549c"
+  /// Moved once by the stripe order allowance, which widens the vertices' sigmas and the error figures and leaves
+  /// the vertices where they were (`allowanceWidensSidesAndWidthNotBottom`).
+  static let profileDigest = "sha256:25d690755a30ad0baafe77564ef521c2c53e08e3ddbd4c5cd3ee73e6032cd151"
 
   @Test func notchPlanAndReductionKeepTheirBytes() throws {
     let header = try ObserverRig.header(seed: 1, tool: "pin")

@@ -286,7 +286,7 @@ private func scratch() throws -> URL {
     let summary = try JSONValue.parse(r.stdout)
     #expect(summary["status"] == .string("seed") && summary["eligibleStatus"] == .string("measured"))
     let reasons = summary["statusCaps"]?.arrayValue?.compactMap { $0["reason"]?.stringValue }
-    #expect(reasons == ["simulated-observer", "subpixel-layout-unverified"])
+    #expect(reasons == ["simulated-observer"])
     #expect(try runCLI(["validate", out]).status == 0)
     #expect(try runCLI(["show", out]).stdout.contains("Instrument verification: none (observer method)"))
     // a second process, with its own hash seed, writes the same bytes
@@ -325,10 +325,9 @@ private func scratch() throws -> URL {
         == true)
   }
 
-  /// A session that is not simulated reduces to seed with a named reason, and to measured with a panel description
-  /// whose layout a photo verified. The command refuses the panel option for a camera session, and `export` refuses a
-  /// measured observer profile that lacks the verification.
-  @Test func reduceWithAVerifiedPanel() throws {
+  /// A finished session that is not simulated reduces to measured with no panel description: the profile validates and
+  /// exports. The `--panel` option is gone, so the parser refuses it.
+  @Test func reduceAFinishedSessionToMeasured() throws {
     let dir = try scratch()
     let truth = notchOutline(x: 1328, width: 368, height: 64, radius: 20)
     let start = notchOutline(x: 1328.25, width: 367.5, height: 63.75, radius: 20.5)
@@ -344,47 +343,25 @@ private func scratch() throws -> URL {
     let run = try simulateSession(header: header, observer: &observer)
     let log = dir.appendingPathComponent("session.jsonl")
     try Data(try run.logBytes()).write(to: log)
-    let digest = SHA256.hash(Array("synthetic photo".utf8)).prefixed
-    let panel = dir.appendingPathComponent("panel.json")
-    try Data(
-      #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(digest)"}}"#
-        .utf8
-    ).write(to: panel)
 
-    let plain = dir.appendingPathComponent("plain.json").path
-    let capped = try runCLI(["reduce", log.path, "--out", plain, "--json"])
-    #expect(capped.status == 0, "\(capped.stderr)")
-    let cappedSummary = try JSONValue.parse(capped.stdout)
-    #expect(cappedSummary["status"] == .string("seed"))
-    #expect(cappedSummary["statusCaps"]?[0]?["reason"] == .string("subpixel-layout-unverified"))
-    let text = try runCLI(["reduce", log.path, "--out", dir.appendingPathComponent("text.json").path])
-    #expect(text.stderr.contains("status capped at seed: subpixel-layout-unverified"), "\(text.stderr)")
-
-    let out = dir.appendingPathComponent("verified.json").path
-    let r = try runCLI(["reduce", log.path, "--panel", panel.path, "--out", out, "--json"])
+    let out = dir.appendingPathComponent("measured.json").path
+    let r = try runCLI(["reduce", log.path, "--out", out, "--json"])
     #expect(r.status == 0, "\(r.stderr)")
     let summary = try JSONValue.parse(r.stdout)
-    #expect(summary["status"] == .string("measured") && summary["statusCaps"] == .array([]))
-    #expect(try runCLI(["validate", out]).status == 0)
-    #expect(try runCLI(["export", out, "--format", "rows"]).status == 0)
+    #expect(summary["status"] == .string("measured") && summary["eligibleStatus"] == .string("measured"))
+    #expect(summary["statusCaps"] == .array([]))
+    let validated = try runCLI(["validate", out])
+    #expect(validated.status == 0, "\(validated.stdout) \(validated.stderr)")
+    #expect(validated.stdout.contains("status measured"), "\(validated.stdout)")
+    let exported = try runCLI(["export", out, "--format", "rows"])
+    #expect(exported.status == 0, "\(exported.stderr)")
+    let text = try runCLI(["reduce", log.path, "--out", dir.appendingPathComponent("text.json").path])
+    #expect(text.status == 0 && !text.stderr.contains("status capped"), "\(text.stderr)")
 
-    // the same profile claiming measured without a verified layout is invalid and cannot be exported
-    var overclaimed = try #require(
-      try validateProfile(bytes: [UInt8](try Data(contentsOf: URL(fileURLWithPath: plain)))).profile)
-    overclaimed.status = .measured
-    overclaimed.error = try #require(
-      try validateProfile(bytes: [UInt8](try Data(contentsOf: URL(fileURLWithPath: out)))).profile
-    ).error
-    let forged = dir.appendingPathComponent("forged.json")
-    try Data(try overclaimed.sealed().fileBytes()).write(to: forged)
-    let refused = try runCLI(["export", forged.path, "--format", "rows"])
-    #expect(refused.status != 0 && (refused.stderr + refused.stdout).contains("observer-layout-unverified"))
-
-    let camera = try runCLI(["reduce", "session.json", "--panel", panel.path], in: dir)
-    #expect(camera.status == 2, "\(camera.stderr)")
-    let broken = dir.appendingPathComponent("broken.json")
-    try Data(#"{"technology":"lcd","extra":1}"#.utf8).write(to: broken)
-    #expect(try runCLI(["reduce", log.path, "--panel", broken.path]).status == 1)
+    let panel = dir.appendingPathComponent("panel.json")
+    try Data(#"{"technology":"lcd"}"#.utf8).write(to: panel)
+    let refused = try runCLI(["reduce", log.path, "--panel", panel.path, "--out", out])
+    #expect(refused.status == 2 && refused.stderr.contains("--panel"), "\(refused.stderr)")
   }
 
   @Test func transformRefusesAGeometryBeyondInt() throws {
