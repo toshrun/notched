@@ -3,11 +3,20 @@
 import Foundation
 import NotchedCore
 
+/// The most points one arc is flattened to; when the cap applies, the arc is sampled more coarsely than `tolerance`
+/// asks. 65536 keeps the arcs of the largest panel (16384 px a side, reach 65536 px) within the default tolerance.
+public let maximumArcPoints = 65536
+
 /// Subpaths of `d`, each a polyline; closed subpaths do not repeat their first point. Curves and arcs are flattened
-/// so no point of the true curve lies further than `tolerance` from the polyline.
-public func parseSVGPath<Space: CoordinateSpace>(_ d: String, tolerance: Double = 0.01) throws -> [Loop<Space>] {
+/// so no point of the true curve lies further than `tolerance` from the polyline, unless an arc needs more than
+/// `maximumArcPoints` points, when it is sampled more coarsely. With `reach`, a coordinate, a position or an arc
+/// radius beyond it either way is a `usage` error naming the limit: the path is refused whole (nothing is returned)
+/// at the first such number, and the refusal comes before that segment is flattened.
+public func parseSVGPath<Space: CoordinateSpace>(
+  _ d: String, tolerance: Double = 0.01, reach: Double? = nil
+) throws -> [Loop<Space>] {
   guard tolerance > 0 else { throw NotchedError(.usage, "tolerance must be positive") }
-  var scanner = PathScanner(Array(d.utf8))
+  var scanner = PathScanner(Array(d.utf8), reach: reach)
   var loops: [[Point<Space>]] = []
   var current: [Point<Space>] = []
   var pos = Point<Space>(x: 0, y: 0)
@@ -34,9 +43,12 @@ public func parseSVGPath<Space: CoordinateSpace>(_ d: String, tolerance: Double 
     }
     let relative = command >= 0x61  // lowercase
     func point() throws -> Point<Space> {
-      let x = try scanner.number()
-      let y = try scanner.number()
-      return relative ? Point(x: pos.x + x, y: pos.y + y) : Point(x: x, y: y)
+      let x = try scanner.coordinate()
+      let y = try scanner.coordinate()
+      let p = relative ? Point<Space>(x: pos.x + x, y: pos.y + y) : Point<Space>(x: x, y: y)
+      try scanner.requireWithinReach(p.x)
+      try scanner.requireWithinReach(p.y)
+      return p
     }
     switch command | 0x20 {
     case 0x6d:  // m
@@ -52,13 +64,15 @@ public func parseSVGPath<Space: CoordinateSpace>(_ d: String, tolerance: Double 
       lastControl = nil
     case 0x68:  // h
       repeat {
-        let x = try scanner.number()
+        let x = try scanner.coordinate()
+        try scanner.requireWithinReach(relative ? pos.x + x : x)
         lineTo(Point(x: relative ? pos.x + x : x, y: pos.y))
       } while scanner.hasNumber
       lastControl = nil
     case 0x76:  // v
       repeat {
-        let y = try scanner.number()
+        let y = try scanner.coordinate()
+        try scanner.requireWithinReach(relative ? pos.y + y : y)
         lineTo(Point(x: pos.x, y: relative ? pos.y + y : y))
       } while scanner.hasNumber
       lastControl = nil
@@ -96,8 +110,8 @@ public func parseSVGPath<Space: CoordinateSpace>(_ d: String, tolerance: Double 
       } while scanner.hasNumber
     case 0x61:  // a
       repeat {
-        let rx = abs(try scanner.number())
-        let ry = abs(try scanner.number())
+        let rx = abs(try scanner.coordinate())
+        let ry = abs(try scanner.coordinate())
         let rotation = try scanner.number() * Double.pi / 180
         let large = try scanner.flag()
         let sweep = try scanner.flag()
@@ -214,7 +228,8 @@ private func flattenArc<S>(
   if sweep && delta < 0 { delta += 2 * Double.pi }
   let r = max(rx, ry)
   let step = 2 * acos(max(-1, 1 - tolerance / r))
-  let n = max(1, Int((abs(delta) / step).rounded(.up)))
+  let wanted = (abs(delta) / step).rounded(.up)
+  let n = wanted.isNaN ? 1 : max(1, Int(min(wanted, Double(maximumArcPoints))))
   for i in 1...n {
     let t = theta1 + delta * Double(i) / Double(n)
     let ex = rx * cos(t)
@@ -227,8 +242,26 @@ private func flattenArc<S>(
 /// flags.
 private struct PathScanner {
   let b: [UInt8]
+  let reach: Double?
   var i = 0
-  init(_ bytes: [UInt8]) { b = bytes }
+  init(_ bytes: [UInt8], reach: Double?) {
+    b = bytes
+    self.reach = reach
+  }
+
+  /// Throws `usage` naming the limit for a `value` beyond the reach either way.
+  func requireWithinReach(_ value: Double) throws {
+    guard let reach, abs(value) > reach else { return }
+    throw NotchedError(
+      .usage, "SVG path: \(value) is beyond the reach of the display: the limit is \(reach) either way")
+  }
+
+  /// A number that is a coordinate, a distance or a radius, held to the reach.
+  mutating func coordinate() throws -> Double {
+    let v = try number()
+    try requireWithinReach(v)
+    return v
+  }
 
   mutating func skip() {
     while i < b.count, b[i] == 0x20 || b[i] == 0x2c || b[i] == 0x09 || b[i] == 0x0a || b[i] == 0x0d { i += 1 }

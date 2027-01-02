@@ -186,6 +186,21 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
+  /// A path coordinate or arc radius beyond the panel's reach ends the call with an error, not the server.
+  @Test func aHugePathCoordinateOrRadiusIsAUsageErrorAndTheServerLives() throws {
+    var s = try started()
+    for path in [
+      "M0 0 A 1e17 1e17 0 0 0 500 500 L 0 500 Z", "M0 0 A 1e12 1e12 0 1 0 500 500 Z", "M 1e17 0 L 0 500 Z",
+      "M0 0 L 100000 0 L 0 100 Z",
+    ] {
+      let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","svg_or_path":"\#(path)"}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(path)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(path)")
+      #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("limit is") == true, "\(path)")
+      #expect(try call(&s, #"{"jsonrpc":"2.0","id":5,"method":"ping"}"#)?["result"] == .object([:]), "\(path)")
+    }
+  }
+
   /// A region of huge values ends the call with an error, not the server.
   @Test(.enabled(if: Operations.canReadImages, "the region is read after the macOS check"))
   func aRegionOfHugeValuesIsAUsageErrorAndTheServerLives() throws {
@@ -373,5 +388,30 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     let r = try Operations.validateShape(
       p, shape: path + " Z", tolerance: 0.01, space: .points, geometry: Self.geometry)
     #expect(r["within"] == .bool(true), "\(r)")
+  }
+
+  /// A path in global-pt on a display far from the global origin is held to the reach in its own space, so valid
+  /// numbers are not refused; an absurd number is refused in every space.
+  @Test func aGlobalPathFarFromTheOriginValidatesAndAnAbsurdOneIsRefusedInEverySpace() throws {
+    let p = try Operations.loadProfile(seedVector)
+    let far = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 1512, framebufferHeight: 982, pointWidth: 1512,
+      pointHeight: 982, globalOrigin: Point(x: 12000, y: -12000))
+    let moved = try Operations.transform(p.polygon.map { [$0.x, $0.y] }, from: .panel, to: .global, geometry: far)
+    let global = (moved["points"]?.arrayValue ?? []).map { $0.arrayValue!.map { $0.doubleValue! } }
+    #expect(global.allSatisfy { max(abs($0[0]), abs($0[1])) > 11000 }, "the path lies far from the origin")
+    var path = ""
+    for (i, q) in global.enumerated() { path += (i == 0 ? "M " : " L ") + "\(q[0]) \(q[1])" }
+    let r = try Operations.validateShape(p, shape: path + " Z", tolerance: 0.01, space: .global, geometry: far)
+    #expect(r["within"] == .bool(true), "\(r)")
+    for space in Operations.Space.allCases {
+      #expect {
+        try Operations.validateShape(
+          p, shape: "M0 0 L 1e17 0 L 0 500 Z", tolerance: 1, space: space, geometry: space == .panel ? nil : far)
+      } throws: {
+        let error = $0 as? NotchedError
+        return error?.code == .usage && error?.message.contains("beyond the reach") == true
+      }
+    }
   }
 }

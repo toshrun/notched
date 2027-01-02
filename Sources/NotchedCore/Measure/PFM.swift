@@ -38,7 +38,13 @@ public func readPFM(_ bytes: [UInt8]) throws -> LinearImage {
   else { throw fail("bad size or scale") }
   i += 1  // the single whitespace byte after the scale
   let n = magic == "PF" ? 3 : 1
-  guard bytes.count - i >= w * h * n * 4 else { throw fail("truncated data") }
+  // Every product is checked for overflow before any plane is allocated: a header can claim any size.
+  let (pixels, pixelsOverflow) = w.multipliedReportingOverflow(by: h)
+  let (samples, samplesOverflow) = pixels.multipliedReportingOverflow(by: n)
+  let (needed, neededOverflow) = samples.multipliedReportingOverflow(by: 4)
+  guard !pixelsOverflow, !samplesOverflow, !neededOverflow, bytes.count - i >= needed else {
+    throw fail("truncated data")
+  }
   let little = scale < 0
   var planes = [[Float]](repeating: [Float](repeating: 0, count: w * h), count: n)
   for row in 0..<h {

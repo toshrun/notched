@@ -618,6 +618,45 @@ private func scratch() throws -> URL {
     #expect(r.stdout.hasPrefix("outside"))
   }
 
+  /// A path number or arc radius beyond the panel's reach is a usage error (exit 2) of one stderr line naming the
+  /// limit, not a hang or a crash. The wall time is not asserted: a hang ends the run.
+  @Test(arguments: [
+    "M0 0 A 1e17 1e17 0 0 0 500 500 L 0 500 Z", "M0 0 A 1e12 1e12 0 1 0 500 500 Z", "M 1e17 0 L 0 500 Z",
+  ])
+  func validateShapeRefusesAPathBeyondTheReach(_ path: String) throws {
+    let r = try runCLI(["validate-shape", seedVector, "--path", path])
+    #expect(r.status == 2, "\(r.stderr)")
+    #expect(r.stdout.isEmpty)
+    let lines = r.stderr.split(separator: "\n")
+    #expect(lines.count == 1 && lines[0].contains("limit is"), "\(r.stderr)")
+  }
+
+  /// A photo whose header claims a size that overflows the byte count is "not a PFM image" (exit 1), one stderr line.
+  @Test func reduceRefusesAPFMHeaderWhoseSizeOverflows() throws {
+    let dir = try scratch()
+    let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: 300, panelHeight: 160, displayVendor: 0, displayProduct: 0)
+    let contour = notchOutline(x: 101, width: 98, height: 23, radius: 7, exponent: 2, rightRadius: 8, rightExponent: 4)
+    let start = try Profile(
+      id: "start", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
+    ).sealed()
+    try Data(try start.fileBytes()).write(to: dir.appendingPathComponent("start.profile.json"))
+    try Data("Pf 4294967296 4294967296 -1.0\n".utf8 + [0, 0, 0, 0]).write(to: dir.appendingPathComponent("big.pfm"))
+    let session = """
+      {"method": "edge-integration", "id": null, "scope": "device", "contributor": "test", "date": "2026-11-03",
+       "key": {"modelIdentifier": "Test1,1", "panelWidth": 300, "panelHeight": 160, "displayVendor": 0, "displayProduct": 0},
+       "fingerprint": {"reportedNotch": null, "scale": 2.0}, "start": "start.profile.json",
+       "target": {"margin": 24, "gap": 24, "perSide": 4, "fiducialSide": 8}, "photos": ["big.pfm"]}
+      """
+    let file = dir.appendingPathComponent("big.session.json")
+    try session.write(to: file, atomically: true, encoding: .utf8)
+    let r = try runCLI(["reduce", file.path, "--out", dir.appendingPathComponent("out.json").path])
+    #expect(r.status == 1, "\(r.stdout) \(r.stderr)")
+    let lines = r.stderr.split(separator: "\n")
+    #expect(lines.count == 1 && lines[0].contains("not a PFM image"), "\(r.stderr)")
+  }
+
   @Test func serverReportsItsVersion() throws {
     let process = Process()
     process.executableURL = try mcpBinary()

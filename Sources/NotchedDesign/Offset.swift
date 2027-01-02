@@ -49,7 +49,7 @@ public struct FieldShape: Sendable {
 
 /// The largest distance, px, an offset, a clearance, or a blend may reach either way: twice the panel's width and
 /// height together, well past any offset that still shows on the panel.
-func maximumReach(of panel: Rect<PanelPixels>) -> Double { 2 * (panel.width + panel.height) }
+public func maximumReach(of panel: Rect<PanelPixels>) -> Double { 2 * (panel.width + panel.height) }
 
 /// Throws `usage` naming the limit for a `value` that is not finite or lies beyond `maximumReach(of: panel)` either way.
 func requireWithinReach(_ value: Double, named name: String, panel: Rect<PanelPixels>) throws {

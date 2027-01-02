@@ -126,4 +126,16 @@ import Testing
     // the hole-punch's surround is an unbroken ring: the pixel above its centre, outside the circle, is untouched
     if !c.onEdge { #expect(red(1480, 36 - 20) > 245) }
   }
+
+  @Test(arguments: [
+    CGSize(width: Double.nan, height: 100), CGSize(width: 100, height: Double.infinity), CGSize(width: 0, height: 100),
+    CGSize(width: 100, height: -1), CGSize(width: 16385, height: 100),
+  ])
+  func coverageOfAnUnusableSizeIsOneHiddenNothingPixel(size: CGSize) throws {
+    let shape = try #require(ScreenShape.model(identifier: "Mac17,2").shape)
+    let image = shape.coverage(for: size)
+    #expect(image.width == 1 && image.height == 1 && image.bitsPerPixel == 8)
+    let data = try #require(image.dataProvider?.data as Data?)
+    #expect(Array(data) == [0])
+  }
 }

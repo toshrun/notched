@@ -147,11 +147,19 @@
       return layer
     }
 
-    /// `coverageAlpha(width:height:)` as an 8-bit greyscale image of `pixelSize` (255 = hidden).
+    /// `coverageAlpha(width:height:)` as an 8-bit greyscale image of `pixelSize` (255 = hidden). A size with a side
+    /// that is not finite, below 1, or above `maximumRasterSide` (16384) gives a 1 × 1 image of 0: nothing hidden.
     public func coverage(for pixelSize: CGSize) -> CGImage {
-      let width = max(1, Int(pixelSize.width.rounded()))
-      let height = max(1, Int(pixelSize.height.rounded()))
-      let bytes = coverageAlpha(width: width, height: height)
+      let sides = 1.0...Double(maximumRasterSide)
+      guard sides.contains(Double(pixelSize.width)), sides.contains(Double(pixelSize.height)) else {
+        return greyscale(width: 1, height: 1, bytes: [0])
+      }
+      let width = Int(pixelSize.width.rounded())
+      let height = Int(pixelSize.height.rounded())
+      return greyscale(width: width, height: height, bytes: coverageAlpha(width: width, height: height))
+    }
+
+    private func greyscale(width: Int, height: Int, bytes: [UInt8]) -> CGImage {
       let provider = CGDataProvider(data: Data(bytes) as CFData)!
       return CGImage(
         width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
