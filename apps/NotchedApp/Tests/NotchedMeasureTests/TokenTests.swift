@@ -151,7 +151,7 @@ struct TokenTests {
     #expect(
       table == [
         ["Import seed", "Import a row-mask file as seed"], ["Probe a file", "Probe from a row-mask file"],
-        ["Show target", "Show camera target"], ["Export logs", ""], ["Panel description", ""], ["Export profile", ""],
+        ["Show target", "Show camera target"], ["Export logs", ""], ["Export profile", ""],
         ["Open profile", ""], ["Choose in Finder", ""],
       ])
   }

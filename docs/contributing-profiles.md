@@ -12,15 +12,15 @@ Each rung needs more equipment and time than the one before, and gives a stronge
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 Report | `notched report` | a record, `reported-geometry/2` | none: a record has no status | a minute | a Mac with a built-in display | `records/` |
 | 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of Notched | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
-| 3 Session | Notched Measure | an observer profile | `measured` with a photo-verified panel description; `seed` without, the cap named | about 90 minutes | a dark room, a seed, a panel description and a macro photo | `Sources/NotchedProfiles/Profiles/` |
+| 3 Session | Notched Measure | an observer profile | `measured` when the checks pass | about 90 minutes | a dark room and a seed | `Sources/NotchedProfiles/Profiles/` |
 | 4 Second session | Notched Measure, on another date | an observer profile reduced from both logs | `corroborated` when the checks pass | about 90 minutes | rung 3 done | `Sources/NotchedProfiles/Profiles/` |
 | 5 Camera | `notched target` and Notched Measure | a camera profile, edge integration or photometry | `measured` | hours | a tripod, a camera that writes RAW, 16-bit TIFF or PFM | `Sources/NotchedProfiles/Profiles/` |
 
 `notched validate` accepts `corroborated` and `validated` for a camera profile that meets their rules, but no command makes either status yet.
 
-Not verified on hardware: the hole hand fit (the contour is checked against the shape the box describes, not against a real hole), the camera methods on a real panel (colour management, local dimming around the lit field, and brightness limiting are not modelled), and the subpixel layout (the photo's digest proves a photo existed, not what it shows). A reviewer may ask for the evidence behind any of them.
+Not verified on hardware: the hole hand fit (the contour is checked against the shape the box describes, not against a real hole), the camera methods on a real panel (colour management, local dimming around the lit field, and brightness limiting are not modelled), and the panel's stripe order (assumed RGB; the stated error allows for BGR stripes, and other layouts, which an OLED panel may have, are not modelled: see [Stripe order](measuring.md#stripe-order)). A reviewer may ask for the evidence behind any of them.
 
-No sample evidence ships with Notched. `vectors/` holds no trial log, panel description, session file, or photo, so `reduce` (rungs 3 to 5) can be tried only on evidence from a Notched Measure session or a camera. Without the photos, `notched reduce session.json` exits 1 with `file` and `cannot read edge-1.tiff`, naming the first photo.
+No sample evidence ships with Notched. `vectors/` holds no trial log, session file, or photo, so `reduce` (rungs 3 to 5) can be tried only on evidence from a Notched Measure session or a camera. Without the photos, `notched reduce session.json` exits 1 with `file` and `cannot read edge-1.tiff`, naming the first photo.
 
 ## Report a display
 
@@ -77,9 +77,8 @@ Rung 3 is a Notched Measure session on the Mac being measured, with no camera ([
 
 1. Make a seed with Run probe, or import a row-mask file as one, or use the rung 2 seed.
 2. Run a session, about 90 minutes, from the seed.
-3. Write the panel description (see [Subpixel layout](measuring.md#subpixel-layout)): photograph a white area of the panel through a macro lens so the stripe order shows, compute `shasum -a 256 photo.heic`, and write the technology, layout name, verification `photo`, and the digest into a file. In the Report tab, choose Panel description for it. Without it the profile stays `seed`, and the report names the reason. Keep the photo outside the repository.
-4. Export the profile, saving it in `~/Library/Application Support/Notched/measured`, and export the trial logs as its evidence.
-5. Validate it:
+3. Export the profile, saving it in `~/Library/Application Support/Notched/measured`, and export the trial logs as its evidence. A session that passes its checks exports `measured`; the panel's stripe order is assumed, and the stated error allows for the other order ([Stripe order](measuring.md#stripe-order)).
+4. Validate it:
 
    ```sh
    notched validate profile.json
@@ -89,21 +88,21 @@ Rung 3 is a Notched Measure session on the Mac being measured, with no camera ([
    profile.json: valid, status measured
    ```
 
-6. Reduce the logs again without the app, as a check; with the same tool version the result is byte for byte the exported profile:
+5. Reduce the logs again without the app, as a check; with the same tool version the result is byte for byte the exported profile:
 
    ```sh
-   notched reduce session.jsonl --panel panel.json --out again.json
+   notched reduce session.jsonl --out again.json
    cmp again.json profile.json
    ```
 
-7. Submit the profile (see [Submit](#submit)). Never commit the evidence.
+6. Submit the profile (see [Submit](#submit)). Never commit the evidence.
 
 ## Second session
 
 Rung 4 repeats rung 3 on another date and reduces both logs together:
 
 ```sh
-notched reduce a.jsonl b.jsonl --panel panel.json --out profile.json --json
+notched reduce a.jsonl b.jsonl --out profile.json --json
 ```
 
 The status is `corroborated` when the logs are from two or more days, the tasks agree on the straight edges (`task-agreement`), and the observer's calibration allows it (`vernier-precision`, `fatigue`); `--json` lists each cap. A failed check leaves the status at `measured` or `seed`, with the reason named ([`measuring.md`](measuring.md#the-report)). Submit as in rung 3.
@@ -174,7 +173,7 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 - The contour, coverage, errors, and parallax that reduction produced.
 - Measurements: method, tool version, date, and a contributor handle. A handle is letters, digits, `_` and `-`, up to 39 characters, never a real name.
 - Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. Kind `none`, a notchless panel with no contour, is valid from schema 0.5 and refused before it (`cutout-none-refused`); the catalogue's `expectedCutout` also states that a model has no cut-out.
-- Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
+- Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`). A profile written before 0.6.0 may also name the subpixel layout and a photo's digest; a reduction no longer writes them, and they still validate.
 - Schema 0.5's `panel.corners`: the four outer corners, each a circular or superellipse curve with a radius in panel pixels. They are hand-fit and carry no error of their own, so a profile's status does not cover them. See [`definition.md`](definition.md#panel).
 - An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
 
@@ -190,7 +189,7 @@ Before opening either:
 2. Regenerate the coverage table from the repository root, and commit it with the file: `notched models --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
 3. A new catalogue row needs a cited source (see Model catalogue rows).
 4. Never edit a published profile or record. A new measurement is a new file.
-5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip; with a panel description, `panel.json` and the macro photo its `photoDigest` names; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
+5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
 
 ## Seed profiles
 

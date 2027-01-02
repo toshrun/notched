@@ -106,7 +106,7 @@ struct LookButtonStyle: ButtonStyle {
 /// The names of the buttons that open a file, a panel or a viewer: short verbs, none ending in an ellipsis. A name
 /// that says less than the button's old one keeps the old one, without its ellipsis, as help text.
 enum ButtonName: CaseIterable {
-  case importSeed, probeFile, showTarget, exportLogs, panelDescription, exportProfile, openProfile, chooseInFinder
+  case importSeed, probeFile, showTarget, exportLogs, exportProfile, openProfile, chooseInFinder
 
   /// What the button says.
   var title: String {
@@ -115,7 +115,6 @@ enum ButtonName: CaseIterable {
     case .probeFile: "Probe a file"
     case .showTarget: "Show target"
     case .exportLogs: "Export logs"
-    case .panelDescription: "Panel description"
     case .exportProfile: "Export profile"
     case .openProfile: "Open profile"
     case .chooseInFinder: "Choose in Finder"

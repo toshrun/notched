@@ -1293,16 +1293,6 @@ extension RowMask {
     #expect(bare.json["panel"]?["corners"] == nil)
   }
 
-  @Test func panelDescriptionFileReadsCorners() throws {
-    let corners = try #require(try syntheticCornersProfile().panel?.corners)
-    let file = try #require(try syntheticCornersProfile().json["panel"])
-    let decoded = try PanelConstruction.decodeFile(try file.canonicalPretty())
-    #expect(decoded.corners == corners && decoded.technology == PanelTechnology.oled)
-    var bad = try #require(file.objectValue)
-    bad["corners"] = .object(["topLeft": .object(["curve": .string("circular"), "radius": .number(5)])])
-    #expect(throws: NotchedError.self) { try PanelConstruction.decodeFile(try JSONValue.object(bad).canonicalPretty()) }
-  }
-
   @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
     let plain = try syntheticProfile()
     for v in ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"] {
@@ -1419,43 +1409,40 @@ extension RowMask {
   }
 }
 
-@Suite struct ObserverLayoutRuleTests {
-  private func resealed(_ profile: Profile, status: ProfileStatus) throws -> Profile {
-    var p = profile
-    p.status = status
-    p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
-    return try p.sealed()
-  }
+/// A profile written before 0.6.0 may hold a panel block whose subpixel layout a photo verified. No tool writes one
+/// now, and no status needs it, but such a profile still validates, reads, and reseals byte for byte.
+@Suite struct LegacyPanelLayoutTests {
+  static let photo = SHA256.hash(Array("synthetic photo".utf8)).prefixed
 
-  @Test func observerProfileAboveSeedNeedsVerifiedLayout() throws {
+  @Test func legacyPhotoPanelStillValidates() throws {
     let log = try ObserverRig.log(seed: 41, simulated: false)
-    let seed = try #require(try reduceObserverLogs([log]).profile)
-    let overclaimed = try resealed(seed, status: .measured)
-    let problems = try validateProfile(bytes: try overclaimed.fileBytes()).problems
-    #expect(problems.contains { $0.hasPrefix("observer-layout-unverified") }, "\(problems)")
-    let measured = try #require(try reduceObserverLogs([log], panel: SubpixelLayoutCapTests.verified).profile)
-    #expect(measured.status == .measured)
-    #expect(try validateProfile(bytes: try measured.fileBytes()).problems == [])
-    let unverifiedPanel = SubpixelLayoutCapTests.panel("rgb-stripe", verification: .none)
-    var weak = measured
-    weak.panel = unverifiedPanel
-    #expect(
-      try validateProfile(bytes: try weak.sealed().fileBytes()).problems.contains {
-        $0.hasPrefix("observer-layout-unverified")
-      })
-    // a photo-verified layout that is neither rgb-stripe nor bgr-stripe does not lift the rule either
-    for name in ["pentile", "uniform"] {
-      var other = measured
-      other.panel = SubpixelLayoutCapTests.panel(name, verification: .photo(digest: SubpixelLayoutCapTests.photo))
-      #expect(
-        try validateProfile(bytes: try other.sealed().fileBytes()).problems.contains {
-          $0.hasPrefix("observer-layout-unverified")
-        }, "\(name)")
+    var p = try #require(try reduceObserverLogs([log]).profile)
+    #expect(p.status == .measured && p.panel == nil)
+    p.panel = PanelConstruction(
+      technology: .lcd,
+      subpixelLayout: PanelSubpixelLayout(name: "rgb-stripe", verification: .photo(digest: Self.photo)))
+    // as 0.5.0 wrote it: a panel block puts the profile in the schema that allows one
+    p.schema = Profile.cutoutSchemaVersion
+    let legacy = try p.sealed()
+    #expect(legacy.schema == Profile.cutoutSchemaVersion)
+    let bytes = try legacy.fileBytes()
+    let photo = try #require(try JSONValue.parse(bytes)["panel"]?["subpixelLayout"])
+    #expect(photo["verification"] == .string("photo") && photo["photoDigest"] == .string(Self.photo))
+    let report = try validateProfile(bytes: bytes)
+    #expect(report.problems == [])
+    let read = try #require(report.profile)
+    #expect(read == legacy && read.panel?.subpixelLayout == legacy.panel?.subpixelLayout)
+    #expect(try read.fileBytes() == bytes)
+    #expect(try read.sealed().fileBytes() == bytes, "resealed byte for byte")
+    // whatever layout the old block names, and whether or not a photo checked it, the status needs none of it
+    for layout in [
+      PanelSubpixelLayout(name: "bgr-stripe", verification: .photo(digest: Self.photo)),
+      PanelSubpixelLayout(name: "pentile", verification: .photo(digest: Self.photo)),
+      PanelSubpixelLayout(name: "rgb-stripe", verification: .none),
+    ] {
+      var other = legacy
+      other.panel?.subpixelLayout = layout
+      #expect(try validateProfile(bytes: try other.sealed().fileBytes()).problems == [], "\(layout.name)")
     }
-    var bgr = measured
-    bgr.panel = SubpixelLayoutCapTests.panel("bgr-stripe", verification: .photo(digest: SubpixelLayoutCapTests.photo))
-    #expect(try validateProfile(bytes: try bgr.sealed().fileBytes()).problems == [])
-    let camera = try syntheticProfile(status: .measured)
-    #expect(try validateProfile(bytes: try camera.fileBytes()).problems == [])
   }
 }

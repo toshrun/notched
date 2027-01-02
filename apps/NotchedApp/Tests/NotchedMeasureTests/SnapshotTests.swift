@@ -297,9 +297,8 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
   /// the state's colour: capped, passed (the library's, as frame 08 draws Pass), failed.
   @Test @MainActor func aStateLineReadsAsOneStringInItsStatesColour() throws {
     let cap = cappedLine(
-      StatusCap(
-        reason: .subpixelLayoutUnverified, status: .seed, detail: "No photo verified the panel's subpixel layout."))
-    #expect(cap.text == "Capped at seed: subpixel-layout-unverified. No photo verified the panel's subpixel layout.")
+      StatusCap(reason: .simulatedObserver, status: .seed, detail: "the answers came from a simulated observer"))
+    #expect(cap.text == "Capped at seed: simulated-observer. the answers came from a simulated observer")
     #expect(cap.word == "Capped" && cap.colour == Look.capped)
     let pass = checkLine(passed: true, name: "blocks", detail: "eight blocks, each with its practice dot")
     #expect(pass.text == "Pass blocks: eight blocks, each with its practice dot")
