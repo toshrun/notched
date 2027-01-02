@@ -93,6 +93,14 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(close(shape.cutoutRect, CGRect(x: 664, y: 950, width: 184, height: 32)))
   }
 
+  @Test func aCoverageSizeBeyondTheLimitsIsEmptyNotAllocated() {
+    let shape = ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true)
+    for (w, h) in [(0, 10), (10, 0), (-1, 10), (10, -5), (16385, 10), (10, 16385), (Int.max, Int.max), (Int.max, 2)] {
+      #expect(shape.coverageAlpha(width: w, height: h).isEmpty, "\(w)x\(h)")
+    }
+    #expect(shape.coverageAlpha(width: 16, height: 16).count == 256)
+  }
+
   @Test func noReportedNotchIsNoCutoutAndEmptyGeometry() {
     let shape = ScreenShape(key: key, geometry: geometry, reportedNotch: nil, profiles: [], allowSeed: true)
     #expect(shape.cutout == .none && shape.trust == .systemReported)
@@ -254,6 +262,23 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
   @Test func aModelNobodyListsIsAnUnknownModel() {
     #expect(ScreenShape.model(identifier: "Nope1,1") == .unknownModel)
   }
+
+  /// A mode with a side not finite, below 1 or above `maximumRasterSide` is `unknownModel`, and nil through the
+  /// deprecated form, for a model that has a shape with a usable mode.
+  @Test(arguments: [
+    CGSize(width: Double.nan, height: 1964), CGSize(width: 3024, height: Double.infinity),
+    CGSize(width: 0, height: 1964),
+    CGSize(width: 3024, height: -1), CGSize(width: 16385, height: 1964), CGSize(width: 3024, height: -Double.infinity),
+  ])
+  func anUnusableModeIsAnUnknownModel(mode: CGSize) {
+    #expect(ScreenShape.model(identifier: "Mac17,2", mode: mode) == .unknownModel)
+    #expect(ScreenShape.model(identifier: "Mac17,2", mode: CGSize(width: 3024, height: 1964)).shape != nil)
+    #expect(ScreenShape.model(identifier: "Mac17,2", mode: CGSize(width: 16384, height: 1)).shape != nil)
+    #expect(legacy("Mac17,2", mode) == nil)
+  }
+
+  @available(*, deprecated)
+  private func legacy(_ id: String, _ mode: CGSize) -> ScreenShape? { ScreenShape.model(id, mode: mode) }
 
   /// A catalogued model with a stated kind and no profile is `noProfile`; one whose cut-out nobody recorded is
   /// `cutoutUnknown`; a model stated to have none is a shape, not a missing profile.

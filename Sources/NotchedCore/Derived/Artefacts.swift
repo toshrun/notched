@@ -41,6 +41,9 @@ public struct CoverageRaster: Equatable, Sendable {
   }
 }
 
+/// The largest width or height, in pixels, of a raster the library or the command line allocates.
+public let maximumRasterSide = 16384
+
 /// The framebuffer of `mode` as a coverage raster: the contour's exact area at every pixel, and where the profile
 /// lists measured coverage, the listed value in place of the contour's at that panel pixel. In a mode other than the
 /// panel's own size, macOS resamples the framebuffer onto the panel, so a framebuffer pixel's value is the share of

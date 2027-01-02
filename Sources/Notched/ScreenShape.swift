@@ -198,6 +198,10 @@ public struct ScreenShape: Sendable, Equatable {
   /// models, panels, and documentary expected kinds, never geometry; it supplies only a model's stated absence of a
   /// cut-out.
   ///
+  /// A `mode` with a width or height that is not finite, below 1, or above `maximumRasterSide` (16384) is unusable and
+  /// gives `unknownModel` whatever the identifier, so no size reaches the geometry. The deprecated
+  /// `model(_:mode:allowSeed:)` gives nil then.
+  ///
   /// Only published profiles are read, and a published seed answers whatever `allowSeed` says. `allowSeed` says whether
   /// seeds saved on a Mac count, and none is read here, so it does not change the answer.
   public static func model(
@@ -213,6 +217,7 @@ public struct ScreenShape: Sendable, Equatable {
     identifier id: String, mode: CGSize?, allowSeed: Bool, published: [Profile], catalogue: ModelCatalogue?,
     preferred: Set<String> = PreferredProfiles.published
   ) -> ModelAnswer {
+    guard mode.map(isUsableMode) ?? true else { return .unknownModel }
     let ofModel = published.filter { $0.key.modelIdentifier == id }
     let digests = Set(published.map(\.digest))
     let usable = ofModel.filter { SeedsFolder.mayGiveOutline($0, allowSeed: allowSeed, published: digests) }
@@ -263,9 +268,17 @@ public struct ScreenShape: Sendable, Equatable {
     return shape.cutout == .none && shape.profileID != nil ? nil : shape
   }
 
+  /// Whether both sides of `mode` are finite and within 1...`maximumRasterSide`.
+  private static func isUsableMode(_ mode: CGSize) -> Bool {
+    let sides = 1.0...Double(maximumRasterSide)
+    return sides.contains(Double(mode.width)) && sides.contains(Double(mode.height))
+  }
+
   private static func modelGeometry(panelWidth: Int, panelHeight: Int, mode: CGSize?) -> DisplayGeometry {
-    let width = mode.map { Int($0.width.rounded()) } ?? panelWidth
-    let height = mode.map { Int($0.height.rounded()) } ?? panelHeight
+    // an unusable mode never gets here from `answer`; the panel's own size keeps `Int(_:)` from trapping regardless
+    let usable = mode.flatMap { isUsableMode($0) ? $0 : nil }
+    let width = usable.map { Int($0.width.rounded()) } ?? panelWidth
+    let height = usable.map { Int($0.height.rounded()) } ?? panelHeight
     return DisplayGeometry(
       panelWidth: panelWidth, panelHeight: panelHeight, framebufferWidth: width, framebufferHeight: height,
       pointWidth: Double(width) / 2, pointHeight: Double(height) / 2)
@@ -392,9 +405,10 @@ public struct ScreenShape: Sendable, Equatable {
   }
 
   /// The share of each pixel of a screenshot of the whole screen at `width` × `height` pixels that the cut-out hides,
-  /// as 8-bit alpha (255 = hidden), row-major from the top-left. All zero with no cut-out.
+  /// as 8-bit alpha (255 = hidden), row-major from the top-left. All zero with no cut-out. Empty for a side below 1 or
+  /// above `maximumRasterSide` (16384), so no size allocates more than that square.
   public func coverageAlpha(width: Int, height: Int) -> [UInt8] {
-    guard width > 0, height > 0 else { return [] }
+    guard (1...maximumRasterSide).contains(width), (1...maximumRasterSide).contains(height) else { return [] }
     var bytes = [UInt8](repeating: 0, count: width * height)
     switch outline {
     case nil: break

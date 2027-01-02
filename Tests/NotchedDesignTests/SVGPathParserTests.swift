@@ -77,4 +77,33 @@ import Testing
   func malformedPathsAreRefused(_ d: String) {
     #expect(throws: NotchedError.self) { try parseSVGPath(d) as [Loop<PanelPixels>] }
   }
+
+  /// The panel's reach on a 3024 by 1964 panel: 2 * (3024 + 1964).
+  static let reach = 9976.0
+
+  @Test(arguments: [
+    "M 1e17 0 L 1 1", "M0 0 L 0 -1e17", "M0 0 H 1e17", "M0 0 V -1e17", "m0 0 l 6000 0 l 6000 0",
+    "M0 0 C 1e17 0 0 0 1 1", "M0 0 A 1e17 1e17 0 0 0 500 500", "M0 0 A 500 20000 0 0 0 500 500",
+  ])
+  func aCoordinateOrRadiusBeyondTheReachIsRefusedNamingTheLimit(_ d: String) {
+    let error = #expect(throws: NotchedError.self) {
+      try parseSVGPath(d, reach: Self.reach) as [Loop<PanelPixels>]
+    }
+    #expect(error?.code == .usage)
+    #expect(error?.message.contains("limit is 9976.0 px") == true, "\(d)")
+  }
+
+  @Test func anArcOfRadius9000StillFlattensOnThePanel() throws {
+    let l: [Loop<PanelPixels>] = try parseSVGPath("M0 0 A 9000 9000 0 0 0 500 500 L 0 500 Z", reach: Self.reach)
+    #expect(l.count == 1 && l[0].count > 10)
+  }
+
+  @Test func anArcIsNeverFlattenedToMorePointsThanTheBound() throws {
+    for d in ["M0 0 A 1e12 1e12 0 1 0 500 500", "M0 0 A 1e300 1e300 0 1 0 500 500"] {
+      let l: [Loop<PanelPixels>] = try parseSVGPath(d)
+      #expect(l.allSatisfy { $0.count <= maximumArcPoints + 1 }, "\(d)")
+    }
+    let fine: [Loop<PanelPixels>] = try parseSVGPath("M0 0 A 9000 9000 0 1 0 500 500", tolerance: 1e-12)
+    #expect(fine[0].count <= maximumArcPoints + 1)
+  }
 }

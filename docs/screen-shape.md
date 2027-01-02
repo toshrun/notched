@@ -69,7 +69,7 @@ extension ScreenShape { public static func withSystemOutline(for screen: NSScree
 - The outline macOS reports is used only when an app asks: `ScreenShape.withSystemOutline(for:)` in `NotchedOutline` (decision 13). **It rests on private API.** `NSScreen.bezelPath` is not documented by Apple, may change or go away in any macOS release, and an app that links `NotchedOutline` carries the selector's name; whether App Review accepts that is not verified. `Notched` never uses it by default.
 - `trust` comes with every value, so a seed can never be shown as a measurement.
 - Points out, pixels only for screenshot calls. No typed pixel spaces in the surface.
-- No `NotchedError` in signatures. The call cannot fail. `model(identifier:)` returns a `ModelAnswer` that tells an unknown identifier (`.unknownModel`) from a catalogued model with no profile (`.noProfile`, or `.cutoutUnknown` when nobody has recorded its cut-out). `model(_:)` returns the shape or `nil` and is deprecated.
+- No `NotchedError` in signatures. The call cannot fail. `model(identifier:)` returns a `ModelAnswer` that tells an unknown identifier (`.unknownModel`) from a catalogued model with no profile (`.noProfile`, or `.cutoutUnknown` when nobody has recorded its cut-out). `model(_:)` returns the shape or `nil` and is deprecated. A `mode` with a side not finite, below 1 or above 16384 (`maximumRasterSide`) is `.unknownModel` (nil for `model(_:)`); `coverage(for:)` gives a 1 × 1 image of nothing hidden for such a size.
 - Everything else (`Notch`, `DesignPath`, typed spaces, the fitting code) stays under the per-module products, with no stability promise (decision 8).
 
 ## Decisions

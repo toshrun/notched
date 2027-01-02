@@ -186,6 +186,21 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
+  /// A path coordinate or arc radius beyond the panel's reach ends the call with an error, not the server.
+  @Test func aHugePathCoordinateOrRadiusIsAUsageErrorAndTheServerLives() throws {
+    var s = try started()
+    for path in [
+      "M0 0 A 1e17 1e17 0 0 0 500 500 L 0 500 Z", "M0 0 A 1e12 1e12 0 1 0 500 500 Z", "M 1e17 0 L 0 500 Z",
+      "M0 0 L 100000 0 L 0 100 Z",
+    ] {
+      let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","svg_or_path":"\#(path)"}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(path)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(path)")
+      #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("limit is") == true, "\(path)")
+      #expect(try call(&s, #"{"jsonrpc":"2.0","id":5,"method":"ping"}"#)?["result"] == .object([:]), "\(path)")
+    }
+  }
+
   /// A region of huge values ends the call with an error, not the server.
   @Test(.enabled(if: Operations.canReadImages, "the region is read after the macOS check"))
   func aRegionOfHugeValuesIsAUsageErrorAndTheServerLives() throws {

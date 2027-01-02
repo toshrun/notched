@@ -422,7 +422,7 @@ public enum Operations {
   }
 
   /// The largest width or height of a framebuffer a raster output allocates, in px.
-  public static let maxRasterSide = 16384
+  public static let maxRasterSide = maximumRasterSide
 
   private static func requireRasterSize(_ mode: DisplayMode) throws {
     guard mode.width <= maxRasterSide, mode.height <= maxRasterSide else {
@@ -608,7 +608,9 @@ public enum Operations {
   ) throws -> JSONValue {
     guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
     let flatten = 0.01
-    let loops: [Loop<PanelPixels>] = try parseSVGPath(try svgPathData(in: shape), tolerance: flatten)
+    let loops: [Loop<PanelPixels>] = try parseSVGPath(
+      try svgPathData(in: shape), tolerance: flatten,
+      reach: maximumReach(of: Rect(x: 0, y: 0, width: Double(p.key.panelWidth), height: Double(p.key.panelHeight))))
     return try compare(p, loops: loops, tolerance: tolerance, space: space, geometry: g, flatteningTolerance: flatten)
   }
 
