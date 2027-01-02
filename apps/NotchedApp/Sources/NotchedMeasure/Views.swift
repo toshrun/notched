@@ -23,6 +23,8 @@ enum MeasureWindowTab: Hashable, CaseIterable {
 
 struct ContentView: View {
   @Bindable var model: AppModel
+  /// Reduce Motion as a picture sets it; nil follows the system.
+  var reduceMotion: Bool? = nil
 
   /// The tab showing, kept by the model so the window can size itself to it.
   private var tab: MeasureWindowTab { model.windowTab }
@@ -34,7 +36,7 @@ struct ContentView: View {
       MeasureTabBar(tab: $model.windowTab)
       switch tab {
       case .measure: MeasureTab(model: model)
-      case .report: ReportTab(model: model)
+      case .report: ReportTab(model: model, reduceMotion: reduceMotion)
       case .inspector: InspectorCard(model: model)
       }
     }

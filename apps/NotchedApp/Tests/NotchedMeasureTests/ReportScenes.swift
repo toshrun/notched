@@ -100,9 +100,10 @@ import Testing
     }
   }
 
-  /// The window's content on its tab, as high as it asks, drawn at 2x, without the system's title bar.
+  /// The window's content on its tab, as high as it asks, drawn at 2x, without the system's title bar. The Reducing
+  /// ring is drawn at rest, as under Reduce Motion, so its picture is the same each time.
   static func still(_ model: AppModel) throws -> CGImage {
-    let view = ContentView(model: model)
+    let view = ContentView(model: model, reduceMotion: model.reducingSelected ? true : nil)
     let height = NSHostingView(rootView: view).fittingSize.height.rounded(.up)
     return try #require(try render(view, size: CGSize(width: model.windowTab.width, height: height)).cgImage)
   }
