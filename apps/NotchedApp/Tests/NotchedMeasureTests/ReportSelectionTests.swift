@@ -166,6 +166,10 @@ struct ReportSelectionTests {
     #expect(model.reductionFailureLine == "19 December could not be reduced: line 1: bad trial line.")
     #expect(model.message == nil, "no alert opens")
     #expect(model.reducingSelection == nil && model.reduceBlocked == nil, "Reduce is on again")
+    let card = ReportCardState(model: model)
+    #expect(card.face == .notReducible)
+    #expect(card.buttons.first { $0.action == .exportLogs }?.works == true, "Export logs is on")
+    #expect(card.buttons.first { $0.action == .reduce }?.works == true, "Reduce is on again")
 
     try Data(Self.good).write(to: newer)
     model.reduceSelected()
