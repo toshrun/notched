@@ -13,6 +13,30 @@ import Testing
   static let macName = "MacBook Pro 14-inch"
   /// The drawings of the Report, by name.
   static let reportNames = ["report", "report-details", "report-failed", "report-reducing", "report-empty"]
+  /// The drawings of the Inspector, by name.
+  static let inspectorNames = ["inspector", "inspector-empty"]
+
+  /// A hand fit with the screen's corners, as the inspector drawing shows it: the bezel-path vector's notch, which has
+  /// shoulders, with round top corners of radius 76 px and square bottom ones.
+  static func handFitWithCorners() throws -> Profile {
+    let notch = try syntheticProfile("vectors/schema-0.6/profile-bezel-path-mac17-2.json")
+    return try Profile(
+      id: "hand-fit", key: notch.key, fingerprint: notch.fingerprint, contour: notch.contour, status: .seed,
+      scope: .device,
+      measurements: [Measurement(method: .handFit, version: "0.1.0", date: "2026-12-31", contributor: "made-up")],
+      cutout: .notch(),
+      panel: PanelConstruction(
+        corners: PanelCorners(
+          topLeft: .circular(radius: 76), topRight: .circular(radius: 76), bottomLeft: .square,
+          bottomRight: .square)))
+  }
+
+  /// `model` as the Inspector drawing `name` shows it.
+  static func show(inspector name: String, in model: AppModel) throws {
+    model.windowTab = .inspector
+    model.inspectFailure = nil
+    model.inspected = name == "inspector" ? try handFitWithCorners() : nil
+  }
 
   /// The reports the drawings show: one whose every check passed with nothing holding it, and one with failed checks.
   struct Reports {

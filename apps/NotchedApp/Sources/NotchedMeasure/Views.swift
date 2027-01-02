@@ -35,7 +35,7 @@ struct ContentView: View {
       switch tab {
       case .measure: MeasureTab(model: model)
       case .report: ReportTab(model: model)
-      case .inspector: InspectorTab(model: model)
+      case .inspector: InspectorCard(model: model)
       }
     }
     .padding(NotchCard.padding)
@@ -432,46 +432,6 @@ func checkWord(_ passed: Bool) -> String { passed ? "Pass" : "Fail" }
 /// What follows a check's state word in its line.
 func checkRest(name: String, detail: String) -> String { " \(name): \(detail)" }
 
-/// What a button of the Inspector does.
-enum InspectorAction: Equatable, Sendable {
-  case open
-}
-
-struct InspectorTab: View {
-  @Bindable var model: AppModel
-
-  var body: some View {
-    // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
-    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-      HStack {
-        Spacer(minLength: 0)
-        CardKeyButton(
-          button: CardButton(ButtonName.openProfile.title, key: nil, primary: true, action: InspectorAction.open),
-          keysLive: true, help: ButtonName.openProfile.help
-        ) { _ in model.inspect() }
-      }
-      if let failure = model.inspectFailure { Text(failure).foregroundStyle(Look.failed) }
-      if let p = model.inspected {
-        let shape = ProfileShape(profile: p)
-        Well(aspect: shape.aspect) { shape }
-        // the lines 8 pt apart, the three under the id in the secondary text colour, as frame 09 sets them
-        VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-          Text("\(p.id)").bold()
-          Text(
-            "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
-          ).foregroundStyle(Look.secondary)
-          Text(
-            "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
-          ).foregroundStyle(Look.secondary)
-          Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
-            .foregroundStyle(Look.secondary)
-        }
-      }
-      Spacer()
-    }
-  }
-}
-
 /// The kind of cut-out a report is of: the profile's, and when a failed blocking check left no profile, the kind of the
 /// segments its estimates lie on.
 func reportKind(_ report: ObserverReport) -> CutoutKind {
@@ -503,25 +463,6 @@ struct EstimateView: View {
 
   var body: some View {
     if let aspect = plot.aspect { AspectFit(aspect: aspect, heights: Look.wellHeight) { plot } }
-  }
-}
-
-/// A drawing in its well, as frame 08 draws the report's estimate and frame 09 the inspector's outline: the library's
-/// faint raised fill with an even one-point rim of its window line, rounded as a card, and `content` inside at
-/// `aspect`, width over height, so the well is as tall as the drawing asks, within `Look.wellHeight`, and leaves no
-/// empty band under it. With no aspect, nothing to draw, there is no well.
-struct Well<Content: View>: View {
-  let aspect: Double?
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    let shape = RoundedRectangle(cornerRadius: RiggingNotched.Radius.card, style: .continuous)
-    if let aspect {
-      AspectFit(aspect: aspect, heights: Look.wellHeight) { content }
-        .padding(RiggingNotched.Space.s5)
-        .background(shape.fill(Look.wellFill))
-        .overlay(shape.strokeBorder(Look.wellRim, lineWidth: 1))
-    }
   }
 }
 
@@ -611,47 +552,6 @@ extension EstimatePlot.Mark {
     self.init(
       point: e.point.point, normal: e.point.normal, offset: e.offset, lower: e.lower, upper: e.upper,
       vernier: e.point.task == .vernier)
-  }
-}
-
-/// A profile's outline as a line, as the approved inspector frame draws it.
-struct ProfileShape: View {
-  let profile: Profile
-
-  /// The view's width over its height at which the outline fills it, as `Fit` frames it.
-  var aspect: Double? { Fit.aspect(of: profile.polygon) }
-
-  var body: some View {
-    Canvas { ctx, size in
-      guard let path = Self.outline(of: profile, in: size) else { return }
-      ctx.stroke(path, with: .color(Look.outline), lineWidth: 2)
-    }
-  }
-
-  /// The outline in a view of `size`. The contour of a cut-out on the top edge runs along that edge and back to its
-  /// start; the outline is the rest of it, open, from one end on the edge to the other, so no line is drawn along the
-  /// screen's edge. Any other contour is closed.
-  nonisolated static func outline(of profile: Profile, in size: CGSize) -> Path? {
-    let polygon = profile.polygon
-    guard let fit = Fit(polygon, size: size) else { return nil }
-    var path = Path()
-    let onEdge = polygon.map { $0.y <= 0 }
-    // the last point on the edge before the contour leaves it
-    let start = polygon.indices.first { onEdge[$0] && !onEdge[($0 + 1) % polygon.count] }
-    guard profile.resolvedCutout.attachment == .topEdge, let start else {
-      path.addLines(polygon.map(fit.point))
-      path.closeSubpath()
-      return path
-    }
-    var run = [polygon[start]]
-    for step in 1...polygon.count {
-      let i = (start + step) % polygon.count
-      run.append(polygon[i])
-      // back on the edge: the outline's other end
-      if onEdge[i] { break }
-    }
-    path.addLines(run.map(fit.point))
-    return path
   }
 }
 

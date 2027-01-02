@@ -370,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       seeds: seeds, handle: { contributorHandle(remembering: handle, modelIdentifier: $0) },
       published: BundledProfiles.all)
     let presenter = presenter
-    let measure = MeasureStep()
+    let measure = MeasureStep(macName: BundledCatalogue.catalogue?.model(hardwareModel())?.name)
     let router = assemble(
       controller: controller, startMeasure: { [weak measure] in measure?.show(resume: $0) },
       readHome: { HomeState.read(seeds: seeds) },

@@ -138,9 +138,6 @@ private struct RGBA {
           if reduced { #expect(parts.keys.contains(.dot("Centre")), "the report's rows are drawn") }
         }
 
-        // TODO(#146 commit 6): today's Inspector draws its outline in the stage's outline violet, the accent's value;
-        // its card draws the outline by part, and this check then covers it too
-        guard tab != .inspector else { continue }
         // every accent pixel lies in the one violet button; a value row's dot is its part's colour, beside its word
         let button = parts[.primaryButton]?.insetBy(dx: -1, dy: -1)
         let dots = parts.compactMap { part, frame -> CGRect? in

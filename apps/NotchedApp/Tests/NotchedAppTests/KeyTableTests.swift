@@ -209,6 +209,35 @@ private func buttonCard<A>(
   }
   out += measureCards()
   out += reportCards()
+  out += inspectorCards()
+  return out
+}
+
+/// The Inspector's card with no profile and with one open (#146): Open, the violet button, on Return.
+@MainActor private func inspectorCards() -> [CardKeys] {
+  var out: [CardKeys] = []
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("inspector-keys-\(UUID().uuidString)")
+  defer { try? FileManager.default.removeItem(at: dir) }
+  Storage.$rootOverride.withValue(dir) {
+    let model = AppModel(readDisplay: { nil }, notifications: NotificationCenter())
+    defer { model.close() }
+    @MainActor func add(_ name: String) {
+      let card = InspectorCardState(model: model)
+      out.append(
+        buttonCard(
+          "inspector, \(name)", card.buttons, returnDoes: card.action(isReturn: true, characters: nil),
+          keyDoes: { card.action(isReturn: false, characters: $0) }))
+    }
+    add("empty")
+    model.inspected = try? Profile(
+      id: "s",
+      key: ProfileKey(
+        modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1, displayProduct: 1),
+      fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: [ContourVertex(x: 0, y: 0, sigma: nil), ContourVertex(x: 10, y: 0, sigma: nil)], status: .seed,
+      scope: .device)
+    add("a profile")
+  }
   return out
 }
 
@@ -341,6 +370,7 @@ private func buttonCard<A>(
     let cards = everyCard()
     #expect(cards.count > 30)
     #expect(cards.filter { $0.name.hasPrefix("report, ") }.count == 5, "the Report's five faces")
+    #expect(cards.filter { $0.name.hasPrefix("inspector, ") }.map(\.filled.count) == [1, 1], "Open on each")
     // the meanings each letter has outside the places the table gives it, across the app
     var elsewhere: [String: Set<String>] = [:]
     for card in cards {

@@ -68,12 +68,9 @@ enum Look {
   static let estimateDot = 5.0
   /// A vernier point's bar and dot in an estimate.
   static let vernier = D.stateRunning
-  /// The well of the report's estimate and of the inspector's outline, as frames 08 and 09 draw it: the faint white fill
-  /// frame 08 draws under the estimate, as frame 01 draws it under a field, which the field takes from the library's
-  /// raised surface.
+  /// A box inside a card, such as the Measure card's Details and the report's Details lines: the faint white fill frame
+  /// 01 draws under a field, which the field takes from the library's raised surface.
   static let wellFill = D.surfaceRaised
-  /// The well's even one-point rim: the library's window line, as the field's.
-  static let wellRim = D.lineWindow
   /// The shortest and the tallest a drawing in a well is: between them its height follows the drawing's aspect, so a
   /// wide contour or outline leaves no empty band under it and a tall one takes no more than the 220 pt the estimate's
   /// plot once always took; at 64 pt a flat contour's corners and bars still read.
@@ -104,6 +101,8 @@ enum Look {
   /// An outline's line, 3 pt as the step cards' previews draw theirs, and an interval's bar across it.
   static let outlineLine = 3.0
   static let barLine = 2.0
+  /// The Inspector's rows beside the outline, 28 pt apart as the drawing sets them, so five fill the outline's height.
+  static let inspectorRowPitch = 28.0
   /// The tallest the box of Details' lines grows before it scrolls (146.1).
   static let detailsBoxHeight = 280.0
 }

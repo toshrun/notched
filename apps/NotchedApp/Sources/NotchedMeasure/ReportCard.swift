@@ -329,7 +329,7 @@ struct ReportCard: View {
 
   @ViewBuilder private func report(_ state: ReportCardState, _ digest: ReportDigest) -> some View {
     if !model.reportDetailsOpen, let outline = state.outline { PartOutline(drawing: outline) }
-    ForEach(state.rows, id: \.label) { valueRow($0) }
+    ForEach(state.rows, id: \.label) { PartValueRow(label: $0.label, part: $0.part, value: $0.value, bound: $0.bound) }
     if model.reportDetailsOpen {
       ReportDetailsBody(
         digest: digest, logs: model.selectedLogs, exportedPath: model.exportedPath, commandHovered: commandHovered)
@@ -358,15 +358,23 @@ struct ReportCard: View {
     }
     .background { KeyPress(key: "⇥") { model.reportDetailsOpen.toggle() } }
   }
+}
 
-  /// A value: its part's dot and label at the left, the value and its bound at the right.
-  private func valueRow(_ row: ValueRow) -> some View {
+/// A value of the Report's or the Inspector's card: its part's dot and label at the left, the value and its bound, if
+/// any, at the right.
+struct PartValueRow: View {
+  let label: String
+  let part: PartColour
+  let value: String
+  var bound: String? = nil
+
+  var body: some View {
     HStack(spacing: RiggingNotched.Space.s2) {
-      Circle().fill(row.part.colour).frame(width: Look.stateDot, height: Look.stateDot).windowPart(.dot(row.label))
-      Text(row.label).partText(.rowLabel)
+      Circle().fill(part.colour).frame(width: Look.stateDot, height: Look.stateDot).windowPart(.dot(label))
+      Text(label).partText(.rowLabel)
       Spacer(minLength: RiggingNotched.Space.s3)
-      Text(row.value).partText(.rowValue).monospacedDigit()
-      Text(row.bound).partText(.note).monospacedDigit()
+      Text(value).partText(.rowValue).monospacedDigit()
+      if let bound { Text(bound).partText(.note).monospacedDigit() }
     }
     .accessibilityElement(children: .combine)
   }

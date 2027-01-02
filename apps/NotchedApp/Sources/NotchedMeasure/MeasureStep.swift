@@ -81,6 +81,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Called once the window is gone for the notch fit (`fitNotch()`), in place of `onLeave`: the app runs the fit, and
   /// opens the step again when the fit is left.
   public var onFitNotch: @MainActor () -> Void = {}
+  private let macName: String?
   private let defaults: UserDefaults
   private let notifications: NotificationCenter
   private var window: NSWindow?
@@ -91,9 +92,13 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   private var keyObserver: NSObjectProtocol?
 
   /// - Parameters:
+  ///   - macName: this Mac's name in the catalogue, which the Report and the Inspector name it by (146.13); nil when
+  ///     the catalogue does not list it.
   ///   - defaults: where the step keeps its settings between launches.
   ///   - notifications: the centre the step's model listens on for display changes; `.default` in the app.
-  public init(defaults: UserDefaults = .standard, notifications: NotificationCenter = .default) {
+  public init(macName: String? = nil, defaults: UserDefaults = .standard, notifications: NotificationCenter = .default)
+  {
+    self.macName = macName
     self.defaults = defaults
     self.notifications = notifications
   }
@@ -113,6 +118,7 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     Self.applyAppearance()
     MeasureSettings.carryOver(from: MeasureSettings.oldDomain, into: defaults)
     let model = AppModel(defaults: defaults, notifications: notifications)
+    model.macName = macName
     model.onFitNotch = { [weak self] in self?.fitNotch() }
     self.model = model
     let host = SizedHostingController(rootView: ContentView(model: model))

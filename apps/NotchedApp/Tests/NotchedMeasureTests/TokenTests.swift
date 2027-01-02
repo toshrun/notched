@@ -180,8 +180,8 @@ struct TokenTests {
   }
 
   /// The views name the buttons from the name table, so a title cannot drift from it: no source outside Look.swift
-  /// writes a table title as a literal, and the views (Views.swift, MeasureCard.swift and ReportCard.swift) use every
-  /// name.
+  /// writes a table title as a literal, and the views (Views.swift, MeasureCard.swift, ReportCard.swift and
+  /// InspectorCard.swift) use every name.
   @Test func theViewsNameTheButtonsFromTheTable() throws {
     let sources = try Self.sources()
     for (name, text) in sources where !name.hasSuffix("/Look.swift") {
@@ -190,9 +190,10 @@ struct TokenTests {
       }
     }
     let views = sources.filter {
-      ["/Views.swift", "/MeasureCard.swift", "/ReportCard.swift"].contains(where: $0.name.hasSuffix)
+      ["/Views.swift", "/MeasureCard.swift", "/ReportCard.swift", "/InspectorCard.swift"].contains(
+        where: $0.name.hasSuffix)
     }
-    #expect(views.count == 3)
+    #expect(views.count == 4)
     let text = views.map(\.text).joined()
     for button in ButtonName.allCases {
       #expect(text.contains(".\(button)"), "the views do not use .\(button)")
@@ -209,10 +210,12 @@ struct TokenTests {
     let report = try #require(sources.first { $0.name.hasSuffix("/ReportCard.swift") }?.text)
     #expect(report.contains("help: ReportCardState.help(button.action)"), "the Report's buttons pass theirs")
     #expect(ReportCardState.help(.save) == "Export profile" && ReportCardState.help(.reduce) == "Reduce selected")
+    let inspector = try #require(sources.first { $0.name.hasSuffix("/InspectorCard.swift") }?.text)
+    #expect(inspector.contains("help: ButtonName.openProfile.help"), "the Inspector's Open says it opens a profile")
   }
 
-  /// The Details row tells VoiceOver whether it is expanded or collapsed and keeps its label: the Report draws it with
-  /// the fit's `Disclosure`, which says so. A hosted SwiftUI window shows its views to no accessibility reader in a
+  /// The Details row tells VoiceOver whether it is expanded or collapsed and keeps its label: the Report and the
+  /// Inspector draw it with the fit's `Disclosure`, which says so. A hosted SwiftUI window shows its views to no accessibility reader in a
   /// test, so this reads the sources, as `theCardButtonsGiveTheirHelp` does.
   @Test func theDetailsRowNamesItsState() throws {
     let parts = try String(
@@ -226,6 +229,8 @@ struct TokenTests {
     #expect(disclosure.contains(".accessibilityLabel(title)"), "the row keeps its label")
     let report = try #require(try Self.sources().first { $0.name.hasSuffix("/ReportCard.swift") }?.text)
     #expect(report.contains(#"Disclosure(title: "Details""#), "the Report's row is Details, drawn by Disclosure")
+    let inspector = try #require(try Self.sources().first { $0.name.hasSuffix("/InspectorCard.swift") }?.text)
+    #expect(inspector.contains(#"Disclosure(title: "Details""#), "the Inspector's row is Details, drawn by Disclosure")
   }
 
   /// No line of Measure says the panel's layout is not confirmed (#258): the stripe order is a line of Details, and no

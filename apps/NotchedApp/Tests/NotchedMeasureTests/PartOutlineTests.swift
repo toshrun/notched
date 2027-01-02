@@ -26,6 +26,14 @@ import Testing
     #expect(below.allSatisfy { drawn.contains("\($0.x) \($0.y)") }, "every vertex below the screen's edge is drawn")
   }
 
+  /// A hole's outline is all in the notch's yellow and closed: every edge is drawn, the last back to the first.
+  @Test func aHolesOutlineIsYellowAndClosed() throws {
+    let hole = OutlineDrawing(profile: try syntheticProfile("vectors/schema-0.4/profile-synthetic-hole.json"))
+    let runs = hole.runs()
+    #expect(Set(runs.map(\.part)) == [.notch])
+    #expect(runs.reduce(0) { $0 + $1.points.count - 1 } == hole.polygon.count, "every edge, the closing one too")
+  }
+
   /// A contour that does not segment into parts is drawn all in the notch's yellow, as a hole is.
   @Test func anUnsegmentedContourIsAllYellow() throws {
     let profile = try syntheticProfile()
