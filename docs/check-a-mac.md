@@ -64,7 +64,7 @@ A real pair never gives zeros: the rectangle has square corners, and a hand fit 
 | Tool | Gives | Effort |
 |---|---|---|
 | NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build of Notched ([`checking.md`](checking.md#build-notched)); R starts over, and Esc or the x at a card's top right asks before leaving; ⌘Q quits ([controls](checking.md#see-the-outline)) |
-| Notched Measure | A `measured` profile with 95% bounds | One session of about 90 minutes in a dark room, plus one close-up photo of the subpixels ([`measuring.md`](measuring.md)) |
+| Notched Measure | A `measured` profile with 95% bounds | One session of about 90 minutes in a dark room ([`measuring.md`](measuring.md)) |
 
 NotchHalo, in [`Examples/`](../Examples), draws a ring round the notch from a profile or seed, so a misfit shows: a hidden dot means the outline is too small there, a gap means too big. [`checking.md`](checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to the ring. [`contributing-profiles.md`](contributing-profiles.md) sends the result.
 
@@ -84,4 +84,4 @@ Every result carries its status, and a seed stays a seed through every operation
 
 **Why not use the rectangle macOS reports?** A mask drawn from it blacks out pixels the panel shows and misses the corners' shape, which shows in screenshots, recordings, and designs close to the notch.
 
-**Does measuring need a camera?** No camera session. Notched Measure uses the panel and the observer's eye. Reaching `measured` needs one close-up photo of the panel's subpixels, through a magnifier or macro lens.
+**Does measuring need a camera?** No camera session. Notched Measure uses the panel and the observer's eye. A finished session that passes its checks is `measured`, with nothing else to send: the stated error allows for the panel's stripe order.

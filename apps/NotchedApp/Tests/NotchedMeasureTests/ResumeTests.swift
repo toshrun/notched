@@ -202,7 +202,8 @@ struct MeasureStepTests {
       var left = 0
       step.onLeave = { left += 1 }
       step.show()
-      let window = try #require(NSApp.windows.first { $0.title == "Notched Measure" })
+      // the step's own window: another test's step may show one of the same title meanwhile
+      let window = try #require(NSApp.windows.first { $0.delegate === step })
       #expect(window.delegate?.windowShouldClose?(window) == false, "the window goes through the step, not by itself")
       #expect(!step.isShowing && left == 1)
     }

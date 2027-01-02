@@ -1,5 +1,4 @@
-// Where the app keeps its work: Application Support/Notched Measure, with seed profiles, session trial logs, and the
-// panel descriptions that say whether a photo verified a display's subpixel layout.
+// Where the app keeps its work: Application Support/Notched Measure, with seed profiles and session trial logs.
 // Logs are appended after every trial, so an interrupted session keeps every answer given, and an answer that cannot
 // be written stops the session (SessionLog).
 import Foundation
@@ -22,14 +21,13 @@ enum Storage {
     return SeedsFolder.url(applicationSupport: support)
   }
   static var sessions: URL { root.appendingPathComponent("sessions", isDirectory: true) }
-  static var panels: URL { root.appendingPathComponent("panels", isDirectory: true) }
 
   static func ensure() throws {
     if rootOverride == nil {
       let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       _ = try? SeedsFolder.migrate(applicationSupport: support)
     }
-    for d in [seeds, sessions, panels] {
+    for d in [seeds, sessions] {
       try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
     }
   }
@@ -38,28 +36,6 @@ enum Storage {
   /// no cut-out has none, and the notch's is named.
   static func seedURL(_ key: ProfileKey, kind: CutoutKind = .notch) -> URL {
     seeds.appendingPathComponent(seedFileName(key, kind: kind) ?? seedFileName(key, kind: .notch)!)
-  }
-
-  /// The panel description file for a display.
-  static func panelURL(_ key: ProfileKey) -> URL {
-    panels.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json")
-  }
-
-  /// Saves a panel description for a display after decoding it; a file that does not decode is refused and nothing is
-  /// written. Returns what it decoded.
-  @discardableResult
-  static func savePanel(_ bytes: [UInt8], key: ProfileKey) throws -> PanelConstruction {
-    let panel = try PanelConstruction.decodeFile(bytes)
-    try ensure()
-    try Data(bytes).write(to: panelURL(key), options: .atomic)
-    return panel
-  }
-
-  /// The saved panel description for a display; nil when there is none. A saved file that no longer decodes throws its
-  /// `.file` error, so a caller can say so instead of reporting that no layout is stated.
-  static func loadPanel(_ key: ProfileKey) throws -> PanelConstruction? {
-    guard let data = FileManager.default.contents(atPath: panelURL(key).path) else { return nil }
-    return try PanelConstruction.decodeFile([UInt8](data))
   }
 
   /// Saves the seed to the file of `kind`, the notch's by default, keeping the one it replaces as
@@ -205,13 +181,13 @@ enum Storage {
   }
 
   /// What a display that reports no notch lacks for the chosen kind, or nil when it has nothing to lack: only a notch
-  /// seed needs a reported notch. With a hole seed saved the Seed picker is shown and names the way out; without
+  /// seed needs a reported notch. With a hole seed saved the Outline row under Details offers Hole, and the message names it; without
   /// one, the hole seed's file `holeFile` is named.
   static func noNotchProblem(chosen: CutoutKind, available: [CutoutKind], holeFile: String) -> String? {
     guard chosen == .notch else { return nil }
     let head = "macOS reports no notch on the built-in display."
     if available.contains(.hole) {
-      return "\(head) A display with a hole is measured from a hole seed: choose it under Seed."
+      return "\(head) A display with a hole is measured from a hole seed: choose Hole in the Outline row under Details."
     }
     return
       "\(head) A display with a hole is measured from a hole seed, which is read from `\(holeFile)`; none is saved."
@@ -284,7 +260,7 @@ enum Storage {
     return text.hasPrefix("trial log ") ? String(text.dropFirst("trial log ".count)) : text
   }
 
-  /// What the Session section offers from `log`, the newest unfinished one, for a session that would start as `fit`
+  /// What the Measure card offers from `log`, the newest unfinished one, for a session that would start as `fit`
   /// describes: Carry on when the log fits and no other copy of the app writes to it, else the reason it does not.
   static func carryOn(_ log: UnfinishedLog?, fit: SessionFit) -> CarryOn {
     switch log {
@@ -298,17 +274,20 @@ enum Storage {
     }
   }
 
-  /// The line under the Session section's text: where the offered session stopped, or why the newest unfinished one
-  /// cannot carry on; nil when there is none.
+  /// The Measure card's line for an unfinished session: where the offered one stopped, or why the newest one cannot
+  /// carry on; nil when there is none. It names the session by the day it started, never by its file.
   static func carryOnLine(_ carryOn: CarryOn) -> String? {
     switch carryOn {
     case .none: nil
     case .offered(let url, let block, let blocks, let answers, let total):
-      "Session \(sessionName(url)) stopped in block \(block) of \(blocks), after \(counted(answers)) of "
+      "The session of \(sessionDay(url)) stopped in block \(block) of \(blocks), after \(counted(answers)) of "
         + "\(counted(total)) answers."
-    case .notOffered(let url, let reason): "Session \(sessionName(url)) cannot continue: \(reason)."
+    case .notOffered(let url, let reason): "The session of \(sessionDay(url)) cannot continue: \(reason)."
     }
   }
+
+  /// The day the session logged at `url` started, YYYY-MM-DD, or its name when the name holds no day.
+  private static func sessionDay(_ url: URL) -> String { logDate(url) ?? sessionName(url) }
 
   /// The message when the session at `url` could not carry on: why, that its answers are untouched, and one next
   /// step: close the other copy when one writes to it, else start a new session.
@@ -361,7 +340,7 @@ enum UnfinishedLog: Sendable {
   case unfinished(url: URL, run: ObserverRun)
 }
 
-/// What the Session section offers besides Start a session.
+/// What the Measure card offers besides Start.
 enum CarryOn: Equatable {
   /// No unfinished log of the chosen seed kind.
   case none
@@ -449,6 +428,9 @@ protocol LineSink: AnyObject {
   var url: URL { get }
   /// Writes `bytes` after the last line written, or throws and leaves the file as it was before the call.
   func append(_ bytes: [UInt8]) throws(WriteFailure)
+  /// Replaces every line of the file with `first`, under the lock the sink holds; throws when the lock is gone or the
+  /// write fails.
+  func restart(with first: [UInt8]) throws(WriteFailure)
 }
 
 /// A log file written a whole line at a time. Each line is written and synced to disk before `append` returns; a line
@@ -549,6 +531,13 @@ final class LogWriter: LineSink {
   func cut(to length: Int) throws(WriteFailure) {
     guard ftruncate(lock, off_t(length)) == 0, fsync(lock) == 0 else { throw Self.failure(url, errno: errno) }
     committed = UInt64(length)
+  }
+
+  /// Cuts the file to nothing and writes `first` as its only line, through the descriptor that holds the lock; once the
+  /// lock is released, the cut fails and nothing changes.
+  func restart(with first: [UInt8]) throws(WriteFailure) {
+    try cut(to: 0)
+    try append(first)
   }
 
   /// The failure an `open` or another call on `url` gave as `errno`: another writer's lock as `inUseReason`.

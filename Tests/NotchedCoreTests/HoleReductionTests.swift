@@ -142,6 +142,39 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
     #expect(abs(top.y - expected) < 0.1, "the bump's peak at the seam is \(top.y), expected \(expected)")
   }
 
+  /// The stripe order allowance widens a hole's bounds as a notch's: on the stadium's ends, whose normals at the far
+  /// left and right are horizontal, a vertex's sigma grows by the allowance over 1.96 for each 1.96 sigma of its
+  /// points' own, while on the middle of its top and bottom straights, whose normals are vertical, it stays. The
+  /// contour runs where it did.
+  @Test func stripeOrderAllowanceWidensAHoleOnItsEndsOnly() throws {
+    let sigma = 0.05
+    let allowance = SubpixelLayout.stripeOrderAllowance
+    let start = HoleRig.outline(HoleRig.stadiumStart)
+    let e = try estimates(truth: HoleRig.stadiumTruth, start: HoleRig.stadiumStart, sigma: sigma)
+    let (with, _) = try measuredContour(
+      start: start, estimates: e, stripeOrderAllowance: allowance, panelWidth: 3024, panelHeight: 1964)
+    let (without, _) = try measuredContour(start: start, estimates: e, panelWidth: 3024, panelHeight: 1964)
+    #expect(with.map(\.point) == without.map(\.point))
+    // the growth over the vertex's own sigma: the allowance times its points' horizontal normal over 1.96 sigma,
+    // whatever the corner widening
+    let full = allowance / (1.96 * sigma)
+    func growth(_ i: Int) -> Double { ((with[i].sigma ?? 0) - (without[i].sigma ?? 0)) / (without[i].sigma ?? 1) }
+    let ends = [
+      with.indices.min { with[$0].x < with[$1].x }!, with.indices.max { with[$0].x < with[$1].x }!,
+    ]
+    for i in ends {
+      // the points beside the far end lie within one arc spacing of it, their normals within 0.2 rad of horizontal
+      #expect(growth(i) > 0.97 * full && growth(i) < full + 1e-9, "end vertex \(i): \(growth(i)) against \(full)")
+    }
+    let middles = [
+      with.indices.filter { with[$0].y < 70 }.min { abs(with[$0].x - 1512) < abs(with[$1].x - 1512) }!,
+      with.indices.filter { with[$0].y > 70 }.min { abs(with[$0].x - 1512) < abs(with[$1].x - 1512) }!,
+    ]
+    for i in middles {
+      #expect(abs((with[i].sigma ?? 0) - (without[i].sigma ?? 0)) < 1e-9, "straight vertex \(i) at y \(with[i].y)")
+    }
+  }
+
   /// Measured against the truth, per class, over three seeded sessions of each shape.
   @Test func simulatedHoleSessionsRecoverTheTruth() throws {
     for (name, truth) in [("circle", HoleRig.circleTruth), ("stadium", HoleRig.stadiumTruth)] {

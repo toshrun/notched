@@ -24,11 +24,11 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
   let centre = NotificationCenter()
   var leaves = 0
 
-  init(handle: String? = "tester") throws {
+  init() throws {
     _ = NSApplication.shared
     folder = try temporaryFolder()
     controller = AppController(
-      seeds: folder, handle: { handle }, showsWindows: false, reading: { _ in (nil, false) },
+      seeds: folder, handle: { _ in "tester" }, showsWindows: false, reading: { _ in (nil, false) },
       notifications: centre)
     controller.onLeave = { [unowned self] in leaves += 1 }
   }
@@ -85,14 +85,6 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     let confirm = try #require(FitSession.quitActions.first { $0.action == "Home" })
     fit.model.perform(fitKey(for: confirm))
     #expect(step.leaves == 1)
-    try step.expectNothingWritten()
-  }
-
-  @Test @MainActor func aDeclinedHandleLeavesBeforeTheFitOpens() throws {
-    let step = try Step(handle: nil)
-    step.controller.start(display: display())
-    #expect(step.leaves == 1)
-    #expect(step.controller.fit == nil)
     try step.expectNothingWritten()
   }
 
@@ -300,15 +292,15 @@ private func keyEvent(code: UInt16, characters: String) throws -> NSEvent {
     try step.expectNothingWritten()
   }
 
-  /// With no seed the person is not asked for a handle only to be sent home.
-  @Test @MainActor func screenCornersWithNoSeedDoesNotAskForAHandle() throws {
+  /// With no seed no handle is made only to be sent home.
+  @Test @MainActor func screenCornersWithNoSeedMakesNoHandle() throws {
     _ = NSApplication.shared
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     var asked = 0
     let controller = AppController(
       seeds: folder,
-      handle: {
+      handle: { _ in
         asked += 1
         return "tester"
       }, showsWindows: false, reading: { _ in (nil, false) }, notifications: NotificationCenter())

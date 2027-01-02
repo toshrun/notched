@@ -25,7 +25,7 @@ To run the `linux` job's steps, run the same `swift test -c release` and the thr
 docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release && swift run -c release notched release-assets --out release-assets && swift run -c release notched release-assets --check release-assets && (cd release-assets && sha256sum -c SHA256SUMS)'
 ```
 
-The blocks leave out the artifact uploads, the check that the tests left the `Notched` and `Notched Measure` folders absent (`Notched Measure` is where the app keeps its sessions, panel descriptions and camera targets, as the app of that name did), and the `lint` and `assets-compare` jobs.
+The blocks leave out the artifact uploads, the check that the tests left the `Notched` and `Notched Measure` folders absent (`Notched Measure` is where the app keeps its sessions and camera targets, as the app of that name did), and the `lint` and `assets-compare` jobs.
 
 After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, run `sh scripts/embed-profiles.sh`: the library carries a compiled-in copy, and `EmbeddedDataTests` fail when it differs from the files. Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit module's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The shared design library is vendored in `vendor/Rigging` (see `docs/design/rules.md`). The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read: with only the earlier variable set, the four tests skip without a message. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
@@ -79,7 +79,7 @@ Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS 
 
 [`docs/checking.md`](docs/checking.md#build-notched) owns the build command.
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes its seeds under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched writes its seeds under `~/Library/Application Support/Notched/seeds`, and makes a handle once from the Mac's model identifier, which it remembers; `--handle NAME` sets it. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchedApp/build/Notched.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 
@@ -105,14 +105,18 @@ Build the app signed (see [Signing the app](#signing-the-app)), open it, and pre
 
 | Check | How | Expected |
 | --- | --- | --- |
-| The app needs no permission | Open it with Screen Recording revoked | The Display section shows the model, panel, mode, reported notch, and colour profile, with no prompt |
-| A scaled mode is refused | Choose another size in System Settings > Displays | Without Check again, the Display section explains why; Run probe and Start a session are disabled |
+| Opens ready | With a saved fit and no Measure settings (`defaults delete com.iamramtin.notched handle`), open Measure | Checking with a turning ring, then Display ready and Hand fit, "About 90 minutes, in a dark room." and Start with its Return keycap; Return starts the session, whose log names a handle such as `mac17-2-k4f7`; the window is 640pt wide and as high as the card, 760pt on Report |
+| The app needs no permission | Open it with Screen Recording revoked | Details, then a click on Display, shows the model, panel, mode, reported notch, and colour profile, with no prompt |
+| A scaled mode is refused | Choose another size in System Settings > Displays | Without Check again, the card shows Checking, then Wrong size beside the title, its red sentence and Check again on Return; under Details the Display row's Settings opens Displays; Run probe is dimmed |
+| Fit notch | With no saved fit, open Measure and press Return | "Fit the notch first." with Start dimmed; Return opens the notch fit, and leaving it comes back to Measure |
+| Details and More | Open Details, press Change on Glass and on Observer, type `not a handle` and Return, then More and Backspace | Glossy turns to Nano-texture; the handle field refuses with a red reason and keeps the handle; More shows Import seed, Probe a file, Run probe and Show target, and Backspace goes back |
 | Probe | Run probe; read the explanation, press →; find the practice dot, press →; answer each question | The asked pixel blinks at the notch, at the top of the screen, with a steady violet line beside it, away from the notch; a seed is saved; the Measure tab names it |
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
 | Seed checked | Import a row-mask file with one row's edge moved 10 px | Refused, naming the row and side |
-| Session introduction | Start a session | A short start screen, then "Close one eye", then the ring, one screen each, Return to go on; before the first picture of each kind, a card describes it and its keys |
+| Session introduction | Press Start | A short start screen, then "Close one eye", then the ring, one screen each, Return to go on; before the first picture of each kind, a card describes it and its keys |
 | Reflection alignment works on this display | At the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
+| No reflection | At the ring of a new session, press N | The fixed-position screen shows; the log states nano-texture glass and the fixed position throughout; Details says Nano-texture |
 | The question during trials | During any trial; then press a key that does not answer it | One line near the bottom edge asks this trial's question and names its keys; the wrong key brightens it and names the right keys |
 | Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
@@ -123,14 +127,14 @@ Build the app signed (see [Signing the app](#signing-the-app)), open it, and pre
 | External display connected or removed | During a trial, connect an external display, make it main, then disconnect it | No card; the picture stays on the built-in display and the next answer is recorded |
 | Lid closed and opened | During a session with an external display connected, close the lid, then open it | PAUSED: NO BUILT-IN DISPLAY at once; after opening, the card waits with Return: carry on, and nothing else is drawn until Return |
 | Change during the probe or a camera target | Change the mode while the probe asks a question, then while a camera target shows; set it back and press Return | The card shows at once and only Esc works; once back, Return asks the same question again, or draws the same frame |
-| Change between blocks | Finish a block, change the mode, then set it back | First Probe a file and Run probe are dimmed with "Finish or stop the session to run a probe." under them; after the change, Continue is dimmed with the change and "Choose the default size in System Settings > Displays to carry on." under it, the Display section's problem line gives the probe's reason, and once back Continue is enabled again |
-| The Display section refreshes by itself | With no runner up, change the mode, then set it back | The Display section shows the new mode and the problem line, then the default mode, with no Check again |
+| Change between blocks | Finish a block, change the mode, then set it back | First "Continue with block 2." with the Between blocks tag, and Run probe dimmed under "Run probe is off until the session is finished."; after the change, Wrong size beside the title, its red sentence, Check again with its C keycap and Continue dimmed; once back, Display ready and Continue enabled again |
+| The display checks itself | With no runner up, change the mode, then set it back | The chip says Checking, then Wrong size with its sentence, then Checking and Display ready, with no Check again |
 | Answer not saved | During a session, `chmod a-w` the session's log in `~/Library/Application Support/Notched Measure/sessions`, answer a trial, then `chmod u+w` it and press Return | After the answer, ANSWER NOT SAVED names the log, the reason, and the answers already in it, with Return: try again and Q: stop here; Esc does nothing; after Return the trials carry on, and the log holds every answer once |
-| Continue after quit | Start a session, answer into block 3, press P then Q, quit the app and open it again, and open a second copy with `open -n`; in each, open Measure, then press Continue in the first copy, then in the second | Both home rows read "in progress" with Continue measuring, and both Session sections offer Continue beside Start a session, with "stopped in block 3 of 8, after N of M answers"; in the first, Continue shows PART 3 OF 8, "Close one eye" and the ring, and the next answer is the log's next line in the same file; the second says another copy of Notched is writing to the log, and no line is added by it |
+| Continue after quit | Start a session, answer into block 3, press P then Q, quit the app and open it again, and open a second copy with `open -n`; in each, open Measure, then press Continue in the first copy, then in the second | Both home rows read "in progress" with Continue measuring, and both Measure cards offer Start over and Continue, with "stopped in block 3 of 8, after N of M answers"; in the first, Continue shows PART 3 OF 8, "Close one eye" and the ring, and the next answer is the log's next line in the same file; the second says another copy of Notched is writing to the log, and no line is added by it |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
 | Report and export | Finish the session | The report shows the status, width, centre, and checks, with segment bounds and calibration under Details; Export profile writes a profile that `notched validate` accepts, and under the buttons the `notched contribute` command for it sits on its own line, the path in single quotes, with a Copy chip inside its right end while the pointer is over it, and under that a faint line names the folder it went to ("in", then the folder in italics) |
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |
-| Stripe layout | Photograph a white area of the panel through a macro lens or a magnifier, or ask the manufacturer | Vertical stripes, red, green, blue from left to right, each lit over most of its width; record any difference, since sessions assume this layout; write it in a panel description with the photo's digest, or the observer profile stays `seed` |
+| Stripe layout | Look at a white area of the panel through a magnifier or a macro lens; nothing is saved | Vertical stripes, red, green, blue from left to right, each lit over most of its width; sessions assume this layout, and the stated error allows only for the other stripe order, so note in the pull request a panel that is not vertical stripes, such as an OLED panel's PenTile or diamond layout |
 | Subpixel cuts light single colours | During a calibration trial, look at the virtual housing's edge through a magnifier | Across the stripes, whole stripes are dark on the housing's side and fully lit on the other; no stripe is dimmed |
 
 ### NotchFit in the Notched app
@@ -139,7 +143,7 @@ Build Notched signed (see [Signing the app](#signing-the-app)), open it, and pre
 
 | Check | How | Expected |
 | --- | --- | --- |
-| The app needs no permission | Open it with Screen Recording revoked | The outline opens over the notch with no prompt, after a handle is asked once |
+| The app needs no permission | Open it with Screen Recording revoked | The outline opens over the notch with no prompt, and no handle is asked |
 | Placement | Open it | A black apron round the notch, slack grey inside the outline, yellow dots, a yellow mark on each side, and a black card 600 pt wide with an even ring 10 pt under the apron |
 | The start | Open it with no seed | The card reads "Notch width" and the width in px; Save's Details name where it started: the published profile for this Mac by its id, else the outline macOS reports, else the box macOS reports |
 | Snug | Press ← or → | The dots touch the housing on both sides and no grey shows; one more ← hides them |
@@ -158,7 +162,7 @@ Build Notched signed (see [Signing the app](#signing-the-app)), open it, and pre
 | Nothing cut off | Look at every card, with More or Details open, and at the card Esc opens | The buttons are whole; with More and Details closed every card fits a 1280 × 800 pt screen without scrolling |
 | A second save keeps the first | Run it again and reach Save | The button reads Replace, above "Replaces the saved fit."; its one Return replaces the seed, and `<model>-<width>x<height>.previous.json` holds the earlier one |
 | The saved file | Without an outline start: `notched validate "<seed file>"` | `valid, status seed`; schema 0.3, method `hand-fit`, every vertex sigma null |
-| A session starts from it | Open the Measure step from the home screen | Its Seed section names the hand fit, and a session can start |
+| A session starts from it | Open the Measure step from the home screen | Its card shows the Hand fit chip, and Start works on Return |
 | A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, its filled button, which Return presses, and nothing is fitted |
 | Mode change during a fit | On each card, choose another size in System Settings > Displays, then the default size again | The fit hides and the scaled card says the fit is kept; at the default size the fit returns on the same card with the same values; nothing is saved |
 | Lid closed during a fit | On each card, close the lid with an external display attached, then open it | The fit waits with nothing saved and crashes nowhere; opening the lid returns on the same card |

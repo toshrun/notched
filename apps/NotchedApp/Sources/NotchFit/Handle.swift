@@ -1,48 +1,38 @@
-// The contributor's handle, asked once and remembered, as Notched Measure does.
-import AppKit
+// The contributor's handle, made once from the Mac's model identifier and remembered, as Measure keeps it.
 import Foundation
 import NotchFitCore
 
-enum HandleStore {
+/// Where the contributor's handle is kept between launches: the `handle` setting, which Measure reads too.
+struct HandleStore {
   static let key = "handle"
+  let defaults: UserDefaults
 
-  static var stored: String? {
-    UserDefaults.standard.string(forKey: key).flatMap { isValidHandle($0) ? $0 : nil }
+  init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+  /// The remembered handle when it is valid (`isValidHandle`); nil otherwise.
+  var stored: String? {
+    defaults.string(forKey: Self.key).flatMap { isValidHandle($0) ? $0 : nil }
   }
 
-  static func remember(_ handle: String) { UserDefaults.standard.set(handle, forKey: key) }
+  func remember(_ handle: String) { defaults.set(handle, forKey: Self.key) }
 
-  /// The remembered handle, or one the user types; nil when they decline.
-  @MainActor
-  static func resolve() -> String? {
+  /// The remembered handle, or one made from `modelIdentifier` (`madeHandle`) and remembered. Asks nothing.
+  func resolve(modelIdentifier: String?) -> String {
     if let stored { return stored }
-    let alert = NSAlert()
-    alert.messageText = "Contributor handle"
-    alert.informativeText =
-      "A hand fit records who made it: a handle, never a real name or email. Letters, digits, - and _. Asked once."
-    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-    field.placeholderString = "handle"
-    alert.accessoryView = field
-    alert.addButton(withTitle: "Continue")
-    alert.addButton(withTitle: "Cancel")
-    alert.window.initialFirstResponder = field
-    NSApp.activate(ignoringOtherApps: true)
-    while alert.runModal() == .alertFirstButtonReturn {
-      let typed = field.stringValue.trimmingCharacters(in: .whitespaces)
-      if isValidHandle(typed) {
-        remember(typed)
-        return typed
-      }
-      alert.informativeText = "That is not a handle. Use letters, digits, - and _, starting with a letter or digit."
-    }
-    return nil
+    var generator = SystemRandomNumberGenerator()
+    let made = madeHandle(modelIdentifier: modelIdentifier, using: &generator)
+    remember(made)
+    return made
   }
 }
 
-/// The handle a save records: `override` remembered first when it is a valid handle, then the remembered handle or one
-/// the person types; nil when they decline.
+/// The handle a save records: `override` remembered first when it is a valid handle, then the remembered handle, or
+/// one made from `modelIdentifier`, the fit display's, and remembered.
 @MainActor
-public func contributorHandle(remembering override: String?) -> String? {
-  if let override, isValidHandle(override) { HandleStore.remember(override) }
-  return HandleStore.resolve()
+public func contributorHandle(
+  remembering override: String?, modelIdentifier: String?, defaults: UserDefaults = .standard
+) -> String {
+  let store = HandleStore(defaults: defaults)
+  if let override, isValidHandle(override) { store.remember(override) }
+  return store.resolve(modelIdentifier: modelIdentifier)
 }

@@ -7,7 +7,8 @@
 //    recorded.
 // 3. Each point becomes an edge offset along its normal, through the subpixel layout the session header records:
 //    vernier by the straight edge whose light the matched boundary gives, matching through the test bar's visible
-//    share of light.
+//    share of light. Once the sessions are pooled, each point's interval is widened linearly by the stripe order
+//    allowance times the horizontal part of its normal, as the stripe order is assumed, not checked.
 // 4. Vernier is primary on the sides and near the bottom's corners, matching on the bottom's middle, the corners,
 //    and the shoulders. A smoothing spline
 //    of the offsets along the start contour's arc length, weighted by their intervals, moves the start contour to the
@@ -221,6 +222,12 @@ public struct ObserverReductionOptions: Sendable {
   /// The bootstrap interval of a 35-trial adaptive fit runs narrow: in simulation the fitted μ scatters 10% to 15% more
   /// than the bootstrap says. Vertex points' fit intervals are scaled by this.
   public var fitIntervalScale = 1.15
+  /// The stated intervals allow for the panel's stripe order being the other one than the logs assumed (or for an
+  /// evenly lit pixel assumed, except near the bottom: `SubpixelLayout.stripeOrderAllowance`): each point's interval
+  /// widens on both ends by this times the horizontal part of its normal, px, added in full after pooling; the width's
+  /// by twice this and the centre's by this. The checks judge the intervals, and the monotonic check the vertices'
+  /// bounds, without it.
+  public var stripeOrderAllowance = SubpixelLayout.stripeOrderAllowance
   public init() {}
 }
 
@@ -509,11 +516,14 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// smoothed shape along its normal; a smoothing spline of the offsets along the arc, weighted by their intervals,
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
 /// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
-/// 1.96, from `vertexHalfWidths`. Returns the vertices after subdivision and, per vertex, whether it carries the
-/// corner widening (`curvedVertexInflation`): a vertex is flagged when it lies on a corner or shoulder of the rebuilt
-/// contour, and a point inserted by subdivision is flagged when either neighbour is.
+/// 1.96, from `vertexHalfWidths`, each point's bound first widened by `stripeOrderAllowance` times the horizontal part
+/// of its normal; the spline's weights take the points' own intervals, without it. Returns the vertices after
+/// subdivision and, per vertex, whether it carries the corner widening (`curvedVertexInflation`): a vertex is flagged
+/// when it lies on a corner or shoulder of the rebuilt contour, and a point inserted by subdivision is flagged when
+/// either neighbour is.
 @_spi(Testing) public func measuredContour(
-  start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
+  start: [Point<PanelPixels>], estimates: [PointEstimate], stripeOrderAllowance: Double = 0, panelWidth: Int,
+  panelHeight: Int
 )
   throws
   -> (vertices: [ContourVertex], curved: [Bool])
@@ -522,7 +532,8 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
   let border = raw.map { $0.y < 0.05 }
   if startIsHole(start) {
     return try measuredHoleContour(
-      start: start, estimates: estimates, panelWidth: panelWidth, panelHeight: panelHeight)
+      start: start, estimates: estimates, stripeOrderAllowance: stripeOrderAllowance, panelWidth: panelWidth,
+      panelHeight: panelHeight)
   }
   guard let firstBorder = border.firstIndex(of: true),
     let firstFree = (0..<raw.count).map({ (firstBorder + $0) % raw.count }).first(where: { !border[$0] })
@@ -549,7 +560,12 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment.isCurved))
+    obs.append(
+      (
+        arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma,
+        withStripeOrderAllowance(e, allowance: stripeOrderAllowance).boundSigma,
+        e.point.segment.isCurved
+      ))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
@@ -595,8 +611,10 @@ func startIsHole(_ start: [Point<PanelPixels>]) -> Bool {
 /// moves the shape onto them; the spline is periodic in the contour's length, so nothing marks where the arc starts. A
 /// vertex's sigma is its 95% half-width over 1.96 from the points beside it round the contour, the last and the first
 /// being neighbours, widened by `curvedVertexInflation` on a corner, a shoulder or an arc. Every vertex is measured.
+/// `stripeOrderAllowance` widens the points' bounds as for a notch.
 func measuredHoleContour(
-  start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
+  start: [Point<PanelPixels>], estimates: [PointEstimate], stripeOrderAllowance: Double, panelWidth: Int,
+  panelHeight: Int
 ) throws -> (vertices: [ContourVertex], curved: [Bool]) {
   let raw = resampleClosed(rotatedToTopmost(start), spacing: 0.2)
   let n = raw.count
@@ -615,7 +633,12 @@ func measuredHoleContour(
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = stations.indices.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i], (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment.isCurved))
+    obs.append(
+      (
+        arc[i], (q - stations[i]).dot(normals[i]), e.sigma,
+        withStripeOrderAllowance(e, allowance: stripeOrderAllowance).boundSigma,
+        e.point.segment.isCurved
+      ))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
@@ -960,12 +983,10 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 /// Reduces one or more trial logs of the same display to a profile and its report. One log gives `measured`; two or
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
 /// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
-/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout, `rgb-stripe` or `bgr-stripe`, that a
-/// photo verified and that every log assumed (`observerStatusCaps`). A panel description is carried
-/// into the profile (schema 0.4) and its block joins the evidence digest, so reductions of the same logs with different
-/// panel descriptions, or with and without one, never share an id.
+/// `statusCaps`, for a simulated log (`observerStatusCaps`). The stripe order the logs assumed is not checked; the
+/// stated error allows for the other one (`ObserverReductionOptions.stripeOrderAllowance`).
 public func reduceObserverLogs(
-  _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
+  _ logs: [TrialLog], options o: ObserverReductionOptions = ObserverReductionOptions()
 ) throws
   -> ObserverReport
 {
@@ -982,6 +1003,10 @@ public func reduceObserverLogs(
   let pooled = first.header.plan.map { p in
     pooledEstimate(point: p, sessions: sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } })
   }
+  // the stated intervals: the stripe order's error is systematic, the same in every session, so it is added once,
+  // after pooling, in full. The symmetry test reads `pooled`, without it, and so do the contour's spline weights:
+  // the allowance widens the vertices' bounds, not where the contour runs.
+  let stated = pooled.map { withStripeOrderAllowance($0, allowance: o.stripeOrderAllowance) }
   var checks =
     sessions.count == 1
     ? sessions[0].checks
@@ -993,8 +1018,8 @@ public func reduceObserverLogs(
     }
   let key = first.header.key
   let (vertices, curvedFlags) = try measuredContour(
-    start: first.header.start, estimates: contourEstimates(pooled), panelWidth: key.panelWidth,
-    panelHeight: key.panelHeight)
+    start: first.header.start, estimates: contourEstimates(pooled), stripeOrderAllowance: o.stripeOrderAllowance,
+    panelWidth: key.panelWidth, panelHeight: key.panelHeight)
   let polygon = vertices.map(\.point)
   checks.append(
     ObserverCheck(
@@ -1010,9 +1035,18 @@ public func reduceObserverLogs(
   let closedHole = startIsHole(first.header.start)
   let isHole = closedHole || first.header.plan.contains { $0.segment.isHole }
   if !isHole {
+    // the check judges the vertices' bounds without the stripe order allowance: the same contour, the allowance
+    // moving no vertex, with each vertex's sigma from the points' own intervals
+    let judged =
+      o.stripeOrderAllowance == 0
+      ? vertices
+      : try measuredContour(
+        start: first.header.start, estimates: contourEstimates(pooled), panelWidth: key.panelWidth,
+        panelHeight: key.panelHeight
+      ).vertices
     var monotonic = true
     var rowSigma: [Int: Double] = [:]
-    for v in vertices {
+    for v in judged {
       rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma ?? 0)
     }
     if let spans = try? rowSpans(probe) {
@@ -1073,7 +1107,7 @@ public func reduceObserverLogs(
   let canCorroborate = sessions.allSatisfy(\.summary.canCorroborate)
   var eligible: ProfileStatus = .measured
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
-  let statusCaps = observerStatusCaps(logs, panel: panel)
+  let statusCaps = observerStatusCaps(logs)
   let status = statusCaps.reduce(eligible) { min($0, $1.status) }
   let blocked = checks.contains { $0.blocking && !$0.passed }
   let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
@@ -1093,14 +1127,17 @@ public func reduceObserverLogs(
     summary.width = pool(sessions.compactMap(\.summary.width))
     summary.centre = pool(sessions.compactMap(\.summary.centre))
   }
+  // each side can move by the allowance at its own stripe phase: the width, their difference, by both, the centre,
+  // their mean, by one
+  summary.width = summary.width.map { widened($0, by: 2 * o.stripeOrderAllowance) }
+  summary.centre = summary.centre.map { widened($0, by: o.stripeOrderAllowance) }
   var profile: Profile?
   if !blocked {
-    // the panel block (layout name, verification, photo digest) is a parameter of the digest, so one set of logs
-    // under two layout names, or with and without a verification, gives two ids
+    // one log is its own evidence; several are digested together, with no parameters
     let evidence =
-      logs.count == 1 && panel == nil
+      logs.count == 1
       ? first.digest
-      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: panel?.json ?? .null)
+      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: .null)
     // each log's tool version, and where this library's differs, its own: the same log reduced by another library
     // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in
@@ -1118,15 +1155,29 @@ public func reduceObserverLogs(
       error: ProfileError(
         contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(curved) ?? 0),
       measurements: measurements, evidenceDigest: evidence, observer: summary, alignment: first.header.alignment,
-      instrumentVerification: .none, cutout: closedHole ? .hole(.interior) : (isHole ? .hole(.topEdge) : nil),
-      panel: panel
+      instrumentVerification: .none, cutout: closedHole ? .hole(.interior) : (isHole ? .hole(.topEdge) : nil)
     ).sealed()
     profile = probe
   }
   return ObserverReport(
-    estimates: pooled, summary: summary, checks: checks, lapseByBlock: sessions.flatMap(\.lapses), symmetry: symmetry,
+    estimates: stated, summary: summary, checks: checks, lapseByBlock: sessions.flatMap(\.lapses), symmetry: symmetry,
     centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible,
     statusCaps: statusCaps, profile: profile)
+}
+
+/// `e` with its interval widened on both ends by `allowance` times the horizontal part of its normal: the most a side
+/// edge can move when the panel's stripe order is not the one assumed. Calibration points are left as they are.
+@_spi(Testing) public func withStripeOrderAllowance(_ e: PointEstimate, allowance: Double) -> PointEstimate {
+  guard !e.point.task.isCalibration else { return e }
+  let a = allowance * abs(e.point.normal.dx)
+  return PointEstimate(
+    point: e.point, fit: e.fit, cantTell: e.cantTell, offset: e.offset, lower: e.lower - a, upper: e.upper + a,
+    inRange: e.inRange)
+}
+
+/// `i` with both ends moved out by `a`.
+func widened(_ i: Interval, by a: Double) -> Interval {
+  Interval(value: i.value, lower: i.lower - a, upper: i.upper + a)
 }
 
 /// One point's estimates from several sessions as one. In-range estimates are pooled, or all of them when none is.

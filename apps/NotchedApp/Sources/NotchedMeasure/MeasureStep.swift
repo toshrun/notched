@@ -23,12 +23,12 @@ public struct SavedSession: Equatable, Sendable {
   public var words: String { "\(completed) of \(total) answers saved" }
 }
 
-/// What the home screen shows of Measure: the day of the newest session, and the session the Session section offers to
+/// What the home screen shows of Measure: the day of the newest session, and the session the Measure card offers to
 /// continue, if any.
 public struct MeasureHistory: Equatable, Sendable {
   /// The day the newest session log started, YYYY-MM-DD; nil when no session was ever run.
   public var lastDate: String?
-  /// The session the Session section offers to continue when the step opens: the newest unfinished one of the notch
+  /// The session the Measure card offers to continue when the step opens: the newest unfinished one of the notch
   /// seed, when it fits the display, seed and handle and no other copy writes to it.
   public var unfinished: SavedSession?
 
@@ -77,11 +77,17 @@ public struct MeasureHistory: Equatable, Sendable {
 public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Called once the window is gone, every way out: the window closed, or the step left.
   public var onLeave: @MainActor () -> Void = {}
+  /// Called once the window is gone for the notch fit (`fitNotch()`), in place of `onLeave`: the app runs the fit, and
+  /// opens the step again when the fit is left.
+  public var onFitNotch: @MainActor () -> Void = {}
   private let defaults: UserDefaults
   private let notifications: NotificationCenter
   private var window: NSWindow?
-  private var model: AppModel?
+  /// The window's model while it shows; a test switches its tab.
+  private(set) var model: AppModel?
   private var appearanceBefore: NSAppearance?
+  /// The observer of the window coming forward, which checks the display; present while the window is.
+  private var keyObserver: NSObjectProtocol?
 
   /// - Parameters:
   ///   - defaults: where the step keeps its settings between launches.
@@ -106,9 +112,18 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     Self.applyAppearance()
     MeasureSettings.carryOver(from: MeasureSettings.oldDomain, into: defaults)
     let model = AppModel(defaults: defaults, notifications: notifications)
+    model.onFitNotch = { [weak self] in self?.fitNotch() }
     self.model = model
-    let host = NSHostingController(rootView: ContentView(model: model).frame(minWidth: 760, minHeight: 620))
+    let host = SizedHostingController(rootView: ContentView(model: model))
     let made = NSWindow(contentViewController: host)
+    // the window follows the content: 640pt wide and as high as the card on Measure, 760pt on Report and Inspector,
+    // each time a tab changes or Details open; once laid out, so no layout pass resizes the window inside itself
+    host.onPreferredSize = { [weak made] size in
+      Task { @MainActor in
+        if let made { Self.fit(made, content: size) }
+      }
+    }
+    host.sizingOptions = .preferredContentSize
     made.title = "Notched Measure"
     made.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     made.isReleasedWhenClosed = false
@@ -117,13 +132,35 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     window = made
     NSApp.activate()
     made.makeKeyAndOrderFront(nil)
+    // watched once the window is in front, so opening checks the display once, as the model's launch does; a refused
+    // seed is not named again each time the window comes forward
+    keyObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: made, queue: .main
+    ) { [weak model] _ in
+      MainActor.assumeIsolated { model?.check(repeatingRefusal: false) }
+    }
     if resume { model.resumeSavedSession() }
   }
 
   /// Leaves the step: a probe, session or camera target on the panel is put away with what it saved, and the window
   /// closes. Every answer already given is in its log, so a session left in the middle carries on from there.
   public func leave() {
-    guard let window else { return }
+    guard putAway() else { return }
+    onLeave()
+  }
+
+  /// Leaves the step for the notch fit: the window closes as `leave` closes it, then `onFitNotch` runs in place of
+  /// `onLeave`. The step's Fit notch reaches it through `AppModel.fitNotch()`.
+  public func fitNotch() {
+    guard putAway() else { return }
+    onFitNotch()
+  }
+
+  /// Puts the panel and the window away; false when the window is not showing.
+  private func putAway() -> Bool {
+    guard let window else { return false }
+    if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
+    keyObserver = nil
     model?.leave()
     model?.close()
     self.window = nil
@@ -132,12 +169,32 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
     window.orderOut(nil)
     NSApp.appearance = appearanceBefore
     appearanceBefore = nil
-    onLeave()
+    return true
+  }
+
+  /// Sizes `window` so its content is `size`, its top left corner where it was; nothing for an empty size or the size
+  /// it has.
+  static func fit(_ window: NSWindow, content size: NSSize) {
+    guard size.width > 0, size.height > 0, window.contentRect(forFrameRect: window.frame).size != size else { return }
+    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+    frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+    window.setFrame(frame, display: true)
   }
 
   public func windowShouldClose(_ sender: NSWindow) -> Bool {
     // the window goes through `leave`, so the panel is put away first
     leave()
     return false
+  }
+}
+
+/// The window's hosting controller, which says each new size its content asks for (`sizingOptions` set to
+/// `.preferredContentSize`).
+final class SizedHostingController: NSHostingController<ContentView> {
+  /// Called with each new preferred content size.
+  var onPreferredSize: @MainActor (NSSize) -> Void = { _ in }
+
+  override var preferredContentSize: NSSize {
+    didSet { if preferredContentSize != oldValue { onPreferredSize(preferredContentSize) } }
   }
 }

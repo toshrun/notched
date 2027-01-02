@@ -70,6 +70,18 @@ public enum Palette {
   /// A toast's glass.
   public static let glass = D.glassPanel
   public static let glassEdge = D.glassEdge
+  /// The display's chip, as the Measure step draws it: the lower corners' cyan at 15%, under that cyan. Not in the
+  /// library. Proposed for the library.
+  public static let displayTint = D.hudStateRunning.opacity(0.15)
+  /// The glass's chip: the shoulders' pink at 15%, under that pink. Not in the library. Proposed for the library.
+  public static let glassTint = D.hudStateDecision.opacity(0.15)
+  /// The icon tiles of Measure's Details rows, each its part's colour at 17% under the mark in that colour, as
+  /// measure-details.svg draws them: the display cyan, the outline the fit line's yellow, the glass pink, the observer
+  /// violet. Not in the library. Proposed for the library.
+  public static let displayTile = D.hudStateRunning.opacity(0.17)
+  public static let outlineTile = NotchedColour.fitLine.opacity(0.17)
+  public static let glassTile = D.hudStateDecision.opacity(0.17)
+  public static let observerTile = D.hudBtnAccent.opacity(0.17)
 }
 
 // MARK: text
@@ -257,9 +269,17 @@ public enum Mark: CaseIterable, Sendable {
   case x
   /// The keys a keycap draws as marks.
   case left, right, up, down, returnKey, backspace, shift, tab
+  /// The icons of Measure's Details rows, on their tiles: the display, the outline, the glass, the observer.
+  case display, outline, glass, eye
 
-  /// The side of the square the mark is drawn in, points.
-  public var box: Double { self == .x ? 10 : 12 }
+  /// The side of the square the mark is drawn in, points: 16 for a tile's icon, 10 for the x, 12 for every other.
+  public var box: Double {
+    switch self {
+    case .x: 10
+    case .display, .outline, .glass, .eye: 16
+    default: 12
+    }
+  }
 
   /// The mark of the key `key` names, or nil for a key a keycap writes as a letter or a word.
   init?(key: String) {
@@ -276,8 +296,9 @@ public enum Mark: CaseIterable, Sendable {
     }
   }
 
-  /// The mark as SVG path data in its box: from notchfit-box.svg, notchfit-detail.svg, review.svg, home.svg and
-  /// display-row-states.svg; shift and tab, which no drawing shows, drawn in the same style. The ring is a circle.
+  /// The mark as SVG path data in its box: from notchfit-box.svg, notchfit-detail.svg, review.svg, home.svg,
+  /// display-row-states.svg and measure-details.svg; shift and tab, which no drawing shows, drawn in the same style.
+  /// The ring is a circle.
   var pathData: String {
     switch self {
     case .tick: "M2 6.2L4.6 8.8L10 3.2"
@@ -295,6 +316,12 @@ public enum Mark: CaseIterable, Sendable {
       "M10 2.5L4.5 2.5L1 6L4.5 9.5L10 9.5C10.55 9.5 11 9.05 11 8.5L11 3.5C11 2.95 10.55 2.5 10 2.5ZM9 4.5L6 7.5M6 4.5L9 7.5"
     case .shift: "M6 1.5L10.5 6.5L8 6.5L8 10.5L4 10.5L4 6.5L1.5 6.5Z"
     case .tab: "M1.5 6L9 6M6 3L9 6L6 9M10.5 2.5L10.5 9.5"
+    case .display:
+      "M5.5 13.5L10.5 13.5M4 2.5L12 2.5C12.8 2.5 13.5 3.2 13.5 4L13.5 8.5C13.5 9.3 12.8 10 12 10L4 10C3.2 10 2.5 9.3 2.5 8.5L2.5 4C2.5 3.2 3.2 2.5 4 2.5Z"
+    case .outline: "M2 5L5 5L5 8.5C5 10.4 6.3 11.8 8 11.8C9.7 11.8 11 10.4 11 8.5L11 5L14 5"
+    case .glass: "M8 2.5C8.4 5.5 10.5 7.6 13.5 8C10.5 8.4 8.4 10.5 8 13.5C7.6 10.5 5.5 8.4 2.5 8C5.5 7.6 7.6 5.5 8 2.5Z"
+    case .eye:
+      "M8 7.3L8 8.7M2 8C3.5 5.3 5.6 3.8 8 3.8C10.4 3.8 12.5 5.3 14 8C12.5 10.7 10.4 12.2 8 12.2C5.6 12.2 3.5 10.7 2 8Z"
     }
   }
 
@@ -548,16 +575,19 @@ public struct CardButtonStyle: ButtonStyle {
   }
 }
 
-/// Details or More: a chevron and the word, closed at first; the chevron points down while it is open.
+/// Details or More: a chevron and the word, closed at first; the chevron points down while it is open. `hint` is what
+/// VoiceOver says presses it: Tab on a fit card, none where no key does.
 public struct Disclosure: View {
   let title: String
   let isOpen: Bool
+  let hint: String
   let action: () -> Void
   /// From the chevron to the word.
   static let gap = 6.0
-  public init(title: String, isOpen: Bool, action: @escaping () -> Void = {}) {
+  public init(title: String, isOpen: Bool, hint: String = "Key Tab", action: @escaping () -> Void = {}) {
     self.title = title
     self.isOpen = isOpen
+    self.hint = hint
     self.action = action
   }
   public var body: some View {
@@ -569,7 +599,7 @@ public struct Disclosure: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(title).accessibilityValue(isOpen ? "expanded" : "collapsed").accessibilityHint("Key Tab")
+    .accessibilityLabel(title).accessibilityValue(isOpen ? "expanded" : "collapsed").accessibilityHint(hint)
     .buttonFrame()
   }
 }
@@ -606,6 +636,10 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
   case failed
   /// A hand fit: the fit line's yellow on its tint.
   case handFit
+  /// The display: the lower corners' cyan on its tint.
+  case display
+  /// The glass: the shoulders' pink on its tint.
+  case glass
 
   /// The words' and icon's colour in the card's `ink`.
   func ink(_ ink: Ink) -> Color {
@@ -617,6 +651,8 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
     case .passed: Palette.onPassedTint
     case .failed: Palette.onFailedTint
     case .handFit: Palette.fitLine
+    case .display: Palette.lowerCorners
+    case .glass: Palette.shoulders
     }
   }
 
@@ -629,6 +665,8 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
     case .passed: Palette.passedTint
     case .failed: Palette.failedTint
     case .handFit: Palette.handFitTint
+    case .display: Palette.displayTint
+    case .glass: Palette.glassTint
     }
   }
 
@@ -636,7 +674,8 @@ public enum ChipTint: CaseIterable, Hashable, Sendable {
 }
 
 /// A chip: a capsule 22 pt high, 8 pt from its edges, an optional 12 pt icon 6 pt before its one or two words, all
-/// centred on the capsule. Every chip on every screen is this one (R3).
+/// centred on the capsule. Every chip on every screen is this one (R3). A ring that `spinning` turns is drawn as an arc
+/// going round, to say that work is under way; the caller passes false under Reduce Motion, and the ring is still.
 public struct Chip: View {
   public static let height = 22.0
   /// From the capsule's edge to the icon or the words.
@@ -646,20 +685,44 @@ public struct Chip: View {
   let text: String
   let icon: Mark?
   let tint: ChipTint
+  let spinning: Bool
   @Environment(\.ink) private var ink
-  public init(text: String, icon: Mark? = nil, tint: ChipTint = .plain) {
+  public init(text: String, icon: Mark? = nil, tint: ChipTint = .plain, spinning: Bool = false) {
     self.text = text
     self.icon = icon
     self.tint = tint
+    self.spinning = spinning
   }
   public var body: some View {
     HStack(spacing: Self.gap) {
-      if let icon { Icon(icon, colour: tint.ink(ink)) }
+      if icon == .ring && spinning {
+        SpinningRing(colour: tint.ink(ink))
+      } else if let icon {
+        Icon(icon, colour: tint.ink(ink))
+      }
       Text(text).partText(.chip(tint)).lineLimit(1).fixedSize()
     }
     .padding(.horizontal, Self.padding).frame(height: Self.height)
     .background(Capsule().fill(tint.fill))
     .overlay { if tint.rimmed { CapsuleRim().fill(ink.rule, style: FillStyle(eoFill: true)) } }
+  }
+}
+
+/// The ring of a chip whose work is under way: three quarters of the ring, its line and box the ring's, turning once a
+/// second.
+struct SpinningRing: View {
+  let colour: Color
+  /// The part of the ring drawn.
+  static let arc = 0.75
+  var body: some View {
+    TimelineView(.animation) { timeline in
+      let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+      Circle().inset(by: Icon.line / 2).trim(from: 0, to: Self.arc)
+        .stroke(colour, style: StrokeStyle(lineWidth: Icon.line, lineCap: .round))
+        .rotationEffect(.degrees(360 * turn))
+    }
+    .frame(width: Mark.ring.box, height: Mark.ring.box)
+    .accessibilityHidden(true)
   }
 }
 

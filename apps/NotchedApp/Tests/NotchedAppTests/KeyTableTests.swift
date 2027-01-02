@@ -1,10 +1,13 @@
+import AppKit
 import Foundation
 import NotchFitCore
 import NotchedCore
+import NotchedMac
 import Testing
 
 @testable import NotchFit
 @testable import NotchedApp
+@testable import NotchedMeasure
 
 // Every card of the app against the page's key table (docs/design/screens/README.md, "Buttons and keys"), read from
 // the declarations the views draw and the keyboard reads (decision 253.48).
@@ -204,10 +207,91 @@ private func buttonCard<A>(
         returnDoes: resultsKeyAction(keyCode: 36, characters: "\r", state: state),
         keyDoes: { resultsKeyAction(keyCode: 0, characters: $0, state: state) }))
   }
+  out += measureCards()
+  return out
+}
+
+/// The Measure card in each of its states (#254), its buttons as the view draws them and its keys as the card reads
+/// them (`MeasureCardState.action`).
+@MainActor private func measureCards() -> [CardKeys] {
+  var out: [CardKeys] = []
+  func add(_ name: String, _ card: MeasureCardState) {
+    out.append(
+      buttonCard(
+        "measure, \(name)", card.allButtons, returnDoes: card.action(isReturn: true, characters: nil),
+        keyDoes: { card.action(isReturn: false, characters: $0) }))
+  }
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("keys-\(UUID().uuidString)")
+  defer { try? FileManager.default.removeItem(at: dir) }
+  Storage.$rootOverride.withValue(dir) {
+    let suite = "NotchedAppTests.keys.\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else { return }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = ProfileKey(
+      modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1, displayProduct: 1)
+    let space = LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Color LCD")
+    func reading(_ framebuffer: (Int, Int)) -> BuiltInReading {
+      BuiltInReading(
+        facts: DisplayFacts(
+          displayID: 1, isMain: true, isBuiltIn: true, name: "Built-in", key: key,
+          fingerprint: Fingerprint(reportedNotch: Rect(x: 663.5, y: 0, width: 185, height: 32), scale: 2),
+          geometry: DisplayGeometry(
+            panelWidth: 3024, panelHeight: 1964, framebufferWidth: framebuffer.0, framebufferHeight: framebuffer.1,
+            pointWidth: 1512, pointHeight: 982, globalOrigin: Point(x: 0, y: 0))),
+        screen: NSScreen.screens.first, space: space)
+    }
+    // a made-up display at its default size, so the check passes whatever display this Mac has
+    let holding = AppModel(
+      defaults: defaults, readDisplay: { reading((3024, 1964)) }, notifications: NotificationCenter(),
+      checkMinimum: .zero, checkWait: { _ in })
+    defer { holding.close() }
+    // the check lands on the main actor once the run loop turns
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    add("no outline", MeasureCardState(model: holding))
+    add("no outline, details", MeasureCardState(model: holding, details: .rows))
+    add("more", MeasureCardState(model: holding, more: true))
+    let log = dir.appendingPathComponent("2026-12-27-1.jsonl")
+    holding.seed = try? Profile(
+      id: "s", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: [ContourVertex(x: 0, y: 0, sigma: nil), ContourVertex(x: 10, y: 0, sigma: nil)], status: .seed,
+      scope: .device,
+      measurements: [Measurement(method: .handFit, version: "0.1.0", date: "2026-12-31", contributor: "t")])
+    holding.carryOn = .offered(url: log, block: 3, blocks: 8, answers: 10, total: 80)
+    add("carry on", MeasureCardState(model: holding))
+    holding.carryOn = .none
+    add("ready", MeasureCardState(model: holding))
+    add("ready, details", MeasureCardState(model: holding, details: .rows))
+    add("facts", MeasureCardState(model: holding, details: .facts))
+    holding.activity = .betweenBlocks(next: 2)
+    add("between blocks", MeasureCardState(model: holding))
+    holding.displayChange = .gone
+    add("between blocks, display gone", MeasureCardState(model: holding))
+    holding.displayChange = nil
+    holding.displayBack = true
+    add("between blocks, display back", MeasureCardState(model: holding))
+    holding.activity = .idle
+    let wrong = AppModel(
+      defaults: defaults, readDisplay: { reading((3456, 2234)) }, notifications: NotificationCenter(),
+      checkMinimum: .zero, checkWait: { _ in })
+    defer { wrong.close() }
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    add("display problem", MeasureCardState(model: wrong, reduceMotion: true))
+  }
   return out
 }
 
 @Suite struct KeyTableTests {
+  /// The Measure card's letters are the table's: C is Check again, R Start over, Backspace Back, and Return the filled
+  /// button, in every state that shows them.
+  @Test(.enabled(if: !NSScreen.screens.isEmpty, "a ready display needs a screen"))
+  @MainActor func theMeasureCardsLettersAreTheTables() throws {
+    let cards = measureCards()
+    #expect(cards.count == 11)
+    let keys = Set(cards.flatMap { $0.bindings.map { "\($0.key) \($0.action)" } })
+    #expect(keys == ["C Check again", "R Start over", "⌫ Back"], "\(keys.sorted())")
+    #expect(cards.filter { !$0.filled.isEmpty }.count >= 8, "most states have a filled button on Return")
+  }
+
   @Test @MainActor func everyCardOfTheAppFollowsThePagesTable() throws {
     let table = try table()
     // the table as this test reads it

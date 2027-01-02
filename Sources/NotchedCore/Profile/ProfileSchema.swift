@@ -213,7 +213,7 @@ public let profileSchemaText = #"""
         ]
       },
       "subpixelLayout": {
-        "description": "The subpixel layout the profile states, by name, and how it was checked: against a photo of the panel (only the photo's digest is kept) or not at all.",
+        "description": "The subpixel layout the profile states, by name, and how it was checked: against a photo of the panel (only the photo's digest is kept) or not at all. No longer written from 0.6.0, as no status needs it; read and validated in older profiles.",
         "oneOf": [
           {
             "type": "object",
