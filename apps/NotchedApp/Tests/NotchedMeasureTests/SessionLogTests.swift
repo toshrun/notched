@@ -27,6 +27,8 @@ final class FlakySink: LineSink {
     try inner.append(bytes)
     written += 1
   }
+
+  func restart(with first: [UInt8]) throws(WriteFailure) { try inner.restart(with: first) }
 }
 
 /// Answers a session's trials as ReportFixture's simulated observer does, 1750 ms each, aligning at each new block as

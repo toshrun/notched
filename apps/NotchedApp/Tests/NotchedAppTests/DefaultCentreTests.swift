@@ -16,7 +16,7 @@ struct DefaultCentreTests {
     let folder = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let controller = AppController(
-      seeds: folder, handle: { "tester" }, showsWindows: false, notifications: NotificationCenter())
+      seeds: folder, handle: { _ in "tester" }, showsWindows: false, notifications: NotificationCenter())
     controller.start(display: display(), at: .box)
     #expect(controller.screenObserver != nil)
     let heard = controller.screenChanges

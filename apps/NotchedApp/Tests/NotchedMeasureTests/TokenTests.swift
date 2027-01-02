@@ -97,27 +97,50 @@ struct TokenTests {
   }
 
   /// No form section heading in the system's bold: a section titled by a string takes the system's heading type, so
-  /// every heading is a `SectionTitle`, the library's section type in its secondary text colour.
+  /// any heading is a `SectionTitle`, the library's section type in its secondary text colour. The Measure tab is a
+  /// card now, with no form and no section.
   @Test func everySectionHeadingTakesTheLibrarysType() throws {
     let system = try Regex(#"\bSection\(\s*""#)
     let heading = try Regex(#"header:\s*\{(?!\s*SectionTitle\()"#)
-    var headings = 0
     for (name, text) in try Self.sources() {
       #expect(!text.contains(system), "\(name): a section titled by a string, in the system's heading type")
       #expect(!text.contains(heading), "\(name): a section heading that is not a SectionTitle")
-      headings += text.matches(of: #/header:\s*\{\s*SectionTitle\(/#).count
+      #expect(!text.contains("Form {"), "\(name): a form, where the Measure tab is one card")
     }
-    #expect(headings == 5, "the Measure tab's five sections each have a SectionTitle: \(headings)")
   }
 
-  /// Every button in the tabs is in a `ButtonRow`, which sets the row at the right and its primary last, as frames 01
-  /// and 08 draw them; a button written on its own sits wherever its container puts it, whether its label is a string
-  /// or a closure. The alert's OK is macOS's; `Look.swift` holds the row itself and the Copy chip inside a command line.
+  /// Every button in the Report and Inspector tabs is in a `ButtonRow`, which sets the row at the right and its
+  /// primary last, as frames 01 and 08 draw them; a button written on its own sits wherever its container puts it,
+  /// whether its label is a string or a closure. The alert's OK is macOS's; `Look.swift` holds the row itself and the
+  /// Copy chip inside a command line; the Measure card (`MeasureCard.swift`) draws its buttons with the fit's parts
+  /// (`theMeasureCardDrawsWithTheFitsParts`).
   @Test func everyButtonIsInAButtonRow() throws {
     let button = try Regex(#"\bButton\s*[({]|\.primaryAction\(\)"#)
-    for (place, line) in try Self.codeLines() where !place.contains("/Look.swift:") {
+    for (place, line) in try Self.codeLines()
+    where !place.contains("/Look.swift:") && !place.contains("/MeasureCard.swift:") {
       guard line.contains(button), !line.contains(#"Button("OK") { model.message = nil }"#) else { continue }
       Issue.record("\(place) draws a button outside a ButtonRow: \(line)")
+    }
+  }
+
+  /// The Measure card draws with the fit's parts (254.5): no capsule, button style or keycap of its own, nor the
+  /// look's, and every button it draws takes the card's button style, or is a plain one round a chip, a tile or a key.
+  @Test func theMeasureCardDrawsWithTheFitsParts() throws {
+    let lines = try Self.codeLines().filter { $0.place.contains("/MeasureCard.swift:") }
+    #expect(lines.count > 100, "MeasureCard.swift is read")
+    for (place, line) in lines {
+      for part in ["Capsule(", ": ButtonStyle", "Radius.code", "LookButtonStyle", "primaryAction()", "ButtonRow("] {
+        #expect(!line.contains(part), "\(place) draws its own part (\(part)): \(line)")
+      }
+    }
+    let text = lines.map(\.line).joined(separator: "\n")
+    for part in ["CardButtonStyle(", "Chip(", "IconTile(", "Disclosure(", "keys: keycap"] {
+      #expect(text.contains(part), "the card takes \(part) from the fit's parts")
+    }
+    for (place, line) in lines where line.contains(".buttonStyle(") {
+      #expect(
+        line.contains(".buttonStyle(CardButtonStyle(") || line.contains(".buttonStyle(.plain)"),
+        "\(place) styles a button other than with the card's style: \(line)")
     }
   }
 
@@ -147,7 +170,7 @@ struct TokenTests {
   }
 
   /// The views name the buttons from the name table, so a title cannot drift from it: no source outside Look.swift
-  /// writes a table title as a literal, and Views.swift uses every name.
+  /// writes a table title as a literal, and the views (Views.swift and MeasureCard.swift) use every name.
   @Test func theViewsNameTheButtonsFromTheTable() throws {
     let sources = try Self.sources()
     for (name, text) in sources where !name.hasSuffix("/Look.swift") {
@@ -155,9 +178,11 @@ struct TokenTests {
         #expect(!text.contains("\"\(button.title)\""), "\(name) writes \"\(button.title)\" as a literal")
       }
     }
-    let views = try #require(sources.first { $0.name.hasSuffix("/Views.swift") }?.text)
+    let views = sources.filter { $0.name.hasSuffix("/Views.swift") || $0.name.hasSuffix("/MeasureCard.swift") }
+    #expect(views.count == 2)
+    let text = views.map(\.text).joined()
     for button in ButtonName.allCases {
-      #expect(views.contains(".\(button)"), "Views.swift does not use .\(button)")
+      #expect(text.contains(".\(button)"), "the views do not use .\(button)")
     }
   }
 

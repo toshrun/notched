@@ -82,6 +82,26 @@ enum DisplayChange: Equatable {
     }
   }
 
+  /// The problem the Measure card names between blocks while the display is changed: no display, a wrong size for a
+  /// mode, a scale or another panel, or a colour profile.
+  var problem: DisplayProblem {
+    switch self {
+    case .gone: .noDisplay
+    case .mode, .scale: .wrongSize
+    case .profile: .colourProfile
+    }
+  }
+
+  /// The red sentence on the card between blocks: the problem's own, or where it would not say what to do (another
+  /// panel at the same size, a colour profile to set back) the step that carries on.
+  var sentence: String {
+    switch self {
+    case .gone, .scale: problem.sentence
+    case .mode(let from, let to) where from != to: problem.sentence
+    case .mode, .profile: nextStep
+    }
+  }
+
   /// The one step that carries on.
   var nextStep: String {
     switch self {

@@ -1,5 +1,5 @@
-// The Measure step's window: display and settings, the seed, sessions, the live estimate, the report, and the inspector. No
-// view edits a result by hand.
+// The Measure step's window: the Measure card (MeasureCard.swift), the report, and the inspector. No view edits a result
+// by hand.
 import AppKit
 import NotchedCore
 import Rigging
@@ -10,201 +10,37 @@ extension View {
   func windowInset() -> some View { padding() }
 }
 
+/// The window's tabs, each with the width the window takes on it (254.10).
+enum MeasureWindowTab: Hashable {
+  case measure, report, inspector
+
+  /// The window's width on the tab: 640pt on Measure, 760pt on Report and Inspector, whose list and report need it.
+  var width: Double { self == .measure ? 640 : 760 }
+}
+
 struct ContentView: View {
   @Bindable var model: AppModel
 
+  /// The tab showing, kept by the model so the window can size itself to it.
+  private var tab: MeasureWindowTab { model.windowTab }
+
   var body: some View {
-    TabView {
-      MeasureTab(model: model).tabItem { Text("Measure") }
-      ReportTab(model: model).tabItem { Text("Report") }
-      InspectorTab(model: model).tabItem { Text("Inspector") }
+    TabView(selection: $model.windowTab) {
+      MeasureTab(model: model).tabItem { Text("Measure") }.tag(MeasureWindowTab.measure)
+      ReportTab(model: model).tabItem { Text("Report") }.tag(MeasureWindowTab.report)
+      InspectorTab(model: model).tabItem { Text("Inspector") }.tag(MeasureWindowTab.inspector)
     }
     .windowInset()
     .measureLook()
+    // on Measure the window is as high as the card; Report and Inspector keep the height their lists need
+    .frame(width: tab.width)
+    .frame(minHeight: tab == .measure ? nil : 620)
+    .fixedSize(horizontal: false, vertical: tab == .measure)
     .alert(
       model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
     ) {
       Button("OK") { model.message = nil }
     }
-  }
-}
-
-struct MeasureTab: View {
-  @Bindable var model: AppModel
-
-  var body: some View {
-    Form {
-      Section {
-        if let f = model.facts {
-          LabeledContent("Model", value: f.key.modelIdentifier)
-          LabeledContent("Panel", value: "\(f.key.panelWidth)×\(f.key.panelHeight) px")
-          LabeledContent("Mode", value: "\(f.geometry.framebufferWidth)×\(f.geometry.framebufferHeight) px")
-          if let n = f.fingerprint.reportedNotch {
-            LabeledContent("Reported notch", value: "\(fmt(n.width))×\(fmt(n.height)) pt at x \(fmt(n.x))")
-          }
-          LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
-        }
-        if let p = model.problem { Text(p).foregroundStyle(Look.failed) }
-        ButtonRow(buttons: [RowButton("Check again") { model.refresh() }])
-      } header: {
-        SectionTitle("Display")
-      }
-      Section {
-        LabeledContent {
-          TextField(
-            "Handle", text: $model.handle,
-            prompt: Text("Type a name: letters, digits, - or _").foregroundStyle(Look.prompt)
-          )
-          .labelsHidden()
-          .multilineTextAlignment(.leading)
-          .lookField()
-        } label: {
-          // as tall as the field, so the label sits on the field's line
-          Text("Handle").frame(height: Look.fieldHeight)
-        }
-        Picker("Display glass", selection: $model.glass) {
-          Text("Not chosen").tag(Optional<CoverGlass>.none)
-          Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))
-          Text("Nano-texture (matte)").tag(Optional<CoverGlass>.some(.nanoTexture))
-        }
-        if model.glass == .nanoTexture {
-          Text(
-            "Nano-texture glass shows no reflection, so sessions use a fixed head position and every interval is widened by the parallax it could carry."
-          )
-          .font(Look.caption)
-        }
-      } header: {
-        SectionTitle("Observer")
-      }
-      Section {
-        if model.availableSeedKinds.contains(.hole) {
-          Picker("Seed", selection: $model.seedKind) {
-            Text("Notch").tag(CutoutKind.notch)
-            Text("Hole").tag(CutoutKind.hole)
-          }
-          .pickerStyle(.segmented)
-          .disabled(model.activity != .idle)
-          Text(
-            "Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole."
-          )
-          .font(Look.caption)
-        }
-        if let s = model.seed {
-          Text(
-            "Seed \(s.id): \(s.contour.count) vertices, from \(s.measurements.first?.method.rawValue ?? "unknown"). A seed starts a session; it is never presented as the outline."
-          )
-        } else {
-          Text(
-            "No seed yet. The probe makes one: a few hundred quick yes-or-no questions about a blinking dot at the notch's edge. It explains itself on screen, with a practice dot first. NotchFit makes a quicker one by hand."
-          )
-        }
-        ButtonRow(
-          buttons: [
-            RowButton(.importSeed, enabled: model.facts != nil && model.seedKind != .hole) {
-              if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
-            },
-            RowButton(.probeFile, enabled: model.ready && model.seedKind != .hole && model.activity == .idle) {
-              if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
-            },
-          ],
-          primary: RowButton(
-            "Run probe", enabled: model.ready && model.seedKind != .hole && model.activity == .idle
-          ) { model.startProbe() })
-        if let wait = model.probeWait {
-          Text(wait).font(Look.caption).foregroundStyle(Look.secondary)
-        }
-      } header: {
-        SectionTitle("Seed")
-      }
-      SessionSection(model: model)
-      Section {
-        Text(
-          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
-        )
-        .font(Look.caption)
-        ButtonRow(buttons: [
-          RowButton(.showTarget, enabled: model.ready && model.activity == .idle) {
-            if let url = openFile() { model.showCameraTarget(url) }
-          }
-        ])
-      } header: {
-        SectionTitle("Camera target")
-      }
-    }
-    .formStyle(.grouped)
-  }
-}
-
-/// The Measure tab's Session section: what runs, the estimate between blocks, or, while nothing runs, Start a
-/// session, and Carry on beside it when the newest unfinished session of the chosen seed kind fits; when it does not
-/// fit, one line says why.
-struct SessionSection: View {
-  @Bindable var model: AppModel
-
-  var body: some View {
-    Section {
-      switch model.activity {
-      case .betweenBlocks(let next):
-        Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
-        if let e = model.estimate {
-          EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
-        } else if model.reducing {
-          ProgressView("Updating the estimate")
-        }
-        ButtonRow(
-          primary: RowButton("Continue with block \(next)", enabled: model.displayChange == nil) {
-            model.continueSession()
-          })
-        if let change = model.displayChange {
-          Text("\(change.what) \(change.nextStep)").font(Look.caption).foregroundStyle(Look.secondary)
-        }
-      case .measuring:
-        Text("A session is running on the built-in display.")
-      case .probing:
-        Text("The probe is running on the built-in display.")
-      case .showingTarget:
-        Text("A camera target is showing on the built-in display. Esc closes it.")
-      case .idle:
-        Text(
-          model.seedKind == .hole
-            ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
-            : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
-        )
-        if case .offered = model.carryOn, let line = Storage.carryOnLine(model.carryOn) {
-          Text(line).font(Look.caption).foregroundStyle(Look.secondary)
-        }
-        ButtonRow(
-          buttons: offered ? [start] : [],
-          primary: offered
-            ? RowButton("Continue", enabled: model.sessionNeeds.isEmpty) { model.carryOnSession() } : start)
-        if case .notOffered = model.carryOn, let line = Storage.carryOnLine(model.carryOn) {
-          Text(line).font(Look.caption).foregroundStyle(Look.secondary)
-        }
-        if !model.sessionNeeds.isEmpty {
-          Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(Look.caption)
-            .foregroundStyle(Look.secondary)
-        }
-      }
-    } header: {
-      SectionTitle("Session")
-    }
-  }
-
-  /// Carry on is offered for the newest unfinished session.
-  private var offered: Bool {
-    if case .offered = model.carryOn { return true }
-    return false
-  }
-
-  /// Starts a new session; beside Carry on when that is offered.
-  private var start: RowButton {
-    RowButton("Start a session", enabled: model.sessionNeeds.isEmpty) { model.startSession() }
-  }
-
-  var reportedPixels: Rect<PanelPixels>? {
-    guard let f = model.facts, let n = f.fingerprint.reportedNotch else { return nil }
-    let s = f.fingerprint.scale
-    return Rect(x: n.x * s, y: n.y * s, width: n.width * s, height: n.height * s)
   }
 }
 
@@ -754,8 +590,8 @@ func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
 }
 
 /// An estimate between blocks, sized as the report's: `plot` as tall as its contour's aspect asks, within
-/// `Look.wellHeight`, so it leaves no empty band under a wide contour. It has no well: it sits in a form's section, and
-/// a well there would be a card in a card. With no aspect, nothing to draw, nothing is drawn.
+/// `Look.wellHeight`, so it leaves no empty band under a wide contour. It has no well: it sits under the Measure card's
+/// Details, and a well there would be a card in a card. With no aspect, nothing to draw, nothing is drawn.
 struct EstimateView: View {
   let plot: EstimatePlot
 

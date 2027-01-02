@@ -1,5 +1,6 @@
 // The settings the app of Notched Measure kept in its own preferences domain, carried into the Notched app's.
 import Foundation
+import NotchFitCore
 
 enum MeasureSettings {
   /// The preferences domain of the old Notched Measure app.
@@ -20,5 +21,15 @@ enum MeasureSettings {
   /// domain's; nil when neither has one. Writes nothing.
   static func value(_ key: String, in defaults: UserDefaults, old: String = oldDomain) -> Any? {
     defaults.object(forKey: key) ?? UserDefaults.standard.persistentDomain(forName: old)?[key]
+  }
+
+  /// Whether `handle` is one a session can record: the schema's handle pattern (`isValidHandle`).
+  static func isValid(handle: String) -> Bool { isValidHandle(handle) }
+
+  /// A handle made for an observer with none, from the display's model identifier `modelIdentifier` alone
+  /// (`madeHandle`): `mac-` and four letters or digits when it is nil.
+  static func newHandle(modelIdentifier: String?) -> String {
+    var generator = SystemRandomNumberGenerator()
+    return madeHandle(modelIdentifier: modelIdentifier, using: &generator)
   }
 }
