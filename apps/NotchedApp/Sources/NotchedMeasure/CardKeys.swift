@@ -9,6 +9,8 @@ struct CardKeyButton<Action: Equatable>: View {
   let button: CardButton<Action>
   /// Whether keys press buttons now: not while a field takes typing.
   let keysLive: Bool
+  /// What the pointer resting on it shows; none when nil.
+  var help: String? = nil
   let press: (Action) -> Void
 
   var body: some View {
@@ -22,22 +24,41 @@ struct CardKeyButton<Action: Equatable>: View {
     .buttonStyle(CardButtonStyle(primary: button.primary, dimmed: !button.works, keys: keycap))
     .disabled(!button.works)
     .fixedSize()
+    .help(help ?? "")
     .accessibilityLabel(button.title)
     .cardPart(.button(button.title))
     .background { if live, let key = button.key { KeyPress(key: key) { press(button.action) } } }
-    if live && button.primary { drawn.keyboardShortcut(.defaultAction) } else { drawn }
+    if live && button.primary {
+      drawn.keyboardShortcut(.defaultAction).windowPart(.primaryButton)
+    } else if button.primary && button.works {
+      drawn.windowPart(.primaryButton)
+    } else {
+      drawn
+    }
   }
 }
 
-/// A key that presses a button without a keycap of its own: a letter, or Backspace for ⌫. It is drawn as nothing and
-/// only holds the shortcut.
+/// A key that presses a button without a keycap of its own: a letter, Backspace for ⌫, Tab for ⇥, or an arrow, ↑ or
+/// ↓, with `modifiers`. It is drawn as nothing and only holds the shortcut.
 struct KeyPress: View {
   let key: String
+  var modifiers: EventModifiers = []
   let action: () -> Void
+
+  /// The key `key` names.
+  static func equivalent(_ key: String) -> KeyEquivalent {
+    switch key {
+    case "⌫": .delete
+    case "⇥": .tab
+    case "↑": .upArrow
+    case "↓": .downArrow
+    default: KeyEquivalent(Character(key.lowercased()))
+    }
+  }
 
   var body: some View {
     Button("", action: action)
-      .keyboardShortcut(key == "⌫" ? KeyEquivalent.delete : KeyEquivalent(Character(key.lowercased())), modifiers: [])
+      .keyboardShortcut(Self.equivalent(key), modifiers: modifiers)
       .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
   }
 }

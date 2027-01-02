@@ -141,6 +141,30 @@ final class AppModel {
   @ObservationIgnored var reduceLogs: @Sendable ([URL]) async -> SelectionReduction.Outcome = { urls in
     await Task.detached { AppModel.reduce(urls) }.value
   }
+  /// Asks where Export logs copies the selected logs: a folder, or nil when cancelled. A test answers without a panel.
+  @ObservationIgnored var chooseLogsFolder: @MainActor () -> URL? = {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.prompt = "Export logs here"
+    return panel.runModal() == .OK ? panel.url : nil
+  }
+  /// Asks where Save writes a profile, offering its file name: a file, or nil when cancelled. A test answers without a
+  /// panel.
+  @ObservationIgnored var chooseProfileDestination: @MainActor (String) -> URL? = { name in
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = name
+    return panel.runModal() == .OK ? panel.url : nil
+  }
+  /// Asks which profile Open shows in the Inspector: a file, or nil when cancelled. A test answers without a panel.
+  @ObservationIgnored var chooseProfile: @MainActor () -> URL? = {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    return panel.runModal() == .OK ? panel.url : nil
+  }
+  /// This Mac's name from the catalogue, such as "MacBook Pro 14-inch"; nil when the catalogue does not list it. The
+  /// app passes it in (146.13).
+  var macName: String?
 
   /// The display's glass: glossy while none is saved, and written only once it changes (254.3).
   var glass: CoverGlass {
@@ -787,6 +811,44 @@ final class AppModel {
     return "Another reduction is under way."
   }
 
+  /// The Mac a session or a profile of the model identifier `id` was measured on, as a card's title names it: this
+  /// Mac's name when `id` is this Mac's, or the display is not known, and the name is listed; else `id` (146.13).
+  func macTitle(_ id: String) -> String {
+    let thisMac = facts.map { $0.key.modelIdentifier == id } ?? true
+    return thisMac ? macName ?? id : id
+  }
+
+  /// The model identifier of the Mac the selected sessions were measured on; nil when none reads, or they differ.
+  var selectionModelIdentifier: String? {
+    let ids = Set(sessions.filter { selected.contains($0.url) }.compactMap(\.entry?.modelIdentifier))
+    return ids.count == 1 ? ids.first : nil
+  }
+
+  /// Selects the newest session when none is selected, or the selected ones are no longer listed (146.4).
+  func selectNewestIfNone() {
+    guard let newest = logs.first, selected.isEmpty || !selected.isSubset(of: Set(logs)) else { return }
+    selected = [newest]
+  }
+
+  /// Moves the selection one row down the list (`by` 1) or up (-1), from the row last moved to while it is selected,
+  /// else the first selected; `extending` adds the row to the selection, as ⇧ does. Nothing selected selects the newest; the ends of the list stop it (146.11).
+  func moveSelection(by step: Int, extending: Bool) {
+    guard !logs.isEmpty else { return }
+    let anchor = selectionAnchor.flatMap { selected.contains($0) ? logs.firstIndex(of: $0) : nil }
+    let current = anchor ?? logs.firstIndex { selected.contains($0) }
+    guard let current else {
+      selected = [logs[0]]
+      selectionAnchor = logs[0]
+      return
+    }
+    let next = logs[min(max(current + step, 0), logs.count - 1)]
+    selected = extending ? selected.union([next]) : [next]
+    selectionAnchor = next
+  }
+
+  /// The row the keyboard last moved the selection to; the next move goes on from it.
+  @ObservationIgnored private var selectionAnchor: URL?
+
   /// Reduces the selected logs together and keeps the result under that selection, shown while it stays selected. A
   /// second press while a reduction runs starts nothing (146.5).
   func reduceSelected() {
@@ -854,9 +916,7 @@ final class AppModel {
   }
 
   func export(profile: Profile) {
-    let panel = NSSavePanel()
-    panel.nameFieldStringValue = "\(profile.id).json"
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let url = chooseProfileDestination("\(profile.id).json") else { return }
     export(profile: profile, to: url)
   }
 
@@ -874,19 +934,13 @@ final class AppModel {
   }
 
   func exportLogs() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.prompt = "Export logs here"
-    guard panel.runModal() == .OK, let dir = panel.url else { return }
+    guard let dir = chooseLogsFolder() else { return }
     let urls = Array(selected)
     if let failed = Storage.exportMessage(Storage.exportLogs(urls, to: dir), total: urls.count) { message = failed }
   }
 
   func inspect() {
-    let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.json]
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let url = chooseProfile() else { return }
     inspect(url)
   }
 

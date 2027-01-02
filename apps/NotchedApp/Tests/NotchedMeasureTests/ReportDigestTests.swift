@@ -27,7 +27,8 @@ struct ReportDigestTests {
   static func digest(
     status: ProfileStatus? = .seed, caps: [StatusCap] = [simulated], checks: [CheckFact] = checks(),
     width: Interval? = width, centre: Interval? = centre, centredP: Double = 0.843, centringTested: Bool = true,
-    kind: CutoutKind = .notch, outOfRange: [ContourSegment] = []
+    kind: CutoutKind = .notch, outOfRange: [ContourSegment] = [], height: Double? = nil, heightBound: Double? = nil,
+    cornerDepth: Double? = nil, cornerBound: Double? = nil
   ) -> ReportDigest {
     ReportDigest(
       status: status, eligible: .measured, caps: caps, checks: checks, width: width, centre: centre,
@@ -43,7 +44,8 @@ struct ReportDigestTests {
       ],
       matching: MatchingCalibration(offset: 0.001, gain: 1.023, maxBias: 0.026),
       stripeOrder: stripeOrderLine([.assumed]),
-      outOfRange: outOfRange)
+      outOfRange: outOfRange, height: height, heightBound: heightBound, cornerDepth: cornerDepth,
+      cornerBound: cornerBound)
   }
 
   /// The issue's picture, less the panel's cap: one cap, two of nine checks failed.
@@ -93,26 +95,72 @@ struct ReportDigestTests {
     #expect(Self.digest(centre: nil).rows.map(\.label) == ["Width"])
   }
 
-  /// The summary's numbers are Details' rounded to a tenth of a pixel, and the centre's third column says whether a
-  /// notch is centred on the panel.
+  /// The card's numbers are Details' rounded to a tenth of a pixel, with their unit, and each bound is the larger
+  /// side of its interval; the centre's bound says whether a notch is centred on the panel.
   @Test func theSummaryRoundsDetailsNumbersToATenth() {
     let d = Self.digest()
     #expect(
       d.rows == [
-        SummaryRow(label: "Width", value: "368.0 px", range: "367.4 to 368.6"),
-        SummaryRow(label: "Centre", value: "1512.0 px", range: "centred on the panel"),
+        ValueRow(label: "Width", part: .notch, value: "368.0px", bound: "±0.6"),
+        ValueRow(label: "Centre", part: .screenCorners, value: "1512.0px", bound: "centred"),
       ])
     #expect(d.details.map(\.text).contains("Width 367.961 px, 95% 367.356 to 368.567"))
-    #expect(Self.digest(centredP: 0.01).rows.last?.range == "off centre")
-    #expect(Self.digest(kind: .hole).rows.last?.range == "1511.7 to 1512.3")
+    #expect(Self.digest(centredP: 0.01).rows.last?.bound == "off centre")
+    #expect(Self.digest(kind: .hole).rows.last?.bound == "±0.3")
+  }
+
+  /// The four values and their bounds (146.7): the width and the centre from the summary, the height with its lower
+  /// edge's bound and the corners' depth with the larger of the two corners' bounds, each ± the larger side of its
+  /// interval to a tenth, as the synthetic notch's session gives them.
+  @Test func theFourValuesAndTheirBoundsForTheSyntheticNotch() throws {
+    let lopsided = Interval(value: 370.42, lower: 369.79, upper: 370.61)
+    let d = Self.digest(width: lopsided, height: 64.24, heightBound: 0.44, cornerDepth: 18.35, cornerBound: 0.71)
+    #expect(
+      d.rows == [
+        ValueRow(label: "Width", part: .notch, value: "370.4px", bound: "±0.6"),
+        ValueRow(label: "Centre", part: .screenCorners, value: "1512.0px", bound: "centred"),
+        ValueRow(label: "Height", part: .notch, value: "64.2px", bound: "±0.4"),
+        ValueRow(label: "Corner depth", part: .lowerCorners, value: "18.4px", bound: "±0.7"),
+      ])
+
+    let report = try ReportFixture.quick.get()
+    let profile = try #require(report.profile)
+    let real = ReportDigest(report, layouts: [.assumed])
+    #expect(real.rows.map(\.label) == ["Width", "Centre", "Height", "Corner depth"])
+    let ys = profile.polygon.map(\.y)
+    let height = try #require(real.height)
+    #expect(abs(height - (ys.max()! - ys.min()!)) < 1e-9, "the contour's height")
+    #expect(abs(height - 64) < 2, "the 64 px notch: \(height)")
+    func largest(_ segments: Set<ContourSegment>) -> Double? {
+      report.segmentBounds.filter { segments.contains($0.segment) }.map(\.bound).max()
+    }
+    #expect(real.heightBound == largest([.bottom]), "the bottom's bound, of either task")
+    #expect(real.cornerBound == largest([.cornerLeft, .cornerRight]), "the larger of the two corners' bounds")
+    let depth = try #require(real.cornerDepth)
+    #expect(depth > 5 && depth < 40, "the corners of radius 20 and 24 reach about that deep: \(depth)")
+  }
+
+  /// A hole has a width, a centre and a height, and no corners row, even with a corner figure.
+  @Test func aHoleHasThreeRowsAndNoCorners() {
+    let d = Self.digest(kind: .hole, height: 40, heightBound: 0.5, cornerDepth: 12, cornerBound: 0.5)
+    #expect(d.rows.map(\.label) == ["Width", "Centre", "Height"])
+  }
+
+  /// A failed blocking check left no profile: no height and no corners row; and a value with no bound leaves its row
+  /// out rather than draw a bound of nothing.
+  @Test func noProfileLeavesNoHeightOrCornersRow() {
+    #expect(Self.digest(status: nil).rows.map(\.label) == ["Width", "Centre"])
+    #expect(Self.digest(height: 64, cornerDepth: 18).rows.map(\.label) == ["Width", "Centre"], "no bounds")
+    #expect(
+      Self.digest(height: 64, heightBound: 0.4, cornerDepth: 18).rows.map(\.label) == ["Width", "Centre", "Height"])
   }
 
   /// A centring the report did not test claims nothing: with several sessions the p is the first session's, or 1 when
-  /// it had no centre, so the centre's third column gives its range, as the width's does; Details keeps its line.
+  /// it had no centre, so the centre's bound is its ±, as the width's is; Details keeps its line.
   @Test func anUntestedCentringGivesTheCentresRange() {
     let d = Self.digest(centredP: 1, centringTested: false)
-    #expect(d.rows.last == SummaryRow(label: "Centre", value: "1512.0 px", range: "1511.7 to 1512.3"))
-    #expect(Self.digest(centredP: 0.01, centringTested: false).rows.last?.range == "1511.7 to 1512.3")
+    #expect(d.rows.last == ValueRow(label: "Centre", part: .screenCorners, value: "1512.0px", bound: "±0.3"))
+    #expect(Self.digest(centredP: 0.01, centringTested: false).rows.last?.bound == "±0.3")
     #expect(
       d.details.map(\.text).contains("Centre 1511.969 px, 95% 1511.666 to 1512.272; centred on the panel: p 1.000"))
     // tested only for one session's report with a centre
@@ -124,8 +172,8 @@ struct ReportDigestTests {
     #expect(!ReportDigest.testsCentring(centre: Self.centre, checks: twoSessions + Self.checks()))
   }
 
-  /// The two lists and the numbers outside Details come from the same values: each row's numbers are its Details
-  /// line's rounded to a tenth, and the Held, Fail and Pass lines count the caps and checks Details lists.
+  /// The two lists and the numbers outside Details come from the same values: each row's value is its Details line's
+  /// rounded to a tenth, its bound the larger side of the line's interval, and the Held, Fail and Pass lines count the caps and checks Details lists.
   @Test func theSummaryAndDetailsAgree() throws {
     let intervals = [
       Self.width, Interval(value: 12.25, lower: 0.049, upper: 99.951),
@@ -138,10 +186,9 @@ struct ReportDigestTests {
           let line = try #require(d.details.first { $0.text.hasPrefix(prefix) }?.text)
           let numbers = line.matches(of: /-?\d+\.\d{3}/).map { Double(String($0.output))! }
           try #require(numbers.count == 3, "\(line)")
-          #expect(row.value == "\(String(format: "%.1f", numbers[0])) px", "\(row) against \(line)")
-          #expect(
-            row.range == "\(String(format: "%.1f", numbers[1])) to \(String(format: "%.1f", numbers[2]))",
-            "\(row) against \(line)")
+          #expect(row.value == "\(String(format: "%.1f", numbers[0]))px", "\(row) against \(line)")
+          let side = max(numbers[0] - numbers[1], numbers[2] - numbers[0])
+          #expect(row.bound == "±\(String(format: "%.1f", side))", "\(row) against \(line)")
         }
         let texts = d.details.map(\.text)
         #expect(d.held.count == texts.filter { $0.hasPrefix("Capped ") }.count)
@@ -234,12 +281,13 @@ struct ReportDigestTests {
     let centre = try #require(report.summary.centre)
     func tenth(_ v: Double) -> String { String(format: "%.1f", v) }
     #expect(
-      d.rows == [
-        SummaryRow(
-          label: "Width", value: "\(tenth(width.value)) px", range: "\(tenth(width.lower)) to \(tenth(width.upper))"),
-        SummaryRow(
-          label: "Centre", value: "\(tenth(centre.value)) px",
-          range: report.centred.p >= 0.05 ? "centred on the panel" : "off centre"),
+      Array(d.rows.prefix(2)) == [
+        ValueRow(
+          label: "Width", part: .notch, value: "\(tenth(width.value))px",
+          bound: "±\(tenth(max(width.value - width.lower, width.upper - width.value)))"),
+        ValueRow(
+          label: "Centre", part: .screenCorners, value: "\(tenth(centre.value))px",
+          bound: report.centred.p >= 0.05 ? "centred" : "off centre"),
       ])
     #expect(d.centringTested, "one session's report with a centre tests its centring")
 
@@ -265,8 +313,8 @@ struct ReportDigestTests {
     #expect(total == listed, "\(sentence) for the \(listed) points the check lists: \(list)")
   }
 
-  /// The Report tab opens Details as the model holds it, so the state remembered from the last launch is the one
-  /// drawn.
+  /// The Report's card opens Details as the model holds it, so the state remembered from the last launch is the one
+  /// drawn: open, the outline gives way to the checks and the report's other lines.
   @Test @MainActor func theReportOpensDetailsAsTheModelHoldsIt() async throws {
     // reduced off the main actor: the first read of `quick` takes a minute in a debug build, and the model tests wait
     // for the main actor
@@ -276,13 +324,12 @@ struct ReportDigestTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     try withTemporaryStorageRoot {
       let model = AppModel(defaults: defaults, notifications: NotificationCenter())
+      ReportFixture.show(report, in: model)
       // the storage root's closure runs on the test's main actor, where the view is hosted
       func height() -> Double {
         MainActor.assumeIsolated {
-          let view = ReportView(model: model, report: report).frame(width: 480).fixedSize(
-            horizontal: false, vertical: true
-          )
-          .measureLook()
+          let view = ReportCard(model: model).frame(width: 512).fixedSize(horizontal: false, vertical: true)
+            .measureLook()
           return Double(NSHostingView(rootView: view).fittingSize.height)
         }
       }
@@ -290,10 +337,7 @@ struct ReportDigestTests {
       let closed = height()
       model.reportDetailsOpen = true
       let open = height()
-      // each line at least the body's 13 pt and 8 pt apart
-      let lines = Double(ReportDigest(report, layouts: [.assumed]).details.count)
-      #expect(
-        open - closed >= lines * 18, "open, the report is \(open) pt, closed \(closed) pt, for \(Int(lines)) lines")
+      #expect(open > closed, "open, the card is \(open) pt, closed \(closed) pt")
     }
   }
 
@@ -315,17 +359,17 @@ struct ReportDigestTests {
     }
   }
 
-  /// Closed, Details is one row; open, it is that row and every line of the report under it.
-  @Test @MainActor func detailsShowItsLinesOnlyWhileOpen() {
-    let d = Self.digest()
-    func height(open: Bool) -> Double {
-      let view = DetailsGroup(digest: d, isOpen: .constant(open)).frame(width: 480).measureLook()
-      return Double(NSHostingView(rootView: view).fittingSize.height)
-    }
-    let (closed, open) = (height(open: false), height(open: true))
-    #expect(closed < 30, "closed, Details is one row: \(closed) pt")
-    // each line at least the body's 13 pt and 8 pt apart
-    let lines = Double(d.details.count)
-    #expect(open - closed >= lines * 18, "open, Details is \(open) pt, closed \(closed) pt, for \(Int(lines)) lines")
+  /// Details keeps every line of the report (146.9): each check as its own row, and every other line in the box,
+  /// in order, word for word.
+  @Test func detailsKeepEveryLineOfTheReport() {
+    let d = Self.digest(checks: Self.checks(failing: ["monotonic"]))
+    let box = ReportDetailsBody.boxLines(d).map(\.text)
+    let checks = d.checks.map { checkWord($0.passed) + checkRest(name: $0.name, detail: $0.detail) }
+    #expect(box + ["Checks"] + checks == d.details.map(\.text), "the box, then the checks' heading and rows")
+    #expect(
+      d.checks.map { ReportDigest.checkTitle($0.name) }.prefix(3) == [
+        "Precision", "Matching bias", "Matching transfer",
+      ])
+    #expect(ReportDigest.checkTitle("range (session 2)") == "Range (session 2)")
   }
 }

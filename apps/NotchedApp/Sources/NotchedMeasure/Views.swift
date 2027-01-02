@@ -1,7 +1,10 @@
 // The Measure step's window: the Measure card (MeasureCard.swift), the report, and the inspector. No view edits a result
 // by hand.
 import AppKit
+import NotchFit
+import NotchFitCore
 import NotchedCore
+import NotchedDesign
 import Rigging
 import SwiftUI
 
@@ -39,48 +42,12 @@ struct ContentView: View {
     .frame(width: tab.width, alignment: .topLeading)
     .coordinateSpace(name: windowSpace)
     .measureLook()
-    // on Measure the window is as high as the card; Report and Inspector keep the height their lists need until their
-    // cards follow their content
-    .frame(minHeight: tab == .measure ? nil : 620, alignment: .top)
-    .fixedSize(horizontal: false, vertical: tab == .measure)
+    // the window is as high as the tab's card on every tab, so it leaves no empty band and cannot be smaller (146.1)
+    .fixedSize(horizontal: false, vertical: true)
     .alert(
       model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
     ) {
       Button("OK") { model.message = nil }
-    }
-  }
-}
-
-struct ReportTab: View {
-  @Bindable var model: AppModel
-
-  var body: some View {
-    HSplitView {
-      List(model.logs, id: \.self, selection: $model.selected) { url in Text(url.lastPathComponent) }
-        .frame(minWidth: 200)
-      // a block's space between the buttons and the report, as above and below the report's estimate well
-      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-        ButtonRow(
-          buttons: [RowButton(.exportLogs, enabled: !model.selected.isEmpty) { model.exportLogs() }],
-          primary: RowButton(
-            "Reduce selected", enabled: !model.selected.isEmpty && model.reducingSelection == nil
-          ) {
-            model.reduceSelected()
-          }, busy: model.reducingSelected)
-        if let blocked = model.reduceBlocked { Text(blocked).foregroundStyle(Look.secondary) }
-        if let failure = model.reductionFailureLine { Text(failure).foregroundStyle(Look.failed) }
-        if let r = model.report {
-          ReportView(model: model, report: r)
-        } else {
-          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(Look.secondary)
-        }
-        Spacer()
-      }
-      // inset as frame 08 insets the report: the library's pane padding (20) from the split's divider, inside the pane's
-      // width, so the divider stays where it was. The window's padding round the tabs insets the other edges, as it
-      // insets the other tabs, so the buttons stay put when the tab changes
-      .padding(.leading, RiggingNotched.Space.gapPane)
-      .frame(minWidth: 480)
     }
   }
 }
@@ -100,51 +67,6 @@ func stripeOrderLine(_ layouts: [SubpixelLayout]) -> String {
   return "Stripe order: \(order) assumed, not checked; \(allowance) for the other order on the sides"
 }
 
-struct ReportView: View {
-  @Bindable var model: AppModel
-  let report: ObserverReport
-
-  var body: some View {
-    let digest = ReportDigest(report, layouts: model.reportLayouts)
-    ScrollView {
-      // the well, the summary, Details and the buttons a block apart, as frame 08 sets the well apart
-      VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-        let plot = EstimatePlot(report, reported: nil)
-        Well(aspect: plot.aspect) { plot }
-        ReportSummary(digest: digest)
-        DetailsGroup(digest: digest, isOpen: $model.reportDetailsOpen)
-        // no profile, no button row
-        if let profile = report.profile { ReportActions(model: model, profile: profile) }
-      }
-      .textSelection(.enabled)
-    }
-  }
-}
-
-/// The report's Export profile button, on its own row when there is a profile, and once the profile is saved, the
-/// command that sends it for review on its own line with the folder it went to faint under it. `commandHovered` draws
-/// the command as under the pointer, for a snapshot.
-struct ReportActions: View {
-  let model: AppModel
-  let profile: Profile?
-  var commandHovered = false
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-      if let profile { ButtonRow(buttons: [RowButton(.exportProfile) { model.export(profile: profile) }]) }
-      if let failure = model.saveFailure { Text(failure).foregroundStyle(Look.failed) }
-      if let path = model.exportedPath {
-        // the folder a subtext under its command, 4 pt below it
-        VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
-          CommandBlock(command: contributeCommand(path: path), hovered: commandHovered)
-          Text("in \(Text(exportFolder(path: path)).italic())").font(Look.caption).foregroundStyle(Look.secondary)
-            .textSelection(.enabled)
-        }
-      }
-    }
-  }
-}
-
 /// The folder the profile saved at `path` went to, for the faint line under its command.
 func exportFolder(path: String) -> String {
   (path as NSString).deletingLastPathComponent
@@ -159,105 +81,6 @@ func contributeCommand(path: String) -> String {
 /// `text` as one shell word: in single quotes, each `'` written as `'\''`.
 func shellQuoted(_ text: String) -> String {
   "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-}
-
-/// What a person acts on, above Details: the status and what holds it, the width and the centre to a tenth of a pixel,
-/// a line for each cap and failed check, and one for the checks that passed.
-struct ReportSummary: View {
-  let digest: ReportDigest
-
-  /// One line of the states' column: the word in its colour, and the sentence.
-  private struct State: Identifiable {
-    let id: Int
-    let word: String
-    let colour: Color
-    let sentence: String
-  }
-
-  private var states: [State] {
-    let held = digest.held.map { ("Held", Look.capped, $0) }
-    let failed = digest.failed.map { ("Fail", Look.failed, $0) }
-    let passed = digest.passed.map { [("Pass", Look.passed, $0)] } ?? []
-    return (held + failed + passed).enumerated().map { State(id: $0, word: $1.0, colour: $1.1, sentence: $1.2) }
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-      // the standing line 4 pt under its title
-      VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
-        Text(digest.title).font(Look.section)
-        Text(digest.standing).foregroundStyle(Look.secondary)
-      }
-      if !digest.rows.isEmpty {
-        Grid(
-          alignment: .leadingFirstTextBaseline, horizontalSpacing: RiggingNotched.Space.s5,
-          verticalSpacing: RiggingNotched.Space.s2
-        ) {
-          ForEach(digest.rows, id: \.label) { row in
-            GridRow {
-              Text(row.label).foregroundStyle(Look.secondary)
-              Text(row.value)
-              Text(row.range).foregroundStyle(Look.secondary)
-            }
-          }
-        }
-      }
-      if !states.isEmpty {
-        Grid(
-          alignment: .leadingFirstTextBaseline, horizontalSpacing: RiggingNotched.Space.s3,
-          verticalSpacing: RiggingNotched.Space.s2
-        ) {
-          ForEach(states) { state in
-            GridRow {
-              StateWord(word: state.word, colour: state.colour)
-              Text(state.sentence).foregroundStyle(Look.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-/// The Details row and, while it is open, every line the report has: the row says what it holds, counted, small and
-/// faint at its right.
-struct DetailsGroup: View {
-  let digest: ReportDigest
-  @Binding var isOpen: Bool
-
-  var body: some View {
-    DisclosureGroup(isExpanded: $isOpen) {
-      ReportDetails(lines: digest.details)
-    } label: {
-      HStack(alignment: .firstTextBaseline, spacing: RiggingNotched.Space.s3) {
-        Text("Details")
-        Spacer(minLength: 0)
-        Text(digest.detailsMeta).font(Look.caption).foregroundStyle(Look.prompt)
-      }
-    }
-    .disclosureGroupStyle(LookDisclosureStyle())
-  }
-}
-
-/// Every line the report has, word for word and to a thousandth of a pixel, under Details, 8 pt apart; the panel,
-/// instrument, bounds and M0 lines in the secondary text colour, as frame 08 sets them.
-struct ReportDetails: View {
-  let lines: [DetailLine]
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-      ForEach(lines) { line in
-        switch line.role {
-        case .title: Text(line.text).bold()
-        case .plain: Text(line.text)
-        case .subdued: Text(line.text).foregroundStyle(Look.secondary)
-        case .heading: Text(line.text).font(Look.section)
-        case .capped(let cap): cappedLine(cap)
-        case .check(let c): checkLine(passed: c.passed, name: c.name, detail: c.detail)
-        }
-      }
-    }
-  }
 }
 
 /// A check as the report shows it.
@@ -290,11 +113,14 @@ struct DetailLine: Identifiable {
   let text: String
 }
 
-/// A row of the summary's table: a label, a value to a tenth of a pixel, and its range or what it means.
-struct SummaryRow: Equatable {
+/// A value row of the report's card (146.7): its part's dot and label, the value to a tenth of a pixel with its unit,
+/// "370.4px", and its bound, the larger side of its 95% interval, "±0.6", or what it means.
+struct ValueRow: Equatable {
   let label: String
+  /// The part whose colour the row's dot takes.
+  let part: PartColour
   let value: String
-  let range: String
+  let bound: String
 }
 
 /// The report's facts, from which the summary and Details are both drawn, so the two never disagree: the summary
@@ -322,6 +148,14 @@ struct ReportDigest {
   let stripeOrder: String
   /// The segment of each point whose match lies outside its stimulus range, one entry a point.
   let outOfRange: [ContourSegment]
+  /// The contour's height, px, and the bound of its lower edge, the bottom segment's for a notch and the larger of the
+  /// top and bottom ones for a hole; nil when the report has no profile, or no such bound.
+  var height: Double? = nil
+  var heightBound: Double? = nil
+  /// The depth of the lower corners, px: the mean height of the two lower-corner segments; and the larger bound of
+  /// the two corners. Nil for a hole, with no profile, or no bound.
+  var cornerDepth: Double? = nil
+  var cornerBound: Double? = nil
 
   /// The summary's title: the profile's status, capitalised, or "No profile".
   var title: String { status.map { capitalised($0.rawValue) } ?? "No profile" }
@@ -334,19 +168,49 @@ struct ReportDigest {
     return supports + " \(capitalised(countWord(caps.count))) \(things) it at \(held.rawValue)."
   }
 
-  /// The width and the centre, each to a tenth of a pixel; a row is left out when the report has no such value. The
-  /// centre's third column says whether a notch is centred on the panel (p ≥ 0.05) when the centring was tested; a
-  /// hole's, or an untested notch's, gives its range.
-  var rows: [SummaryRow] {
-    var out: [SummaryRow] = []
-    if let w = width { out.append(SummaryRow(label: "Width", value: "\(tenth(w.value)) px", range: tenths(w))) }
+  /// The four values that matter, each to a tenth of a pixel with its bound (146.7): the width and the centre, the
+  /// height and the depth of the corners. A row is left out when the report has no such value or no bound for it, and
+  /// a hole has no corners. The centre's bound says whether a notch is centred on the panel (p ≥ 0.05) when the
+  /// centring was tested; a hole's, or an untested notch's, is its ±.
+  var rows: [ValueRow] {
+    var out: [ValueRow] = []
+    if let w = width {
+      out.append(ValueRow(label: "Width", part: .notch, value: inPixels(w.value), bound: plusMinus(w)))
+    }
     if let c = centre {
       let meaning =
-        drawsNotchFacts(kind: kind) && centringTested
-        ? (centredP >= 0.05 ? "centred on the panel" : "off centre") : tenths(c)
-      out.append(SummaryRow(label: "Centre", value: "\(tenth(c.value)) px", range: meaning))
+        drawsNotchFacts(kind: kind) && centringTested ? (centredP >= 0.05 ? "centred" : "off centre") : plusMinus(c)
+      out.append(ValueRow(label: "Centre", part: .screenCorners, value: inPixels(c.value), bound: meaning))
+    }
+    if let h = height, let b = heightBound {
+      out.append(ValueRow(label: "Height", part: .notch, value: inPixels(h), bound: plusMinus(b)))
+    }
+    if drawsNotchFacts(kind: kind), let d = cornerDepth, let b = cornerBound {
+      out.append(ValueRow(label: "Corner depth", part: .lowerCorners, value: inPixels(d), bound: plusMinus(b)))
     }
     return out
+  }
+
+  /// How many checks passed.
+  var passedCount: Int { checks.filter(\.passed).count }
+
+  /// How many checks failed.
+  var failedCount: Int { checks.count - passedCount }
+
+  /// Whether a `range` check failed, of the one session or of any of several: the one failure the card has a button
+  /// for, Measure again (146.8).
+  var rangeFailed: Bool { checks.contains { !$0.passed && Self.split($0.name).base == "range" } }
+
+  /// A check's name as Details lists it, in words: "Matching bias", "Range (session 2)"; a name the table does not
+  /// know, its words with a capital.
+  static func checkTitle(_ name: String) -> String {
+    let (base, session) = split(name)
+    let words =
+      switch base {
+      case "vernier-precision": "Precision"
+      default: capitalised(base.replacingOccurrences(of: "-", with: " "))
+      }
+    return session.map { "\(words) (session \($0))" } ?? words
   }
 
   /// One plain sentence a cap.
@@ -491,6 +355,13 @@ extension ReportDigest {
   /// `report`'s facts, with the subpixel layout each of its logs assumed.
   init(_ report: ObserverReport, layouts: [SubpixelLayout]) {
     let checks = report.checks.map { CheckFact(name: $0.name, passed: $0.passed, detail: $0.detail) }
+    let kind = reportKind(report)
+    let segmentBounds = report.segmentBounds
+    /// The largest bound of any of `segments`, by either task.
+    func bound(_ segments: Set<ContourSegment>) -> Double? {
+      segmentBounds.filter { segments.contains($0.segment) }.map(\.bound).max()
+    }
+    let ys = report.profile?.polygon.map(\.y) ?? []
     self.init(
       status: report.profile?.status, eligible: report.eligibleStatus, caps: report.statusCaps, checks: checks,
       width: report.summary.width, centre: report.summary.centre, centredP: report.centred.p,
@@ -500,8 +371,26 @@ extension ReportDigest {
       },
       vernier: report.summary.vernier, matching: report.summary.matching,
       stripeOrder: stripeOrderLine(layouts),
-      outOfRange: report.estimates.filter { !$0.inRange }.map(\.point.segment))
+      outOfRange: report.estimates.filter { !$0.inRange }.map(\.point.segment),
+      height: ys.max().flatMap { top in ys.min().map { top - $0 } },
+      heightBound: kind == .hole ? bound([.holeTop, .holeBottom]) : bound([.bottom]),
+      cornerDepth: kind == .hole ? nil : report.profile.flatMap(lowerCornerDepth),
+      cornerBound: bound([.cornerLeft, .cornerRight]))
   }
+}
+
+/// The depth of a notch's lower corners, px: the mean height of its left and right lower-corner segments as
+/// `contourShape` finds them; nil when it finds neither.
+func lowerCornerDepth(_ profile: Profile) -> Double? {
+  guard let shape = contourShape(profile) else { return nil }
+  let polygon = profile.polygon
+  let depths = [CurveSegment.Side.left, .right].compactMap { side -> Double? in
+    let ys = polygon.indices.filter { shape.vertexSegments[$0].map { $0.kind == .corner && $0.side == side } ?? false }
+      .map { polygon[$0].y }
+    guard let low = ys.max(), let high = ys.min() else { return nil }
+    return low - high
+  }
+  return depths.isEmpty ? nil : depths.reduce(0, +) / Double(depths.count)
 }
 
 /// `n` in words up to ten, in digits above.
@@ -525,24 +414,17 @@ func capitalised(_ text: String) -> String { text.prefix(1).uppercased() + text.
 /// `v` to a tenth.
 func tenth(_ v: Double) -> String { String(format: "%.1f", v) }
 
-/// An interval's range to a tenth: "367.4 to 368.6".
-func tenths(_ i: Interval) -> String { "\(tenth(i.lower)) to \(tenth(i.upper))" }
+/// A value in pixels to a tenth, its unit with no space: "370.4px".
+func inPixels(_ v: Double) -> String { "\(tenth(v))px" }
 
-/// The report's line for a status cap: "Capped" in the capped colour, then the status it holds the profile at, its
-/// reason and its detail.
-func cappedLine(_ cap: StatusCap) -> StateLine {
-  StateLine(word: "Capped", rest: cappedRest(cap), colour: Look.capped)
-}
+/// A bound to a tenth: "±0.6".
+func plusMinus(_ bound: Double) -> String { "±\(tenth(bound))" }
+
+/// An interval's bound, the larger side of it, to a tenth: "±0.6".
+func plusMinus(_ i: Interval) -> String { plusMinus(max(i.value - i.lower, i.upper - i.value)) }
 
 /// What follows "Capped" in a cap's line.
 func cappedRest(_ cap: StatusCap) -> String { " at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)" }
-
-/// The report's line for a check: Pass in the passed colour or Fail in the failed one, then the check's name and
-/// detail.
-func checkLine(passed: Bool, name: String, detail: String) -> StateLine {
-  StateLine(
-    word: checkWord(passed), rest: checkRest(name: name, detail: detail), colour: passed ? Look.passed : Look.failed)
-}
 
 /// A check's state word.
 func checkWord(_ passed: Bool) -> String { passed ? "Pass" : "Fail" }
@@ -550,13 +432,24 @@ func checkWord(_ passed: Bool) -> String { passed ? "Pass" : "Fail" }
 /// What follows a check's state word in its line.
 func checkRest(name: String, detail: String) -> String { " \(name): \(detail)" }
 
+/// What a button of the Inspector does.
+enum InspectorAction: Equatable, Sendable {
+  case open
+}
+
 struct InspectorTab: View {
   @Bindable var model: AppModel
 
   var body: some View {
     // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
-      ButtonRow(buttons: [RowButton(.openProfile) { model.inspect() }])
+      HStack {
+        Spacer(minLength: 0)
+        CardKeyButton(
+          button: CardButton(ButtonName.openProfile.title, key: nil, primary: true, action: InspectorAction.open),
+          keysLive: true, help: ButtonName.openProfile.help
+        ) { _ in model.inspect() }
+      }
       if let failure = model.inspectFailure { Text(failure).foregroundStyle(Look.failed) }
       if let p = model.inspected {
         let shape = ProfileShape(profile: p)

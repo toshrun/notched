@@ -101,17 +101,23 @@ private struct RGBA {
     #expect(RGBA(Ink().secondary).contrast(on: librarys) < 4.5)
   }
 
-  /// On each tab, the window's corners are the neutral window colour, the tab showing is neutral, every accent pixel
-  /// lies inside one button, and the look tints nothing violet.
-  @Test func eachTabIsNeutralWithTheAccentOnlyInItsOneButton() throws {
+  /// On each tab, the window's corners are the neutral window colour, the tab showing and the selected session are
+  /// neutral, every accent pixel lies inside one button, and the look tints nothing violet. The Report is drawn before
+  /// its session is reduced, with Reduce its violet button, and with a report, whose value rows' dots take their
+  /// part's colour.
+  @Test func eachTabIsNeutralWithTheAccentOnlyInItsOneButton() async throws {
     let window = RGBA(NotchedColour.window).bytes
     let accent = RGBA(Look.accent).bytes
     #expect(accent == RGBA(Palette.accent).bytes, "one violet")
+    // reduced off the main actor: the first read of `quick` takes a while in a debug build
+    let report = try await Task.detached { try ReportFixture.quick.get() }.value
     try withTemporaryStorageRoot {
       let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
       model.inspected = try syntheticProfile()
-      for tab in MeasureWindowTab.allCases {
+      let passes: [(MeasureWindowTab, Bool)] = MeasureWindowTab.allCases.map { ($0, false) } + [(.report, true)]
+      for (tab, reduced) in passes {
+        if reduced { ReportFixture.show(report, in: model) }
         let (image, parts) = try drawn(model, tab: tab)
         let data = try pixels(image)
         let (w, h) = (Double(image.width) / 2, Double(image.height) / 2)
@@ -120,29 +126,36 @@ private struct RGBA {
           let found = pixel(data, width: image.width, x, y)
           #expect(near(found, window, within: 1), "\(tab): the corner at \(x), \(y) is \(found), not \(window)")
         }
-        let selected = try #require(parts[.selectedTab], "\(tab): the tab showing reports its place")
-        let fill = pixel(data, width: image.width, selected.minX + 6, selected.midY)
+        let selected: CGRect = try #require(parts[.selectedTab], "\(tab): the tab showing reports its place")
+        let fill = pixel(data, width: image.width, Double(selected.minX) + 6, Double(selected.midY))
         #expect(fill.max()! - fill.min()! <= 8, "\(tab): the tab showing is \(fill), not neutral")
         #expect(fill != window, "\(tab): the tab showing has a fill")
+        if tab == .report {
+          let row = try #require(parts[.selectedRow], "the selected session reports its place")
+          let rowFill = pixel(data, width: image.width, Double(row.minX) + 4, Double(row.maxY) - 4)
+          #expect(rowFill.max()! - rowFill.min()! <= 8, "the selected session is \(rowFill), not neutral")
+          #expect(near(rowFill, fill, within: 2), "the selected session is the selected tab's fill: \(rowFill)")
+          if reduced { #expect(parts.keys.contains(.dot("Centre")), "the report's rows are drawn") }
+        }
 
         // TODO(#146 commit 6): today's Inspector draws its outline in the stage's outline violet, the accent's value;
         // its card draws the outline by part, and this check then covers it too
         guard tab != .inspector else { continue }
-        var lit: [(Int, Int)] = []
+        // every accent pixel lies in the one violet button; a value row's dot is its part's colour, beside its word
+        let button = parts[.primaryButton]?.insetBy(dx: -1, dy: -1)
+        let dots = parts.compactMap { part, frame -> CGRect? in
+          if case .dot = part { return frame.insetBy(dx: -1, dy: -1) }
+          return nil
+        }
+        var outside: [CGPoint] = []
         for i in stride(from: 0, to: data.count, by: 4)
         where (0..<3).allSatisfy({ abs(Int(data[i + $0]) - accent[$0]) <= 6 }) {
-          lit.append(((i / 4) % image.width, (i / 4) / image.width))
+          let at = CGPoint(x: Double((i / 4) % image.width) / 2, y: Double((i / 4) / image.width) / 2)
+          if button?.contains(at) != true && !dots.contains(where: { $0.contains(at) }) { outside.append(at) }
         }
-        if let first = lit.first {
-          let xs = lit.map(\.0)
-          let ys = lit.map(\.1)
-          let box = CGRect(
-            x: Double(xs.min()!) / 2, y: Double(ys.min()!) / 2, width: Double(xs.max()! - xs.min()! + 1) / 2,
-            height: Double(ys.max()! - ys.min()! + 1) / 2)
-          #expect(
-            box.height <= Look.buttonHeight + 8 && box.width <= 220,
-            "\(tab): the accent spans \(box) from \(first), more than one button")
-        }
+        #expect(
+          outside.isEmpty,
+          "\(tab): \(outside.count) accent pixels outside the one button, from \(outside.first ?? .zero)")
       }
     }
     // the look tints nothing: a fill in the tint is not the accent

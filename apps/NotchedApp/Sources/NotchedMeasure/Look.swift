@@ -1,5 +1,5 @@
 // Notched Measure's look: a neutral dark window, the Rigging library's dark palette, violet only for the one primary
-// button, capsule buttons 28 pt high.
+// button; the buttons are the fit's card buttons (`CardKeys.swift`).
 import AppKit
 import NotchFit
 import Rigging
@@ -78,7 +78,6 @@ enum Look {
   /// wide contour or outline leaves no empty band under it and a tall one takes no more than the 220 pt the estimate's
   /// plot once always took; at 64 pt a flat contour's corners and bars still read.
   static let wellHeight = 64.0...220.0
-  static let buttonHeight = 28.0
   /// A command: the library's code face, in which its rules draw commands.
   static let code = RiggingNotched.Typography.code
   /// A command line's soft fill: the library's code fill.
@@ -94,26 +93,26 @@ enum Look {
   /// A command line's height: the chip's and its inset above and below, so the chip sits `copyChipInset` inside the
   /// line on every side.
   static let commandHeight = copyChipHeight + 2 * copyChipInset
+  /// The Report's session list, 192 pt wide as the drawings set it, and each of its rows, 52 pt high, 4 pt apart.
+  static let listWidth = 192.0
+  static let sessionRowHeight = 52.0
+  /// The rows the list shows before it scrolls, so a long list keeps the window inside the screen (146.1).
+  static let listRowsShown = 7
+  /// The well of a fit's outline, as the report and inspector drawings draw it: 440 pt wide, at most 140 pt high.
+  static let outlineWidth = 440.0
+  static let outlineHeight = 140.0
+  /// An outline's line, 3 pt as the step cards' previews draw theirs, and an interval's bar across it.
+  static let outlineLine = 3.0
+  static let barLine = 2.0
+  /// The tallest the box of Details' lines grows before it scrolls (146.1).
+  static let detailsBoxHeight = 280.0
 }
 
-/// A capsule button 28 pt high: violet with ink text when primary, the library's secondary fill otherwise.
-struct LookButtonStyle: ButtonStyle {
-  var primary = false
-  @Environment(\.isEnabled) private var isEnabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: Size.body, weight: .semibold))
-      .foregroundStyle(primary ? Look.ink : Look.text)
-      .padding(.horizontal, 12).frame(height: Look.buttonHeight)
-      .background(Capsule(style: .continuous).fill(primary ? Look.accent : Look.buttonFill))
-      .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
-  }
-}
-
-/// The names of the buttons that open a file, a panel or a viewer: short verbs, none ending in an ellipsis. A name
-/// that says less than the button's old one keeps the old one, without its ellipsis, as help text.
+/// The names of the buttons that open a file, a panel or a viewer, or act on a report: short verbs, none ending in an
+/// ellipsis, the drawings' Save, Reduce and Open among them (146.11). A name that says less than the button's old one
+/// keeps the old one, without its ellipsis, as help text. Save on the Observer row saves the handle.
 enum ButtonName: CaseIterable {
-  case importSeed, probeFile, showTarget, exportLogs, exportProfile, openProfile, chooseInFinder
+  case importSeed, probeFile, showTarget, exportLogs, exportProfile, reduce, openProfile, saveHandle, chooseInFinder
 
   /// What the button says.
   var title: String {
@@ -122,8 +121,9 @@ enum ButtonName: CaseIterable {
     case .probeFile: "Probe a file"
     case .showTarget: "Show target"
     case .exportLogs: "Export logs"
-    case .exportProfile: "Export profile"
-    case .openProfile: "Open profile"
+    case .exportProfile, .saveHandle: "Save"
+    case .reduce: "Reduce"
+    case .openProfile: "Open"
     case .chooseInFinder: "Choose in Finder"
     }
   }
@@ -134,85 +134,10 @@ enum ButtonName: CaseIterable {
     case .importSeed: "Import a row-mask file as seed"
     case .probeFile: "Probe from a row-mask file"
     case .showTarget: "Show camera target"
+    case .exportProfile: "Export profile"
+    case .reduce: "Reduce selected"
+    case .openProfile: "Open profile"
     default: nil
-    }
-  }
-}
-
-/// One button in a `ButtonRow`: its label, its help text, whether it can act now, and what it does.
-struct RowButton {
-  let title: String
-  var help: String?
-  var enabled = true
-  let action: @MainActor () -> Void
-
-  init(_ title: String, help: String? = nil, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
-    self.title = title
-    self.help = help
-    self.enabled = enabled
-    self.action = action
-  }
-
-  /// A button named from the name table, with its help text.
-  init(_ name: ButtonName, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
-    self.init(name.title, help: name.help, enabled: enabled, action: action)
-  }
-}
-
-/// Buttons on their own row at the right, as frames 01 and 08 draw them: the others in order, then the primary, the
-/// rightmost. While `busy`, a small spinner sits just left of them.
-struct ButtonRow: View {
-  var buttons: [RowButton] = []
-  var primary: RowButton?
-  /// Whether work a button started is under way.
-  var busy = false
-
-  var body: some View {
-    HStack(spacing: RiggingNotched.Space.s3) {
-      Spacer(minLength: 0)
-      if busy { ProgressView().controlSize(.small) }
-      ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
-        Button(button.title, action: button.action).disabled(!button.enabled).modifier(HelpText(text: button.help))
-      }
-      if let primary {
-        Button(primary.title, action: primary.action).primaryAction().disabled(!primary.enabled)
-          .modifier(HelpText(text: primary.help))
-      }
-    }
-  }
-}
-
-/// A button's help text, shown when the pointer rests on it; none when `text` is nil.
-struct HelpText: ViewModifier {
-  let text: String?
-
-  func body(content: Content) -> some View {
-    if let text { content.help(text) } else { content }
-  }
-}
-
-/// A row that shows or hides what is under it, drawn in the library's values in place of macOS's triangle: a chevron
-/// in the secondary text colour, pointing right when closed and down when open, then the label. The whole row is the
-/// control, and tells VoiceOver whether it is expanded or collapsed, as macOS's triangle does; what is under it sits a
-/// line's spacing below.
-struct LookDisclosureStyle: DisclosureGroupStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
-      Button {
-        configuration.isExpanded.toggle()
-      } label: {
-        HStack(alignment: .firstTextBaseline, spacing: RiggingNotched.Space.s2) {
-          Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
-            .font(Look.caption).foregroundStyle(Look.secondary)
-            // as wide open as closed, so the label stays put
-            .frame(width: RiggingNotched.Space.s3)
-          configuration.label
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
-      if configuration.isExpanded { configuration.content }
     }
   }
 }
@@ -227,50 +152,10 @@ struct SectionTitle: View {
   var body: some View { Text(title).font(Look.section).foregroundStyle(Look.secondary) }
 }
 
-/// A line that starts with a state word, as frame 08 draws a report's capped lines and checks: a dot and the word in
-/// the state's colour (R5), then the rest in the secondary text colour. It reads as one string, the word then the
-/// rest; the dot is drawn, not a character.
-struct StateLine: View {
-  let word: String
-  let rest: String
-  let colour: Color
-
-  /// What a person reads.
-  var text: String { word + rest }
-
-  var body: some View {
-    StateWord(
-      colour: colour, text: Text("\(Text(word).foregroundStyle(colour))\(Text(rest).foregroundStyle(Look.secondary))"))
-  }
-}
-
-/// A state's dot and word, in the state's colour, for a column of states with their sentences beside them; a
-/// `StateLine` is one with the rest of its line after the word.
-struct StateWord: View {
-  let colour: Color
-  /// The word, and in a `StateLine` the rest of the line after it, each in its own colour.
-  let text: Text
-
-  init(word: String, colour: Color) { self.init(colour: colour, text: Text(word).foregroundStyle(colour)) }
-
-  init(colour: Color, text: Text) {
-    self.colour = colour
-    self.text = text
-  }
-
-  var body: some View {
-    // the dot's bottom on the first line's baseline and 6 pt from the word, as frame 08 sets it
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      Circle().fill(colour).frame(width: Look.stateDot, height: Look.stateDot)
-      text
-    }
-  }
-}
-
 /// A command on one line in the library's code face on its code fill, sized to the text so it reads as a line of code
 /// rather than a button: selectable, middle-truncated before a Copy chip at its trailing edge that shows while the
 /// pointer is over it. The chip's space is kept when it is hidden, so the text never runs under it. The chip is the one
-/// button outside a `ButtonRow` (docs/design/rules.md). The line is `Look.commandHeight` high with the text centred in
+/// button not drawn as a card button (docs/design/rules.md). The line is `Look.commandHeight` high with the text centred in
 /// it, so the chip sits `Look.copyChipInset` inside it above, below and at the right. `hovered` starts it as under the
 /// pointer, for a snapshot.
 struct CommandBlock: View {
@@ -308,14 +193,13 @@ struct CommandBlock: View {
 }
 
 extension View {
-  /// The neutral window colour under the whole window, the library's body type for text with none of its own, the
-  /// look's buttons, and the card's ink, lifted under Increase Contrast. Nothing is tinted: the accent is the one
+  /// The neutral window colour under the whole window, the library's body type for text with none of its own, and the
+  /// card's ink, lifted under Increase Contrast. Nothing is tinted: the accent is the one
   /// primary button's fill, never a control's tint or a selection's (146.3). The content is dark wherever it is drawn,
   /// and its window is dark with it: title bar, sheets and menus, whatever the system's appearance.
   func measureLook() -> some View {
     self
       .font(Look.body)
-      .buttonStyle(LookButtonStyle())
       .foregroundStyle(Look.text)
       .systemInk()
       .scrollContentBackground(.hidden)
@@ -323,9 +207,6 @@ extension View {
       .environment(\.colorScheme, .dark)
       .preferredColorScheme(.dark)
   }
-
-  /// The primary action: violet.
-  func primaryAction() -> some View { buttonStyle(LookButtonStyle(primary: true)) }
 
   /// A text field drawn in the library's values (`LookField`), in place of the system's bezel.
   func lookField() -> some View { modifier(LookField()) }

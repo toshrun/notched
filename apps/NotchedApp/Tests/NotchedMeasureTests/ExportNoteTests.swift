@@ -46,25 +46,17 @@ struct ExportNoteTests {
     #expect(pasteboard.data(forType: .rtf) == nil, "\(pasteboard.types ?? [])")
   }
 
-  /// The note appears under the buttons only once a save has happened.
+  /// The command and its folder appear under Details only once a save has happened (146.9): Details grows by them.
   @Test @MainActor func theNoteShowsOnlyAfterASave() throws {
-    try withTemporaryStorageRoot {
-      let model = AppModel(notifications: NotificationCenter())
-      let profile = try syntheticProfile()
-      @MainActor func pixels() throws -> Data {
-        let rep = try render(
-          ReportActions(model: model, profile: profile).frame(
-            maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
-          ).measureLook(), size: CGSize(width: 600, height: 120))
-        let image = try #require(rep.cgImage)
-        return try #require(image.dataProvider?.data as Data?)
-      }
-      let before = try pixels()
-      model.exportedPath = "/Users/a/profile.json"
-      let after = try pixels()
-      #expect(before != after)
-      model.exportedPath = nil
-      #expect(try pixels() == before)
+    let digest = ReportDigestTests.digest()
+    let logs = [URL(fileURLWithPath: "/sessions/2026-12-19-1.jsonl")]
+    @MainActor func height(_ path: String?) -> Double {
+      let view = NSHostingView(
+        rootView: ReportDetailsBody(digest: digest, logs: logs, exportedPath: path).frame(width: 512).measureLook())
+      return view.fittingSize.height
     }
+    let before = height(nil)
+    let after = height("~/Documents/profile.json")
+    #expect(after > before + 20, "the command and its folder: \(before) then \(after)")
   }
 }

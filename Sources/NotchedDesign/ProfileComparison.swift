@@ -65,8 +65,8 @@ public func compareProfiles(_ reference: Profile, _ candidate: Profile) throws -
   let far = farthestPoint([a], [b])
   // outlines the same at 0.001 px have no place where they differ
   let at = JSONValue.fixed(far.distance) > 0 ? far.point : nil
-  let shapeA = try? ContourCurvature(a, topTolerance: 0.05)
-  let shapeB = try? ContourCurvature(b, topTolerance: 0.05)
+  let shapeA = contourShape(reference)
+  let shapeB = contourShape(candidate)
   let location = at.map { p in
     let nearest = a.indices.min { a[$0].distance(to: p) < a[$1].distance(to: p) }
     let segment = nearest.flatMap { shapeA?.vertexSegments[$0] }
@@ -81,8 +81,8 @@ public func compareProfiles(_ reference: Profile, _ candidate: Profile) throws -
   let notches = reference.resolvedCutout.kind == .notch && candidate.resolvedCutout.kind == .notch
   func radii(_ kind: CurveSegment.Kind) -> [ProfileComparison.Named] {
     [CurveSegment.Side.left, .right].map { side in
-      let ra = notches ? radius(shapeA, kind, side) : nil
-      let rb = notches ? radius(shapeB, kind, side) : nil
+      let ra = notches ? segmentRadius(shapeA, kind, side) : nil
+      let rb = notches ? segmentRadius(shapeB, kind, side) : nil
       return .init(name: side.rawValue, figure: pair(ra, rb))
     }
   }
@@ -106,8 +106,15 @@ private func pair(_ a: Double?, _ b: Double?) -> ProfileComparison.Figure? {
   return .init(reference: a, candidate: b)
 }
 
-/// 1 / |mean curvature| of the first segment of `kind` on `side`; nil when there is none.
-private func radius(_ shape: ContourCurvature?, _ kind: CurveSegment.Kind, _ side: CurveSegment.Side) -> Double? {
+/// `profile`'s contour split into its segments as every tool reads them: a vertex within 0.05 px of the panel's top
+/// edge lies on it. Nil when the contour is too short to segment.
+public func contourShape(_ profile: Profile) -> ContourCurvature? {
+  try? ContourCurvature(profile.polygon, topTolerance: 0.05)
+}
+
+/// 1 / |mean curvature| of the first segment of `kind` on `side`, px: a lower corner's or a shoulder's radius as
+/// `notched compare-profiles` gives it; nil when there is none.
+public func segmentRadius(_ shape: ContourCurvature?, _ kind: CurveSegment.Kind, _ side: CurveSegment.Side) -> Double? {
   guard let segment = shape?.segments.first(where: { $0.kind == kind && $0.side == side }),
     segment.meanCurvature != 0
   else { return nil }

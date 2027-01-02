@@ -208,6 +208,43 @@ private func buttonCard<A>(
         keyDoes: { resultsKeyAction(keyCode: 0, characters: $0, state: state) }))
   }
   out += measureCards()
+  out += reportCards()
+  return out
+}
+
+/// The Report's card in each of its faces (#146), its buttons as the view draws them and its keys as the card reads
+/// them (`ReportCardState.action`); a report whose range check failed shows every button a report has.
+@MainActor private func reportCards() -> [CardKeys] {
+  var out: [CardKeys] = []
+  func add(_ name: String, _ buttons: [CardButton<ReportAction>]) {
+    out.append(
+      buttonCard(
+        "report, \(name)", buttons, returnDoes: CardButton.action(of: buttons, isReturn: true, characters: nil),
+        keyDoes: { CardButton.action(of: buttons, isReturn: false, characters: $0) }))
+  }
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("report-keys-\(UUID().uuidString)")
+  defer { try? FileManager.default.removeItem(at: dir) }
+  Storage.$rootOverride.withValue(dir) {
+    let model = AppModel(readDisplay: { nil }, notifications: NotificationCenter())
+    defer { model.close() }
+    add("empty", ReportCardState(model: model).buttons)
+    let log = dir.appendingPathComponent("2026-12-19-1.jsonl")
+    model.logs = [log]
+    model.selected = [log]
+    add("not reduced", ReportCardState(model: model).buttons)
+    model.reducingSelection = model.selected
+    add("reducing", ReportCardState(model: model).buttons)
+    model.reducingSelection = nil
+    model.reductions[model.selected] = SelectionReduction(
+      stamps: [AppModel.stamp(log)], outcome: .failed("line 1: not a trial line"))
+    add("not reducible", ReportCardState(model: model).buttons)
+  }
+  let range = ReportDigest(
+    status: .seed, eligible: .seed, caps: [], checks: [CheckFact(name: "range", passed: false, detail: "")],
+    width: nil, centre: nil, centredP: 1, centringTested: false, kind: .notch, bounds: [], vernier: [],
+    matching: MatchingCalibration(offset: 0, gain: 1, maxBias: 0), stripeOrder: "", outOfRange: [])
+  let export = CardButton(ButtonName.exportLogs.title, key: "L", action: ReportAction.exportLogs)
+  add("report", ReportCardState.reportButtons(range, hasProfile: true, exportLogs: export))
   return out
 }
 
@@ -303,6 +340,7 @@ private func buttonCard<A>(
 
     let cards = everyCard()
     #expect(cards.count > 30)
+    #expect(cards.filter { $0.name.hasPrefix("report, ") }.count == 5, "the Report's five faces")
     // the meanings each letter has outside the places the table gives it, across the app
     var elsewhere: [String: Set<String>] = [:]
     for card in cards {

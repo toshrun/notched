@@ -30,12 +30,18 @@ enum ReportFixture {
   /// A session whose every check passes, still capped at seed: simulated.
   static func passing() throws -> ObserverReport { try reduced(truth: evenTruth, start: evenStart, seed: 3) }
 
+  /// `passing()`'s session with a header that does not say its answers are simulated, so nothing caps it: a measured
+  /// report whose every check passes, for the pictures of the report as drawn.
+  static func measured() throws -> ObserverReport {
+    try reduced(truth: evenTruth, start: evenStart, seed: 3, simulated: false)
+  }
+
   /// The session's header: `start`'s sample plan on the 3024 × 1964 panel.
   static func header(
-    start: [Point<PanelPixels>] = start, seed: UInt64 = 3, trialsPerPoint: Int = 35
+    start: [Point<PanelPixels>] = start, seed: UInt64 = 3, trialsPerPoint: Int = 35, simulated: Bool = true
   ) throws -> SessionHeader {
     SessionHeader(
-      date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
+      date: "2026-11-03", observer: "sim", simulated: simulated, glass: .glossy, alignment: .reflection,
       colourProfile: "simulated", key: key,
       fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), start: start,
       plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: seed,
@@ -53,11 +59,12 @@ enum ReportFixture {
   /// One simulated session of an observer looking at `truth`, planned from `start`, reduced.
   private static func reduced(
     truth: [Point<PanelPixels>], start: [Point<PanelPixels>], seed: UInt64, trialsPerPoint: Int = 35,
-    resamples: Int = FitOptions().resamples
+    resamples: Int = FitOptions().resamples, simulated: Bool = true
   ) throws -> ObserverReport {
     var observer = observer(truth: truth, seed: seed)
     let run = try simulateSession(
-      header: try header(start: start, seed: seed, trialsPerPoint: trialsPerPoint), observer: &observer)
+      header: try header(start: start, seed: seed, trialsPerPoint: trialsPerPoint, simulated: simulated),
+      observer: &observer)
     var options = ObserverReductionOptions()
     options.fit.resamples = resamples
     return try reduceObserverLogs([try TrialLog.parse(try run.logBytes())], options: options)

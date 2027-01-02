@@ -112,19 +112,22 @@ struct TokenTests {
     }
   }
 
-  /// Every button in the Report and Inspector tabs is in a `ButtonRow`, which sets the row at the right and its
-  /// primary last, as frames 01 and 08 draw them; a button written on its own sits wherever its container puts it,
-  /// whether its label is a string or a closure. The alert's OK is macOS's; `Look.swift` holds the row itself and the
-  /// Copy chip inside a command line; the Measure card (`MeasureCard.swift`, with the keys in `CardKeys.swift`) draws
-  /// its buttons with the fit's parts (`theMeasureCardDrawsWithTheFitsParts`); the tab bar (`TabBar.swift`) is the
-  /// window's, not a row's.
-  @Test func everyButtonIsInAButtonRow() throws {
-    let button = try Regex(#"\bButton\s*[({]|\.primaryAction\(\)"#)
-    for (place, line) in try Self.codeLines()
-    where !["/Look.swift:", "/MeasureCard.swift:", "/CardKeys.swift:", "/TabBar.swift:"].contains(where: place.contains)
-    {
-      guard line.contains(button), !line.contains(#"Button("OK") { model.message = nil }"#) else { continue }
-      Issue.record("\(place) draws a button outside a ButtonRow: \(line)")
+  /// Every button of the window is a card button, drawn with the fit's parts as the drawings draw them (146.11): its
+  /// style is the card's (`CardButtonStyle`, which `CardKeyButton` gives it), or it is a plain one round a row, a chip,
+  /// a tab, Details, a key or the Copy chip inside a command line. No button keeps the look's old capsule or takes a system
+  /// style; the alert's OK is macOS's.
+  @Test func everyButtonIsACardButton() throws {
+    let lines = try Self.codeLines()
+    #expect(lines.contains { $0.place.contains("/ReportCard.swift:") }, "the Report's card is read")
+    for (place, line) in lines {
+      for old in ["ButtonRow(", "RowButton(", "LookButtonStyle", ".primaryAction()", ": ButtonStyle"] {
+        #expect(!line.contains(old), "\(place) draws a button the old way (\(old)): \(line)")
+      }
+      if line.contains(".buttonStyle(") {
+        #expect(
+          line.contains(".buttonStyle(CardButtonStyle(") || line.contains(".buttonStyle(.plain)"),
+          "\(place) styles a button other than as a card button: \(line)")
+      }
     }
   }
 
@@ -151,15 +154,15 @@ struct TokenTests {
     }
   }
 
-  /// The button names are the issue's, and a name that says less than the old one keeps it, without its ellipsis, as
-  /// help text: #163.
+  /// The button names are the issue's and the drawings' (Save, Reduce, Open: 146.11), and a name that says less than
+  /// the old one keeps it, without its ellipsis, as help text: #163.
   @Test func theButtonNamesAreTheIssues() {
     let table = ButtonName.allCases.map { [$0.title, $0.help ?? ""] }
     #expect(
       table == [
         ["Import seed", "Import a row-mask file as seed"], ["Probe a file", "Probe from a row-mask file"],
-        ["Show target", "Show camera target"], ["Export logs", ""], ["Export profile", ""],
-        ["Open profile", ""], ["Choose in Finder", ""],
+        ["Show target", "Show camera target"], ["Export logs", ""], ["Save", "Export profile"],
+        ["Reduce", "Reduce selected"], ["Open", "Open profile"], ["Save", ""], ["Choose in Finder", ""],
       ])
   }
 
@@ -177,7 +180,8 @@ struct TokenTests {
   }
 
   /// The views name the buttons from the name table, so a title cannot drift from it: no source outside Look.swift
-  /// writes a table title as a literal, and the views (Views.swift and MeasureCard.swift) use every name.
+  /// writes a table title as a literal, and the views (Views.swift, MeasureCard.swift and ReportCard.swift) use every
+  /// name.
   @Test func theViewsNameTheButtonsFromTheTable() throws {
     let sources = try Self.sources()
     for (name, text) in sources where !name.hasSuffix("/Look.swift") {
@@ -185,42 +189,54 @@ struct TokenTests {
         #expect(!text.contains("\"\(button.title)\""), "\(name) writes \"\(button.title)\" as a literal")
       }
     }
-    let views = sources.filter { $0.name.hasSuffix("/Views.swift") || $0.name.hasSuffix("/MeasureCard.swift") }
-    #expect(views.count == 2)
+    let views = sources.filter {
+      ["/Views.swift", "/MeasureCard.swift", "/ReportCard.swift"].contains(where: $0.name.hasSuffix)
+    }
+    #expect(views.count == 3)
     let text = views.map(\.text).joined()
     for button in ButtonName.allCases {
       #expect(text.contains(".\(button)"), "the views do not use .\(button)")
     }
   }
 
-  /// A `ButtonRow` gives each of its buttons, the primary too, its help text. A hosted SwiftUI window shows its
-  /// buttons to no accessibility reader in a test, so this reads the row's source: weaker than reading the drawn
-  /// button's help.
-  @Test func theButtonRowGivesEachButtonItsHelp() throws {
-    let look = try #require(try Self.sources().first { $0.name.hasSuffix("/Look.swift") }?.text)
-    let start = try #require(look.range(of: "struct ButtonRow: View {"))
-    let end = try #require(look.range(of: "\n}\n", range: start.upperBound..<look.endIndex))
-    let row = look[start.lowerBound..<end.lowerBound]
-    #expect(row.contains(".modifier(HelpText(text: button.help))"), "the other buttons get their help text")
-    #expect(row.contains(".modifier(HelpText(text: primary.help))"), "the primary gets its help text")
-    #expect(look.contains("content.help(text)"), "HelpText sets the help")
+  /// A card button shows its help text, and the Report's buttons give theirs: Save says it exports the profile and
+  /// Reduce that it reduces the selection. A hosted SwiftUI window shows its buttons to no accessibility reader in a
+  /// test, so this reads the sources: weaker than reading the drawn button's help.
+  @Test func theCardButtonsGiveTheirHelp() throws {
+    let sources = try Self.sources()
+    let keys = try #require(sources.first { $0.name.hasSuffix("/CardKeys.swift") }?.text)
+    #expect(keys.contains(".help(help ?? \"\")"), "the card button sets its help")
+    let report = try #require(sources.first { $0.name.hasSuffix("/ReportCard.swift") }?.text)
+    #expect(report.contains("help: ReportCardState.help(button.action)"), "the Report's buttons pass theirs")
+    #expect(ReportCardState.help(.save) == "Export profile" && ReportCardState.help(.reduce) == "Reduce selected")
   }
 
-  /// The Details row tells VoiceOver whether it is expanded or collapsed, as macOS's triangle does, and keeps its
-  /// label. A hosted SwiftUI window shows its views to no accessibility reader in a test, so this reads the style's
-  /// source, as `theButtonRowGivesEachButtonItsHelp` does.
+  /// The Details row tells VoiceOver whether it is expanded or collapsed and keeps its label: the Report draws it with
+  /// the fit's `Disclosure`, which says so. A hosted SwiftUI window shows its views to no accessibility reader in a
+  /// test, so this reads the sources, as `theCardButtonsGiveTheirHelp` does.
   @Test func theDetailsRowNamesItsState() throws {
-    let sources = try Self.sources()
-    let look = try #require(sources.first { $0.name.hasSuffix("/Look.swift") }?.text)
-    let start = try #require(look.range(of: "struct LookDisclosureStyle: DisclosureGroupStyle {"))
-    let end = try #require(look.range(of: "\n}\n", range: start.upperBound..<look.endIndex))
-    let style = look[start.lowerBound..<end.lowerBound]
+    let parts = try String(
+      contentsOf: Self.root.appendingPathComponent("apps/NotchedApp/Sources/NotchFit/Parts.swift"), encoding: .utf8)
+    let start = try #require(parts.range(of: "public struct Disclosure: View {"))
+    let end = try #require(parts.range(of: "\n}\n", range: start.upperBound..<parts.endIndex))
+    let disclosure = parts[start.lowerBound..<end.lowerBound]
     #expect(
-      style.contains(#".accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")"#),
-      "the row's button says expanded or collapsed")
-    #expect(style.contains("configuration.label"), "the row keeps its label")
-    let views = try #require(sources.first { $0.name.hasSuffix("/Views.swift") }?.text)
-    #expect(views.contains(#"Text("Details")"#), "the label is Details")
+      disclosure.contains(#".accessibilityValue(isOpen ? "expanded" : "collapsed")"#),
+      "the row says expanded or collapsed")
+    #expect(disclosure.contains(".accessibilityLabel(title)"), "the row keeps its label")
+    let report = try #require(try Self.sources().first { $0.name.hasSuffix("/ReportCard.swift") }?.text)
+    #expect(report.contains(#"Disclosure(title: "Details""#), "the Report's row is Details, drawn by Disclosure")
+  }
+
+  /// No line of Measure says the panel's layout is not confirmed (#258): the stripe order is a line of Details, and no
+  /// source holds the old wording.
+  @Test func noLineSaysThePanelsLayoutIsNotConfirmed() throws {
+    let old = try Regex("not confirmed|not verified by a photo|panel description")
+    let sources = try Self.sources()
+    #expect(sources.count > 10, "the sources are read")
+    for (name, text) in sources {
+      #expect(!text.contains(old), "\(name) says the panel's layout is not confirmed")
+    }
   }
 
   @Test func noAmberNoShadowNoLitEdge() throws {

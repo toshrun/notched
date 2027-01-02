@@ -88,7 +88,7 @@ public enum Palette {
 
 /// Every text a part draws, with its size, weight, ink, and what it lies on, bottom first, over the card's black: so a
 /// test reads each role's size and contrast from one list.
-enum PartText: Hashable, Sendable {
+public enum PartText: Hashable, Sendable {
   /// A letter on a keycap on the card.
   case keycap
   /// A letter on a keycap inside the primary button.
@@ -125,7 +125,7 @@ enum PartText: Hashable, Sendable {
   case path
 
   /// Every role, each chip tint and part colour once.
-  static var all: [PartText] {
+  public static var all: [PartText] {
     [
       .keycap, .keycapOnAccent, .button, .primaryButton, .dimmedButton, .disclosure, .stepNumber(current: true),
       .stepNumber(current: false), .stepTitle(current: true), .stepTitle(current: false), .value, .hint, .title,
@@ -133,7 +133,7 @@ enum PartText: Hashable, Sendable {
     ] + ChipTint.allCases.map(Self.chip) + PartColour.allCases.map(Self.partLabel)
   }
 
-  var size: Double {
+  public var size: Double {
     switch self {
     case .keycap, .keycapOnAccent: Size.caption
     case .button, .primaryButton, .dimmedButton, .stepTitle, .hint, .rowValue: Size.body
@@ -143,7 +143,7 @@ enum PartText: Hashable, Sendable {
     }
   }
 
-  var weight: Font.Weight {
+  public var weight: Font.Weight {
     switch self {
     case .disclosure, .partLabel, .hint, .rowLabel, .note, .path, .stepTitle(current: false): .regular
     case .value, .title: .bold
@@ -151,10 +151,10 @@ enum PartText: Hashable, Sendable {
     }
   }
 
-  var design: Font.Design { self == .path ? .monospaced : .default }
+  public var design: Font.Design { self == .path ? .monospaced : .default }
 
   /// The text's colour in the card's `ink`.
-  func colour(_ ink: Ink) -> Color {
+  public func colour(_ ink: Ink) -> Color {
     switch self {
     case .keycap, .button, .value, .hint, .title, .rowValue, .stepNumber(current: true), .stepTitle(current: true):
       Palette.paper
@@ -167,7 +167,7 @@ enum PartText: Hashable, Sendable {
   }
 
   /// What the text lies on, bottom first, over the card's black.
-  var backgrounds: [Color] {
+  public var backgrounds: [Color] {
     switch self {
     case .keycap: [Palette.key]
     case .keycapOnAccent: [Palette.accent, Palette.keyOnAccent]
@@ -191,7 +191,7 @@ private struct PartTextStyle: ViewModifier {
 extension PartColour {
   /// The part's colour, beside its word (R7): the notch the fit line's yellow, the lower corners cyan, the shoulders
   /// pink, the screen corners the accent.
-  var colour: Color {
+  public var colour: Color {
     switch self {
     case .notch: Palette.fitLine
     case .lowerCorners: Palette.lowerCorners
@@ -203,7 +203,7 @@ extension PartColour {
 
 extension View {
   /// This text in `role`'s size, weight and colour.
-  func partText(_ role: PartText) -> some View { modifier(PartTextStyle(role: role)) }
+  public func partText(_ role: PartText) -> some View { modifier(PartTextStyle(role: role)) }
 }
 
 // MARK: card

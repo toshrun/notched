@@ -604,7 +604,7 @@ struct MeasureTab: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .gridCellColumns(2)
       if editingHandle {
-        rowButton("Save", saveDraft).gridColumnAlignment(.trailing)
+        rowButton(ButtonName.saveHandle.title, saveDraft).gridColumnAlignment(.trailing)
       } else {
         rowButton("Change") {
           draft = model.handle

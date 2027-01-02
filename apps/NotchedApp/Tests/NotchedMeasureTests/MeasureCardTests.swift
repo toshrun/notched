@@ -347,8 +347,8 @@ struct MeasureCardTests {
 
   // MARK: window
 
-  /// The step's own window is 640pt wide on Measure, as high as the card, and 760pt on Report and Inspector, as high as
-  /// their lists need, following each tab as it changes.
+  /// The step's own window is 640pt wide on Measure and 760pt on Report and Inspector, each as high as its card,
+  /// following each tab as it changes.
   @Test(.enabled(if: hasAScreen, "the step's window needs a screen"))
   func theWindowIs640OnMeasureAnd760OnReportAndInspector() async throws {
     _ = NSApplication.shared
@@ -373,7 +373,9 @@ struct MeasureCardTests {
       for tab in [MeasureWindowTab.report, .inspector] {
         model.windowTab = tab
         let size = try await settled(width: 760)
-        #expect(abs(size.width - 760) < 0.5 && size.height >= 620, "\(tab): \(size)")
+        #expect(abs(size.width - 760) < 0.5, "\(tab): \(size)")
+        // no sessions: the Report is as high as its empty card, with no band under it
+        if tab == .report { #expect(size.height < 400, "the empty Report: \(size)") }
       }
       model.windowTab = .measure
       let back = try await settled(width: 640)
@@ -414,27 +416,69 @@ struct MeasureCardTests {
     }
   }
 
-  /// The real window takes the tab keys: ⌘1, ⌘2 and ⌘3 show Measure, Report and Inspector.
+  /// The real window takes the tab and button keys: ⌘1, ⌘2 and ⌘3 show Measure, Report and Inspector; on the Report ↓
+  /// moves down the list, L exports the logs, and Return presses the violet Reduce; on the Inspector Return opens a
+  /// profile.
   @Test(.enabled(if: hasAScreen, "the step's window needs a screen"))
   func theRealWindowTakesTheTabAndButtonKeys() async throws {
     _ = NSApplication.shared
     try await withRootAndDefaults { defaults in
+      let logs = ["2026-12-19-1.jsonl", "2026-12-18-1.jsonl"].map { Storage.sessions.appendingPathComponent($0) }
+      try Storage.ensure()
+      for log in logs { try Data("not a trial log\n".utf8).write(to: log) }
       let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
       step.show()
       defer { step.leave() }
       let window = try #require(NSApp.windows.first { $0.delegate === step })
       let model = try #require(step.model)
-      for tab in [MeasureWindowTab.report, .inspector, .measure] {
+      // no panel opens and no log is reduced: the test records what the keys ask for
+      final class Asked { var folder = 0, profile = 0, reduced: [[URL]] = [] }
+      let asked = Asked()
+      model.chooseLogsFolder = {
+        asked.folder += 1
+        return nil
+      }
+      model.chooseProfile = {
+        asked.profile += 1
+        return nil
+      }
+      model.reduceLogs = { _ in .failed("line 1: not a trial log") }
+      /// Presses `characters` with `modifiers` in the window, and lets the window's content catch up.
+      @MainActor func press(
+        _ characters: String, keyCode: UInt16 = 0, _ modifiers: NSEvent.ModifierFlags = []
+      ) async throws -> Bool {
         window.contentView?.layoutSubtreeIfNeeded()
         let event = try #require(
           NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: String(tab.key), charactersIgnoringModifiers: String(tab.key), isARepeat: false,
-            keyCode: 0))
-        #expect(window.performKeyEquivalent(with: event), "⌘\(tab.key) is taken")
-        await Task.yield()
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+            keyCode: keyCode))
+        let taken = window.performKeyEquivalent(with: event)
+        for _ in 0..<5 { await Task.yield() }
+        return taken
+      }
+      for tab in [MeasureWindowTab.report, .inspector, .measure] {
+        #expect(try await press(String(tab.key), .command), "⌘\(tab.key) is taken")
         #expect(model.windowTab == tab, "⌘\(tab.key) shows \(tab)")
       }
+
+      #expect(try await press("2", .command))
+      let names = { model.selected.map(\.lastPathComponent).sorted() }
+      #expect(names() == [logs[0].lastPathComponent], "the newest session is selected")
+      let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+      #expect(try await press(down, keyCode: 125, [.function, .numericPad]), "↓ is taken")
+      #expect(names() == [logs[1].lastPathComponent], "↓ moves down the list")
+      #expect(try await press("l", keyCode: 37), "L is taken")
+      #expect(asked.folder == 1, "L asks where to export the logs")
+      #expect(try await press("\r", keyCode: 36), "Return is taken")
+      for _ in 0..<50 where model.reductions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+      #expect(
+        model.reductions.keys.map { $0.map(\.lastPathComponent) } == [[logs[1].lastPathComponent]],
+        "Return reduces the selected session")
+
+      #expect(try await press("3", .command))
+      #expect(try await press("\r", keyCode: 36), "Return is taken")
+      #expect(asked.profile == 1, "Return asks for a profile to open")
     }
   }
 }

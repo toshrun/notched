@@ -26,6 +26,7 @@ let package = Package(
       dependencies: [
         "NotchFit",
         .product(name: "NotchedCore", package: "notched"),
+        .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
         .product(name: "Rigging", package: "Rigging"),
@@ -56,6 +57,7 @@ let package = Package(
       dependencies: [
         "NotchedMeasure",
         .product(name: "NotchedCore", package: "notched"),
+        .product(name: "NotchedDesign", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
         .product(name: "NotchFitCore", package: "notched"),
         .product(name: "Rigging", package: "Rigging"),
