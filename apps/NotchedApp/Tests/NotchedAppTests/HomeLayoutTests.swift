@@ -334,7 +334,7 @@ struct HomeStillTests {
     // Screen corners saves into a seed, so one is there; reading it back takes minutes in a debug build, so it is not
     _ = try saveSeed(try seed("2026-12-20"), in: seeds)
     let controller = AppController(
-      seeds: seeds, handle: { "tester" }, showsWindows: false, reading: { _ in (nil, false) },
+      seeds: seeds, handle: { _ in "tester" }, showsWindows: false, reading: { _ in (nil, false) },
       notifications: NotificationCenter())
     controller.start(display: display(), at: .screenCorners)
     let fit = try #require(controller.fit)

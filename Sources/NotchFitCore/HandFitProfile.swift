@@ -120,4 +120,25 @@ public func isValidHandle(_ handle: String) -> Bool {
   handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil
 }
 
+/// A contributor handle made from the Mac's model identifier and nothing else: the identifier in lower case, each run of
+/// characters other than `a`-`z` and `0`-`9` as one `-`, then `-` and four letters or digits drawn from `generator`,
+/// such as `mac17-2-k4f7` for `Mac17,2`. With no identifier, or one with no letter or digit, it starts with `mac`. A
+/// `-` at either end of the identifier's part is dropped and that part is cut to 34 characters, so the handle is
+/// always valid (`isValidHandle`). It never reads the name of a person, an account, a computer or a folder.
+public func madeHandle(modelIdentifier: String?, using generator: inout some RandomNumberGenerator) -> String {
+  let allowed = Array("abcdefghijklmnopqrstuvwxyz0123456789")
+  var prefix = ""
+  for character in (modelIdentifier ?? "").lowercased() {
+    if allowed.contains(character) {
+      prefix.append(character)
+    } else if !prefix.hasSuffix("-") {
+      prefix.append("-")
+    }
+  }
+  prefix = String(prefix.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(34))
+  prefix = prefix.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+  let suffix = String((0..<4).map { _ in allowed[Int.random(in: 0..<allowed.count, using: &generator)] })
+  return "\(prefix.isEmpty ? "mac" : prefix)-\(suffix)"
+}
+
 func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
