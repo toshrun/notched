@@ -260,7 +260,7 @@ public let profileSchemaText = #"""
               "additionalProperties": false,
               "required": ["configuration", "bias", "sigma"],
               "properties": {
-                "configuration": { "type": "string", "minLength": 1 },
+                "configuration": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]{1,64}$" },
                 "bias": { "$ref": "#/$defs/interval" },
                 "sigma": { "type": "number", "minimum": 0 }
               }

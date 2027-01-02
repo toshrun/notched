@@ -4,6 +4,8 @@ For a reviewer of a pull request that adds a profile or a reported record: the c
 
 Run each check from the repository root with `notched` built and on the `PATH` ([Install](install.md)). FILE is the submitted profile or record.
 
+A submitted file is hostile input until check 1 passes: validate it before any build that includes it, and so before `sh scripts/embed-profiles.sh`, `swift build` or `swift test` on a branch that holds it. Use a `notched` from a release or built from `main`, never one built from the pull request's branch.
+
 Checks 7 and 8 need the checkout. With a `notched` from a release archive, check 7 reads the published profiles from `Notched_NotchedProfiles.bundle/Profiles` beside the executable instead of `Sources/NotchedProfiles/Profiles`, which does not exist there and gives exit 1 with `cannot read`; the bundle's `Profiles` folder also holds a `README.md` and `preferred.json`, which `release-assets` ignores.
 
 1. **Validate.**
@@ -20,7 +22,7 @@ Checks 7 and 8 need the checkout. With a `notched` from a release archive, check
    grep -n -E '@|/Users/|/home/|~/' FILE
    ```
 
-   Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. For an observer profile, read each `vernierCalibration` item's `configuration`: it is the one schema string with no fixed pattern, and it holds the tool's own names only. A host name, user name, serial number, or path anywhere fails the review.
+   Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. A host name, user name, serial number, or path anywhere fails the review.
 
 3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the version listed after the log's tool version in `measurements[].version`, the reducing library's (with one version listed, that one): a release binary of that version, or a build of its tag.
 

@@ -36,6 +36,8 @@ public let maximumContourSpacing = 0.25
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
 ///   only when the profile states a cutout);
+/// - each vernier calibration of an observer record names its `configuration` as a probe id: 1 to 64 letters, digits,
+///   `-` and `_` (`configuration-not-a-probe-id`), which the schema states too;
 /// - coverage pixels lie inside the panel, each listed once;
 /// - schema 0.2 has no `hand-fit` method and no vertex without a sigma;
 /// - a status above `seed` needs a measurement by a camera or observer method, so a hand fit stays a seed;
@@ -51,7 +53,10 @@ public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
     // the named cut-out rules first, when the document still decodes, so a fault the schema also states keeps its
     // name; the corner rules read the document itself, as a corner the schema refuses may not decode. The other
     // semantic rules assume a schema-valid document (coverage indices, contour bounds)
-    let named = ((try? Profile.decode(document)).map(cutoutProblems) ?? []) + cornerDocumentProblems(document)
+    let decoded = try? Profile.decode(document)
+    let named =
+      (decoded.map(cutoutProblems) ?? []) + (decoded.map(configurationProblems) ?? [])
+      + cornerDocumentProblems(document)
     return ProfileReport(problems: named + violations.map(\.description), profile: nil)
   }
   let profile = try Profile.decode(document)
@@ -63,6 +68,18 @@ public func validateProfile(bytes: [UInt8]) throws -> ProfileReport {
     return try validateProfile(JSONValue.parse(bytes))
   } catch let e as JSONParseError {
     return ProfileReport(problems: [e.description], profile: nil)
+  }
+}
+
+/// `configuration-not-a-probe-id` for each vernier calibration whose `configuration` is not a probe id: 1 to 64
+/// letters, digits, `-` and `_`, as the schema's pattern states. The value itself is not repeated, as it is input.
+func configurationProblems(_ p: Profile) -> [String] {
+  let allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_".unicodeScalars
+  let vernier = p.observer?.vernier ?? []
+  return vernier.indices.compactMap { i in
+    let scalars = vernier[i].configuration.unicodeScalars
+    if (1...64).contains(scalars.count) && scalars.allSatisfy(allowed.contains) { return nil }
+    return "configuration-not-a-probe-id: vernierCalibration[\(i)].configuration is not 1 to 64 letters, digits, - or _"
   }
 }
 
@@ -79,6 +96,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
   let w = Double(p.key.panelWidth)
   let h = Double(p.key.panelHeight)
   out += cutoutProblems(p)
+  out += configurationProblems(p)
   out += cornerProblems(p)
   for (i, a) in pts.enumerated() {
     let b = pts[(i + 1) % pts.count]

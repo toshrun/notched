@@ -67,3 +67,19 @@ public func meanX(of profile: Profile, where part: (CurveSegment) -> Bool) throw
   let xs = pts.indices.filter { shape.vertexSegments[$0].map(part) ?? false }.map { pts[$0].x }
   return xs.reduce(0, +) / Double(max(1, xs.count))
 }
+
+/// `profile` with an observer vernier measurement and an observer summary whose one vernier calibration names
+/// `configuration`, sealed again so its digest is valid: a fixture for the rule on that field.
+public func withObserver(_ profile: Profile, configuration: String) throws -> Profile {
+  var p = profile
+  p.measurements.append(
+    Measurement(method: .observerVernier, version: "0.0.0", date: "2026-11-03", contributor: "test"))
+  p.observer = ObserverSummary(
+    handle: "test",
+    vernier: [
+      VernierCalibration(
+        configuration: configuration, bias: Interval(value: 0.1, lower: -0.2, upper: 0.4), sigma: 0.3)
+    ],
+    matching: MatchingCalibration(offset: 0, gain: 1, maxBias: 0.05), width: nil, centre: nil, canCorroborate: false)
+  return try p.sealed()
+}

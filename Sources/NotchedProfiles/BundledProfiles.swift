@@ -55,9 +55,15 @@ public enum BundledProfiles {
   /// The folder of published profiles inside the module's resource bundle; nil when the bundle is not found.
   public static let directory: URL? = directory(searching: candidates)
 
+  /// Each published profile file's name and bytes, in file name order, from the compiled-in copy. A file whose copy is
+  /// not base64, which the tests rule out, is left out.
+  package static let files: [(name: String, bytes: [UInt8])] = embeddedProfileFiles.compactMap { file in
+    embeddedFileBytes(base64: file.base64).map { (file.name, $0) }
+  }
+
   /// Every published profile, in file name order, from the compiled-in copy. Decoded once, on first use.
-  public static let all: [Profile] = embeddedProfileFiles.compactMap {
-    guard let report = try? validateProfile(bytes: Array(($0.text + "\n").utf8)), report.ok else { return nil }
+  public static let all: [Profile] = files.compactMap {
+    guard let report = try? validateProfile(bytes: $0.bytes), report.ok else { return nil }
     return report.profile
   }
 
