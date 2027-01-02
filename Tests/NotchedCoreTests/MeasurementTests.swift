@@ -600,7 +600,10 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
     "Pf 100000 100000 -1.0\n", "PF 1 9223372036854775807 1.0\n",
   ])
   func aPFMHeaderBiggerThanItsBytesIsNotAPFMImage(_ header: String) {
-    let error = #expect(throws: NotchedError.self) { try readPFM(Array(header.utf8) + [0, 0, 0, 0]) }
-    #expect(error?.message.contains("not a PFM image") == true, "\(header)")
+    #expect {
+      try readPFM(Array(header.utf8) + [0, 0, 0, 0])
+    } throws: {
+      ($0 as? NotchedError)?.message.contains("not a PFM image") == true
+    }
   }
 }

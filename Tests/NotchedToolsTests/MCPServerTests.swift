@@ -405,11 +405,13 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     let r = try Operations.validateShape(p, shape: path + " Z", tolerance: 0.01, space: .global, geometry: far)
     #expect(r["within"] == .bool(true), "\(r)")
     for space in Operations.Space.allCases {
-      let error = #expect(throws: NotchedError.self) {
+      #expect {
         try Operations.validateShape(
           p, shape: "M0 0 L 1e17 0 L 0 500 Z", tolerance: 1, space: space, geometry: space == .panel ? nil : far)
+      } throws: {
+        let error = $0 as? NotchedError
+        return error?.code == .usage && error?.message.contains("beyond the reach") == true
       }
-      #expect(error?.code == .usage && error?.message.contains("beyond the reach") == true, "\(space)")
     }
   }
 }

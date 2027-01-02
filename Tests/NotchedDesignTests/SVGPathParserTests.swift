@@ -86,11 +86,12 @@ import Testing
     "M0 0 C 1e17 0 0 0 1 1", "M0 0 A 1e17 1e17 0 0 0 500 500", "M0 0 A 500 20000 0 0 0 500 500",
   ])
   func aCoordinateOrRadiusBeyondTheReachIsRefusedNamingTheLimit(_ d: String) {
-    let error = #expect(throws: NotchedError.self) {
+    #expect {
       try parseSVGPath(d, reach: Self.reach) as [Loop<PanelPixels>]
+    } throws: {
+      let error = $0 as? NotchedError
+      return error?.code == .usage && error?.message.contains("limit is 9976.0 either way") == true
     }
-    #expect(error?.code == .usage)
-    #expect(error?.message.contains("limit is 9976.0 either way") == true, "\(d)")
   }
 
   @Test func anArcOfRadius9000StillFlattensOnThePanel() throws {
