@@ -52,6 +52,38 @@ struct SessionLog {
   /// Whether the last write reached the file.
   var lastWriteSaved: Bool { failure == nil }
 
+  /// Whether the session holds no answer, recorded or waiting to be written: until the first, its glass can change.
+  var holdsNoAnswer: Bool { run.completed == 0 && run.records.isEmpty && unsaved == nil }
+
+  /// Switches the session to nano-texture glass and its fixed head position, only while it holds no answer: the header
+  /// is made again with `glass` nano-texture and `alignment` fixed, the run started again from it, and the file, under
+  /// the lock the writer holds, rewritten to that header line alone. Returns false, changing nothing, once an answer is
+  /// recorded or when the session is nano-texture already. When the file cannot be rewritten the old header is written
+  /// back where it can be, the run stays as it was, and the failure is thrown.
+  mutating func switchToNanoTexture() throws(WriteFailure) -> Bool {
+    guard holdsNoAnswer, run.header.glass != .nanoTexture || run.header.alignment != .fixed else { return false }
+    var header = run.header
+    header.glass = .nanoTexture
+    header.alignment = .fixed
+    let switched: ObserverRun
+    let line: [UInt8]
+    do {
+      switched = try ObserverRun(header: header)
+      line = try switched.headerLine()
+    } catch {
+      throw WriteFailure(file: sink.url, error: error)
+    }
+    do {
+      try sink.restart(with: line)
+    } catch {
+      // the log stays the session it was
+      if let old = try? run.headerLine() { try? sink.restart(with: old) }
+      throw error
+    }
+    run = switched
+    return true
+  }
+
   /// The next trial, as `ObserverRun.next` gives it.
   mutating func next() -> (point: SamplePoint, x: Double, stimulus: Stimulus, block: Int)? { run.next() }
 

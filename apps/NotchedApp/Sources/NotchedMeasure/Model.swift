@@ -16,6 +16,8 @@ final class AppModel {
   }
 
   var facts: DisplayFacts?
+  /// The window's tab showing: Measure when the step opens.
+  var windowTab = MeasureWindowTab.measure
   var screen: NSScreen?
   var space: LinearDisplaySpace?
   var problem: String?
@@ -23,7 +25,7 @@ final class AppModel {
   var seed: Profile? {
     didSet { updateCarryOn() }
   }
-  /// What the Session section offers besides Start a session: the newest unfinished log of the chosen seed kind, or
+  /// What the Measure card offers besides Start: the newest unfinished log of the chosen seed kind, or
   /// why it cannot carry on.
   var carryOn = CarryOn.none
   /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
@@ -54,6 +56,12 @@ final class AppModel {
   /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
   /// it was, or nothing runs.
   var displayChange: DisplayChange?
+  /// Whether the display came back as it was after a change while the session waits between blocks: the card says
+  /// Display ready until the session continues.
+  var displayBack = false
+  /// What the display's chip and row show: Checking while a check runs, for at least `checkMinimum`, then the result.
+  /// Start and the runners never wait for it: they follow `ready`, read at once (254.4).
+  private(set) var displayCheck = DisplayCheck.checking
 
   /// Where the settings below are kept between launches.
   @ObservationIgnored private let defaults: UserDefaults
@@ -97,9 +105,24 @@ final class AppModel {
   /// Counts the times the step was left: a Continue or a home screen's Continue measuring still in flight when the
   /// step is left finds a newer count when it lands, and starts nothing.
   @ObservationIgnored private var visit = 0
+  /// What the last read of the display found: the result a check shows once its minimum has passed.
+  @ObservationIgnored private var displayFound = DisplayCheck.checking
+  /// How long a check shows Checking at least, from the moment it began.
+  @ObservationIgnored private let checkMinimum: Duration
+  /// Waits until the instant given, the end of a check's minimum; a test records the instant instead.
+  @ObservationIgnored private let checkWait: @Sendable (ContinuousClock.Instant) async -> Void
+  /// The wait of the check last begun, which shows its result once `checkMinimum` has passed. A test awaits it.
+  @ObservationIgnored private(set) var checkTask: Task<Void, Never>?
+  /// Whether a check waits to show its result: a read outside it then leaves Checking showing.
+  @ObservationIgnored private var checkWaiting = false
+  /// Counts the checks begun: a wait whose number is no longer the latest shows nothing when it ends.
+  @ObservationIgnored private var checkGeneration = 0
+  /// Called by `fitNotch`: the step leaves for the notch fit, which comes back here when it is left.
+  @ObservationIgnored var onFitNotch: @MainActor () -> Void = {}
 
-  var glass: CoverGlass? {
-    didSet { defaults.set(glass?.rawValue, forKey: "glass") }
+  /// The display's glass: glossy while none is saved, and written only once it changes (254.3).
+  var glass: CoverGlass {
+    didSet { if glass != oldValue { defaults.set(glass.rawValue, forKey: "glass") } }
   }
   var handle: String {
     didSet {
@@ -129,24 +152,33 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  /// The model, reading the built-in display with `readDisplay` at launch and again each time `notifications` says the
-  /// screens or a screen's colour profile changed; its probe, sessions and camera targets draw on what `stage` makes.
+  /// The model, checking the built-in display with `readDisplay` at launch and again each time `notifications` says the
+  /// screens or a screen's colour profile changed, each check showing Checking for at least `checkMinimum`, waited out
+  /// by `checkWait`; its probe, sessions and camera targets draw on what `stage` makes. A saved handle that is valid is kept; with none, or an
+  /// invalid one, a handle is made from the display's model identifier and saved (254.2).
   init(
     environment: [String: String] = ProcessInfo.processInfo.environment, defaults: UserDefaults = .standard,
     readDisplay: @escaping @MainActor () -> BuiltInReading? = readBuiltIn, notifications: NotificationCenter = .default,
     stage: @escaping @MainActor (PanelInput, NSScreen, LinearDisplaySpace) -> Stage = {
       PanelWindow(screen: $1, space: $2, input: $0)
+    }, checkMinimum: Duration = .milliseconds(400),
+    checkWait: @escaping @Sendable (ContinuousClock.Instant) async -> Void = {
+      try? await Task.sleep(until: $0, clock: .continuous)
     }
   ) {
     probeKind = Self.probeKind(environment: environment)
     self.defaults = defaults
     self.readDisplay = readDisplay
     makeStage = stage
-    glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
+    self.checkMinimum = checkMinimum
+    self.checkWait = checkWait
+    glass = defaults.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:)) ?? .glossy
     handle = defaults.string(forKey: "handle") ?? ""
     maskFilePath = defaults.string(forKey: "maskFilePath") ?? ""
     reportDetailsOpen = defaults.bool(forKey: "reportDetailsOpen")
-    refresh()
+    check()
+    // set once every property is, through the observed setter, whose observer saves it and works out `carryOn` again
+    if !handleValid { handle = MeasureSettings.newHandle(modelIdentifier: facts?.key.modelIdentifier) }
     // a new colour profile posts only the second
     for name in [NSApplication.didChangeScreenParametersNotification, NSScreen.colorSpaceDidChangeNotification] {
       observers.append(
@@ -161,6 +193,9 @@ final class AppModel {
   func close() {
     for token in observers { watched?.removeObserver(token) }
     observers = []
+    checkGeneration += 1
+    checkTask?.cancel()
+    checkWaiting = false
   }
 
   /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
@@ -171,31 +206,69 @@ final class AppModel {
   /// What a session still needs before it can start, as the Measure tab lists it; empty when it can start.
   var sessionNeeds: [String] {
     var needs: [String] = []
-    if !ready { needs.append("the display check above to pass") }
-    if seed == nil { needs.append("a seed (run the probe, or fit one by hand with NotchFit)") }
-    if !handleValid { needs.append("a handle under Observer (letters, digits, - or _)") }
-    if glass == nil { needs.append("the display glass under Observer") }
+    if !ready { needs.append("the display check to pass") }
+    if seed == nil { needs.append("a fit of the notch") }
     return needs
   }
 
-  var handleValid: Bool { handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil }
+  var handleValid: Bool { MeasureSettings.isValid(handle: handle) }
 
   /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.
   var alignment: Alignment { glass == .nanoTexture ? .fixed : .reflection }
 
-  /// Reads the display and the saved seed again, and says why a saved seed is refused: at launch, on Check again, and
-  /// when the seed's kind changes.
+  /// Reads the display and the saved seed again, and says why a saved seed is refused: when the seed's kind changes,
+  /// and inside each check. Outside a check the display's chip shows the result at once.
   func refresh() { refresh(repeatingRefusal: true) }
+
+  /// Checks the display: reads it and the saved seed at once, as `refresh` does, so `ready`, `problem` and the runners
+  /// follow the new reading, and shows Checking until `checkMinimum` has passed since the check began, then the result,
+  /// the same result as before included. A check begun while another waits replaces it. At launch, on Check again, on
+  /// a screen change, and when the step's window comes forward.
+  func check() { check(repeatingRefusal: true) }
+
+  /// `check()`, naming a refused seed again only when `repeatingRefusal` or the refusal is new, as a screen change or
+  /// the window coming forward does.
+  func check(repeatingRefusal: Bool) {
+    let began = ContinuousClock.now
+    checkGeneration += 1
+    let generation = checkGeneration
+    checkTask?.cancel()
+    displayCheck = .checking
+    checkWaiting = true
+    refresh(repeatingRefusal: repeatingRefusal)
+    let end = began + checkMinimum
+    let wait = checkWait
+    checkTask = Task { [weak self] in
+      await wait(end)
+      guard let self, generation == self.checkGeneration else { return }
+      self.checkWaiting = false
+      self.displayCheck = self.displayFound
+    }
+  }
+
+  /// Leaves the step for the notch fit (`onFitNotch`), which opens Measure again when it is left; nothing while a
+  /// probe, session or camera target runs.
+  func fitNotch() {
+    guard activity == .idle else { return }
+    onFitNotch()
+  }
 
   /// Reads the display and the saved seed again; says why a saved seed is refused when `repeatingRefusal`, or else only
   /// when the refusal is not the one read last, so a screen change neither repeats it nor hides another message.
   private func refresh(repeatingRefusal: Bool) {
+    defer {
+      // a display with no screen to draw on reads as none
+      displayFound = ready ? .ready : .problem(displayProblem ?? .noDisplay)
+      if !checkWaiting { displayCheck = displayFound }
+    }
     try? Storage.ensure()
     logs = Storage.sessionLogs()
     problem = nil
+    displayProblem = nil
     guard let reading = readDisplay() else {
       facts = nil
       problem = "No built-in display is active. Open the lid."
+      displayProblem = .noDisplay
       updateCarryOn()
       return
     }
@@ -205,6 +278,7 @@ final class AppModel {
     screen = reading.screen
     space = reading.space
     if !built.geometry.isNative {
+      displayProblem = .wrongSize
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
     } else if built.fingerprint.reportedNotch == nil,
@@ -212,7 +286,9 @@ final class AppModel {
         chosen: seedKind, available: availableSeedKinds, holeFile: seedFileName(built.key, kind: .hole) ?? "")
     {
       problem = lack
+      displayProblem = .noNotch
     } else if space == nil {
+      displayProblem = .colourProfile
       problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
     }
     // a hole seed that is gone (or never was) leaves the notch seed chosen
@@ -288,11 +364,15 @@ final class AppModel {
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
 
+  /// The kind of `problem`, for the display's chip; nil when there is none.
+  @ObservationIgnored private var displayProblem: DisplayProblem?
+
   /// Why Probe a file and Run probe are dimmed while a session runs or waits between blocks; nil when they are not, or
   /// when the display or a hole seed dims them as well, which the Display section's problem line or the picker shows.
   var probeWait: String? {
     switch activity {
-    case .measuring, .betweenBlocks: ready && seedKind != .hole ? "Finish the session to run a probe." : nil
+    case .measuring, .betweenBlocks:
+      ready && seedKind != .hole ? "Run probe is off until the session is finished." : nil
     case .idle, .probing, .showingTarget: nil
     }
   }
@@ -301,10 +381,12 @@ final class AppModel {
   /// refusal is new, and a runner up follows the built-in display's screen while there is one, stops while the display
   /// differs from the one it started on, and carries on once back.
   private func screensChanged() {
-    refresh(repeatingRefusal: false)
+    check(repeatingRefusal: false)
     let runners: [DisplayHolding?] = [probeRunner, taskRunner, targetViewer]
     guard let start = runnerStart, let runner = runners.compactMap({ $0 }).first else { return }
+    let changed = displayChange != nil
     displayChange = DisplayChange.change(from: start, to: facts.map { DisplayState($0, space: space) })
+    displayBack = displayChange == nil && (changed || displayBack)
     // a new mode resizes the screen; with no built-in display, `screen` is the one last read
     let frame = facts == nil ? nil : screen?.frame
     if let displayChange {
@@ -320,6 +402,7 @@ final class AppModel {
   private func runnerEnded() {
     runnerStart = nil
     displayChange = nil
+    displayBack = false
   }
 
   // MARK: seed
@@ -479,7 +562,7 @@ final class AppModel {
   }
 
   func startSession() {
-    guard ready, let f = facts, let screen, let space, let seed, handleValid, let glass else { return }
+    guard ready, let f = facts, let screen, let space, let seed, handleValid else { return }
     do {
       let header = try sessionHeader(f, space: space, seed: seed, glass: glass)
       let run = try ObserverRun(header: header)
@@ -503,7 +586,7 @@ final class AppModel {
   /// block's alignment. The log is locked, read and checked again first; when it cannot carry on, a message says why
   /// and that its answers are untouched.
   func carryOnSession() {
-    guard carryOnTask == nil, ready, seed != nil, handleValid, glass != nil,
+    guard carryOnTask == nil, ready, seed != nil, handleValid,
       case .offered(let url, _, _, _, _) = carryOn, let fit = sessionFit
     else { return }
     let visit = visit
@@ -535,16 +618,17 @@ final class AppModel {
     runnerStart = DisplayState(f, space: space)
     taskRunner = TaskRunner(
       log: log, onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
-      onFinished: { [weak self] failure in self?.sessionFinished(failure) }, stage: { makeStage($0, screen, space) })
+      onFinished: { [weak self] failure in self?.sessionFinished(failure) },
+      onNanoTexture: { [weak self] in self?.glass = .nanoTexture }, stage: { makeStage($0, screen, space) })
     taskRunner?.beginBlock()
   }
 
   /// The read of the logs in flight, if any: the one that sets `carryOn` when it lands.
   private var pendingOffer: Task<Void, Never>? { unfinishedReading == nil ? nil : offerTask }
 
-  /// Continues the session the home screen offered, by the rules the Session section's Continue follows: once the
+  /// Continues the session the home screen offered, by the rules the Measure card's Continue follows: once the
   /// offer is worked out, the offered session continues; otherwise a message says why not. The home screen reads the
-  /// offer by the same rules, so it offers no session the Session section would refuse.
+  /// offer by the same rules, so it offers no session the Measure card would refuse.
   func resumeSavedSession() {
     guard resumeTask == nil else { return }
     let visit = visit
@@ -564,7 +648,7 @@ final class AppModel {
     resumeTask = nil
     guard activity == .idle else { return nil }
     guard ready else {
-      message = "The saved session continues once the display check above passes."
+      message = "The saved session continues once the display check passes."
       return nil
     }
     switch carryOn {
@@ -604,11 +688,14 @@ final class AppModel {
   }
 
   func continueSession() {
+    displayBack = false
     activity = .measuring
     taskRunner?.beginBlock()
   }
 
   private func blockEnded(next: Int) {
+    // a change and its return during the block are the stage's to show, not the card's
+    displayBack = false
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
     reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
