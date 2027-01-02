@@ -609,9 +609,24 @@ public enum Operations {
     guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
     let flatten = 0.01
     let loops: [Loop<PanelPixels>] = try parseSVGPath(
-      try svgPathData(in: shape), tolerance: flatten,
-      reach: maximumReach(of: Rect(x: 0, y: 0, width: Double(p.key.panelWidth), height: Double(p.key.panelHeight))))
+      try svgPathData(in: shape), tolerance: flatten, reach: pathReach(p, space: space, geometry: g))
     return try compare(p, loops: loops, tolerance: tolerance, space: space, geometry: g, flatteningTolerance: flatten)
+  }
+
+  /// The largest number a path may hold in `space`, either way: the panel's reach scaled by how many times larger than
+  /// the panel the geometry's framebuffer and point sizes are (at least 1), plus, for global-pt, the largest coordinate
+  /// of the display's origin. Generous: it only keeps an absurd number from reaching the flattening.
+  private static func pathReach(_ p: Profile, space: Space, geometry g: DisplayGeometry?) -> Double {
+    let width = Double(p.key.panelWidth)
+    let height = Double(p.key.panelHeight)
+    var reach = maximumReach(of: Rect(x: 0, y: 0, width: width, height: height))
+    guard space != .panel, let g else { return reach }
+    let scale = max(
+      1, Double(g.framebufferWidth) / width, Double(g.framebufferHeight) / height, g.pointWidth / width,
+      g.pointHeight / height)
+    reach *= scale
+    if space == .global { reach += max(abs(g.globalOrigin.x), abs(g.globalOrigin.y)) }
+    return reach
   }
 
   /// `validateShape` for a picture of the shape: the outer outline of the largest area of `ink` (hex sRGB, `RRGGBB` or

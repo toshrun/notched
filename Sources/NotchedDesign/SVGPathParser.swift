@@ -3,13 +3,15 @@
 import Foundation
 import NotchedCore
 
-/// The most points one arc is flattened to; a finer arc is sampled more coarsely instead. 65536 keeps the arcs of the
-/// largest panel (16384 px a side, reach 65536 px) within the default tolerance.
+/// The most points one arc is flattened to; when the cap applies, the arc is sampled more coarsely than `tolerance`
+/// asks. 65536 keeps the arcs of the largest panel (16384 px a side, reach 65536 px) within the default tolerance.
 public let maximumArcPoints = 65536
 
 /// Subpaths of `d`, each a polyline; closed subpaths do not repeat their first point. Curves and arcs are flattened
-/// so no point of the true curve lies further than `tolerance` from the polyline. With `reach`, a coordinate, a
-/// position or an arc radius beyond it either way is a `usage` error naming the limit, before anything is flattened.
+/// so no point of the true curve lies further than `tolerance` from the polyline, unless an arc needs more than
+/// `maximumArcPoints` points, when it is sampled more coarsely. With `reach`, a coordinate, a position or an arc
+/// radius beyond it either way is a `usage` error naming the limit: the path is refused whole (nothing is returned)
+/// at the first such number, and the refusal comes before that segment is flattened.
 public func parseSVGPath<Space: CoordinateSpace>(
   _ d: String, tolerance: Double = 0.01, reach: Double? = nil
 ) throws -> [Loop<Space>] {
@@ -251,7 +253,7 @@ private struct PathScanner {
   func requireWithinReach(_ value: Double) throws {
     guard let reach, abs(value) > reach else { return }
     throw NotchedError(
-      .usage, "SVG path: \(value) is beyond the panel's reach: the limit is \(reach) px either way")
+      .usage, "SVG path: \(value) is beyond the reach of the display: the limit is \(reach) either way")
   }
 
   /// A number that is a coordinate, a distance or a radius, held to the reach.

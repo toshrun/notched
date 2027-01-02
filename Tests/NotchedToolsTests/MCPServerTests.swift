@@ -389,4 +389,27 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
       p, shape: path + " Z", tolerance: 0.01, space: .points, geometry: Self.geometry)
     #expect(r["within"] == .bool(true), "\(r)")
   }
+
+  /// A path in global-pt on a display far from the global origin is held to the reach in its own space, so valid
+  /// numbers are not refused; an absurd number is refused in every space.
+  @Test func aGlobalPathFarFromTheOriginValidatesAndAnAbsurdOneIsRefusedInEverySpace() throws {
+    let p = try Operations.loadProfile(seedVector)
+    let far = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 1512, framebufferHeight: 982, pointWidth: 1512,
+      pointHeight: 982, globalOrigin: Point(x: 12000, y: -12000))
+    let moved = try Operations.transform(p.polygon.map { [$0.x, $0.y] }, from: .panel, to: .global, geometry: far)
+    let global = (moved["points"]?.arrayValue ?? []).map { $0.arrayValue!.map { $0.doubleValue! } }
+    #expect(global.allSatisfy { max(abs($0[0]), abs($0[1])) > 11000 }, "the path lies far from the origin")
+    var path = ""
+    for (i, q) in global.enumerated() { path += (i == 0 ? "M " : " L ") + "\(q[0]) \(q[1])" }
+    let r = try Operations.validateShape(p, shape: path + " Z", tolerance: 0.01, space: .global, geometry: far)
+    #expect(r["within"] == .bool(true), "\(r)")
+    for space in Operations.Space.allCases {
+      let error = #expect(throws: NotchedError.self) {
+        try Operations.validateShape(
+          p, shape: "M0 0 L 1e17 0 L 0 500 Z", tolerance: 1, space: space, geometry: space == .panel ? nil : far)
+      }
+      #expect(error?.code == .usage && error?.message.contains("beyond the reach") == true, "\(space)")
+    }
+  }
 }

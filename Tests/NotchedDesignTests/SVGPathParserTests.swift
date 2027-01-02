@@ -90,7 +90,7 @@ import Testing
       try parseSVGPath(d, reach: Self.reach) as [Loop<PanelPixels>]
     }
     #expect(error?.code == .usage)
-    #expect(error?.message.contains("limit is 9976.0 px") == true, "\(d)")
+    #expect(error?.message.contains("limit is 9976.0 either way") == true, "\(d)")
   }
 
   @Test func anArcOfRadius9000StillFlattensOnThePanel() throws {
