@@ -210,6 +210,84 @@ enum Storage {
     return urls.filter { $0.pathExtension == "jsonl" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
   }
 
+  /// What the Report lists of the session logged at `url`: the day it started, the blocks its answers finish, and the
+  /// display it was measured on. The day is the one in the log's name, else the header's. Throws when the log does not
+  /// read; a last line a crash cut short is dropped, as carrying on drops it.
+  static func readSession(_ url: URL) throws -> SessionEntry {
+    guard let data = FileManager.default.contents(atPath: url.path) else {
+      throw NotchedError(.file, "\(url.lastPathComponent) cannot be opened")
+    }
+    let log = try TrialLog.parseWholeLines([UInt8](data)).log
+    let header = log.header
+    return SessionEntry(
+      url: url, day: logDate(url) ?? dayOnly(header.date),
+      blocksDone: ObserverRun.wholeBlocks(header, answered: log.trials.count), blocks: max(1, header.blocks),
+      modelIdentifier: header.key.modelIdentifier)
+  }
+
+  /// Each log in `logs`, read by `readSession`; a log that does not read keeps only its url and the day in its name.
+  static func sessionFiles(_ logs: [URL]) -> [SessionFile] {
+    logs.map { url in SessionFile(url: url, entry: try? readSession(url)) }
+  }
+
+  /// The first ten characters of `date` when they are a day, YYYY-MM-DD; nil otherwise.
+  private static func dayOnly(_ date: String) -> String? {
+    let day = String(date.prefix(10))
+    return day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil ? nil : day
+  }
+
+  /// The Report's list rows for `files`, in their order: each named by its day ("19 December"), with the year on every
+  /// row when the days span more than one year, and a letter after the day when that day has more than one session,
+  /// a, b and so on in file order; under it the whole blocks its answers finish ("3 of 8 parts"), or "Not readable".
+  /// No row holds a file name.
+  static func sessionRows(_ files: [SessionFile]) -> [SessionRow] {
+    let days = files.map { $0.entry?.day ?? logDate($0.url) }
+    let years = Set(days.compactMap { $0.map { String($0.prefix(4)) } })
+    var letters: [URL: String] = [:]
+    for (_, group) in Dictionary(grouping: files.indices.filter { days[$0] != nil }, by: { days[$0]! })
+    where group.count > 1 {
+      let ordered = group.map { files[$0].url }.sorted(by: fileOrder)
+      for (i, url) in ordered.enumerated() { letters[url] = sessionLetter(i) }
+    }
+    return files.indices.map { i in
+      let file = files[i]
+      let named = days[i].map { dayTitle($0, withYear: years.count > 1) } ?? "Undated session"
+      let title = letters[file.url].map { "\(named) \($0)" } ?? named
+      let detail = file.entry.map { "\($0.blocksDone) of \($0.blocks) \($0.blocks == 1 ? "part" : "parts")" }
+      return SessionRow(url: file.url, title: title, detail: detail ?? "Not readable", readable: file.entry != nil)
+    }
+  }
+
+  /// Whether log `a` was written before log `b` on the same day: by the number in its name, else by its name.
+  private static func fileOrder(_ a: URL, _ b: URL) -> Bool {
+    switch (sessionOrder(a), sessionOrder(b)) {
+    case (let x?, let y?): (x.date, x.n) < (y.date, y.n)
+    default: a.lastPathComponent < b.lastPathComponent
+    }
+  }
+
+  /// The letter of the `index`th session of a day, from 0: a to z, then a number.
+  private static func sessionLetter(_ index: Int) -> String {
+    let letters = Array("abcdefghijklmnopqrstuvwxyz")
+    return index < letters.count ? String(letters[index]) : "\(index + 1)"
+  }
+
+  /// A day YYYY-MM-DD as the list names it: "19 December", or "19 December 2026" `withYear`.
+  static func dayTitle(_ day: String, withYear: Bool) -> String {
+    let read = DateFormatter()
+    read.locale = Locale(identifier: "en_US_POSIX")
+    read.calendar = Calendar(identifier: .gregorian)
+    read.timeZone = TimeZone(identifier: "UTC")
+    read.dateFormat = "yyyy-MM-dd"
+    guard let date = read.date(from: day) else { return day }
+    let write = DateFormatter()
+    write.locale = Locale(identifier: "en_GB")
+    write.calendar = Calendar(identifier: .gregorian)
+    write.timeZone = TimeZone(identifier: "UTC")
+    write.dateFormat = withYear ? "d MMMM yyyy" : "d MMMM"
+    return write.string(from: date)
+  }
+
   /// The date and number in a log's name, `<YYYY-MM-DD>-<n>.jsonl`; nil for another name.
   static func sessionOrder(_ url: URL) -> (date: String, n: Int)? {
     let name = url.deletingPathExtension().lastPathComponent
@@ -330,6 +408,35 @@ enum Storage {
     }
     return url
   }
+}
+
+/// A session log as the Report lists it, read by `Storage.readSession`.
+struct SessionEntry: Equatable, Sendable {
+  var url: URL
+  /// The day the session started, YYYY-MM-DD; nil when neither the log's name nor its header holds one.
+  var day: String?
+  /// The whole blocks its answers finish; a block only started is not counted.
+  var blocksDone: Int
+  /// The blocks the session has.
+  var blocks: Int
+  /// The Mac it was measured on, by model identifier.
+  var modelIdentifier: String
+}
+
+/// A log in the sessions folder and what it reads as; `entry` is nil when it does not read.
+struct SessionFile: Equatable, Sendable {
+  var url: URL
+  var entry: SessionEntry?
+}
+
+/// One row of the Report's session list, as `Storage.sessionRows` names it.
+struct SessionRow: Equatable, Sendable {
+  var url: URL
+  /// The day, with the year when the list spans two, and a letter when the day has two sessions: "19 December a".
+  var title: String
+  /// "3 of 8 parts", or "Not readable".
+  var detail: String
+  var readable: Bool
 }
 
 /// The newest unfinished log of a seed kind, as `Storage.newestUnfinishedLog` finds it.

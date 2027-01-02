@@ -111,6 +111,30 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(plan.filter { $0.segment == .shoulderLeft || $0.segment == .shoulderRight }.allSatisfy { $0.point.y < 8 })
   }
 
+  /// The block sizes read from the header are the run's schedule, block by block, and a block only started is not
+  /// counted as whole: a run stopped after the first answer of block 4 has 3 whole blocks, not its current block.
+  @Test func blockSizesMatchTheRunsSchedule() throws {
+    var h = try ObserverRig.header(seed: 3)
+    h.trialsPerPoint = 2
+    h.calibrationTrials = 5
+    var run = try ObserverRun(header: h)
+    var asked: [Int] = []
+    while let t = run.next() {
+      asked.append(t.block)
+      run.record(.positive, milliseconds: 900)
+    }
+    let sizes = ObserverRun.blockSizes(h)
+    #expect(sizes.count == h.blocks)
+    #expect(sizes == (1...h.blocks).map { b in asked.filter { $0 == b }.count })
+    #expect(asked == asked.sorted())
+    let intoBlock4 = sizes.prefix(3).reduce(0, +) + 1
+    #expect(ObserverRun.wholeBlocks(h, answered: intoBlock4) == 3)
+    #expect(ObserverRun.wholeBlocks(h, answered: intoBlock4 - 1) == 3)
+    #expect(ObserverRun.wholeBlocks(h, answered: intoBlock4 - 2) == 2)
+    #expect(ObserverRun.wholeBlocks(h, answered: 0) == 0)
+    #expect(ObserverRun.wholeBlocks(h, answered: asked.count) == h.blocks)
+  }
+
   /// Bottom vernier points lie within 40 px of a corner; the bottom's middle is matching only.
   @Test func bottomVernierStaysNearTheCorners() throws {
     let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)

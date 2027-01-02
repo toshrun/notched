@@ -304,21 +304,12 @@ public struct ObserverRun: Sendable {
     let normalised = try SessionHeader.decode(try JSONValue.parse(try h.json.canonicalCompact()))
     header = normalised
     for p in normalised.plan { staircases[p.id] = PsiStaircase(grid: p.grid) }
-    let blocks = max(1, normalised.blocks)
-    let regular = normalised.plan.filter { !$0.task.isCalibration }.sorted { ($0.point.x, $0.id) < ($1.point.x, $1.id) }
-    let calibration = normalised.plan.filter { $0.task.isCalibration }
-    var groups = [[SamplePoint]](repeating: [], count: blocks)
-    for (i, p) in regular.enumerated() { groups[min(blocks - 1, i * blocks / max(1, regular.count))].append(p) }
+    let (groups, calibrationTrials) = Self.blockGroups(normalised)
     rings = groups.map { r in
       guard !r.isEmpty else { return Point(x: 0, y: 0) }
       return Point(
         x: quantised(r.map(\.point.x).reduce(0, +) / Double(r.count)),
         y: quantised(r.map(\.point.y).reduce(0, +) / Double(r.count)))
-    }
-    // calibration trials go into every block, so each block's lapse rate can be compared on the same known shapes
-    var calibrationTrials = [[String]](repeating: [], count: blocks)
-    for p in calibration {
-      for k in 0..<normalised.calibrationTrials { calibrationTrials[k % blocks].append(p.id) }
     }
     var rng = SplitMix64(seed: normalised.seed)
     var order: [(String, Int)] = []
@@ -354,6 +345,41 @@ public struct ObserverRun: Sendable {
       if logged != asked { throw refuse("x", "\(logged)", "\(asked)") }
       record(r.answer, milliseconds: r.milliseconds, aligned: r.aligned)
     }
+  }
+
+  /// Each block's sample points, the regular ones sorted by x and split into `blocks` groups, and the calibration
+  /// trials each block carries, by point id.
+  private static func blockGroups(_ h: SessionHeader) -> (regular: [[SamplePoint]], calibration: [[String]]) {
+    let blocks = max(1, h.blocks)
+    let regular = h.plan.filter { !$0.task.isCalibration }.sorted { ($0.point.x, $0.id) < ($1.point.x, $1.id) }
+    var groups = [[SamplePoint]](repeating: [], count: blocks)
+    for (i, p) in regular.enumerated() { groups[min(blocks - 1, i * blocks / max(1, regular.count))].append(p) }
+    // calibration trials go into every block, so each block's lapse rate can be compared on the same known shapes
+    var calibrationTrials = [[String]](repeating: [], count: blocks)
+    for p in h.plan where p.task.isCalibration {
+      for k in 0..<h.calibrationTrials { calibrationTrials[k % blocks].append(p.id) }
+    }
+    return (groups, calibrationTrials)
+  }
+
+  /// The number of trials in each block of a run of `header`, in the order the run asks them. Read from the header's
+  /// counts alone, without a replay.
+  public static func blockSizes(_ header: SessionHeader) -> [Int] {
+    let (groups, calibration) = blockGroups(header)
+    return zip(groups, calibration).map { $0.count * header.trialsPerPoint + $1.count }
+  }
+
+  /// How many whole blocks the first `answered` trials of a run of `header` finish: a block only started is not
+  /// counted.
+  public static func wholeBlocks(_ header: SessionHeader, answered: Int) -> Int {
+    var total = 0
+    var whole = 0
+    for size in blockSizes(header) {
+      total += size
+      guard total <= answered else { break }
+      whole += 1
+    }
+    return whole
   }
 
   public var totalTrials: Int { schedule.count }
