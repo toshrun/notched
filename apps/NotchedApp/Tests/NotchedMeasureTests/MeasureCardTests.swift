@@ -380,4 +380,61 @@ struct MeasureCardTests {
       #expect(abs(back.width - 640) < 0.5 && abs(back.height - measure.height) < 0.5, "Measure again: \(back)")
     }
   }
+
+  /// The step's own window cannot be made smaller than its content: it is not resizable, so no drag cuts the card off,
+  /// and on every tab it is as big as its content asks, inside the screen (146.1).
+  @Test(.enabled(if: hasAScreen, "the step's window needs a screen"))
+  func theWindowCannotBeMadeSmallerThanItsContent() async throws {
+    _ = NSApplication.shared
+    try await withRootAndDefaults { defaults in
+      let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
+      step.show()
+      defer { step.leave() }
+      let window = try #require(NSApp.windows.first { $0.delegate === step })
+      let model = try #require(step.model)
+      #expect(!window.styleMask.contains(.resizable), "a person cannot drag the window smaller than its card")
+      #expect(window.titlebarAppearsTransparent && window.titleVisibility == .hidden)
+      for tab in MeasureWindowTab.allCases {
+        model.windowTab = tab
+        let content = try #require(window.contentView)
+        var size = NSSize.zero
+        var asked = NSSize.zero
+        for _ in 0..<100 {
+          content.layoutSubtreeIfNeeded()
+          size = window.contentRect(forFrameRect: window.frame).size
+          asked = MeasureStep.clamped(window, content: content.fittingSize)
+          if abs(size.width - tab.width) < 0.5 && abs(size.height - asked.height) < 0.5 { break }
+          try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(abs(size.width - tab.width) < 0.5, "\(tab): \(size)")
+        #expect(size.height >= asked.height - 0.5, "\(tab): the window is \(size), its content asks \(asked)")
+        let visible = try #require(window.screen?.visibleFrame)
+        #expect(window.frame.height <= visible.height + 0.5, "\(tab): the window is taller than the screen")
+      }
+    }
+  }
+
+  /// The real window takes the tab keys: ⌘1, ⌘2 and ⌘3 show Measure, Report and Inspector.
+  @Test(.enabled(if: hasAScreen, "the step's window needs a screen"))
+  func theRealWindowTakesTheTabAndButtonKeys() async throws {
+    _ = NSApplication.shared
+    try await withRootAndDefaults { defaults in
+      let step = MeasureStep(defaults: defaults, notifications: NotificationCenter())
+      step.show()
+      defer { step.leave() }
+      let window = try #require(NSApp.windows.first { $0.delegate === step })
+      let model = try #require(step.model)
+      for tab in [MeasureWindowTab.report, .inspector, .measure] {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let event = try #require(
+          NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: String(tab.key), charactersIgnoringModifiers: String(tab.key), isARepeat: false,
+            keyCode: 0))
+        #expect(window.performKeyEquivalent(with: event), "⌘\(tab.key) is taken")
+        await Task.yield()
+        #expect(model.windowTab == tab, "⌘\(tab.key) shows \(tab)")
+      }
+    }
+  }
 }

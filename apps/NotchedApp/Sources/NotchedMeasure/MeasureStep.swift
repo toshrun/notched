@@ -72,7 +72,8 @@ public struct MeasureHistory: Equatable, Sendable {
   }
 }
 
-/// The Measure window: dark, titled, and closed by its red button or ⌘W, which leaves the step.
+/// The Measure window: neutral dark, its title bar the window's colour with no title shown, fixed to its content, and
+/// closed by its red button or ⌘W, which leaves the step.
 @MainActor
 public final class MeasureStep: NSObject, NSWindowDelegate {
   /// Called once the window is gone, every way out: the window closed, or the step left.
@@ -124,8 +125,14 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
       }
     }
     host.sizingOptions = .preferredContentSize
+    // the title names the window in the Window menu and to VoiceOver; the tab bar under it says where a person is
     made.title = "Notched Measure"
-    made.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    made.titleVisibility = .hidden
+    made.titlebarAppearsTransparent = true
+    made.backgroundColor = NSColor(Look.window)
+    // not resizable: the window is its content's size on every tab, so it cannot be dragged smaller than its card
+    // (146.1)
+    made.styleMask = [.titled, .closable, .miniaturizable]
     made.isReleasedWhenClosed = false
     made.delegate = self
     made.center()
@@ -173,12 +180,26 @@ public final class MeasureStep: NSObject, NSWindowDelegate {
   }
 
   /// Sizes `window` so its content is `size`, its top left corner where it was; nothing for an empty size or the size
-  /// it has.
+  /// it has. A frame taller than its screen's visible frame is cut to it, and one that would run below the screen's
+  /// visible frame is moved up into it, so the window never leaves the screen.
   static func fit(_ window: NSWindow, content size: NSSize) {
-    guard size.width > 0, size.height > 0, window.contentRect(forFrameRect: window.frame).size != size else { return }
-    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+    let target = clamped(window, content: size)
+    guard target.width > 0, target.height > 0, window.contentRect(forFrameRect: window.frame).size != target else {
+      return
+    }
+    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: target))
     frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+    if let visible = (window.screen ?? NSScreen.main)?.visibleFrame, frame.minY < visible.minY {
+      frame.origin.y = min(visible.minY, visible.maxY - frame.height)
+    }
     window.setFrame(frame, display: true)
+  }
+
+  /// `size`, its height cut so the window's frame fits the visible frame of the window's screen.
+  static func clamped(_ window: NSWindow, content size: NSSize) -> NSSize {
+    guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return size }
+    let bar = window.frame.height - window.contentRect(forFrameRect: window.frame).height
+    return NSSize(width: size.width, height: min(size.height, visible.height - bar))
   }
 
   public func windowShouldClose(_ sender: NSWindow) -> Bool {

@@ -383,8 +383,7 @@ struct MeasureTab: View {
       bottomRow(state)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(RiggingNotched.Space.s5)
-    // at the top of a taller window, the window's colour below it; the window itself hugs the card
+    // the window pads the card (`ContentView`); at the top of a taller window, the window's colour below it; the window itself hugs the card
     .frame(maxHeight: .infinity, alignment: .top)
     .onChange(of: model.activity) { _, now in
       if now != .idle { more = false }
@@ -413,23 +412,9 @@ struct MeasureTab: View {
     }
   }
 
-  /// A button of the card with its keycap, pressed by a click or by its key: Return for the filled one, its letter or
-  /// Backspace for another, while it works and keys are live.
-  @ViewBuilder private func cardButton(_ button: CardButton<MeasureAction>) -> some View {
-    let live = keysLive && button.works
-    let keycap = live ? button.keycap : nil
-    let drawn = Button {
-      press(button.action)
-    } label: {
-      Text(button.title)
-    }
-    .buttonStyle(CardButtonStyle(primary: button.primary, dimmed: !button.works, keys: keycap))
-    .disabled(!button.works)
-    .fixedSize()
-    .accessibilityLabel(button.title)
-    .cardPart(.button(button.title))
-    .background { if live, let key = button.key { KeyPress(key: key) { press(button.action) } } }
-    if live && button.primary { drawn.keyboardShortcut(.defaultAction) } else { drawn }
+  /// A button of the card with its keycap, pressed by a click or by its key (`CardKeys.swift`).
+  private func cardButton(_ button: CardButton<MeasureAction>) -> some View {
+    CardKeyButton(button: button, keysLive: keysLive, press: press)
   }
 
   /// A plain button of a Details row, with no key (254.7).
@@ -640,18 +625,5 @@ struct MeasureTab: View {
     guard let f = model.facts, let n = f.fingerprint.reportedNotch else { return nil }
     let s = f.fingerprint.scale
     return Rect(x: n.x * s, y: n.y * s, width: n.width * s, height: n.height * s)
-  }
-}
-
-/// A key that presses a button without a keycap of its own: a letter, or Backspace for ⌫. It is drawn as nothing and
-/// only holds the shortcut.
-private struct KeyPress: View {
-  let key: String
-  let action: () -> Void
-
-  var body: some View {
-    Button("", action: action)
-      .keyboardShortcut(key == "⌫" ? KeyEquivalent.delete : KeyEquivalent(Character(key.lowercased())), modifiers: [])
-      .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
   }
 }

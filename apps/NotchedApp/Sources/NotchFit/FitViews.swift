@@ -43,7 +43,7 @@ extension EnvironmentValues {
 extension View {
   /// The even one-point rim of a preview's well, drawn inside its edge: the well is black on a black card. A preview
   /// rounds by `Radius.card`.
-  func wellRim(radius: Double = RiggingNotched.Radius.card) -> some View { modifier(WellRim(radius: radius)) }
+  public func wellRim(radius: Double = RiggingNotched.Radius.card) -> some View { modifier(WellRim(radius: radius)) }
 }
 
 private struct WellRim: ViewModifier {

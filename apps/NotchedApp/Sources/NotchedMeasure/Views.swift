@@ -11,7 +11,7 @@ extension View {
 }
 
 /// The window's tabs, each with the width the window takes on it (254.10).
-enum MeasureWindowTab: Hashable {
+enum MeasureWindowTab: Hashable, CaseIterable {
   case measure, report, inspector
 
   /// The window's width on the tab: 640pt on Measure, 760pt on Report and Inspector, whose list and report need it.
@@ -25,16 +25,23 @@ struct ContentView: View {
   private var tab: MeasureWindowTab { model.windowTab }
 
   var body: some View {
-    TabView(selection: $model.windowTab) {
-      MeasureTab(model: model).tabItem { Text("Measure") }.tag(MeasureWindowTab.measure)
-      ReportTab(model: model).tabItem { Text("Report") }.tag(MeasureWindowTab.report)
-      InspectorTab(model: model).tabItem { Text("Inspector") }.tag(MeasureWindowTab.inspector)
+    // the tab bar the window's padding in from its edges and below its title bar, the tab a block below the bar, as
+    // the drawings set them
+    VStack(alignment: .leading, spacing: RiggingNotched.Space.s4) {
+      MeasureTabBar(tab: $model.windowTab)
+      switch tab {
+      case .measure: MeasureTab(model: model)
+      case .report: ReportTab(model: model)
+      case .inspector: InspectorTab(model: model)
+      }
     }
-    .windowInset()
+    .padding(NotchCard.padding)
+    .frame(width: tab.width, alignment: .topLeading)
+    .coordinateSpace(name: windowSpace)
     .measureLook()
-    // on Measure the window is as high as the card; Report and Inspector keep the height their lists need
-    .frame(width: tab.width)
-    .frame(minHeight: tab == .measure ? nil : 620)
+    // on Measure the window is as high as the card; Report and Inspector keep the height their lists need until their
+    // cards follow their content
+    .frame(minHeight: tab == .measure ? nil : 620, alignment: .top)
     .fixedSize(horizontal: false, vertical: tab == .measure)
     .alert(
       model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })

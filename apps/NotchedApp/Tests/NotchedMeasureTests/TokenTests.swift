@@ -1,4 +1,7 @@
+import AppKit
 import Foundation
+import Rigging
+import SwiftUI
 import Testing
 
 @testable import NotchedMeasure
@@ -112,12 +115,14 @@ struct TokenTests {
   /// Every button in the Report and Inspector tabs is in a `ButtonRow`, which sets the row at the right and its
   /// primary last, as frames 01 and 08 draw them; a button written on its own sits wherever its container puts it,
   /// whether its label is a string or a closure. The alert's OK is macOS's; `Look.swift` holds the row itself and the
-  /// Copy chip inside a command line; the Measure card (`MeasureCard.swift`) draws its buttons with the fit's parts
-  /// (`theMeasureCardDrawsWithTheFitsParts`).
+  /// Copy chip inside a command line; the Measure card (`MeasureCard.swift`, with the keys in `CardKeys.swift`) draws
+  /// its buttons with the fit's parts (`theMeasureCardDrawsWithTheFitsParts`); the tab bar (`TabBar.swift`) is the
+  /// window's, not a row's.
   @Test func everyButtonIsInAButtonRow() throws {
     let button = try Regex(#"\bButton\s*[({]|\.primaryAction\(\)"#)
     for (place, line) in try Self.codeLines()
-    where !place.contains("/Look.swift:") && !place.contains("/MeasureCard.swift:") {
+    where !["/Look.swift:", "/MeasureCard.swift:", "/CardKeys.swift:", "/TabBar.swift:"].contains(where: place.contains)
+    {
       guard line.contains(button), !line.contains(#"Button("OK") { model.message = nil }"#) else { continue }
       Issue.record("\(place) draws a button outside a ButtonRow: \(line)")
     }
@@ -126,7 +131,9 @@ struct TokenTests {
   /// The Measure card draws with the fit's parts (254.5): no capsule, button style or keycap of its own, nor the
   /// look's, and every button it draws takes the card's button style, or is a plain one round a chip, a tile or a key.
   @Test func theMeasureCardDrawsWithTheFitsParts() throws {
-    let lines = try Self.codeLines().filter { $0.place.contains("/MeasureCard.swift:") }
+    let lines = try Self.codeLines().filter {
+      $0.place.contains("/MeasureCard.swift:") || $0.place.contains("/CardKeys.swift:")
+    }
     #expect(lines.count > 100, "MeasureCard.swift is read")
     for (place, line) in lines {
       for part in ["Capsule(", ": ButtonStyle", "Radius.code", "LookButtonStyle", "primaryAction()", "ButtonRow("] {
@@ -224,5 +231,20 @@ struct TokenTests {
     for (place, line) in try Self.codeLines() {
       #expect(!line.contains(banned), "\(place): \(line)")
     }
+  }
+
+  /// The window and the row fill are the two neutral greys the library lacks (146.2), held to the drawings' bytes, and
+  /// the window is drawn in the first, not the library's violet-tinted `surfaceContent`.
+  @Test func theWindowAndRowFillAreTheNeutralsTheLibraryLacks() {
+    func bytes(_ c: Color) -> [Int] {
+      let ns = NSColor(c).usingColorSpace(.sRGB)!
+      return [ns.redComponent, ns.greenComponent, ns.blueComponent, ns.alphaComponent].map { Int(($0 * 255).rounded()) }
+    }
+    #expect(bytes(NotchedColour.window) == [0x1c, 0x1c, 0x1f, 255], "the window is the drawings' #1c1c1f")
+    #expect(bytes(NotchedColour.rowFill) == [0x26, 0x26, 0x2a, 255], "the row fill is the drawings' #26262a")
+    #expect(bytes(Look.window) == bytes(NotchedColour.window), "the window is drawn in the neutral grey")
+    #expect(bytes(Look.window) != bytes(RiggingNotched.Dark.surfaceContent), "not the library's violet window")
+    #expect(bytes(Look.rowFill) == bytes(NotchedColour.rowFill))
+    #expect(NotchedRadius.pane == 16, "a pane rounds by the drawings' 16 pt")
   }
 }

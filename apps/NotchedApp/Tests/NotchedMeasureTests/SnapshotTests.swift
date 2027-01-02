@@ -383,11 +383,11 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
       )
       .cgImage)
     let data = try pixels(image)
-    // the rows and columns, in pixels at 2x, where `colour` is drawn within 2 a channel
-    func extent(of colour: [Int]) throws -> (top: Int, bottom: Int, right: Int) {
+    // the rows and columns, in pixels at 2x, where `colour` is drawn within 2 a channel, among `rows` and `columns`
+    func extent(of colour: [Int], rows: Range<Int>, columns: Range<Int>) throws -> (top: Int, bottom: Int, right: Int) {
       var (top, bottom, right) = (Int.max, Int.min, Int.min)
-      for y in 0..<image.height {
-        for x in 0..<image.width {
+      for y in rows {
+        for x in columns {
           let i = (y * image.width + x) * 4
           guard (0..<3).allSatisfy({ abs(Int(data[i + $0]) - colour[$0]) <= 2 }) else { continue }
           (top, bottom, right) = (min(top, y), max(bottom, y), max(right, x))
@@ -396,7 +396,18 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
       try #require(top <= bottom, "\(colour) is drawn")
       return (top, bottom, right)
     }
-    let (outer, inner) = (try extent(of: line), try extent(of: chip))
+    let outer = try extent(of: line, rows: 0..<image.height, columns: 0..<image.width)
+    // the chip is read along the line's middle row for its right edge, then down one column well inside it for its top
+    // and bottom: on the neutral window the smoothed edges of the line's corners pass through the chip's colour
+    func isChip(_ x: Int, _ y: Int) -> Bool {
+      let i = (y * image.width + x) * 4
+      return (0..<3).allSatisfy { abs(Int(data[i + $0]) - chip[$0]) <= 2 }
+    }
+    let middle = (outer.top + outer.bottom) / 2
+    let right = try #require((0..<(outer.right - 1)).last { isChip($0, middle) }, "the chip is drawn")
+    let column = right - 2 * Int(RiggingNotched.Space.s3)
+    let rows = (outer.top...outer.bottom).filter { isChip(column, $0) }
+    let inner = (top: try #require(rows.first), bottom: try #require(rows.last), right: right)
     let inset = 2 * Int(Look.copyChipInset)
     for (side, gap) in [
       ("above", inner.top - outer.top), ("below", outer.bottom - inner.bottom), ("right of", outer.right - inner.right),

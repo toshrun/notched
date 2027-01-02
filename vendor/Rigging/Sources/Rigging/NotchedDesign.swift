@@ -51,6 +51,19 @@ public enum NotchedColour {
   /// keycap on the accent; this is its keycap line in the accent's ink, the light palette's `lineKeycap` (that ink at
   /// 35%), as the dark palette's `lineKeycap` is the HUD's text at 35%.
   public static let lineKeycapOnAccent = RiggingNotched.Light.lineKeycap
+  /// Not in the library: the Measure window, neutral dark grey #1c1c1f, as the drawings in docs/design/screens/ fill
+  /// it. The library's `surfaceContent` is violet-tinted (#1d1738). Proposed for the library.
+  public static let window = Color(.sRGB, red: 0x1c / 255.0, green: 0x1c / 255.0, blue: 0x1f / 255.0, opacity: 1)
+  /// Not in the library: the fill of the Measure window's tab bar and session list, neutral grey #26262a, one step
+  /// lighter than `window`. Proposed for the library.
+  public static let rowFill = Color(.sRGB, red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x2a / 255.0, opacity: 1)
+}
+
+/// Radii the library lacks, each named in docs/design/rules.md.
+public enum NotchedRadius {
+  /// Not in the library: a pane on the window, the tab bar and the session list, 16 pt as the drawings round them.
+  /// The library's radii are window 26, card 12, chip 10, row 8 and code 6. Proposed for the library.
+  public static let pane = 16.0
 }
 
 /// Spaces the library lacks, each named in docs/design/rules.md.

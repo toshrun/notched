@@ -1,12 +1,19 @@
-// Notched Measure's look: the Rigging library's dark palette, violet primary, capsule buttons 28 pt high.
+// Notched Measure's look: a neutral dark window, the Rigging library's dark palette, violet only for the one primary
+// button, capsule buttons 28 pt high.
 import AppKit
+import NotchFit
 import Rigging
 import SwiftUI
 
 enum Look {
   private typealias D = RiggingNotched.Dark
-  /// The window.
-  static let window = D.surfaceContent
+  /// The window: the neutral grey the library lacks (146.2), not the library's violet-tinted `surfaceContent`.
+  static let window = NotchedColour.window
+  /// The tab bar's and the session list's fill, one step lighter than the window (146.2).
+  static let rowFill = NotchedColour.rowFill
+  /// The fill of the tab showing and of the selected session: the fit's button fill, neutral, under which secondary
+  /// text keeps 4.5:1 on the row fill, where the library's selected fill does not (146.3).
+  static let selection = Palette.control
   /// Text on the window.
   static let text = D.textPrimary
   /// A note under a control, and a form section's heading.
@@ -301,15 +308,16 @@ struct CommandBlock: View {
 }
 
 extension View {
-  /// The dark window colour under the whole window, violet as the accent, the library's body type for text with none
-  /// of its own, and the look's buttons. The content is dark wherever it is drawn, and its window is dark with it:
-  /// title bar, sheets and menus, whatever the system's appearance.
+  /// The neutral window colour under the whole window, the library's body type for text with none of its own, the
+  /// look's buttons, and the card's ink, lifted under Increase Contrast. Nothing is tinted: the accent is the one
+  /// primary button's fill, never a control's tint or a selection's (146.3). The content is dark wherever it is drawn,
+  /// and its window is dark with it: title bar, sheets and menus, whatever the system's appearance.
   func measureLook() -> some View {
     self
       .font(Look.body)
       .buttonStyle(LookButtonStyle())
-      .tint(Look.accent)
       .foregroundStyle(Look.text)
+      .systemInk()
       .scrollContentBackground(.hidden)
       .background(Look.window)
       .environment(\.colorScheme, .dark)

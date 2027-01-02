@@ -8,19 +8,21 @@ import SwiftUI
 /// The card's text and lines in the colours a card draws them in: the library's, or its stronger ones under Increase
 /// Contrast, which lifts secondary text to the primary text, the faint to the secondary, and every ring, rule and rim to
 /// the primary text's full strength.
-struct Ink: Equatable {
-  var increased = false
+public struct Ink: Equatable, Sendable {
+  public var increased = false
+
+  public init(increased: Bool = false) { self.increased = increased }
 
   /// The card's secondary text and the lines drawn on the stage.
-  var secondary: Color { increased ? Palette.paper : Palette.secondary }
+  public var secondary: Color { increased ? Palette.paper : Palette.secondary }
   /// The text of a control that cannot work now.
-  var faint: Color { increased ? Palette.secondary : Palette.faint }
+  public var faint: Color { increased ? Palette.secondary : Palette.faint }
   /// The card's ring, the rule between its rows, and the rim of a well or an unselected chip.
-  var rule: Color { increased ? Palette.paper : Palette.hairline }
+  public var rule: Color { increased ? Palette.paper : Palette.hairline }
   /// A keycap's rim on the card.
-  var keyRim: Color { increased ? Palette.paper : Palette.keyRim }
+  public var keyRim: Color { increased ? Palette.paper : Palette.keyRim }
   /// A keycap's rim on the accent.
-  var keyRimOnAccent: Color { increased ? Palette.ink : Palette.keyRimOnAccent }
+  public var keyRimOnAccent: Color { increased ? Palette.ink : Palette.keyRimOnAccent }
 }
 
 private struct InkKey: EnvironmentKey {
@@ -28,7 +30,7 @@ private struct InkKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-  var ink: Ink {
+  public var ink: Ink {
     get { self[InkKey.self] }
     set { self[InkKey.self] = newValue }
   }
@@ -36,10 +38,11 @@ extension EnvironmentValues {
 
 /// Lifts the card's ink when the system's Increase Contrast is on. It only lifts: a card drawn with `Ink(increased:
 /// true)` set outside it stays lifted, which is how the tests and stills draw one.
-struct SystemInk: ViewModifier {
+public struct SystemInk: ViewModifier {
   @Environment(\.colorSchemeContrast) private var system
   @Environment(\.contrastSetting) private var setting
-  func body(content: Content) -> some View {
+  public init() {}
+  public func body(content: Content) -> some View {
     let contrast = setting ?? system
     return content.transformEnvironment(\.ink) { ink in
       if contrast == .increased { ink.increased = true }
@@ -68,7 +71,10 @@ private struct SecondaryInk: ViewModifier {
 
 extension View {
   /// The card's secondary text colour, stronger under Increase Contrast.
-  func secondaryInk() -> some View { modifier(SecondaryInk()) }
+  public func secondaryInk() -> some View { modifier(SecondaryInk()) }
+
+  /// Lifts the ink of everything under it when the system's Increase Contrast is on (`SystemInk`).
+  public func systemInk() -> some View { modifier(SystemInk()) }
 }
 
 /// How a card moves: the HUD gives way to the edge while an arrow is held, with a fade; under Reduce Motion it changes
