@@ -55,9 +55,13 @@ struct ReportTab: View {
       VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
         ButtonRow(
           buttons: [RowButton(.exportLogs, enabled: !model.selected.isEmpty) { model.exportLogs() }],
-          primary: RowButton("Reduce selected", enabled: !model.selected.isEmpty && !model.reducing) {
+          primary: RowButton(
+            "Reduce selected", enabled: !model.selected.isEmpty && model.reducingSelection == nil
+          ) {
             model.reduceSelected()
-          }, busy: model.reducing)
+          }, busy: model.reducingSelected)
+        if let blocked = model.reduceBlocked { Text(blocked).foregroundStyle(Look.secondary) }
+        if let failure = model.reductionFailureLine { Text(failure).foregroundStyle(Look.failed) }
         if let r = model.report {
           ReportView(model: model, report: r)
         } else {
@@ -121,6 +125,7 @@ struct ReportActions: View {
   var body: some View {
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s2) {
       if let profile { ButtonRow(buttons: [RowButton(.exportProfile) { model.export(profile: profile) }]) }
+      if let failure = model.saveFailure { Text(failure).foregroundStyle(Look.failed) }
       if let path = model.exportedPath {
         // the folder a subtext under its command, 4 pt below it
         VStack(alignment: .leading, spacing: RiggingNotched.Space.s1) {
@@ -545,6 +550,7 @@ struct InspectorTab: View {
     // the outline's well a block apart from the buttons above it and the lines below it, as the report's estimate well
     VStack(alignment: .leading, spacing: RiggingNotched.Space.s3) {
       ButtonRow(buttons: [RowButton(.openProfile) { model.inspect() }])
+      if let failure = model.inspectFailure { Text(failure).foregroundStyle(Look.failed) }
       if let p = model.inspected {
         let shape = ProfileShape(profile: p)
         Well(aspect: shape.aspect) { shape }

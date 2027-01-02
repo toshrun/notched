@@ -4,7 +4,8 @@ import Testing
 
 @testable import NotchedMeasure
 
-/// Where the report's profile was last saved: set by a save, cleared by a failed save and by the next report.
+/// Where the report's profile was last saved: set by a save, cleared by a failed save and by the next report. A save
+/// that fails says why on the card, and Save stays on (146.6).
 @MainActor
 struct ExportedPathTests {
   private func temporaryDirectory() throws -> URL {
@@ -27,8 +28,9 @@ struct ExportedPathTests {
     #expect(try Data(contentsOf: url) == Data(try profile.fileBytes()))
   }
 
-  /// A save that cannot write forgets the earlier path, so the note never names a file this save did not make.
-  @Test func aFailedSaveClearsThePath() throws {
+  /// A save that cannot write forgets the earlier path, so the note never names a file this save did not make, says
+  /// why in a line on the card, not in an alert, and the next save that can write clears the line.
+  @Test func aFailedSaveSaysWhyOnTheCardAndLeavesSaveOn() throws {
     let model = try withTemporaryStorageRoot { AppModel(notifications: NotificationCenter()) }
     let profile = try syntheticProfile()
     let dir = try temporaryDirectory()
@@ -39,8 +41,14 @@ struct ExportedPathTests {
     model.export(profile: profile, to: missing)
 
     #expect(model.exportedPath == nil)
-    #expect(model.message?.hasPrefix("Could not save") == true)
+    let failure = try #require(model.saveFailure, "the card says why")
+    #expect(failure.hasPrefix("profile.json could not be saved: "), "\(failure)")
+    #expect(model.message == nil, "no alert opens")
     #expect(!FileManager.default.fileExists(atPath: missing.path))
+
+    let written = dir.appendingPathComponent("profile.json")
+    model.export(profile: profile, to: written)
+    #expect(model.saveFailure == nil && model.exportedPath == written.path, "Save works again")
   }
 
   /// The next report replaces the one the path was saved from, so the path goes with it. The log does not parse, so
@@ -51,14 +59,15 @@ struct ExportedPathTests {
     defer { try? FileManager.default.removeItem(at: dir) }
     let log = dir.appendingPathComponent("session.jsonl")
     try Data("not a trial log\n".utf8).write(to: log)
-    model.exportedPath = dir.appendingPathComponent("earlier.json").path
     model.selected = [log]
+    model.exportedPath = dir.appendingPathComponent("earlier.json").path
 
     model.reduceSelected()
     // counted in sleeps, each ended by a turn of the main actor, so other tests holding it spend none
-    for _ in 0..<1000 where model.reducing { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<1000 where model.reducingSelection != nil { try await Task.sleep(for: .milliseconds(10)) }
 
-    #expect(!model.reducing)
+    #expect(model.reducingSelection == nil)
+    #expect(model.reductionFailure != nil)
     #expect(model.exportedPath == nil)
   }
 }

@@ -474,7 +474,7 @@ struct MeasureTab: View {
       if let e = model.estimate {
         EstimateView(plot: EstimatePlot(e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil))
       } else {
-        Text(model.reducing ? "Updating the estimate." : "The estimate shows after the first block is reduced.")
+        Text(model.estimateUpdating ? "Updating the estimate." : "The estimate shows after the first block is reduced.")
           .font(.system(size: Size.secondary)).foregroundStyle(Palette.secondary)
       }
     } else {

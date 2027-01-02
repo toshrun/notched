@@ -787,7 +787,7 @@ struct CarryOnModelTests {
       try #require(try answers(url) == 1)
       model.leave()
       #expect(first.drawn.last == .closed, "the panel is put away")
-      #expect(model.activity == .idle && model.report == nil && model.displayChange == nil)
+      #expect(model.activity == .idle && model.reductions.isEmpty && model.displayChange == nil)
       #expect(!LogWriter.isInUse(url), "the lock goes as the step is left, not when the runner is freed")
       // the pause after the answer was still running: it ends with the step, drawing nothing
       try await Task.sleep(for: .milliseconds(600))

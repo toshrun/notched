@@ -39,20 +39,37 @@ final class AppModel {
   let probeKind: CutoutKind
   /// The kinds of seed saved for the display.
   var availableSeedKinds: [CutoutKind] = []
-  var logs: [URL] = []
-  var selected: Set<URL> = []
-  var report: ObserverReport?
-  /// The subpixel layout each of `report`'s logs assumed, for Details' stripe order line.
-  var reportLayouts: [SubpixelLayout] = []
-  /// The log files `report` was reduced from.
-  var reportURLs: [URL] = []
-  var reducing = false
+  var logs: [URL] = [] {
+    didSet { if logs != oldValue { sessions = Self.sessionFiles(logs, known: sessions) } }
+  }
+  /// Each log in `logs` as the Report lists it, read again only when its file changes.
+  private(set) var sessions: [SessionFile] = []
+  /// The logs selected in the Report: one session, or several reduced together.
+  var selected: Set<URL> = [] {
+    didSet {
+      guard selected != oldValue else { return }
+      exportedPath = nil
+      saveFailure = nil
+      dropStaleReductions()
+    }
+  }
+  /// Each selection reduced while the window is open, keyed by the selected logs; nothing of it is written to disk.
+  var reductions: [Set<URL>: SelectionReduction] = [:]
+  /// The selection being reduced, if any: one reduction runs at a time (146.5).
+  var reducingSelection: Set<URL>?
+  /// Whether the estimate between blocks is being worked out; not a reduction the Report shows.
+  private(set) var estimateUpdating = false
   var message: String?
-  /// Where the report's profile was last saved; nil before a save, after a failed one, and once a new report shows.
+  /// Where the report's profile was last saved; nil before a save, after a failed one, and once the selection changes
+  /// or a new report shows.
   var exportedPath: String?
+  /// Why the last save could not be written; nil before a save, after one that worked, and once the selection changes.
+  var saveFailure: String?
   /// The live estimate between blocks.
   var estimate: ObserverReport?
   var inspected: Profile?
+  /// Why the last profile opened in the Inspector could not be read; the profile open before stays open.
+  var inspectFailure: String?
   /// How the built-in display differs from the one the probe, session or camera target started on; nil when it is as
   /// it was, or nothing runs.
   var displayChange: DisplayChange?
@@ -119,6 +136,11 @@ final class AppModel {
   @ObservationIgnored private var checkGeneration = 0
   /// Called by `fitNotch`: the step leaves for the notch fit, which comes back here when it is left.
   @ObservationIgnored var onFitNotch: @MainActor () -> Void = {}
+  /// Reduces logs together, off the main thread: the report, or why they could not be reduced. A test passes one that
+  /// answers at once, or when it says.
+  @ObservationIgnored var reduceLogs: @Sendable ([URL]) async -> SelectionReduction.Outcome = { urls in
+    await Task.detached { AppModel.reduce(urls) }.value
+  }
 
   /// The display's glass: glossy while none is saved, and written only once it changes (254.3).
   var glass: CoverGlass {
@@ -262,7 +284,7 @@ final class AppModel {
       if !checkWaiting { displayCheck = displayFound }
     }
     try? Storage.ensure()
-    logs = Storage.sessionLogs()
+    readLogs()
     problem = nil
     displayProblem = nil
     guard let reading = readDisplay() else {
@@ -344,7 +366,7 @@ final class AppModel {
 
   /// A log's path, size and modification time, which change whenever a line is written to it. It reads no state of
   /// the model, so it is nonisolated: Swift 6.0 treats `logs.map(Self.stamp)` as a call from outside the main actor.
-  nonisolated private static func stamp(_ url: URL) -> String {
+  nonisolated static func stamp(_ url: URL) -> String {
     let a = try? FileManager.default.attributesOfItem(atPath: url.path)
     let modified = (a?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
     return "\(url.path) \((a?[.size] as? Int) ?? -1) \(modified)"
@@ -684,7 +706,7 @@ final class AppModel {
     targetViewer = nil
     activity = .idle
     runnerEnded()
-    logs = Storage.sessionLogs()
+    readLogs()
   }
 
   func continueSession() {
@@ -698,7 +720,7 @@ final class AppModel {
     displayBack = false
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
-    reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
+    updateEstimate(url)
   }
 
   /// The session ended: reduced and shown as the report, or, when it stopped on an answer that could not be saved, a
@@ -710,7 +732,7 @@ final class AppModel {
     activity = .idle
     taskRunner = nil
     runnerEnded()
-    logs = Storage.sessionLogs()
+    readLogs()
     findUnfinished()
     if let failure {
       let exists = FileManager.default.fileExists(atPath: failure.file.path)
@@ -726,52 +748,108 @@ final class AppModel {
 
   // MARK: reports
 
-  func reduceSelected() {
-    let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
-    guard !urls.isEmpty else { return }
-    reduceForReport(urls)
+  /// The selected logs, in the order they are reduced: by name.
+  var selectedLogs: [URL] { selected.sorted { $0.lastPathComponent < $1.lastPathComponent } }
+
+  /// The selection's reduction, when it was reduced while the window is open and none of its logs has changed since.
+  var selectedReduction: SelectionReduction? { selected.isEmpty ? nil : reductions[selected] }
+
+  /// The selection's report; nil before it is reduced, or when it could not be.
+  var report: ObserverReport? { selectedReduction?.outcome.report }
+
+  /// The subpixel layout each of the report's logs assumed, for Details' stripe order line.
+  var reportLayouts: [SubpixelLayout] { selectedReduction?.outcome.layouts ?? [] }
+
+  /// Why the selection could not be reduced; nil before a reduction, and after one that worked.
+  var reductionFailure: String? { selectedReduction?.outcome.failure }
+
+  /// The Report's list rows, one for each log in `logs`, named by day (146.4).
+  var sessionRows: [SessionRow] { Storage.sessionRows(sessions) }
+
+  /// The selection named by its days, as its rows name them, in list order: "19 December a and 18 December".
+  var selectionName: String {
+    let titles = sessionRows.filter { selected.contains($0.url) }.map(\.title)
+    guard let last = titles.last else { return "" }
+    return titles.count == 1 ? last : titles.dropLast().joined(separator: ", ") + " and " + last
   }
 
-  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs' layouts,
-  /// when the reduction completes.
-  private func reduceForReport(_ urls: [URL]) {
-    reduceInBackground(urls) { [weak self] result in
-      self?.reportURLs = urls
-      self?.report = result.report
-      self?.exportedPath = nil
-      self?.reportLayouts = result.layouts
+  /// The card's line when the selection could not be reduced: the sessions by day, and why (146.6).
+  var reductionFailureLine: String? {
+    reductionFailure.map { "\(selectionName) could not be reduced: \($0.hasSuffix(".") ? String($0.dropLast()) : $0)." }
+  }
+
+  /// Whether the selection's reduction is running now.
+  var reducingSelected: Bool { reducingSelection != nil && reducingSelection == selected }
+
+  /// Why Reduce cannot act now: another selection is being reduced. Nil when it can, or nothing is selected.
+  var reduceBlocked: String? {
+    guard !selected.isEmpty, let running = reducingSelection, running != selected else { return nil }
+    return "Another reduction is under way."
+  }
+
+  /// Reduces the selected logs together and keeps the result under that selection, shown while it stays selected. A
+  /// second press while a reduction runs starts nothing (146.5).
+  func reduceSelected() {
+    guard !selected.isEmpty, reducingSelection == nil else { return }
+    let selection = selected
+    let urls = selectedLogs
+    // read before the logs are, so a line written during the reduction makes the result stale
+    let stamps = urls.map(Self.stamp)
+    reducingSelection = selection
+    let reduce = reduceLogs
+    Task { [weak self] in
+      let outcome = await reduce(urls)
+      guard let self else { return }
+      self.reductions[selection] = SelectionReduction(stamps: stamps, outcome: outcome)
+      self.reducingSelection = nil
+      if selection == self.selected { self.exportedPath = nil }
     }
   }
 
-  /// What a background reduction produced: the report and the subpixel layout each log assumed.
-  private struct Reduced {
-    var report: ObserverReport?
-    var layouts: [SubpixelLayout]
+  /// Drops each kept reduction one of whose logs has changed or gone since it was read, so a changed log is reduced
+  /// again and never shows an older report.
+  private func dropStaleReductions() {
+    reductions = reductions.filter { selection, kept in
+      kept.stamps == selection.sorted { $0.lastPathComponent < $1.lastPathComponent }.map(Self.stamp)
+    }
   }
 
-  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (Reduced) -> Void) {
-    reducing = true
-    Task.detached {
-      var result = Reduced(report: nil, layouts: [])
-      var failure: String?
-      do {
-        let logs = try urls.map { url -> TrialLog in
-          guard let data = FileManager.default.contents(atPath: url.path) else {
-            throw NotchedError(.file, "cannot read the log")
-          }
-          return try TrialLog.parse([UInt8](data))
+  /// `logs` read as the Report lists them; a log whose stamp is the one last read keeps its entry unread.
+  private static func sessionFiles(_ logs: [URL], known: [SessionFile]) -> [SessionFile] {
+    let kept = Dictionary(known.map { (stamp($0.url), $0) }, uniquingKeysWith: { a, _ in a })
+    return logs.map { url in kept[stamp(url)] ?? Storage.sessionFiles([url])[0] }
+  }
+
+  /// Reads the session logs again, and drops the reductions of any that changed.
+  private func readLogs() {
+    logs = Storage.sessionLogs()
+    dropStaleReductions()
+  }
+
+  /// Reduces the logs at `urls` together: the report, with the layout each log assumed, or why not.
+  nonisolated static func reduce(_ urls: [URL]) -> SelectionReduction.Outcome {
+    do {
+      let logs = try urls.map { url -> TrialLog in
+        guard let data = FileManager.default.contents(atPath: url.path) else {
+          throw NotchedError(.file, "\(url.lastPathComponent) cannot be read")
         }
-        result = Reduced(report: try reduceObserverLogs(logs), layouts: logs.map(\.header.subpixels))
-      } catch {
-        failure = "\(error)"
+        return try TrialLog.parse([UInt8](data))
       }
-      let r = result
-      let failed = failure
-      await MainActor.run {
-        self.reducing = false
-        if let m = failed { self.message = "Reduction failed: \(m)" }
-        done(r)
-      }
+      return .reduced(try reduceObserverLogs(logs), layouts: logs.map(\.header.subpixels))
+    } catch {
+      return .failed((error as? NotchedError)?.message ?? "\(error)")
+    }
+  }
+
+  /// Works out the estimate between blocks from the session's log so far; it stays as it was when that fails.
+  private func updateEstimate(_ url: URL) {
+    estimateUpdating = true
+    let reduce = reduceLogs
+    Task { [weak self] in
+      let outcome = await reduce([url])
+      guard let self else { return }
+      self.estimateUpdating = false
+      self.estimate = outcome.report
     }
   }
 
@@ -782,14 +860,16 @@ final class AppModel {
     export(profile: profile, to: url)
   }
 
-  /// Writes `profile` to `url` and records the path in `exportedPath`; on a failed write clears it and says why.
+  /// Writes `profile` to `url` and records the path in `exportedPath`; on a failed write clears it and says why in
+  /// `saveFailure`, on the card, and Save stays on (146.6).
   func export(profile: Profile, to url: URL) {
     do {
       try Data(try profile.fileBytes()).write(to: url, options: .atomic)
       exportedPath = url.path
+      saveFailure = nil
     } catch {
       exportedPath = nil
-      message = "Could not save: \(error)"
+      saveFailure = "\(url.lastPathComponent) could not be saved: \(WriteFailure(file: url, error: error).reason)."
     }
   }
 
@@ -806,20 +886,55 @@ final class AppModel {
   func inspect() {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.json]
-    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    inspect(url)
+  }
+
+  /// Opens the profile at `url` in the Inspector; one that cannot be read says why in `inspectFailure` and leaves the
+  /// profile open before in place (146.6).
+  func inspect(_ url: URL) {
+    guard let data = FileManager.default.contents(atPath: url.path) else {
+      inspectFailure = "\(url.lastPathComponent) cannot be opened."
       return
     }
     do {
       let r = try validateProfile(bytes: [UInt8](data))
       guard r.ok, let p = r.profile else {
-        message = "Not a valid profile: " + r.problems.prefix(3).joined(separator: "; ")
+        inspectFailure =
+          "\(url.lastPathComponent) is not a valid profile: " + r.problems.prefix(3).joined(separator: "; ") + "."
         return
       }
       inspected = p
+      inspectFailure = nil
     } catch {
-      message = "Not a profile: \(error)"
+      inspectFailure = "\(url.lastPathComponent) is not a profile: \((error as? NotchedError)?.message ?? "\(error)")."
     }
   }
+}
+
+/// A selection's reduction, kept while the window is open (146.5).
+struct SelectionReduction: Sendable {
+  /// What the reduction gave.
+  enum Outcome: Sendable {
+    /// The report, with the subpixel layout each log assumed.
+    case reduced(ObserverReport, layouts: [SubpixelLayout])
+    /// Why the logs could not be read or reduced.
+    case failed(String)
+
+    var report: ObserverReport? {
+      if case .reduced(let r, _) = self { r } else { nil }
+    }
+    var layouts: [SubpixelLayout] {
+      if case .reduced(_, let layouts) = self { layouts } else { [] }
+    }
+    var failure: String? {
+      if case .failed(let reason) = self { reason } else { nil }
+    }
+  }
+
+  /// Each log's stamp (`AppModel.stamp`) when the reduction read it, in the order reduced; a change drops the entry.
+  var stamps: [String]
+  var outcome: Outcome
 }
 
 /// A log carried on off the main thread, handed to the main actor once: the background task that made it keeps no

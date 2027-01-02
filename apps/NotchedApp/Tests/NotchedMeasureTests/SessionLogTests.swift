@@ -202,7 +202,7 @@ struct SessionLogTests {
   /// step: reduce the selected log when it holds answers, else start a new session once the cause is fixed.
   @Test func theStopMessageSaysWhereTheSessionStopped() {
     let f = WriteFailure(file: URL(fileURLWithPath: "/s/2026-11-03-1.jsonl"), reason: "no space")
-    let reduce = "The log is selected: choose Reduce selected to see what those answers show."
+    let reduce = "The log is selected: choose Reduce to see what those answers show."
     let startAgain = "Make room on the disk or fix that folder, then start a new session."
     let kept = Storage.sessionStoppedMessage(f, failed: 238, fileExists: true)
     #expect(

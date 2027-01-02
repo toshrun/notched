@@ -68,7 +68,10 @@ enum ReportFixture {
   @MainActor static func show(_ report: ObserverReport?, in model: AppModel) {
     model.logs = [log]
     model.selected = [log]
-    model.report = report
-    model.reportLayouts = report == nil ? [] : [.assumed]
+    model.reductions = [:]
+    if let report {
+      model.reductions[[log]] = SelectionReduction(
+        stamps: [AppModel.stamp(log)], outcome: .reduced(report, layouts: [.assumed]))
+    }
   }
 }

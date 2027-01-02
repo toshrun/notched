@@ -177,7 +177,9 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
     try withTemporaryStorageRoot {
       let model = AppModel(notifications: NotificationCenter())
       ReportFixture.show(nil, in: model)
-      #expect(!model.selected.isEmpty && !model.reducing, "Reduce selected can act, so it is drawn in the accent")
+      #expect(
+        !model.selected.isEmpty && model.reducingSelection == nil,
+        "Reduce selected can act, so it is drawn in the accent")
       let image = try #require(try render(inWindow(ReportTab(model: model)), size: Self.tabSize).cgImage)
       let width = Int(Self.tabSize.width)
       let padding = try windowPadding()
@@ -217,7 +219,7 @@ func syntheticProfile(_ path: String = "vectors/profile-synthetic-seed.json") th
         return found.sorted()
       }
       let buttons = try #require(try drawn().first, "the buttons are drawn")
-      model.reducing = true
+      model.reducingSelection = model.selected
       let spinner = try drawn().filter { $0 < buttons }
       #expect(!spinner.isEmpty, "a spinner is drawn left of the buttons, which start at \(buttons) pt")
       #expect(

@@ -120,7 +120,7 @@ enum Storage {
       : "The log \(f.file.lastPathComponent) is gone, so no answer of this session is on disk."
     let next =
       fileExists && failed > 1
-      ? "The log is selected: choose Reduce selected to see what those answers show."
+      ? "The log is selected: choose Reduce to see what those answers show."
       : "Make room on the disk or fix that folder, then start a new session."
     return
       "The session stopped at answer \(failed): it could not be written to \(f.file.lastPathComponent): "
